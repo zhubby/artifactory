@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖主题语义变量、Standard 内容面与共享玻璃外壳。
- * [OUTPUT]: 提供工作空间大厅、品牌交付雕塑、目录与响应式布局。
+ * [OUTPUT]: 提供工作空间大厅、抬升式目录与品牌交付雕塑。
  * [POS]: 只约束 et- 页面；功能层使用玻璃，空间信息保持稳定底色。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -68,8 +68,8 @@
 .et-clear{background:transparent;display:grid;place-items:center;height:30px;min-width:30px;border-radius:50%;color:var(--muted)}
 .et-clear:hover{background:var(--surface-hover);color:var(--text)}
 .et-workspace-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
-.et-workspace-card{padding:26px 28px 21px;min-width:0;transition:border-color 220ms ease,box-shadow 220ms ease}
-.et-workspace-card:hover{border-color:color-mix(in srgb,var(--primary) 25%,var(--line));box-shadow:var(--content-shadow),0 16px 35px -29px var(--primary)}
+.et-workspace-card{padding:26px 28px 21px;min-width:0;transition:translate 320ms var(--ease),rotate 320ms var(--ease),box-shadow 320ms var(--ease)}
+.et-workspace-card:hover{border-color:var(--line);box-shadow:var(--content-shadow),0 16px 35px -29px var(--primary)}
 .et-card-top{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .et-card-top .et-space-avatar{width:44px;height:44px;border-radius:14px;font-size:21px}
 .et-role{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted)}

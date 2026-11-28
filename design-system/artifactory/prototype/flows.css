@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 flows 与 flow 子模块的过程、审计、发布和构建引导结构。
- * [OUTPUT]: 提供交付布局、日志阅读、审计分栏和冻结状态表现。
+ * [OUTPUT]: 提供交付布局、珠光选中卡片、日志与冻结状态表现。
  * [POS]: 补充 styles.css；内容布局独立于玻璃材质类。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -116,7 +116,7 @@
 .df-stage-nav strong{display:block;font-size:11px;font-weight:550}
 .df-stage-nav small{display:block;margin-top:5px;color:var(--muted);font-size:10px;font-weight:400}
 .df-stage-nav button>.icon{margin-left:auto;flex-shrink:0}
-.df-stage-nav button[aria-pressed=true]{border-color:var(--primary);background:var(--primary-soft)}
+.df-stage-nav button[aria-pressed=true]{border-color:var(--line);background:linear-gradient(145deg,var(--pearl-top),var(--primary-soft));box-shadow:inset 0 1px 1px var(--glass-inset),0 10px 24px -15px var(--liquid-contact),0 5px 14px -12px var(--primary)}
 .df-source-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
 .df-source-grid>span{display:flex;align-items:center;gap:6px;padding:12px;border:1px solid var(--line);border-radius:12px;font-size:11px}
 .df-source-grid>span>.icon{color:var(--success);flex-shrink:0}
@@ -133,7 +133,7 @@
 .df-scenario .btn{margin:5px 6px 0 0;font-size:11px;min-height:40px}
 .df-target-strip{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:22px}
 .df-target-strip button{display:flex;align-items:center;gap:12px;min-height:44px;padding:10px 15px;border:1px solid var(--line);border-radius:15px;color:var(--muted);font-size:12px;text-align:left;background:var(--surface)}
-.df-target-strip button[aria-pressed=true]{background:var(--primary-soft);border-color:var(--primary);color:var(--primary)}
+.df-target-strip button[aria-pressed=true]{border-color:var(--line);background:linear-gradient(145deg,var(--pearl-top),var(--primary-soft));box-shadow:inset 0 1px 1px var(--glass-inset),0 10px 24px -15px var(--liquid-contact),0 5px 14px -12px var(--primary);color:var(--primary)}
 .df-target-strip strong{font-size:12px;font-weight:550}
 .df-target-strip .badge{font-size:10px}
 .df-inline-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:5px;border-radius:16px;background:var(--surface-hover);width:fit-content;max-width:100%;margin:20px 0}
@@ -177,7 +177,7 @@
 .df-release-notes{white-space:pre-wrap}
 .df-candidate-list{display:grid;gap:12px;margin-bottom:20px}
 .df-candidate{display:flex;align-items:center;gap:14px;padding:17px;border:1px solid var(--line);border-radius:16px;min-height:84px;cursor:pointer}
-.df-candidate:has(input:checked){border-color:var(--primary);background:var(--primary-soft)}
+.df-candidate:has(input:checked){border-color:var(--line);background:linear-gradient(145deg,var(--pearl-top),var(--primary-soft));box-shadow:inset 0 1px 1px var(--glass-inset),0 10px 24px -15px var(--liquid-contact),0 5px 14px -12px var(--primary)}
 .df-candidate input{accent-color:var(--primary);width:17px;height:17px;flex-shrink:0}
 .df-candidate>span:not(.badge){flex:1;min-width:0}
 .df-candidate strong{display:block;font-size:13px}
@@ -216,8 +216,8 @@
 .df-platform-options{grid-template-columns:repeat(2,minmax(0,1fr))}
 .df-kind-options legend,.df-platform-options legend,.df-distribution-credentials legend{font-size:12px;color:var(--muted);margin-bottom:12px}
 .df-platform-option{display:flex;align-items:center;gap:10px;min-height:48px;padding:12px;border:1px solid var(--line);border-radius:13px;cursor:pointer;font-size:12px;min-width:0}
-.df-platform-option:has(input:checked){background:var(--primary-soft);border-color:var(--primary)}
-.df-platform-option:focus-within{outline:2px solid var(--primary);outline-offset:2px}
+.df-platform-option:has(input:checked){border-color:var(--line);background:linear-gradient(145deg,var(--pearl-top),var(--primary-soft));box-shadow:inset 0 1px 1px var(--glass-inset),0 10px 24px -15px var(--liquid-contact),0 5px 14px -12px var(--primary)}
+.df-platform-option:has(:focus-visible){outline:2px solid var(--primary);outline-offset:2px}
 .df-platform-option input{accent-color:var(--primary);flex-shrink:0}
 .df-platform-option span{min-width:0;overflow-wrap:anywhere}
 .df-platform-option strong{display:block;font-size:12px;font-weight:550}
@@ -234,7 +234,7 @@
 .df-audit-stats>span{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .dialog:has(#wizard-form) #wizard-error:not(:empty){padding:12px 14px;margin-bottom:18px;border:1px solid var(--danger);border-radius:12px;background:var(--danger-bg);color:var(--danger);font-size:12px;line-height:1.7}
 .wizard-summary .kv>strong:has([data-wizard-edit]){display:flex;align-items:flex-start;justify-content:flex-end;gap:13px}
-.df-build [data-flow-action]:focus-visible,.df-release [data-flow-action]:focus-visible,.df-candidate:focus-within{outline:2px solid var(--primary);outline-offset:3px}
+.df-build [data-flow-action]:focus-visible,.df-release [data-flow-action]:focus-visible,.df-candidate:has(:focus-visible){outline:2px solid var(--primary);outline-offset:3px}
 
 @media(max-width:1200px){.df-stage-nav{grid-template-columns:repeat(3,minmax(0,1fr))}.df-audit-grid{gap:18px;grid-template-columns:minmax(210px,.8fr) minmax(0,1.2fr)}}
 @media(max-width:767px){.df-section-head{gap:14px}.df-section-head h2{font-size:19px}.df-stage-nav{grid-template-columns:1fr;gap:7px}.df-stage-nav button{min-height:56px;padding:10px 13px}.df-stage-nav strong{font-size:12px;flex:1}.df-stage-nav small{display:inline;margin-left:12px;font-size:11px}.df-source-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.df-source-grid>span{flex-wrap:wrap}.df-source-grid small{margin-left:20px;width:100%}.df-target-strip{gap:8px}.df-target-strip button{flex:1;min-width:140px;flex-wrap:wrap;font-size:12px}.df-audit-grid{grid-template-columns:1fr}.df-audit-feed{max-height:none;padding-right:0}.df-inspector{max-height:460px;padding:18px}.df-audit-session{flex-direction:column;gap:7px}.df-candidate{gap:10px;padding:14px;flex-wrap:wrap}.df-candidate>.badge{margin-left:27px}.df-candidate>span:not(.badge){flex-basis:calc(100% - 35px)}.df-log-reader{height:330px}.df-publish-confirm{padding:18px}.df-event-list summary{flex-wrap:wrap}.df-event-list summary time{margin-left:16px}.df-event-list summary strong{min-width:170px}.df-target-advanced>details{padding:15px}.df-target-advanced .grid-2{grid-template-columns:1fr}}
@@ -244,6 +244,7 @@
 [data-contrast=more] :is(.df-candidate,.df-choice,.df-inspector,.df-stage-nav button,.df-target-strip button){border-color:var(--text)}
 @media(prefers-contrast:more){:is(.df-candidate,.df-choice,.df-inspector,.df-stage-nav button,.df-target-strip button){border-color:var(--text)}}
 @media(forced-colors:active){:is(.df-candidate,.df-choice,.df-inspector,.df-stage-nav button,.df-target-strip button,.df-publish-confirm,.df-source-grid>span,.df-target-advanced>details){border-color:CanvasText;background:Canvas;color:CanvasText;box-shadow:none}.df-inline-error{border-color:CanvasText;color:CanvasText;background:Canvas}.df-choice.selected,.df-stage-nav button[aria-pressed=true],.df-target-strip button[aria-pressed=true]{outline:2px solid Highlight}.df-event-dot{background:CanvasText}.df-target-disabled{opacity:1}}
+@media(forced-colors:active){.df-platform-option:has(input:checked),.df-candidate:has(input:checked),.df-stage-nav button[aria-pressed=true],.df-target-strip button[aria-pressed=true]{border-color:Highlight;outline:2px solid Highlight;outline-offset:-2px;background:Canvas;color:CanvasText;box-shadow:none}}
 
 @media(max-width:1200px){.grid-main-aside{grid-template-columns:minmax(0,1fr) 250px;gap:18px}
 .grid-main-aside .panel{padding:21px}

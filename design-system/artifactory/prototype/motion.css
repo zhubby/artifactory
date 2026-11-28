@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 motion.js 的动画对象与页面演示控件。
- * [OUTPUT]: 提供分组入场、控件波纹裁切、图表原点与安全降级。
- * [POS]: 动效表现补充；业务反馈不依赖动画结束。
+ * [OUTPUT]: 提供分组入场、卡片浮起轻摇、波纹裁切与安全降级。
+ * [POS]: 动效表现补充；卡片平移和旋转独立于入场和按压变换。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .motion-ghost {
@@ -12,7 +12,44 @@
 .liquid-surface { transform-style: preserve-3d; }
 .device-card,.project-card,.tenant-card { transition:transform 320ms var(--ease),box-shadow 320ms var(--ease); }
 .liquid-pointer:is(.device-card,.project-card,.tenant-card) { transition:transform 100ms ease-out,box-shadow 320ms var(--ease); }
-.liquid-surface:focus-within { border-color: var(--primary); }
+.liquid-surface:has(:focus-visible) { outline:2px solid var(--primary);outline-offset:3px; }
+/* --- 卡片浮起后缓慢左右轻摇 --- */
+:where(.main:not(:has(.component-library)),.et-page) :is(.ep-card,.et-workspace-card,.project-card.content-surface,.device-card.content-surface),
+.df-audit :is(.df-rounds>.df-choice,.df-audit-feed>.df-choice),
+.main:not(:has(.component-library)) .check-card,
+.df-stage-nav button,.df-target-strip button,.df-platform-option,.df-candidate {
+  translate:0 0;
+  rotate:0deg;
+  transition:translate 320ms var(--ease),rotate 320ms var(--ease),background var(--motion-fast),box-shadow 320ms var(--ease);
+}
+@media(hover:hover) and (pointer:fine) {
+  :where(.main:not(:has(.component-library)),.et-page) :is(.ep-card,.et-workspace-card,.project-card.content-surface,.device-card.content-surface):hover {
+    translate:0 -3px;
+    animation:prism-card-float 6s 320ms ease-in-out infinite;
+  }
+}
+.df-audit :is(.df-rounds>.df-choice.selected,.df-audit-feed>.df-choice.selected):not(:disabled,[aria-disabled=true]),
+.main:not(:has(.component-library)) .check-card:has(input:checked):not(:has(input:disabled)),
+:is(.df-stage-nav,.df-target-strip) button[aria-pressed=true]:not(:disabled,[aria-disabled=true]),
+:is(.df-platform-option,.df-candidate):has(input:checked):not(:has(input:disabled)) {
+  translate:0 -3px;
+  animation:prism-card-float 6s 320ms ease-in-out infinite;
+}
+@keyframes prism-card-float {
+  0%,100% { translate:0 -3px;rotate:0deg; }
+  25% { translate:-1.5px -4px;rotate:-.45deg; }
+  50% { translate:0 -5px;rotate:0deg; }
+  75% { translate:1.5px -4px;rotate:.45deg; }
+}
+:is(.ep-card,.et-workspace-card,.project-card.content-surface,.device-card.content-surface,.df-audit .df-choice,.check-card,.df-stage-nav button,.df-target-strip button,.df-platform-option,.df-candidate):is(:active,:focus-visible,:has(:focus-visible)) { animation-play-state:paused!important; }
+:is([data-motion=off],[data-contrast=more]) :is(.ep-card,.et-workspace-card,.project-card.content-surface,.device-card.content-surface,.df-audit .df-choice,.check-card,.df-stage-nav button,.df-target-strip button,.df-platform-option,.df-candidate) {
+  translate:none!important;rotate:none!important;animation:none!important;
+}
+@media(prefers-reduced-motion:reduce),(prefers-contrast:more),(forced-colors:active) {
+  :is(.ep-card,.et-workspace-card,.project-card.content-surface,.device-card.content-surface,.df-audit .df-choice,.check-card,.df-stage-nav button,.df-target-strip button,.df-platform-option,.df-candidate) {
+    translate:none!important;rotate:none!important;animation:none!important;
+  }
+}
 .glass-nav-indicator,.glass-tab-indicator { transform-origin: left top; }
 .bar-stack,.chart g[data-total],.chart rect[fill="url(#bars)"],.result-chart rect { transform-box:fill-box;transform-origin:center bottom; }
 .glass-nav-indicator,.glass-tab-indicator { overflow:hidden; }

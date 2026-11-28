@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖语义主题变量与 entry-projects.js 的项目内容结构。
- * [OUTPUT]: 提供项目目录、窗口概览、版本目录与创建表单布局。
+ * [OUTPUT]: 提供抬升式项目目录、窗口概览与版本表单布局。
  * [POS]: 项目入口专属样式；玻璃限于工具和装饰物件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -49,8 +49,8 @@
 .ep-view-switch .active { background:var(--surface-solid);color:var(--primary);box-shadow:inset 0 1px 1px var(--glass-inset),0 4px 10px -7px var(--liquid-contact); }
 .ep-result-count { margin:15px 2px 18px;font-size:12px;color:var(--muted); }
 .ep-project-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px; }
-.ep-card { padding:25px 26px 0;min-width:0;transition:border-color 180ms ease,box-shadow 220ms ease; }
-.ep-card:hover { border-color:color-mix(in srgb,var(--primary) 25%,var(--line));box-shadow:var(--content-shadow),0 15px 30px -28px var(--primary); }
+.ep-card { padding:25px 26px 0;min-width:0;transition:translate 320ms var(--ease),rotate 320ms var(--ease),box-shadow 320ms var(--ease); }
+.ep-card:hover { border-color:var(--line);box-shadow:var(--content-shadow),0 15px 30px -28px var(--primary); }
 .ep-card-top { display:flex;justify-content:space-between;align-items:start;gap:10px; }
 .ep-card-identity { display:flex;align-items:center;gap:13px;min-width:0; }
 .ep-card-identity>div { min-width:0; }
