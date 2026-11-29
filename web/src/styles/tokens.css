@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Prism MASTER.md、根主题属性与系统偏好。
- * [OUTPUT]: 提供明暗主题、语义颜色、材质、圆角与动效变量。
+ * [OUTPUT]: 提供明暗主题、卡片与字段玻璃、语义颜色和动效变量。
  * [POS]: 控制台与独立原型共用同一设计语义。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -60,6 +60,17 @@
   --shadow: 0 20px 52px -28px rgba(0,0,0,.65),0 6px 16px -10px rgba(0,0,0,.5);
   --shadow-high: 0 32px 90px -28px rgba(0,0,0,.75);
   --content-shadow: inset 0 1px 1px rgba(255,255,255,.06),0 18px 38px -27px rgba(0,0,0,.5);
+  --card-glass-top: rgba(64,79,103,.82);
+  --card-glass-bottom: rgba(25,35,52,.64);
+  --card-glass-light: rgba(211,230,255,.18);
+  --card-glass-blue: rgba(119,167,255,.14);
+  --card-glass-violet: rgba(190,153,237,.10);
+  --card-glass-edge: rgba(187,210,244,.36);
+  --card-glass-inset: rgba(255,255,255,.52);
+  --card-glass-shadow: inset 0 1px 1px var(--card-glass-inset),inset 0 -1px 1px rgba(151,189,255,.22),inset 1px 0 1px rgba(255,255,255,.10),0 22px 48px -28px rgba(0,0,0,.72),0 7px 16px -11px rgba(0,0,0,.56);
+  --input-focus-top: rgba(69,88,117,.76);
+  --input-focus-bottom: rgba(28,44,67,.62);
+  --input-focus-shadow: inset 0 1px 1px rgba(255,255,255,.58),inset 0 -1px 1px rgba(151,189,255,.26),0 8px 20px -9px rgba(0,0,0,.72),0 0 18px -6px rgba(151,189,255,.32);
   --radius-glass: 30px;
   --radius-content: 24px;
   --radius-menu: 20px;
@@ -130,4 +141,15 @@
   --shadow: 0 20px 52px -28px rgba(34,57,102,.30),0 6px 16px -10px rgba(34,57,102,.16);
   --shadow-high: 0 32px 90px -28px rgba(29,46,83,.38);
   --content-shadow: inset 0 1px 1px rgba(255,255,255,.95),0 18px 38px -27px rgba(41,70,126,.22);
+  --card-glass-top: rgba(255,255,255,.72);
+  --card-glass-bottom: rgba(238,246,255,.48);
+  --card-glass-light: rgba(255,255,255,.72);
+  --card-glass-blue: rgba(136,183,255,.15);
+  --card-glass-violet: rgba(188,159,239,.09);
+  --card-glass-edge: rgba(255,255,255,.82);
+  --card-glass-inset: rgba(255,255,255,.95);
+  --card-glass-shadow: inset 0 1px 1px var(--card-glass-inset),inset 0 -1px 1px rgba(119,161,225,.24),inset 1px 0 1px rgba(255,255,255,.6),0 22px 48px -28px rgba(36,66,117,.34),0 7px 16px -11px rgba(36,66,117,.20);
+  --input-focus-top: rgba(255,255,255,.86);
+  --input-focus-bottom: rgba(222,238,255,.62);
+  --input-focus-shadow: inset 0 1px 1px rgba(255,255,255,.98),inset 0 -1px 1px rgba(112,158,225,.30),0 8px 20px -9px rgba(36,66,117,.35),0 0 18px -6px rgba(104,157,238,.24);
 }

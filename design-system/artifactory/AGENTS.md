@@ -10,7 +10,7 @@ COMPONENTS-FEEDBACK.md: 定义 40 项反馈、浮层、交付和组织组件。
 COMPONENT-AUDIT.md: 逐项记录 120 项组件的材质、改动与验证边界。
 PRODUCT.md: 定义信息架构、角色旅程与页面状态。
 SYNCHRONIZATION.md: 记录真实页面、共享组件与独立原型的双向差异。
-tokens.json: 提供可迁移的明暗主题语义变量。
+tokens.json: 提供可迁移的明暗主题、卡片与字段材质、选择反馈和动效变量。
 README.md: 提供原型启动、评审路径与交付边界。
 REVIEW.md: 记录浏览器、交互与可访问性检查。
 PRODUCT-REVIEW.md: 记录产品原型的逐项问题、修正与验证边界。

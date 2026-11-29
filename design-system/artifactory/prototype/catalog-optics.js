@@ -1,14 +1,16 @@
 /**
- * [INPUT]: 接收展厅容器与生命周期信号，依赖指针和动画偏好。
+ * [INPUT]: 接收展厅生命周期信号，依赖共享选择调度与动画偏好。
  * [OUTPUT]: 导出 mountCatalogOptics，标注功能材质并挂载可中断交互。
  * [POS]: 组件库局部光学增强；不向产品页面注册效果。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { mountSelectionMotion } from './motion.js';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const solid = matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)');
 const groups = '.cn-segment,.cn-split,.cd-tabs,.cd-segmented,.cd-pagination,.cd-toc';
 const menus = '.cn-menu,.cf-menu-panel,.cd-popover';
 export function mountCatalogOptics(root, signal) {
+    mountSelectionMotion(root, signal);
     const active = new Map();
     let frame = 0, pointer;
     const isSolid = () => solid.matches || document.documentElement.dataset.transparency === 'reduce' || document.documentElement.dataset.contrast === 'more';
@@ -35,8 +37,8 @@ export function mountCatalogOptics(root, signal) {
     on('pointerout', event => { const el=event.target.closest('[data-cl-glass]');if(el&&!el.contains(event.relatedTarget)){el.classList.remove('cl-active');if(pointer?.el===el){cancelAnimationFrame(frame);frame=0;}} });
     const press = target => {
         const el = target.closest('button,summary');
-        if(el?.matches('.btn,summary'))return;
-        if (!el || !el.closest('[data-cl-glass]') || el.disabled || reduced.matches || isSolid() || !el.animate) return;
+        if(el?.matches('.btn,summary') || el?.closest('.cn-segment,.cd-tabs,.cd-segmented,.cd-pagination,.cd-vertical,.cl-density,.cl-categories,.cn-time,.cn-menu,.cn-combo-list,.cd-command-list,.cd-tree'))return;
+        if (!el || !el.closest('[data-cl-glass]') || el.closest('[inert]') || el.disabled || reduced.matches || isSolid() || !el.animate) return;
         animate(el,[{transform:'scale(1)'},{transform:'scale(.965)',offset:.35},{transform:'scale(1)'}],{duration:320,easing:'cubic-bezier(.2,.8,.2,1)'});
     };
     on('pointerdown',e=>press(e.target));on('keydown',e=>{if(e.key==='Enter'||e.key===' ')press(e.target);});

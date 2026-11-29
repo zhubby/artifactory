@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖全局语义变量与 Combobox 的选项状态。
- * [OUTPUT]: 提供输入附属浮层、建议列表和加载骨架样式。
+ * [OUTPUT]: 提供建议浮层、候选玻璃选择与加载骨架样式。
  * [POS]: 可编辑建议入口的局部样式，不改变共享输入合同。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,8 +8,10 @@
 .input { padding-right: 32px; }
 .chevron { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); color: var(--muted-foreground); pointer-events: none; }
 .popup { position: fixed; z-index: 90; overflow-y: auto; overscroll-behavior: contain; pointer-events: auto; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--foreground); box-shadow: var(--shadow); }
-.option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px; padding: 8px; border: 0; border-radius: 4px; text-align: left; font-size: 12px; cursor: pointer; }
-.option:hover, .option[data-active="true"] { background: var(--secondary); }
+.option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px; padding: 8px; border: 0; border-radius: 10px; text-align: left; font-size: 12px; cursor: pointer; transition: background-color var(--motion-fast),box-shadow var(--motion-normal); }
+.option:hover, .option[data-active="true"] { background: var(--secondary); box-shadow: inset 0 1px 1px var(--glass-inset); }
+.option[aria-selected="true"] { background: radial-gradient(ellipse at 20% 0%,var(--glass-reflection),transparent 70%),linear-gradient(150deg,color-mix(in srgb,var(--glass-top) 70%,var(--primary-soft)),color-mix(in srgb,var(--glass-bottom) 60%,var(--primary-soft))); box-shadow: inset 0 1px 1px var(--glass-inset),inset 0 -1px 1px var(--glass-prism); }
+.option[data-active="true"] { box-shadow: inset 0 1px 1px var(--glass-inset),inset 0 -1px 1px var(--glass-prism),0 3px 9px -7px var(--glass-contact); }
 .option > svg { flex-shrink: 0; }
 .copy { display: grid; min-width: 0; gap: 3px; }
 .copy > span { font-weight: 500; overflow-wrap: anywhere; }
@@ -20,3 +22,8 @@
 .skeleton:last-child { width: 46%; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+:global([data-motion=off]) .option { transition: none; }
+:global(:is([data-transparency=reduce],[data-contrast=more])) .option[aria-selected=true] { background: var(--primary-soft); box-shadow: none; }
+@media (prefers-reduced-motion:reduce) { .option { transition: none; } }
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more) { .option[aria-selected=true] { background: var(--primary-soft); box-shadow: none; } }
+@media (forced-colors:active) { .option[aria-selected=true],.option[data-active=true] { background: Highlight; color: HighlightText; box-shadow: none; outline-color: Highlight; forced-color-adjust: none; } }

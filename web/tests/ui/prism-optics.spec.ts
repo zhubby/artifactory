@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实指针事件、Prism 装饰层与隔离 API 夹具。
- * [OUTPUT]: 验证高光跟随、弹簧中断、按压命中与偏好中断。
+ * [OUTPUT]: 验证顶栏直属高光、弹簧中断、按压命中与偏好中断。
  * [POS]: 动态材质回归；显式启用动画并采样中间帧。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,7 +16,7 @@ test("reflection position and chromatic rim track the pointer and clear on exit"
   test.skip(info.project.name === "mobile", "Fine pointer enhancement");
   await page.goto(tenantURL("/projects"));
   const shell = page.locator(".workspace-topbar");
-  await expect(shell.locator(".prism-sheen")).toHaveCount(1);
+  await expect(shell.locator(":scope > .prism-sheen")).toHaveCount(1);
   const bounds = (await shell.boundingBox())!;
   await page.mouse.move(bounds.x + 20, bounds.y + 20);
   await expect(shell).toHaveAttribute("data-prism-pointer", "");

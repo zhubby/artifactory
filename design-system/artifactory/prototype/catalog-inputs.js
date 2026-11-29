@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 ui.js 的图标与文本转义，以及浏览器表单接口。
- * [OUTPUT]: 导出四组输入组件目录与 mountInputs 局部交互入口。
+ * [OUTPUT]: 导出四组输入组件目录与保留当前选项的局部交互入口。
  * [POS]: 组件展厅的操作、表单、选择与文件示例；不修改产品状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@ const B = (text, act, extra = '', kind = '') => `<button type="button" class="bt
 const wrap = content => `<div class="cn-demo" data-ci-demo>${content}<p class="cn-status" role="status" aria-live="polite"></p></div>`;
 const input = (label, value = '', attrs = '') => `<label class="cn-label">${label}<input class="input" value="${value}" ${attrs}></label>`;
 const row = content => `<div class="cn-row">${content}</div>`;
-const options = (names, act = 'pick') => names.map(n => B(esc(n), act, `data-ci-value="${esc(n)}"`)).join('');
+const options = (names, act = 'pick', selected = null) => names.map(n => B(esc(n), act, `data-ci-value="${esc(n)}" ${selected === null ? '' : `aria-pressed="${n === selected}"`}`)).join('');
 const menu = (label, content, cls = '') => `<details class="cn-popover ${cls}"><summary aria-expanded="false">${label}${icon('down', 15)}</summary><div class="cn-menu">${content}</div></details>`;
 const check = (label, attrs = '', type = 'checkbox') => `<label class="cn-check"><input type="${type}" ${attrs}><span>${label}</span></label>`;
 const item = (group, id, name, en, description, content, tags = []) => ({ id: `${group}-${id}`, name, en, description, tags: [group, en, name, ...tags], render: () => wrap(typeof content === 'function' ? content() : content) });
@@ -46,7 +46,7 @@ export const inputGroups = [
   item('selection','checkbox','复选框','Checkbox','独立选项有文字标签和选择摘要。',`<fieldset class="cn-fieldset" data-ci-checks><legend>交付证据</legend>${check('源码清单','checked')}${check('签名报告','checked')}${check('SBOM 清单')}${check('组织策略要求','checked disabled')}</fieldset>`),
   item('selection','radio','单选组','Radio group','互斥选项使用方向键和原生选择语义。',`<fieldset class="cn-fieldset" data-ci-checks><legend>默认构建策略</legend>${check('平衡速度与资源','name="cn-strategy" value="balanced" checked','radio')}${check('优先完成时间','name="cn-strategy" value="speed"','radio')}${check('优先资源效率','name="cn-strategy" value="economy"','radio')}</fieldset>`),
   item('selection','switch','开关','Switch','即时二态设置保留名称与当前值。',`<label class="cn-switch"><input type="checkbox" role="switch" checked data-ci-switch><span class="cn-switch-track"></span><span class="cn-switch-copy"><strong>完成通知</strong><small>构建完成后通知我</small></span></label>`),
-  item('selection','select','单选下拉','Select','自定义触发器与菜单保留键盘路径。',`<label class="cn-label">构建平台</label>${menu('macOS arm64',options(['macOS arm64','Windows amd64','Linux amd64']))}`),
+  item('selection','select','单选下拉','Select','自定义触发器与菜单保留键盘路径。',`<label class="cn-label">构建平台</label>${menu('macOS arm64',options(['macOS arm64','Windows amd64','Linux amd64'],'pick','macOS arm64'))}`),
   item('selection','combobox','可搜索建议','Combobox','输入筛选建议，选择后写回文本值。',`<div class="cn-combo"><label class="cn-label">选择构建池<input class="input" data-ci-combo role="combobox" aria-expanded="true" aria-haspopup="listbox" aria-autocomplete="list" placeholder="输入构建池名称" aria-controls="cn-combo-list"></label><div id="cn-combo-list" class="cn-combo-list" role="listbox" aria-label="构建池建议">${['Apple Native','Windows Native','Cloud BuildKit'].map(t=>`<button type="button" role="option" aria-selected="false" data-ci-act="combo" data-ci-value="${t}">${t}</button>`).join('')}</div></div>`),
   item('selection','multi-select','多选下拉','Multi select','可见摘要和选项数量同时更新。',menu('<span data-ci-multi-label>2 个平台已选</span>',`<fieldset class="cn-fieldset" data-ci-multi><legend>选择平台</legend>${check('macOS arm64','checked')}${check('Windows amd64','checked')}${check('Linux amd64')}${check('OCI arm64')}</fieldset>`)),
   item('selection','tag-input','标签输入','Tag input','Enter 创建标签，删除按钮带完整名称。',`<label class="cn-label">项目标签<div class="cn-tag-editor"><div data-ci-tags><span class="cn-tag">desktop${B('×','remove-tag','aria-label="移除 desktop 标签"')}</span><span class="cn-tag">stable${B('×','remove-tag','aria-label="移除 stable 标签"')}</span></div><input class="input" placeholder="输入后按 Enter" data-ci-tag-input maxlength="24"></div></label>`),
@@ -91,7 +91,7 @@ export function mountInputs(root, signal) {
   if(act==='add-project') {const n=demo.querySelector('[data-ci-counter]');n.textContent=Number(n.textContent)+1;say(el,'已新增一个演示项目。');}
   if(act==='copy') {try {await navigator.clipboard.writeText(el.dataset.ciCopy);say(el,'已复制演示摘要。');}catch{say(el,`演示摘要：${el.dataset.ciCopy}`);}}
   if(act==='loading') {const text=el.innerHTML;el.disabled=true;el.textContent=el.dataset.ciLoadingLabel;const timer=setTimeout(()=>{if(signal?.aborted)return;el.disabled=false;el.innerHTML=text;say(el,'连接检查通过，仅为本地演示。');},850);signal?.addEventListener('abort',()=>clearTimeout(timer),{once:true});}
-  if(act==='pick') {const detail=el.closest('details');detail.querySelector('summary').innerHTML=`${esc(el.dataset.ciValue)}${icon('down',15)}`;detail.open=false;detail.querySelector('summary').focus();say(el,`已选择 ${el.dataset.ciValue}。`);}
+  if(act==='pick') {const detail=el.closest('details');if(detail.closest('[data-component=selection-select]'))detail.querySelectorAll('[data-ci-act=pick]').forEach(option=>option.setAttribute('aria-pressed',String(option===el)));detail.querySelector('summary').innerHTML=`${esc(el.dataset.ciValue)}${icon('down',15)}`;detail.open=false;detail.querySelector('summary').focus();say(el,`已选择 ${el.dataset.ciValue}。`);}
   if(act==='password') {const field=demo.querySelector('[data-ci-password]'),show=field.type==='password';field.type=show?'text':'password';el.setAttribute('aria-pressed',String(show));el.setAttribute('aria-label',show?'隐藏演示密码':'显示演示密码');}
   if(act==='step') {const field=demo.querySelector('input[type=number]');field.value=Math.max(Number(field.min),Math.min(Number(field.max),Number(field.value)+Number(el.dataset.ciStep)));say(el,`当前并发数 ${field.value}。`);}
   if(act==='inline') {const field=demo.querySelector('[data-ci-inline]');field.readOnly=!field.readOnly;el.textContent=field.readOnly?'编辑':'保存';if(!field.readOnly){field.focus();field.select();}else say(el,`已保存 ${field.value}。`);}

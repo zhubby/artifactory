@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖功能层 DOM、弹簧胶囊与独立系统辅助偏好。
+ * [INPUT]: 依赖功能层、账户分区、目录视图、弹簧胶囊与辅助偏好。
  * [OUTPUT]: 提供指针折光、连续选择、局部按压与触发位置浮层动效。
  * [POS]: 根上下文的装饰增强；保留业务命中、焦点和路由节点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,9 +10,10 @@ import { useEffect } from "react";
 import { createPrismCapsule } from "./prism-capsule";
 
 const surfaces = ".sidebar,.workspace-topbar,.account-menu,.space-selector-menu,.select-content,.modal-panel,.account-panel,.prism-auth-glass,.ph-glass,.prism-auth .header-tools,.prism-hall .header-tools,.prism-project-toolbar,.prism-device-toolbar,.prism-delivery-toolbar,.audit-toolbar,.node-detail-tabs,.terminal-controls,.inbox-drawer";
-const groups = ".sidebar-navigation nav:not(.workspace-settings-navigation),.workspace-settings-group,.ui-tabs,.header-tools,.account-sections,.node-detail-tabs,.inbox-tabs";
-const controls = ".nav-item,.ui-tab,.header-docs,.command-trigger,.account-trigger,.inbox-bell,.account-sections button,.node-detail-tabs button,.inbox-tabs button";
-const pressControls = "[data-slot=button],.select-trigger,.command-trigger,.account-trigger,.header-docs,.inbox-bell,.space-selector summary,.ui-tab,.nav-item,.ph-enter-space,.node-detail-tabs button,.inbox-tabs button,.audit-action,.audit-rounds button";
+const groups = ".sidebar-navigation nav:not(.workspace-settings-navigation),.workspace-settings-group,.ui-tabs,.header-tools,.account-sections,.node-detail-tabs,.inbox-tabs,.prism-project-view";
+const controls = ".nav-item,.ui-tab,.header-docs,.command-trigger,.account-trigger,.inbox-bell,.account-sections button,.node-detail-tabs button,.inbox-tabs button,.prism-project-view button";
+const selectedControls = ".nav-item.active,.ui-tab[aria-selected=true],button[aria-current=page],.account-sections button.active,.node-detail-tabs button[aria-selected=true],.inbox-tabs button[aria-pressed=true],.prism-project-view button[aria-pressed=true]";
+const pressControls = "[data-slot=button],.select-trigger,.command-trigger,.account-trigger,.header-docs,.inbox-bell,.space-selector summary,.ui-tab,.nav-item,.ph-enter-space,.node-detail-tabs button,.inbox-tabs button,.audit-action,.audit-rounds button,.account-sections button";
 type Capsule = ReturnType<typeof createPrismCapsule>;
 type Group = { selection?: Capsule; hover?: Capsule };
 
@@ -68,7 +69,7 @@ export function PrismInteractions() {
           state.selection?.destroy(); state.hover?.destroy(); states.delete(group);
           return;
         }
-        const selected = group.querySelector<HTMLElement>(".nav-item.active,.ui-tab[aria-selected=true],button[aria-current=page],.node-detail-tabs button[aria-selected=true],.inbox-tabs button[aria-pressed=true]");
+        const selected = group.querySelector<HTMLElement>(selectedControls);
         if (selected && optical()) {
           state.selection ??= createPrismCapsule(group, "prism-selection-capsule");
           state.selection.move(selected, moving());
@@ -123,7 +124,7 @@ export function PrismInteractions() {
       const item = target.closest<HTMLElement>(controls);
       const group = item?.closest<HTMLElement>("[data-prism-group]");
       states.forEach((state, parent) => { if (parent !== group) state.hover?.hide(); });
-      if (!item || !group || !moving() || !optical()) return;
+      if (!item || !group || !moving() || !optical() || item.matches(":disabled,[aria-disabled=true]") || item.closest("[inert]")) return;
       const state = states.get(group);
       if (!state) return;
       state.hover ??= createPrismCapsule(group, "prism-hover-capsule");

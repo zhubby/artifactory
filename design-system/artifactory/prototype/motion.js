@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖浏览器动画与可见性接口、用户偏好和页面 DOM。
- * [OUTPUT]: 导出材质增强、页面动效、弹层动效与位置快照。
+ * [OUTPUT]: 导出材质增强、连续选择背板、页面动效与位置快照。
  * [POS]: 连接页面与入口场景变化；功能层响应操作，内容入场后静止。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,6 +11,9 @@ const forcedColors = matchMedia('(forced-colors: active)');
 const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
 const surfaceSelector = '.sidebar,.topbar.glass,.search-trigger.glass,.topbar-utilities.glass,.toolbar-panel,.cl-toolbar,.liquid-lab-orb,[data-entry-glass],[data-entry-scene] .glass';
 const activeAnimations = new Map();
+const selectionGroups = '.nav-scroll,.tabs,.ep-view-switch,.entry-settings-nav,.df-inline-tabs';
+const selectionItem = '.nav-item.active,.tab[aria-selected=true],button[aria-pressed=true],button[aria-current=page]';
+const selectionSnapshots = new Map();
 const hoverGroups = '.nav-scroll,.tabs,.topbar-utilities';
 const hoverStates = new Map();
 const pressSelector = '.btn,.icon-button,.workspace-switch,.nav-item,.tab,.check-card,.select summary';
@@ -20,7 +23,7 @@ let pointerFrame = 0, pointerSample, pointerSurface;
 let dataObserver;
 
 function animate(element, keyframes, options, key = 'interaction') {
-    if (!element?.isConnected || document.hidden || reducedMotion.matches || !element.animate) return;
+    if (!element?.isConnected || document.hidden || reducedMotion.matches || document.documentElement.dataset.motion === 'off' || !element.animate) return;
     let running = activeAnimations.get(element);
     if (!running) activeAnimations.set(element, running = new Map());
     running.get(key)?.cancel();
@@ -172,36 +175,97 @@ export function captureMotion() {
     return {
         route: location.hash,
         page: !!document.querySelector('#main'),
-        nav: measure(document.querySelector('.nav-scroll .nav-item.active')),
-        tab: activeTab ? { label: activeTab.textContent, rect: measure(activeTab) } : null,
+        nav: measure(document.querySelector('.nav-scroll>.glass-nav-indicator') || document.querySelector('.nav-scroll .nav-item.active')),
+        tab: activeTab ? { label: activeTab.textContent, rect: measure(activeTab.parentElement.querySelector(':scope>.glass-tab-indicator') || activeTab) } : null,
         charts: [...document.querySelectorAll('.main svg.chart,.main svg.chart-svg')].map(el => el.getAttribute('aria-label')).join('|'),
         scrollY,
     };
 }
 function placeIndicator(parent, active, className, previous) {
-    if (!parent || !active) return;
-    parent.querySelector(`:scope > .${className}`)?.remove();
-    parent.style.position = 'relative';
+    if (!parent || !active || parent.closest('[inert]')) return;
+    const prior = parent.querySelector(`:scope > .${className}`);
+    const origin = measure(prior) || previous;
     const rect = active.getBoundingClientRect(), bounds = parent.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1 || bounds.width < 1) return;
-    const indicator = document.createElement('span');
+    const parentStyle = getComputedStyle(parent);
+    const scaleX = (parseFloat(parentStyle.width) || bounds.width) / bounds.width;
+    const scaleY = (parseFloat(parentStyle.height) || bounds.height) / bounds.height;
+    parent.style.position = parent.style.position || 'relative';
+    const indicator = prior || document.createElement('span');
     indicator.className = className;
     indicator.setAttribute('aria-hidden', 'true');
+    if (!prior) parent.prepend(indicator);
+    activeAnimations.get(indicator)?.get('indicator')?.cancel();
     Object.assign(indicator.style, {
-        left: `${rect.left - bounds.left + parent.scrollLeft}px`,
-        top: `${rect.top - bounds.top + parent.scrollTop}px`,
-        width: `${rect.width}px`, height: `${rect.height}px`,
+        left: `${(rect.left - bounds.left) * scaleX + parent.scrollLeft - parent.clientLeft}px`,
+        top: `${(rect.top - bounds.top) * scaleY + parent.scrollTop - parent.clientTop}px`,
+        width: `${rect.width * scaleX}px`, height: `${rect.height * scaleY}px`, transform: 'none',
     });
-    parent.prepend(indicator);
-    if (previous?.width > 0 && previous?.height > 0) {
-        const dx = previous.left - rect.left, dy = previous.top - rect.top;
-        if (Math.abs(dx) + Math.abs(dy) + Math.abs(previous.width - rect.width) < 1) return;
-        animate(indicator, [
-            { transform: `translate(${dx}px,${dy}px) scale(${previous.width / rect.width},${previous.height / rect.height})`, borderRadius: '18px' },
-            { transform: 'translate(0,0) scale(1.025,.985)', offset: .78 },
-            { transform: 'translate(0,0) scale(1,1)' },
-        ], { duration: 460, easing: ease }, 'indicator');
-    }
+    parent.dataset.selectionReady = '';
+    if (!origin?.width || !origin?.height || !materialEnabled()) return;
+    const dx = (origin.left - rect.left) * scaleX, dy = (origin.top - rect.top) * scaleY;
+    if (Math.abs(dx) + Math.abs(dy) + Math.abs(origin.width - rect.width) + Math.abs(origin.height - rect.height) < 1) return;
+    animate(indicator, [
+        { transform: `translate(${dx}px,${dy}px) scale(${origin.width / rect.width},${origin.height / rect.height})` },
+        { transform: 'translate(0,0) scale(1.018,.99)', offset: .8 },
+        { transform: 'none' },
+    ], { duration: 420, easing: ease }, 'indicator');
+}
+function rememberSelections() {
+    selectionSnapshots.clear();
+    document.querySelectorAll(selectionGroups).forEach((group, i) => {
+        const item = group.querySelector(selectionItem);
+        const indicator = group.querySelector(':scope>.glass-nav-indicator,:scope>.glass-tab-indicator');
+        if (item) selectionSnapshots.set(`${group.className}:${i}`, measure(indicator || item));
+    });
+}
+function placeSelections(previous = null) {
+    document.querySelectorAll(selectionGroups).forEach((group, i) => {
+        if (group.closest('.component-library')) return;
+        const active = group.querySelector(selectionItem);
+        const nav = group.matches('.nav-scroll');
+        const origin = selectionSnapshots.get(`${group.className}:${i}`) || (nav ? previous?.nav : group.matches('.tabs') && group === document.querySelector('.tabs') ? previous?.tab?.rect : null);
+        placeIndicator(group, active, nav ? 'glass-nav-indicator' : 'glass-tab-indicator', origin);
+    });
+    selectionSnapshots.clear();
+}
+/* --- 展厅复用同一动画调度；只移动玻璃背板，业务文字不缩放 --- */
+export function mountSelectionMotion(root, signal) {
+    const selector = '.cn-segment,.cd-tabs,.cd-segmented,.cd-pagination,.cd-vertical,.cl-density,.cl-categories,.cn-time>div';
+    const selected = '[aria-selected=true],[aria-pressed=true],[aria-current=page]';
+    const prepared = new Map();
+    let frame = 0;
+    const sync = () => {
+        frame = 0;
+        prepared.forEach((item, group) => { if (!group.isConnected) { activeAnimations.get(item)?.get('indicator')?.cancel();item.remove();prepared.delete(group);resize.unobserve(group); } });
+        root.querySelectorAll(selector).forEach(group => {
+            const control = group.querySelector(selected);
+            if (!control || group.closest('[hidden],[inert]')) return;
+            placeIndicator(group, control, 'glass-choice-indicator');
+            const item = group.querySelector(':scope>.glass-choice-indicator');
+            if (item && !prepared.has(group)) { prepared.set(group, item); resize.observe(group); }
+        });
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(sync); };
+    const resize = new ResizeObserver(schedule);
+    const observer = new MutationObserver(records => {
+        if (records.some(r => r.type === 'attributes' || [...r.addedNodes,...r.removedNodes].some(n => n instanceof Element && !n.matches('.glass-choice-indicator')))) schedule();
+    });
+    observer.observe(root, { subtree:true, childList:true, attributes:true, attributeFilter:['aria-selected','aria-pressed','aria-current','hidden','open','data-density'] });
+    const stop = () => {
+        cancelAnimationFrame(frame); frame = 0;
+        prepared.forEach(item => activeAnimations.get(item)?.get('indicator')?.cancel());
+        schedule();
+    };
+    const preferences = new MutationObserver(stop);
+    preferences.observe(document.documentElement,{attributes:true,attributeFilter:['data-motion','data-transparency','data-contrast']});
+    reducedMotion.addEventListener('change',stop,{signal});
+    reducedTransparency.addEventListener('change',stop,{signal});
+    increasedContrast.addEventListener('change',stop,{signal});
+    forcedColors.addEventListener('change',stop,{signal});
+    document.addEventListener('visibilitychange',stop,{signal});
+    signal.addEventListener('abort',()=>{cancelAnimationFrame(frame);observer.disconnect();preferences.disconnect();resize.disconnect();prepared.forEach((item,group)=>{activeAnimations.get(item)?.get('indicator')?.cancel();item.remove();delete group.dataset.selectionReady;});prepared.clear();},{once:true});
+    sync();
 }
 function revealPage() {
     const main = document.querySelector('.main');
@@ -269,10 +333,9 @@ export function enhanceMotion(previous = null, routeEntry = false) {
     document.querySelectorAll(surfaceSelector).forEach(addReflection);
     document.querySelectorAll('.btn,.icon-button,.workspace-switch,.select summary').forEach(el => el.classList.add('liquid-control'));
     document.querySelectorAll('.page-actions>.btn.primary,.optics-lens').forEach(addRim);
-    placeIndicator(document.querySelector('.nav-scroll'), document.querySelector('.nav-scroll .nav-item.active'), 'glass-nav-indicator', previous?.nav);
+    placeSelections(previous);
     const tabs = document.querySelector('.tabs');
     const tab = tabs?.querySelector('[aria-selected=true]');
-    placeIndicator(tabs, tab, 'glass-tab-indicator', previous?.tab?.rect);
     const tabChanged = previous?.tab && tab && previous.tab.label !== tab.textContent;
     if (routeEntry) revealPage();
     else if (tabChanged) {
@@ -287,6 +350,7 @@ export function enterOverlay() {
     document.querySelectorAll('.dialog').forEach(addReflection);
     const dialog = document.querySelector('.dialog');
     if (!dialog) return;
+    placeSelections();
     const origin = measure(dialog);
     const prior = enterOverlay.previous;
     const bodyOnly = prior && prior.title === dialog.querySelector('h2')?.textContent;
@@ -360,6 +424,7 @@ function ripple(control, clientX, clientY) {
 }
 function pressControl(control, clientX, clientY) {
     ripple(control, clientX, clientY);
+    if (control.closest(selectionGroups + ',.cn-segment,.cd-tabs,.cd-segmented,.cd-pagination,.cd-vertical,.cl-density,.cl-categories,.cn-time,.cn-menu,.cn-combo-list,.cd-command-list,.cd-tree')) return;
     animate(control, [
         { transform: 'scale(1)' },
         { transform: 'scale(.965,.94)', offset: .24 },
@@ -370,6 +435,7 @@ function pressControl(control, clientX, clientY) {
 document.addEventListener('pointerdown', e => {
     const control = e.target.closest(pressSelector);
     lastInteraction = control || e.target;
+    rememberSelections();
     if (!control || control.disabled || e.button !== 0 || control.closest('[inert]')) return;
     pressControl(control, e.clientX, e.clientY);
 }, { passive: true });
@@ -378,6 +444,7 @@ document.addEventListener('keydown', e => {
     const control = e.target.closest(pressSelector);
     if (!control || control.disabled || control.closest('[inert]')) return;
     lastInteraction = control;
+    rememberSelections();
     const rect = control.getBoundingClientRect();
     pressControl(control, rect.left + rect.width / 2, rect.top + rect.height / 2);
 });
@@ -426,16 +493,16 @@ function refreshIndicators() {
     resizeFrame = requestAnimationFrame(() => {
         resizeFrame = 0;
         clearHoverPreviews();
-        placeIndicator(document.querySelector('.nav-scroll'), document.querySelector('.nav-scroll .nav-item.active'), 'glass-nav-indicator');
-        placeIndicator(document.querySelector('.tabs'), document.querySelector('.tabs [aria-selected=true]'), 'glass-tab-indicator');
+        placeSelections();
     });
 }
 window.addEventListener('resize', refreshIndicators, { passive: true });
 window.addEventListener('blur', stopMotion);
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopMotion(); });
 document.addEventListener('change', e => {
-    const card = e.target.closest('.check-card,.switch');
-    if (card) animate(card, [{ transform: 'scale(.975)' }, { transform: 'scale(1)' }], { duration: 300, easing: spring }, 'select');
+    const field = e.target;
+    if (forcedColors.matches || !field.matches('input[type=checkbox],input[type=radio]') || field.disabled || field.closest('[inert]')) return;
+    if (!field.closest('.cn-switch,.switch')) animate(field, [{ scale:'.84' }, { scale:'1.08',offset:.65 }, { scale:'1' }], { duration:260,easing:ease }, 'select');
 });
 document.addEventListener('toggle', e => {
     if (!e.target.matches?.('.select[open]')) return;
@@ -455,4 +522,4 @@ reducedMotion.addEventListener('change', stopMotion);
 reducedTransparency.addEventListener('change', stopMotion);
 increasedContrast.addEventListener('change', stopMotion);
 forcedColors.addEventListener('change', stopMotion);
-new MutationObserver(() => { if (!materialEnabled()) stopMotion(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-transparency','data-contrast'] });
+new MutationObserver(() => { if (!materialEnabled() || document.documentElement.dataset.motion === 'off') stopMotion(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion','data-transparency','data-contrast'] });

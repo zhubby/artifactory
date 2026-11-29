@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 MASTER.md 的 Apple 材质分层、主题与排版定义。
- * [OUTPUT]: 提供明暗主题语义变量与玻璃材质。
+ * [OUTPUT]: 提供明暗主题语义变量、玻璃材质与输入聚焦材质。
  * [POS]: 原型样式基础；所有页面继承同一变量。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -36,6 +36,10 @@
  --glass-top:rgba(255,255,255,.86);
  --glass-bottom:rgba(247,249,252,.76);
  --glass-inset:rgba(255,255,255,.95);
+ --input-glass-top:rgba(255,255,255,.86);
+ --input-glass-bottom:rgba(224,237,255,.62);
+ --input-glass-light:rgba(255,255,255,.95);
+ --input-glass-shadow:inset 0 1px 1px rgba(255,255,255,.98),inset 0 -1px 2px rgba(118,158,218,.20),0 8px 22px -12px rgba(36,66,117,.38),0 3px 8px -5px rgba(36,66,117,.24);
  --shadow:0 20px 52px -28px rgba(34,57,102,.30),0 6px 16px -10px rgba(34,57,102,.16);
  --shadow-high:0 32px 90px -28px rgba(29,46,83,.38);
  --radius:30px;
@@ -96,6 +100,10 @@
  --glass-top:rgba(42,49,61,.92);
  --glass-bottom:rgba(31,38,50,.86);
  --glass-inset:rgba(255,255,255,.26);
+ --input-glass-top:rgba(69,89,119,.84);
+ --input-glass-bottom:rgba(31,48,74,.66);
+ --input-glass-light:rgba(219,237,255,.32);
+ --input-glass-shadow:inset 0 1px 1px rgba(225,241,255,.60),inset 0 -1px 2px rgba(148,187,247,.18),0 8px 22px -12px rgba(0,0,0,.70),0 3px 8px -5px rgba(0,0,0,.54);
  --shadow:0 20px 52px -28px rgba(0,0,0,.65),0 6px 16px -10px rgba(0,0,0,.5);
  --shadow-high:0 32px 90px -28px rgba(0,0,0,.75);
  --log-bg:#0b1321;

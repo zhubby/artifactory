@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 Prism 材质变量、交互坐标、Radix 状态与弹簧装饰层。
+ * [INPUT]: 依赖卡片材质插槽、交互坐标、Radix 状态与弹簧装饰层。
  * [OUTPUT]: 提供随指针折光、弹性选择、卡片浮起轻摇与浮层展开。
  * [POS]: 业务布局后的动态层；卡片独立平移和旋转，不改变文档流。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -85,15 +85,15 @@
 :is(.wizard-choice[data-selected=true],.audit-rounds > button[aria-pressed=true],:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label:has(input:checked)) { border-color: var(--border); }
 :is(.audit-action,.build-plan-nav-item)[aria-pressed=true] { border-color: transparent; }
 :is(.wizard-choice[data-selected=true]:not([data-disabled=true]),.audit-rounds > button[aria-pressed=true],.audit-action[aria-pressed=true],.build-plan-nav-item[aria-pressed=true],.build-detail .target-button.selected,.build-process-stage[aria-pressed=true],:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label:has(input:checked):not(:has(input:disabled))):not(:disabled,[aria-disabled=true]) {
-  background: linear-gradient(145deg,var(--pearl-top),var(--primary-soft));
-  box-shadow: inset 0 1px 1px var(--glass-inset),0 10px 24px -15px var(--glass-contact),0 5px 14px -12px var(--primary);
+  background: var(--prism-card-selected-surface,linear-gradient(145deg,var(--pearl-top),var(--primary-soft)));
+  box-shadow: var(--prism-card-selected-shadow,inset 0 1px 1px var(--glass-inset),0 10px 24px -15px var(--glass-contact),0 5px 14px -12px var(--primary));
   translate: 0 -3px;
   animation: prism-card-float 6s 320ms ease-in-out infinite var(--prism-card-play-state,running);
 }
 @media (hover:hover) and (pointer:fine) {
   :is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card):hover {
-    border-color: var(--border);
-    box-shadow: var(--content-shadow),0 20px 36px -24px var(--glass-contact),0 8px 20px -18px var(--primary);
+    border-color: var(--prism-card-edge,var(--border));
+    box-shadow: var(--prism-card-hover-shadow,var(--content-shadow),0 20px 36px -24px var(--glass-contact),0 8px 20px -18px var(--primary));
     translate: 0 -3px;
     animation: prism-card-float 6s 320ms ease-in-out infinite var(--prism-card-play-state,running);
   }

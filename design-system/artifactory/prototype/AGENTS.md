@@ -2,19 +2,21 @@
 > L2 | Parent: ../AGENTS.md
 
 index.html: 提供应用容器、可访问入口与本地资源加载。
-tokens.css: 定义标准内容、Regular主题与64px顶栏变量。
+tokens.css: 定义标准内容、输入聚焦玻璃、Regular主题与64px顶栏变量。
 styles.css: 实现236px导航、64px顶栏、页面与响应式布局。
 flows.css: 定义交付正文、珠光选中卡片、执行阅读与发布状态。
 audit.css: 定义浮动选中轮次、玻璃筛选与稳定证据阅读面。
 admin.css: 呈现设备目录、侧面板、资源图表与节点池。
 liquid.css: 定义导航光学、裁切流光、卡片接触阴影与辅助偏好。
-motion.js: 驱动分组入场、视口绘图、悬停流动与弹性按压。
-motion.css: 定义卡片浮起与左右轻摇、波纹裁切和无障碍降级。
+motion.js: 共用动画调度，驱动连续选择背板、分组入场与弹性按压。
+motion.css: 定义交互卡片玻璃外壳、浮起轻摇、波纹裁切和辅助偏好降级。
+input-focus.css: 统一字段与组合输入的玻璃聚焦和辅助偏好实体焦点。
+selection.css: 连续选择玻璃背板、勾选确认、开关弹性与实体降级。
 catalog.js: 组合 120 项组件目录、分类、搜索与交互生命周期。
 catalog.css: 定义组件目录与标本容器的公共布局。
-catalog-optics.js: 标注展厅功能材质，驱动可中断反光与按压。
+catalog-optics.js: 标注展厅材质，接入共享选择调度与可中断反光。
 catalog-optics.css: 定义展厅材质变量、标本层级与辅助偏好。
-catalog-inputs.js: 定义操作、表单、选择与文件组件标本。
+catalog-inputs.js: 定义操作、表单、选择与文件标本，保留下拉当前选项。
 catalog-inputs.css: 呈现输入组件的状态与材质。
 catalog-data.js: 定义导航、数据、图形与内容组件标本。
 catalog-data.css: 呈现数据组件的布局与状态。

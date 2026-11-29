@@ -1,0 +1,69 @@
+/**
+ * [INPUT]: 依赖字段玻璃变量、原生编辑状态与组合搜索外壳。
+ * [OUTPUT]: 提供无彩色描边的玻璃焦点与辅助偏好实体焦点。
+ * [POS]: 卡片材质之后的字段层；不覆盖选择器和终端输入。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+/* --- 编辑焦点改变材质，不移动字段或缩放文字 --- */
+:is(input.input,textarea.input):enabled:not(:disabled,[readonly],[type=file],[type=color],[type=range],[type=checkbox],[type=radio],[type=hidden],[type=button],[type=submit],[type=reset],[type=image]),
+:is(.workspace-filter,.audit-search,.prism-hall .ph-search,.space-search,.command-input) {
+  --input-focus-surface: radial-gradient(ellipse at 20% 0%,var(--glass-reflection),transparent 68%),linear-gradient(145deg,var(--input-focus-top),var(--input-focus-bottom));
+  transition: background-color var(--motion-normal) var(--ease),border-color var(--motion-normal) var(--ease),box-shadow var(--motion-normal) var(--ease);
+}
+:is(input.input,textarea.input):enabled:not(:disabled,[readonly],[type=file],[type=color],[type=range],[type=checkbox],[type=radio],[type=hidden],[type=button],[type=submit],[type=reset],[type=image]):focus,
+:is(.workspace-filter,.audit-search,.prism-hall .ph-search,.space-search,.command-input):has(input:not(:disabled,[readonly]):focus) {
+  outline: none;
+  border-color: var(--input-focus-edge,var(--glass-edge));
+  background: var(--input-focus-surface);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
+  backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
+  box-shadow: var(--input-focus-shadow);
+}
+/* --- 搜索只在共享外壳绘制一次材质 --- */
+.prism-auth-input-wrap > svg,.password-input-lock { z-index: 1; }
+:is(.space-search,.command-input) { border-radius: var(--radius-input); }
+:is(.workspace-filter,.audit-search,.prism-hall .ph-search,.space-search,.command-input) input:focus {
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* --- 错误与只读有独立语义，不由焦点取消 --- */
+:is(input.input,textarea.input)[aria-invalid=true] { --input-focus-edge: var(--destructive); border-color: var(--destructive); }
+:is(input.input,textarea.input)[readonly]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* --- 辅助偏好用实体焦点替代光学层 --- */
+:root:is([data-transparency=reduce],[data-contrast=more]) :is(input.input,textarea.input):enabled:not(:disabled,[readonly],[type=file],[type=color],[type=range],[type=checkbox],[type=radio],[type=hidden],[type=button],[type=submit],[type=reset],[type=image]):focus,
+:root:is([data-transparency=reduce],[data-contrast=more]) :is(.workspace-filter,.audit-search,.prism-hall .ph-search,.space-search,.command-input):has(input:not(:disabled,[readonly]):focus) {
+  background: var(--card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  border-color: var(--input-focus-edge,var(--control-border));
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more) {
+  :is(input.input,textarea.input):enabled:not(:disabled,[readonly],[type=file],[type=color],[type=range],[type=checkbox],[type=radio],[type=hidden],[type=button],[type=submit],[type=reset],[type=image]):focus,
+  :is(.workspace-filter,.audit-search,.prism-hall .ph-search,.space-search,.command-input):has(input:not(:disabled,[readonly]):focus) {
+    background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
+    border-color: var(--input-focus-edge,var(--control-border)); outline: 2px solid var(--ring); outline-offset: 2px;
+  }
+}
+@supports not ((backdrop-filter:blur(10px)) or (-webkit-backdrop-filter:blur(10px))) {
+  :is(input.input,textarea.input):enabled:not(:disabled,[readonly],[type=file],[type=color],[type=range],[type=checkbox],[type=radio],[type=hidden],[type=button],[type=submit],[type=reset],[type=image]):focus,
+  :is(.workspace-filter,.audit-search,.prism-hall .ph-search,.space-search,.command-input):has(input:not(:disabled,[readonly]):focus) {
+    background: var(--card); outline: 2px solid var(--ring); outline-offset: 2px;
+  }
+}
+@media (forced-colors:active) {
+  :is(input.input,textarea.input):enabled:not(:disabled,[readonly],[type=file],[type=color],[type=range],[type=checkbox],[type=radio],[type=hidden],[type=button],[type=submit],[type=reset],[type=image]):focus,
+  :is(.workspace-filter,.audit-search,.prism-hall .ph-search,.space-search,.command-input):has(input:not(:disabled,[readonly]):focus) {
+    background: Canvas !important; color: CanvasText; border-color: CanvasText !important;
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important;
+    outline: 2px solid Highlight !important; outline-offset: 2px;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  :is(input.input,textarea.input),:is(.workspace-filter,.audit-search,.prism-hall .ph-search,.space-search,.command-input) { transition: none; }
+}
