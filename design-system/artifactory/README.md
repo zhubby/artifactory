@@ -49,7 +49,7 @@ http://127.0.0.1:4173/design-system/artifactory/prototype/
 | [LIQUID-GLASS-REFERENCE.md](LIQUID-GLASS-REFERENCE.md) | 外部玻璃设计研究、来源与吸收边界 |
 | [artifactory-prism.zip](artifactory-prism.zip) | 完整规范、原型源码、本地资源与截图 |
 
-2026-11-29卡片材质、输入焦点与选择反馈按Prism 1.5.2同步。当前源码修改尚未提交或部署。实际验收范围以 PAGE-REVIEW 为准。
+2026-11-29卡片材质、输入焦点与选择反馈按Prism 1.5.2同步。源码已在dc77655提交并部署至Kubernetes revision 52。实际验收范围以 PAGE-REVIEW 与 docs/releases/2026-11-29-prism-refinements-kubernetes.md 为准。
 
 ## 材质语言
 

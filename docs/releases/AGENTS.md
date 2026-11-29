@@ -8,6 +8,7 @@
 2026-11-28-page-polish-kubernetes.md: 记录页面打磨、AI审计Web镜像与真实宽窄屏验收。
 2026-11-28-final-page-polish-kubernetes.md: 记录凭据、升级历史和邀请修复的重新部署及真实验收。
 2026-11-28-card-sway-kubernetes.md: 记录卡片浮起轻摇、滚动余量修复与Web部署验收。
+2026-11-29-prism-refinements-kubernetes.md: 记录卡片、字段与选择反馈的固定镜像、单组件部署和视觉复核边界。
 0.2.0-kubernetes-trial.md: 记录受限命名空间和三个 Control 副本的首次部署。
 2026-11-15-multitenancy-kubernetes.md: 记录多租户迁移、权限和现场验收。
 2026-11-15-readable-routes-kubernetes.md: 记录可读路由升级和入口验证。
