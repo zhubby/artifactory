@@ -20,12 +20,12 @@ test("keyboard quick navigation searches authorized projects and restores focus 
   await expect(page.getByRole("option").filter({ hasText: "Desktop Client" }).first()).toBeVisible();
   await search.fill("not-an-accessible-project");
   await expect(page.getByRole("option")).toHaveCount(0);
-  await search.fill("构建节点");
+  await search.fill("原生节点");
   await expect(page.getByRole("option")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
   await trigger.click();
-  await search.fill("构建节点");
+  await search.fill("原生节点");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(tenantURL("/nodes"));
   expect(events.writes).toEqual([]);

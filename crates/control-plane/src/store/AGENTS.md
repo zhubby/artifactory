@@ -50,7 +50,7 @@ ota_import_tests.rs: 验证预授权发行导入和手动升级接受共用租�
 performance.rs: 验证存储查询预算和响应规模。
 execution_fences.rs: 以真实事件、心跳与取消事务验证节点锁等待及权限租约拒绝。
 
-images.rs: 保存执行隔离候选与失败类型，约束已发布版本的外仓分发。
+images.rs: 保存执行与隔离候选，按租户和项目权限分页读取镜像执行。
 registry_guard.rs: 领取递增发布租约，按冻结仓库、版本和摘要图授权正式 Manifest。
 
 planning_bridge_tests.rs: 提供隔离夹具，验证真实 outbox 统计、取消围栏和回执幂等。

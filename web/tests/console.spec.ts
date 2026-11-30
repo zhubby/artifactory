@@ -231,7 +231,7 @@ test("real console, native logs, artifact download and immutable release", async
   });
   for (const [route, title] of [
     [`projects/${evidence.project_slug}/builds`, "构建记录"],
-    ["nodes", "构建节点"],
+    ["nodes", "原生节点"],
     [`projects/${evidence.project_slug}/artifacts`, "制品"],
     [`projects/${evidence.project_slug}/releases`, "Release 版本"],
     ["settings", "基本信息"],
@@ -320,9 +320,9 @@ test("dialogs are keyboard accessible and mobile navigation works", async ({
     await expect(
       page.getByRole("button", { name: "关闭导航", exact: true }),
     ).toBeVisible();
-    await page.getByRole("link", { name: "构建节点", exact: true }).click();
+    await page.getByRole("link", { name: "原生节点", exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: "构建节点", exact: true }),
+      page.getByRole("heading", { name: "原生节点", exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "关闭导航", exact: true }),
@@ -370,7 +370,7 @@ test("readonly identity cannot trigger builds or modify nodes", async ({
   ).toHaveCount(0);
   await page.goto(tenantURL("/nodes"));
   await expect(
-    page.getByRole("heading", { name: "构建节点", exact: true }),
+    page.getByRole("heading", { name: "原生节点", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "接入节点" })).toHaveCount(0);
 });

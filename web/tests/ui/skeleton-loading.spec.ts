@@ -19,7 +19,7 @@ test("node reads show a skeleton without visible reading text and settle on fail
   const content = page.locator("#workspace-content");
   const skeleton = content.locator(".loading-state");
   try {
-    await expect(content.getByRole("heading", { name: "构建节点", exact: true, level: 1 })).toBeVisible();
+    await expect(content.getByRole("heading", { name: "原生节点", exact: true, level: 1 })).toBeVisible();
     await expect(skeleton).toHaveAttribute("aria-busy", "true");
     await expect(skeleton).toBeVisible();
     expect(await skeleton.evaluate(node => Array.from(node.childNodes)

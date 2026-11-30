@@ -76,7 +76,7 @@ for (const locale of ["zh-CN", "en"] as const)
           ),
           "1.2.0-internal",
         ],
-        ["devices", tenantURL("/nodes"), en ? "Build nodes" : "构建节点"],
+        ["devices", tenantURL("/nodes"), en ? "Native nodes" : "原生节点"],
         [
           "tenant-management",
           tenantURL("/settings"),

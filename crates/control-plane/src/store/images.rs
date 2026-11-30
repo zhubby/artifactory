@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖业务构建任务、租户授权和加密任务材料。
-//! [OUTPUT]: 保存隔离候选、CR UID 与失败分类；外仓仅分发固定版本。
+//! [OUTPUT]: 保存隔离候选、CR UID 与失败分类，分页读取租户镜像执行。
 //! [POS]: Control 是成功写入者；网络校验在事务外完成。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -10,7 +10,8 @@ use crate::{
 use anyhow::ensure;
 use artifactory_database::{params, sql};
 use artifactory_image_protocol::{ImageSpec, PlatformResult, Report};
-use serde::Deserialize;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -41,6 +42,42 @@ pub struct ImageExecution {
     #[serde(default)]
     pub task_timeout_seconds: u32,
 }
+
+#[derive(Debug, Deserialize, Serialize)]
+pub(crate) struct ImageBuilderExecution {
+    pub id: Uuid,
+    #[serde(skip_serializing)]
+    pub tenant_id: Uuid,
+    #[serde(skip_serializing)]
+    pub project_id: Uuid,
+    #[serde(skip_serializing)]
+    pub image_build_uid: Option<String>,
+    pub image_name: String,
+    pub project_name: String,
+    pub project_slug: String,
+    pub release_id: Uuid,
+    pub build_number: i64,
+    pub operation: String,
+    pub pool: String,
+    pub platforms: Vec<String>,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+const IMAGE_BUILDER_PAGE_SIZE: i64 = 20;
+
+fn image_builder_cursor(raw: &str) -> Result<(DateTime<Utc>, Uuid)> {
+    let cursor = raw.split_once('|').and_then(|(time, id)| {
+        let at = DateTime::parse_from_rfc3339(time).ok()?.with_timezone(&Utc);
+        // PostgreSQL stores microseconds. Reject cursors outside the range of API timestamps.
+        if !(1..=9999).contains(&chrono::Datelike::year(&at)) {
+            return None;
+        }
+        Some((at, Uuid::parse_str(id).ok()?))
+    });
+    cursor.ok_or_else(|| ApiError::BadRequest("invalid image builder cursor".into()))
+}
+
 #[derive(Debug, PartialEq, Eq)]
 /// 成功只回收材料；失败和取消主动终止残留任务。
 pub enum ImageStop {
@@ -51,6 +88,61 @@ const ROW: &str = "SELECT to_jsonb(e)||jsonb_build_object('timeout_seconds',grea
 // 构建锁先于执行锁，顺序与取消、重试一致。
 const LIVE: &str = "SELECT e.id FROM image_executions e JOIN jobs j ON j.id=e.job_id JOIN builds b ON b.id=j.build_id JOIN projects p ON p.id=e.project_id JOIN tenants t ON t.id=e.tenant_id WHERE e.id=$1 AND e.status IN ('preparing','running') AND NOT e.cancel_requested AND NOT b.cancel_requested AND e.deadline_at>clock_timestamp() AND b.source_manifest_id=e.source_manifest_id AND j.plan_revision_id IS NOT DISTINCT FROM e.plan_revision_id AND p.status IN ('active','draining') AND t.status IN ('active','draining') AND (e.operation='publish' OR j.status IN ('leased','running'))";
 impl ControlStore {
+    pub(crate) async fn image_builders(
+        &self,
+        before: Option<&str>,
+    ) -> Result<(Vec<ImageBuilderExecution>, Option<String>)> {
+        let tenant = self.tenant()?;
+        let auth = self.scope.as_ref().ok_or(ApiError::TenantRequired)?;
+        let projects: Vec<Uuid> = self
+            .scoped_projects()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|project| auth.project(*project, "read").is_ok())
+            .collect();
+        let (created_at, id) = before.map(image_builder_cursor).transpose()?.unzip();
+        if projects.is_empty() {
+            return Ok((Vec::new(), None));
+        }
+        let values: Vec<Value> = sql::scalars(
+            &mut self.pool.clone(),
+            r#"SELECT jsonb_build_object(
+                'id', e.id, 'tenant_id', e.tenant_id, 'project_id', e.project_id,
+                'image_build_uid', e.image_build_uid, 'project_name', p.name, 'project_slug', p.slug,
+                'release_id', b.release_id, 'build_number', b.number, 'operation', e.operation,
+                'image_name', e.spec->>'name',
+                'pool', COALESCE(e.spec->>'pool', $6::text),
+                'platforms', COALESCE(e.spec->'platforms', $7::jsonb),
+                'status', e.status, 'created_at', e.created_at
+            )
+            FROM image_executions e
+            JOIN projects p ON (p.id, p.tenant_id) = (e.project_id, e.tenant_id)
+            JOIN jobs j ON (j.id, j.tenant_id) = (e.job_id, e.tenant_id)
+            JOIN builds b ON (b.id, b.tenant_id, b.project_id) = (j.build_id, e.tenant_id, e.project_id)
+            WHERE e.tenant_id = $1 AND e.project_id = ANY($2)
+                AND ($3::timestamptz IS NULL OR (e.created_at, e.id) < ($3, $4::uuid))
+            ORDER BY e.created_at DESC, e.id DESC LIMIT $5"#,
+            params![
+                tenant, projects, created_at, id, IMAGE_BUILDER_PAGE_SIZE + 1,
+                artifactory_image_protocol::DEFAULT_BUILDER_POOL,
+                json!(artifactory_image_protocol::SUPPORTED_PLATFORMS)
+            ],
+        )
+        .await?;
+        let mut items = values
+            .into_iter()
+            .map(serde_json::from_value::<ImageBuilderExecution>)
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(anyhow::Error::from)?;
+        let more = items.len() > IMAGE_BUILDER_PAGE_SIZE as usize;
+        items.truncate(IMAGE_BUILDER_PAGE_SIZE as usize);
+        let next = items
+            .last()
+            .filter(|_| more)
+            .map(|item| format!("{}|{}", item.created_at.to_rfc3339(), item.id));
+        Ok((items, next))
+    }
+
     pub(crate) async fn build_release(&self, build: Uuid) -> anyhow::Result<Uuid> {
         Ok(sql::scalar(
             &mut self.pool.clone(),

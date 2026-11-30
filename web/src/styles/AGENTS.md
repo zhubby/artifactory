@@ -28,7 +28,7 @@ prism-projects.css: 项目目录焦点、Standard 卡片、Regular 工具组与�
 prism-settings.css: 设置与账户的稳定阅读面、浮动选项余量、模型分组、成员对齐与完整身份展开。
 prism-workspace.css: 悬浮侧栏、连续顶栏、手机44px工具、账户和设置的响应式布局。
 wizard.css: 定义四步弹窗、平台禁选卡片与固定操作的响应式布局。
-workspace.css: 连接共享顶栏工具、账户插槽与侧栏骨架，手机触控至少 44px。
+workspace.css: 连接共享顶栏工具、账户插槽与侧栏骨架，设置正文沿用主内容区宽度。
 
 notification-center.css: 定义顶栏未读数、名称旁星标、单行筛选和通知抽屉。
 

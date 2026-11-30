@@ -1,8 +1,156 @@
 //! [INPUT]: 依赖真实PostgreSQL、租户会话和跨租户资源引用。
-//! [OUTPUT]: 验证历史、制品、流与源码计划引用的租户隔离。
+//! [OUTPUT]: 验证镜像构建器、历史、制品与源码计划引用的租户隔离。
 //! [POS]: 租户验收中的对象访问隔离回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
+
+async fn image_builder_executions(db: &Database, project: Uuid, count: i32) {
+    let source = Uuid::new_v4();
+    db.source(project, source).await;
+    sql::execute(
+        &mut db.pool.clone(),
+        r#"WITH r AS (
+            INSERT INTO releases(id,project_id,version) VALUES (gen_random_uuid(),$1,'1.0.0')
+            RETURNING id,version
+        ), b AS (
+            INSERT INTO builds(id,project_id,requested_ref,source_repository_url,release_id,release_version)
+            SELECT gen_random_uuid(),$1,'main','https://example.com/image.git',r.id,r.version FROM r
+            RETURNING id
+        ), j AS (
+            INSERT INTO jobs(id,build_id,target,target_config)
+            SELECT gen_random_uuid(),id,'app','{}' FROM b RETURNING id,tenant_id
+        )
+        INSERT INTO image_executions(id,tenant_id,project_id,job_id,source_manifest_id,operation,status,
+            build_token_hash,publish_token_hash,task_envelope,spec,candidate_repository,destination_repository,tags,deadline_at)
+        SELECT gen_random_uuid(),j.tenant_id,$1,j.id,$2,
+            CASE WHEN n % 2 = 0 THEN 'build' ELSE 'publish' END,
+            'succeeded','private-build','private-publish','private-task',
+            '{"name":"app","pool":"image-pool","platforms":["linux/arm64"],"secrets":{"fixture":"private-ref"}}',
+            'candidate','destination','{}',now() FROM j CROSS JOIN generate_series(1,$3::int) n"#,
+        params![project, source, count],
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
+async fn image_builders_scope_and_paginate_durable_execution_history() {
+    let db = Database::new().await;
+    let (owner_id, owner) = account(&db, "image-owner", "viewer").await;
+    let (member_id, member) = account(&db, "image-member", "viewer").await;
+    let (_, outsider) = account(&db, "image-outsider", "viewer").await;
+    let a = tenant(&db, &owner, "Alpha images").await;
+    let b = tenant(&db, &outsider, "Beta images").await;
+    let visible = project(&db, &owner, a, "Visible images").await;
+    let hidden = project(&db, &owner, a, "Hidden images").await;
+    let foreign = project(&db, &outsider, b, "Foreign images").await;
+    sql::execute(
+        &mut db.pool.clone(),
+        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'member')",
+        params![a, member_id],
+    )
+    .await
+    .unwrap();
+    sql::execute(
+        &mut db.pool.clone(),
+        "INSERT INTO project_members(tenant_id,project_id,user_id,role) VALUES($1,$2,$3,'viewer')",
+        params![a, visible, member_id],
+    )
+    .await
+    .unwrap();
+    image_builder_executions(&db, visible, 22).await;
+    image_builder_executions(&db, hidden, 1).await;
+    image_builder_executions(&db, foreign, 1).await;
+
+    let (status, first) = request(&db, &member, Some(a), "GET", "/image-builders", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let first_items = first["items"].as_array().unwrap();
+    assert_eq!(first_items.len(), 20);
+    let cursor = first["next_before"].as_str().unwrap();
+    let boundary: Uuid = first_items.last().unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    sql::execute(
+        &mut db.pool.clone(),
+        "DELETE FROM image_executions WHERE id=$1",
+        params![boundary],
+    )
+    .await
+    .unwrap();
+    let path = format!(
+        "/image-builders?{}",
+        url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("before", cursor)
+            .finish()
+    );
+    let (status, second) = request(&db, &member, Some(a), "GET", &path, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    let second_items = second["items"].as_array().unwrap();
+    assert_eq!(second_items.len(), 2);
+    assert!(second["next_before"].is_null());
+    for item in first_items.iter().chain(second_items) {
+        assert_eq!(item["project_name"], "Visible images");
+        assert_eq!(item["image_name"], "app");
+        assert_eq!(item["pool"], "image-pool");
+        assert_eq!(item["platforms"], json!(["linux/arm64"]));
+        assert_eq!(item["status"], "succeeded");
+        assert_eq!(item["build_number"], 1);
+        assert!(item.get("tenant_id").is_none());
+        assert!(item.get("image_build_uid").is_none());
+        assert!(!item.to_string().contains("private-"));
+    }
+    let ids: std::collections::BTreeSet<_> = first_items
+        .iter()
+        .chain(second_items)
+        .map(|item| item["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 22);
+
+    assert_eq!(
+        request(&db, &member, Some(b), "GET", &path, json!({}))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        request(
+            &db,
+            &member,
+            Some(a),
+            "GET",
+            "/image-builders?before=invalid",
+            json!({})
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    let token = "image-build-only-token";
+    sql::execute(&mut db.pool.clone(),
+        "INSERT INTO api_tokens(id,user_id,tenant_id,name,token_hash,project_ids,scopes,expires_at) VALUES(gen_random_uuid(),$1,$2,'Writer',$3,$4,ARRAY['build'],now()+interval '1 hour')",
+        params![owner_id, a, crypto::hash(token), vec![visible]],
+    ).await.unwrap();
+    let response = api::router(db.state.clone())
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/image-builders")
+                .header("authorization", format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), 65536)
+        .await
+        .unwrap();
+    let page: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(page["items"], json!([]));
+    db.close().await;
+}
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]

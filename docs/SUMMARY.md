@@ -125,6 +125,7 @@
 
 - [Artifactory 0.2.0](releases/0.2.0.md)
 - [Artifactory 0.2.6](releases/0.2.6.md)
+- [Artifactory 0.2.7](releases/0.2.7.md)
 - [Prism 0.2.6 Kubernetes 上线记录 · 2026-11-27](releases/2026-11-27-prism-kubernetes.md)
 - [动态玻璃 Web 上线记录 · 2026-11-28](releases/2026-11-28-liquid-optics-kubernetes.md)
 - [页面打磨与 AI 审计 Web 上线记录 · 2026-11-28](releases/2026-11-28-page-polish-kubernetes.md)

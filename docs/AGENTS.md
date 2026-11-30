@@ -22,7 +22,7 @@ emissary-ota.md: 定义独立目标版本、签名信任、手动升级、冻结
 emissary-native-acceptance.md: 定义专用宿主、Linux原生满盘补报、文件系统门禁及阶段读回。
 frontend-experience.md: 定义导航首读、草稿、偏好、日志与审计筛选、复制和焦点体验。
 helm.md: 定义 Kubernetes 1.28 安装、接单排空、双库协议切换与持久身份保留。
-image-builds.md: 定义独立镜像池准入、容器镜像生命周期、整合网关、池代理和交付边界。
+image-builds.md: 定义镜像池准入、租户实例查询、容器镜像生命周期、整合网关、池代理和交付边界。
 image-builds-kubernetes-acceptance-2026-11-17.md: 记录镜像、独立 Operator、网关迁移与空闲连接验收。
 image-builds-kubernetes-128-acceptance-2026-11-18.md: 记录 1.28 生命周期、正式部署与原生设备验收。
 local-macmini-acceptance-2026-11-11.md: 记录本机和 Mac mini 的验收。
@@ -45,7 +45,7 @@ terminals.md: 定义设备终端权限、配置、输入背压、字节协议、
 toasty-acceptance-2026-11-13.md: 记录 Toasty 数据迁移验收。
 versioning.md: 定义平台与 Emissary 独立升版、标签与交付检查。
 release-delivery.md: 定义版本元数据、四步构建确认、独立源码与目标、单次不可变交付。
-workspaces.md: 定义两层概览、项目目录、节点池、导航骨架与个人设置流程。
+workspaces.md: 定义两层概览、项目目录、节点池、镜像构建器、导航骨架与个人设置流程。
 acceptance/: 保存子系统在真实环境中的验收记录。
 brand/: 保存品牌规范和视觉资源。
 fonts/: 保存文档构建生成的字体资产。

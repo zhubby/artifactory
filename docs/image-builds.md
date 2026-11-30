@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 独立镜像 Operator、池代理、监督型 BuildKit 与私有仓库。
-[OUTPUT]: 定义独立镜像池准入、最低 Kubernetes 1.28 生命周期和交付边界。
+[OUTPUT]: 定义镜像池准入、租户实例查询、Kubernetes 1.28 生命周期和交付边界。
 [POS]: 镜像构建与统一网关的部署入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,6 +9,12 @@
 Image Operator 在 Kubernetes 中启动 BuildKit。平台固定源码清单后，为每个平台创建独立 Pod。所有平台镜像完成内容校验后，Publisher 生成 OCI Index，再写入最终标签。构建不占用 Emissary 设备 attempt。
 
 内建仓库使用 Distribution 3.0.0。仓库数据写入独立、私有的 S3 Bucket。外部仓库是发布目的地。Pingora 反向代理内建仓库，不提供上游镜像缓存。
+
+## 查看镜像构建器
+
+在租户工作台侧栏打开「镜像构建器」。页面按创建时间倒序显示有读取权限的项目中的镜像构建和发布执行。每条记录展示镜像名称、构建池、平台、执行状态和 Kubernetes 实例状态。点击项目名称和构建编号进入构建详情查看日志。
+
+Control 先按租户和项目权限查询执行记录，再读取镜像任务命名空间内的 `ImageBuild`。实例身份由执行 ID、项目、租户和已绑定的 Kubernetes UID 共同确认。实例缺失或 Kubernetes API 暂不可用时，执行历史仍可查看。
 
 ## 服务边界
 

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖租户 HTTP 处理器、统一鉴权和请求限制。
-//! [OUTPUT]: 组合节点池、有限操作、手动升级、设备安装、终端和通知路由。
+//! [OUTPUT]: 组合节点池、镜像构建器、手动升级、设备操作和通知路由。
 //! [POS]: 控制平面 HTTP 接口入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 pub(crate) mod ai_management;
@@ -152,6 +152,7 @@ pub fn router(state: AppState) -> Router {
             get(images::publication),
         )
         .route("/api/v1/images", get(images::list))
+        .route("/api/v1/image-builders", get(images::builders))
         .route(
             "/api/v1/image-executions/{id}/publish",
             post(images::publish),

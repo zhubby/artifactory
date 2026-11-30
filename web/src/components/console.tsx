@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖工作空间路由、项目目录、节点池、设备终端和共享顶栏。
+ * [INPUT]: 依赖工作空间路由、项目目录、节点池、设备终端、镜像构建器和共享顶栏。
  * [OUTPUT]: 提供保留作用域身份的控制台和交付目录工具层。
  * [POS]: 由租户布局持续挂载，按租户与项目隔离状态，非法路径让位于 404。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -27,6 +27,7 @@ import { ListToolbar } from "@/components/ui/list-toolbar";
 import { WorkspaceManagement } from "@/components/workspace-management";
 import { NodesWorkspace } from "@/components/nodes-workspace";
 import { NodePoolsWorkspace } from "@/components/node-pools-workspace";
+import { ImageBuildersWorkspace } from "@/components/image-builders-workspace";
 import { TerminalWorkspace } from "@/components/terminal-workspace";
 import { BuildTable } from "@/components/build-table";
 import { BuildDetail } from "@/components/build-detail";
@@ -275,6 +276,8 @@ function Workspace({
                 ) : <NodesWorkspace user={user} readOnly={readOnly} />
               ) : pieces[0] === "pools" ? (
                 <NodePoolsWorkspace user={user} readOnly={readOnly} />
+              ) : pieces[0] === "image-builders" ? (
+                <ImageBuildersWorkspace />
               ) : pieces[0] === "settings" ? (
                 <WorkspaceManagement
                   context={context.data}

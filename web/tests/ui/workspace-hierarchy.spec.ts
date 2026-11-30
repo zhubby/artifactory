@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证节点池、概览与项目目录导航、工作空间切换及草稿保护。
+ * [OUTPUT]: 验证工作台导航、设置正文宽度、工作空间切换及草稿保护。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -50,11 +50,13 @@ async function otherTenantAPI(page: Page) {
 test("tenant and project business sidebars expose only their own scope", async ({ page }) => {
   const events = await fixtureAPI(page);
   const sidebar = page.locator(".sidebar");
+  const tenantLabels = ["概览", "项目", "原生节点", "节点池", "镜像构建器", "工作空间设置"];
   for (const [path, labels, active] of [
-    ["/", ["概览", "项目", "构建节点", "节点池", "工作空间设置"], "概览"],
-    ["/projects", ["概览", "项目", "构建节点", "节点池", "工作空间设置"], "项目"],
-    ["/nodes", ["概览", "项目", "构建节点", "节点池", "工作空间设置"], "构建节点"],
-    ["/pools", ["概览", "项目", "构建节点", "节点池", "工作空间设置"], "节点池"],
+    ["/", tenantLabels, "概览"],
+    ["/projects", tenantLabels, "项目"],
+    ["/nodes", tenantLabels, "原生节点"],
+    ["/pools", tenantLabels, "节点池"],
+    ["/image-builders", tenantLabels, "镜像构建器"],
     ["/projects/desktop-client", ["项目概览", "Release 版本", "项目设置"], "项目概览"],
     [`/projects/desktop-client/releases/${release.id}/builds/128`, ["项目概览", "Release 版本", "项目设置"], "Release 版本"],
   ] as const) {
@@ -87,6 +89,20 @@ test("settings reuse the sidebar with canonical groups and alias selection", asy
     for (const [section, canonical] of [["", "general"], ...sections.map(value => [value, value]), ...aliases]) {
       const path = `${scope}/settings${section ? `/${section}` : ""}`;
       await page.goto(tenantURL(path));
+      const content = page.locator(".management-content");
+      await expect(content).toBeVisible();
+      const { leftGap, rightGap, overflow } = await content.evaluate(element => {
+        const body = element.getBoundingClientRect();
+        const title = element.previousElementSibling!.getBoundingClientRect();
+        return {
+          leftGap: Math.abs(body.left - title.left),
+          rightGap: Math.abs(body.right - title.right),
+          overflow: document.documentElement.scrollWidth - innerWidth,
+        };
+      });
+      expect(leftGap, path).toBeLessThanOrEqual(1);
+      expect(rightGap, path).toBeLessThanOrEqual(1);
+      expect(overflow, path).toBeLessThanOrEqual(1);
       await openNavigation(page);
       const sidebar = page.locator(".sidebar");
       const navigation = sidebar.getByRole("navigation", { name: "管理分区", exact: true });
@@ -97,7 +113,7 @@ test("settings reuse the sidebar with canonical groups and alias selection", asy
       await expect(navigation.locator('[aria-current="page"]')).toHaveAttribute("href", tenantURL(`${scope}/settings/${canonical}`));
       await expect(sidebar.locator(".sidebar-back")).toHaveAttribute("href", tenantURL(scope || "/projects"));
       await expect(page.locator(".management-tabs")).toHaveCount(0);
-      await expect(page.locator(".management-content nav")).toHaveCount(0);
+      await expect(content.locator("nav")).toHaveCount(0);
       await expect(page).toHaveURL(tenantURL(path));
       if (scope) {
         await expect(navigation.getByRole("link", { name: "资源与凭据", exact: true })).toBeVisible();
@@ -132,7 +148,7 @@ test("ordinary members retain tokens while project settings require effective ad
   await openNavigation(page);
   await expect(sidebar.getByRole("link", { name: "项目设置", exact: true })).toHaveCount(0);
   await expect(sidebar.getByRole("link", { name: "访问令牌", exact: true })).toHaveCount(0);
-  await expect(sidebar.getByRole("link", { name: "构建节点", exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole("link", { name: "原生节点", exact: true })).toHaveCount(0);
   await page.route("**/api/v1/tenant", route => route.fulfill({ json: {
     tenant: { ...betaTenant, id: tenantId, slug: tenantSlug, name: "Build Team", role: "member" },
     project_roles: { [project.id]: "admin" },

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖项目权限、执行令牌和仓库内容校验。
-//! [OUTPUT]: 提供镜像凭据、候选回执、构建日志及已发布 Release 外仓分发接口。
+//! [OUTPUT]: 提供租户镜像构建器、镜像凭据、候选回执、构建日志和外仓分发。
 //! [POS]: 人员 API 与工作 Pod API 使用独立认证边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -15,7 +15,7 @@ use axum::{
     extract::{Path, Query, State},
     http::HeaderMap,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 fn bearer(headers: &HeaderMap) -> Result<&str> {
@@ -128,6 +128,32 @@ pub async fn list(
         .collect::<Vec<_>>();
     Ok(Json(state.store.images(&projects, query.project_id).await?))
 }
+
+#[derive(Deserialize)]
+pub(super) struct BuilderQuery {
+    before: Option<String>,
+}
+
+#[derive(Serialize)]
+pub(super) struct BuilderPage {
+    enabled: bool,
+    items: Vec<images::builders::ImageBuilder>,
+    next_before: Option<String>,
+}
+
+pub(super) async fn builders(
+    TenantState(state): TenantState,
+    Query(query): Query<BuilderQuery>,
+) -> Result<Json<BuilderPage>> {
+    let (executions, next_before) = state.store.image_builders(query.before.as_deref()).await?;
+    let (enabled, items) = images::builders::observe(executions).await;
+    Ok(Json(BuilderPage {
+        enabled,
+        items,
+        next_before,
+    }))
+}
+
 pub async fn credentials(
     TenantState(state): TenantState,
     auth: Auth,

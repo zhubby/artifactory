@@ -20,7 +20,7 @@ examples/ - 构建配方示例。
 vendor/ - 带连接回收修复的 Toasty 源码。
 </directory>
 <config>
-VERSION - Artifactory 平台版本 0.2.6。
+VERSION - Artifactory 平台版本 0.2.7。
 crates/emissary/VERSION - Emissary 版本 0.2.5。
 Cargo.toml - Rust 工作区和统一依赖。
 Dockerfile - 限定控制平面与遥测依赖的运行镜像。

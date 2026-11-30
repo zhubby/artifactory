@@ -17,7 +17,7 @@
 | 目标 | 阅读 |
 |---|---|
 | 接入项目并开始构建 | [零侵入 AI 构建](ai-builds.md) |
-| 部署独立实例、注册构建节点 | [部署与运维](operations.md) |
+| 部署独立实例、注册原生节点 | [部署与运维](operations.md) |
 | 使用 Kubernetes 或本机 kind | [Helm 部署](helm.md)、[Operator 运维](operator-operations.md) |
 | 配置多副本与任务临时存储 | [控制平面高可用](control-ha.md)、[Operator 运维](operator-operations.md) |
 | 了解服务职责和目录布局 | [模块布局与命名](module-layout.md) |

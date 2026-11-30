@@ -1,7 +1,8 @@
 //! [INPUT]: 依赖镜像执行存储、源码快照、OCI 客户端和 Kubernetes。
-//! [OUTPUT]: 提供独立镜像池准入、启动校验、单轮调度与内容校验。
+//! [OUTPUT]: 提供独立镜像池准入、单轮调度、仓库校验与授权实例观测。
 //! [POS]: 控制平面的镜像编排边界；独立于设备调度循环。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
+pub(crate) mod builders;
 mod dispatch;
 mod pools;
 pub mod registry;
@@ -21,8 +22,13 @@ pub use tasks::verify_report;
 
 pub const DISABLED_MESSAGE: &str = "image builds are disabled; configure ARTIFACTORY_IMAGE_NAMESPACE on the control plane before submitting BuildKit targets";
 pub fn enabled() -> bool {
+    configured_namespace().is_some()
+}
+
+fn configured_namespace() -> Option<String> {
     std::env::var("ARTIFACTORY_IMAGE_NAMESPACE")
-        .is_ok_and(|namespace| artifactory_image_protocol::dns_label(&namespace))
+        .ok()
+        .filter(|namespace| artifactory_image_protocol::dns_label(namespace))
 }
 pub fn ensure_targets_enabled<'a>(
     targets: impl IntoIterator<Item = &'a crate::recipe::Target>,

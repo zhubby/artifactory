@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright 路由拦截与控制台业务类型。
- * [OUTPUT]: 提供构建目标、节点池计数、节点安装和授权设备平台 HTTP 夹具。
+ * [OUTPUT]: 提供构建目标、节点池计数、镜像构建器、节点安装和授权设备平台 HTTP 夹具。
  * [POS]: UI 测试的默认服务响应；专项测试覆盖对应响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -453,6 +453,7 @@ export async function fixtureAPI(page: Page, role: User["role"] = "admin") {
       [`/projects/${project.id}/members`]: [],
       [`/projects/${project.id}/member-options`]: [],
       "/projects": [{ ...project, effective_role: role }],
+      "/image-builders": { enabled: true, items: [], next_before: null },
       [`/projects/by-slug/${project.slug}`]: {
         ...project,
         effective_role: role,

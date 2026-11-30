@@ -18,7 +18,7 @@ telemetry.rs: 提供设备与构建时序查询接口。
 tenants.rs: 提供租户、成员与项目授权接口。
 terminals.rs: 校验设备终端票据和同源 WebSocket，以关闭码区分撤权、终态和内部短断。
 
-images.rs: 隔离构建与发布日志，仅分发已发布版本的固定标签。
+images.rs: 提供租户镜像构建器和构建日志，仅分发已发布版本的固定标签。
 
 artifact_gateway.rs: 将加密票据转换为网关内部对象 URL 与固定交付文件名。
 registry_guard.rs: 复核网关身份、仓库 JWT 与冻结租约，授权单次正式 Manifest。

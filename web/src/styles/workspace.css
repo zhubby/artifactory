@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖主题变量、范围导航、共享顶栏工具与账户插槽。
- * [OUTPUT]: 提供侧栏骨架、响应式顶栏、租户卡片与账户面板布局。
+ * [OUTPUT]: 提供侧栏骨架、响应式顶栏、设置正文与租户账户布局。
  * [POS]: 统一业务与设置侧栏；手机工具同排，面包屑独立换行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -118,7 +118,7 @@
 .latest-release a { color: var(--foreground); font-weight: 500; }
 
 /* 设置正文沿用工作区宽度，栏目导航由同一侧栏承载。 */
-.management-content { min-width: 0; max-width: 960px; }
+.management-content { min-width: 0; }
 .management-section { padding: 22px; }
 .management-section h2 { margin-bottom: 16px; font-size: 15px; font-weight: 550; }
 .management-description { margin-bottom: 20px; color: var(--muted-foreground); font-size: 12px; line-height: 1.8; }

@@ -18,7 +18,7 @@ build-target-picker.tsx: 按项目授权设备禁选原生平台，高级设置�
 common.tsx: 提供内容骨架、正文标题动作与名称附件，统一字段、通知、下载反馈和可键盘滚动的制品表。
 command-palette.tsx: 复用当前范围导航，保留项目切换和焦点，不抢占终端输入快捷键。
 projects-workspace.tsx: 基于授权快照呈现项目焦点、搜索、排序、生命周期筛选和双视图。
-console.tsx: 按工作空间与项目隔离状态，组合顶栏、交付筛选工具层、节点池、设备终端路由、权限骨架与星标。
+console.tsx: 按工作空间与项目隔离状态，组合顶栏、交付筛选工具层、节点池、设备终端、镜像构建器、权限骨架与星标。
 dashboard.tsx: 读取完整窗口指标和近期活动，范围切换使用共享下拉，后台刷新保留内容。
 dashboard-charts.tsx: 按需加载 Recharts，以等比例圆角渐变柱和柔和曲线呈现构建结果与成功周转，保留断点和孤立样本。
 emissary-ota.tsx: 确认后发起固定 Emissary 目标版本升级，提供历史空态和键盘滚动，保留失败重试、取消、并发和暂停。
@@ -42,6 +42,7 @@ node-detail-parts.tsx: 提供分区、折叠区、对齐字段、时间与重试
 node-metadata.tsx: 按需读取元数据，直接展示普通值，复杂值与快照信息折叠，保留刷新快照。
 nodes-workspace.tsx: 按节点池精确筛选并保留查询地址，组合安装弹窗，关闭不再匹配的详情。
 node-pools-workspace.tsx: 以 Standard 卡片呈现设备总数与在线计数，保留池操作和设备入口。
+image-builders-workspace.tsx: 分页展示租户授权项目的镜像执行和 ImageBuild 状态，引导至所属构建详情。
 notifications.tsx: 顶部居中显示通知，避开手机顶栏与抽屉导航，桥接校验和弹窗焦点。
 preferences-controls.tsx: 为登录页和个人设置提供自定义语言、主题下拉。
 prism-interactions.tsx: 连接导航、账户分区、目录视图与标签的弹簧背板和按压，响应辅助偏好。
@@ -56,8 +57,8 @@ space-switcher.tsx: 切换工作空间和项目，按视口约束菜单并保留
 tenant-chooser.tsx: 会话确认后展示 Prism 工作空间目录，保留骨架、重试、幂等创建与邀请；进入后显示项目。
 top-progress.tsx: 根据并发前台计数延迟显示顶部细进度条，最后请求结束后淡出。
 tenant-members.tsx: 分开呈现成员与邀请表单、列表和空态，首读显示骨架并提供失败重试。
-workspace-management.tsx: 按权限渲染具名设置分区，统一阅读宽度，必需资源就绪后挂载表单并隔离分区状态。
-workspace-navigation.tsx: 渲染含节点池的作用域侧栏和设备终端面包屑，权限首读骨架与失败重试。
+workspace-management.tsx: 按权限渲染具名设置分区，正文沿用主内容区宽度，必需资源就绪后挂载表单。
+workspace-navigation.tsx: 渲染作用域侧栏与面包屑，依导航项生成权限首读骨架并提供失败重试。
 ui/: 提供统一基础控件。
 
 header-tools.tsx: 工作区、租户大厅与通知页按文档、通知铃铛、账户插槽排列顶栏工具。

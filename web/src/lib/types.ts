@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖控制平面公开 JSON 契约。
- * [OUTPUT]: 提供节点池计数、Release、交付诊断、采样裁剪与规划审计类型。
+ * [OUTPUT]: 提供节点池计数、镜像构建器、Release、交付诊断、采样裁剪与规划审计类型。
  * [POS]: API 数据与组件的类型边界；不定义私钥响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -188,6 +188,30 @@ export interface ImageExecution {
   id: string; job_id: string; operation: "build" | "publish"; status: string;
   spec: { name: string; platforms: string[] }; root_digest: string | null;
   destination_repository: string; destination_credential: string | null; destination_registry?: string | null; error: string | null;
+}
+export interface ImageBuilder {
+  id: string;
+  image_name: string;
+  project_name: string;
+  project_slug: string;
+  release_id: string;
+  build_number: number;
+  operation: ImageExecution["operation"];
+  pool: string;
+  platforms: string[];
+  status: string;
+  created_at: string;
+  instance: {
+    state: "present";
+    namespace: string;
+    name: string;
+    phase?: "building" | "publishing" | "cleanup_pending" | "succeeded" | "failed" | "canceled" | null;
+  } | { state: "pending" | "missing" | "unavailable" | "unverified" | "disabled" };
+}
+export interface ImageBuilderPage {
+  enabled: boolean;
+  items: ImageBuilder[];
+  next_before: string | null;
 }
 export interface Build {
   target_requirements: BuildTarget[];

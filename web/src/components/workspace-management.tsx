@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖统一设置导航、项目 API、Webhook 与签名配置。
- * [OUTPUT]: 提供具名分区、统一阅读宽度与设置表单。
+ * [OUTPUT]: 提供具名分区和与主内容区对齐的设置正文。
  * [POS]: 按分区隔离设置状态；项目表单等待必需资源后挂载。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */

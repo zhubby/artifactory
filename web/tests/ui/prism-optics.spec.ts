@@ -85,7 +85,7 @@ test("motion and transparency changes interrupt optical feedback without disabli
   await page.goto(tenantURL("/projects"));
   const shell = page.locator(".sidebar");
   const overview = shell.getByRole("link", { name: "概览", exact: true });
-  const nodes = shell.getByRole("link", { name: "构建节点", exact: true });
+  const nodes = shell.getByRole("link", { name: "原生节点", exact: true });
   await overview.hover();
   await nodes.hover();
   await page.emulateMedia({ reducedMotion: "reduce" });

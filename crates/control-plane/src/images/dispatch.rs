@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖镜像持久化认领、固定源码引用、加密材料与 Kubernetes API。
-//! [OUTPUT]: 固定 CR UID，复核当前成功或失败观察后保存候选与诊断。
+//! [OUTPUT]: 提供 ImageBuild 地址和当前代次校验，固定 CR UID 后确认执行结果。
 //! [POS]: 多副本可重放的控制平面到 Operator 交付边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{Config, tasks};
@@ -30,7 +30,7 @@ pub(super) fn serialize_materials(build: &BuildTask, publish: &PublishTask) -> R
     Ok(bytes)
 }
 
-fn api(client: &Client, config: &Config) -> Api<DynamicObject> {
+pub(super) fn image_build_api(client: &Client, namespace: &str) -> Api<DynamicObject> {
     let resource = ApiResource {
         group: "images.artifactory.dev".into(),
         version: "v1alpha1".into(),
@@ -38,7 +38,17 @@ fn api(client: &Client, config: &Config) -> Api<DynamicObject> {
         kind: "ImageBuild".into(),
         plural: "imagebuilds".into(),
     };
-    Api::namespaced_with(client.clone(), &config.namespace, &resource)
+    Api::namespaced_with(client.clone(), namespace, &resource)
+}
+
+pub(super) fn image_build_name(execution_id: Uuid) -> String {
+    format!("image-{}", execution_id.simple())
+}
+
+pub(super) fn current_observation(build: &DynamicObject) -> bool {
+    build.metadata.generation.is_some_and(|generation| {
+        generation > 0 && build.data["status"]["observedGeneration"].as_i64() == Some(generation)
+    })
 }
 async fn deliver(
     state: &AppState,
@@ -46,8 +56,8 @@ async fn deliver(
     client: &Client,
     e: &ImageExecution,
 ) -> Result<()> {
-    let api = api(client, config);
-    let name = format!("image-{}", e.id.simple());
+    let api = image_build_api(client, &config.namespace);
+    let name = image_build_name(e.id);
     let secret_name = format!("{name}-task");
     if let Some(stop) = state.store.image_stop_status(e.id).await? {
         if let ImageStop::Terminate(status) = stop {
@@ -168,12 +178,7 @@ fn verify_terminal(
         "ImageBuild UID changed"
     );
     ensure!(
-        build.data["status"]["phase"] == phase
-            && build
-                .metadata
-                .generation
-                .is_some_and(|generation| generation > 0
-                    && build.data["status"]["observedGeneration"].as_i64() == Some(generation)),
+        build.data["status"]["phase"] == phase && current_observation(build),
         "ImageBuild terminal observation is stale"
     );
     Ok(())
