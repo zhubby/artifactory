@@ -1,5 +1,5 @@
-//! [INPUT]: 依赖产品统一版本、账户授权、签名发行、设备 CA 和网关票据。
-//! [OUTPUT]: 提供系统设备地址、同版本安装选项、短期材料与固定脚本。
+//! [INPUT]: 依赖部署指定的 Emissary 版本、账户授权、签名发行、设备 CA 和网关票据。
+//! [OUTPUT]: 提供系统设备地址、目标版本安装选项、短期材料与固定脚本。
 //! [POS]: 首次安装的 HTTP 边界；材料就绪后才签发单用凭证。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -128,6 +128,7 @@ pub async fn update_settings(
 fn verified_manifest(
     release: &crate::store::dto::EmissaryRelease,
     keys: &[String],
+    target: &str,
 ) -> Result<Manifest> {
     let manifest =
         ota::verify(release.manifest.as_bytes(), &release.signature, keys).map_err(|_| {
@@ -138,7 +139,7 @@ fn verified_manifest(
     if digest(release.manifest.as_bytes()) != release.manifest_hash
         || manifest.version.contains('+')
         || ota::product_version(&manifest.version) != ota::product_version(&release.version)
-        || !ota::matches_product_version(&manifest.version)
+        || !ota::matches_target_version(&manifest.version, target)
     {
         return Err(ApiError::Conflict(
             "Emissary release identity does not match its signed manifest".into(),
@@ -149,14 +150,19 @@ fn verified_manifest(
 
 pub async fn options(TenantState(state): TenantState, auth: Auth) -> Result<impl IntoResponse> {
     auth.session_role("admin")?;
-    let releases = state.store.current_emissary_release().await?.into_iter();
+    let target = &state.settings.emissary_target_version;
+    let releases = state
+        .store
+        .current_emissary_release(target)
+        .await?
+        .into_iter();
     let mut available = Vec::new();
     for release in releases {
         let source = ReleaseSource::load(&state).await.map_err(|_| {
             ApiError::Conflict("Emissary release verification keys are not configured".into())
         })?;
         let keys = installation_keys(&source.public_keys)?;
-        let Ok(manifest) = verified_manifest(&release, &keys) else {
+        let Ok(manifest) = verified_manifest(&release, &keys, target) else {
             continue;
         };
         let platforms: Vec<_> = manifest
@@ -169,7 +175,7 @@ pub async fn options(TenantState(state): TenantState, auth: Auth) -> Result<impl
     Ok((
         [(header::CACHE_CONTROL, "no-store")],
         Json(
-            json!({"product_version":crate::VERSION,"device_endpoint":state.store.device_public_endpoint().await?,"releases":available}),
+            json!({"product_version":target,"device_endpoint":state.store.device_public_endpoint().await?,"releases":available}),
         ),
     ))
 }
@@ -212,10 +218,11 @@ pub async fn create(
     }
     state.store.installation_pool(input.pool_id).await?;
     let release = state.store.installation_release(input.release_id).await?;
-    let candidate = state.store.current_emissary_release().await?;
+    let target = &state.settings.emissary_target_version;
+    let candidate = state.store.current_emissary_release(target).await?;
     if candidate.is_none_or(|candidate| candidate.id != release.id) {
         return Err(ApiError::Conflict(
-            "installation requires the unique signed release matching the Artifactory version"
+            "installation requires the unique signed release matching the configured Emissary version"
                 .into(),
         ));
     }
@@ -223,7 +230,7 @@ pub async fn create(
         ApiError::Conflict("Emissary release verification keys are not configured".into())
     })?;
     let keys = installation_keys(&source.public_keys)?;
-    let manifest = verified_manifest(&release, &keys)?;
+    let manifest = verified_manifest(&release, &keys, target)?;
     let asset = manifest
         .assets
         .iter()

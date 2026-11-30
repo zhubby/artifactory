@@ -1,5 +1,5 @@
-//! [INPUT]: 依赖产品统一版本、租户发行目录和节点池锁。
-//! [OUTPUT]: 读取唯一同版本发行，原子接受手动升级、重试和取消。
+//! [INPUT]: 依赖独立 Emissary 目标版本、租户发行目录和节点池锁。
+//! [OUTPUT]: 读取唯一目标发行，原子接受手动升级、重试和取消。
 //! [POS]: 手动升级授权边界；版本差异和池恢复不创建更新。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -19,33 +19,47 @@ pub struct Target {
     pub(crate) paused: Option<bool>,
 }
 impl ControlStore {
-    pub(crate) async fn current_emissary_releases(&self) -> Result<Vec<dto::EmissaryRelease>> {
+    pub(crate) async fn current_emissary_releases(
+        &self,
+        target: &str,
+    ) -> Result<Vec<dto::EmissaryRelease>> {
         Ok(self
             .emissary_releases()
             .await?
             .into_iter()
-            .filter(|release| crate::ota::release_matches_product_version(&release.version))
+            .filter(|release| crate::ota::release_matches_target_version(&release.version, target))
             .collect())
     }
 
-    pub(crate) async fn current_emissary_release(&self) -> Result<Option<dto::EmissaryRelease>> {
-        let mut releases = self.current_emissary_releases().await?;
+    pub(crate) async fn current_emissary_release(
+        &self,
+        target: &str,
+    ) -> Result<Option<dto::EmissaryRelease>> {
+        let mut releases = self.current_emissary_releases(target).await?;
         Ok((releases.len() == 1).then(|| releases.remove(0)))
     }
 
-    async fn validate_product_target(&self, id: Option<Uuid>) -> Result<()> {
+    async fn validate_target_release(&self, id: Option<Uuid>, target: &str) -> Result<()> {
         if let Some(id) = id
-            && self.current_emissary_release().await?.map(|r| r.id) != Some(id)
+            && self.current_emissary_release(target).await?.map(|r| r.id) != Some(id)
         {
             return Err(ApiError::Conflict(
-                "target must be the unique signed release for the Artifactory version".into(),
+                "target must be the unique signed release for the configured Emissary version"
+                    .into(),
             ));
         }
         Ok(())
     }
 
-    pub async fn set_node_target(&self, id: Uuid, input: &Target, actor: Uuid) -> Result<()> {
-        self.validate_product_target(input.release_id).await?;
+    pub(crate) async fn set_node_target(
+        &self,
+        id: Uuid,
+        input: &Target,
+        actor: Uuid,
+        target: &str,
+    ) -> Result<()> {
+        self.validate_target_release(input.release_id, target)
+            .await?;
         let mut tx_db = self.pool.clone();
         let mut tx = tx_db.transaction().await?;
         let revoked: bool = sql::scalar(
@@ -84,8 +98,15 @@ impl ControlStore {
         Ok(())
     }
 
-    pub async fn set_pool_target(&self, id: Uuid, input: &Target, actor: Uuid) -> Result<()> {
-        self.validate_product_target(input.release_id).await?;
+    pub(crate) async fn set_pool_target(
+        &self,
+        id: Uuid,
+        input: &Target,
+        actor: Uuid,
+        target: &str,
+    ) -> Result<()> {
+        self.validate_target_release(input.release_id, target)
+            .await?;
         let mut tx_db = self.pool.clone();
         let mut tx = tx_db.transaction().await?;
         let changed=sql::execute(&mut tx, "UPDATE node_pools SET emissary_target_release=$2,emissary_update_concurrency=coalesce($3,emissary_update_concurrency),emissary_updates_paused=coalesce($4,emissary_updates_paused) WHERE id=$1", params![id, input.release_id, input.concurrency, input.paused]).await?;
@@ -97,23 +118,18 @@ impl ControlStore {
         Ok(())
     }
 
-    pub async fn request_emissary_update(
+    pub(crate) async fn request_emissary_update(
         &self,
         node: Uuid,
         actor: Uuid,
-        product_version: &str,
         release: Uuid,
+        target: &str,
     ) -> Result<Uuid> {
-        if product_version != crate::VERSION {
-            return Err(ApiError::Conflict(
-                "Artifactory version changed; confirm the upgrade again".into(),
-            ));
-        }
-        self.accept_emissary_update(node, actor, Some(release), None)
+        self.accept_emissary_update(node, actor, Some(release), None, target)
             .await
     }
 
-    pub async fn retry_update(&self, id: Uuid, actor: Uuid) -> Result<Uuid> {
+    pub(crate) async fn retry_update(&self, id: Uuid, actor: Uuid, target: &str) -> Result<Uuid> {
         let prior = sql::optional_record(
             &mut self.pool.clone(),
             "SELECT node_id,release_id,status FROM emissary_updates WHERE id=$1 AND tenant_id=$2",
@@ -138,6 +154,7 @@ impl ControlStore {
             actor,
             None,
             Some((id, prior.decode("release_id")?)),
+            target,
         )
         .await
     }
@@ -148,6 +165,7 @@ impl ControlStore {
         actor: Uuid,
         confirmed_release: Option<Uuid>,
         retry: Option<(Uuid, Uuid)>,
+        target_version: &str,
     ) -> Result<Uuid> {
         let auth = self.scope.as_ref().ok_or(ApiError::TenantRequired)?;
         auth.session_role("admin")?;
@@ -211,7 +229,7 @@ impl ControlStore {
         let releases: Vec<Uuid> = sql::scalars(
             &mut tx,
             "SELECT id FROM emissary_releases WHERE tenant_id=$1 AND version=ANY($2) FOR SHARE",
-            params![tenant, crate::ota::current_release_versions()],
+            params![tenant, crate::ota::target_release_versions(target_version)],
         )
         .await?;
         let authorized: bool = sql::scalar(&mut tx,
@@ -225,7 +243,7 @@ impl ControlStore {
             || retry.is_some_and(|(_, release)| releases[0] != release)
         {
             return Err(ApiError::Conflict(
-                "upgrade requires the unique signed release matching the Artifactory version"
+                "upgrade requires the unique signed release matching the configured Emissary version"
                     .into(),
             ));
         }
@@ -255,13 +273,21 @@ impl ControlStore {
                 "node must be online with a valid certificate and OTA launcher".into(),
             ));
         }
-        if n.decode::<Option<String>>("emissary_current_version")?
+        let current_version: Option<String> = n.decode("emissary_current_version")?;
+        if let Some(current) = current_version
             .as_deref()
-            .is_some_and(crate::ota::matches_product_version)
+            .and_then(crate::ota::product_version)
         {
-            return Err(ApiError::Conflict(
-                "node already matches the Artifactory version".into(),
-            ));
+            let message = match crate::build::compare_versions(current, target_version) {
+                std::cmp::Ordering::Greater => Some("node already runs a newer Emissary version"),
+                std::cmp::Ordering::Equal => {
+                    Some("node already matches the configured Emissary version")
+                }
+                std::cmp::Ordering::Less => None,
+            };
+            if let Some(message) = message {
+                return Err(ApiError::Conflict(message.into()));
+            }
         }
         if policy.decode::<bool>("emissary_updates_paused")? {
             return Err(ApiError::Conflict("pool upgrades are paused".into()));
@@ -281,7 +307,7 @@ impl ControlStore {
             .node_id(node)
             .pool_id(pool)
             .release_id(target)
-            .previous_version(n.decode::<Option<String>>("emissary_current_version")?)
+            .previous_version(current_version)
             .retry_of(retry.map(|(id, _)| id))
             .exec(&mut tx)
             .await?;

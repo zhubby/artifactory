@@ -7,7 +7,7 @@
 
 # Artifactory
 
-项目统一版本以根目录 `VERSION` 为准。版本检查、Release 与受限 Kubernetes 试部署见[统一版本与发布](docs/versioning.md)。
+平台版本来自根目录 `VERSION`，Emissary 版本来自 `crates/emissary/VERSION`。两条发布线各自随改动升版。见[独立版本与发布](docs/versioning.md)。
 
 自助注册默认开启：访客注册后自动登录，新账号没有租户或项目权限，需要创建租户或接受邀请。关闭公开注册时，设置 `ARTIFACTORY_REGISTRATION_ENABLED=false`；Helm 使用 `auth.registrationEnabled=false`。详情见 [用户自助注册](docs/operations.md#用户自助注册)。
 

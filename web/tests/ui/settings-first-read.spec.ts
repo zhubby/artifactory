@@ -13,7 +13,7 @@ const reads = [
   { name: "tenant invitations", path: "/settings/members", api: "/tenant/invitations", heading: "邀请链接", result: [] },
   { name: "OTA pools", path: "/settings/emissary", api: "/pools", heading: "节点池升级策略", result: [] },
   { name: "OTA history", path: "/settings/emissary", api: "/emissary-updates", heading: "升级执行记录", result: [] },
-  { name: "OTA product version", path: "/settings/emissary", api: "/emissary-version", heading: "Artifactory 统一版本", result: { product_version: "0.2.0", release_id: null, release_version: null, release_status: "missing" } },
+  { name: "Emissary target version", path: "/settings/emissary", api: "/emissary-version", heading: "Emissary 目标版本", result: { product_version: "0.2.0", release_id: null, release_version: null, release_status: "missing" } },
   { name: "lifecycle impact", path: `/projects/${project.slug}/settings/lifecycle`, api: `/projects/${project.id}/lifecycle`, heading: "空间生命周期", result: { projects: 1, builds: 12, artifacts: 4, devices: 0 } },
   { name: "lifecycle operations", path: `/projects/${project.slug}/settings/lifecycle`, api: "/operations", heading: "空间生命周期", result: [] },
 ];
@@ -98,7 +98,7 @@ test("OTA pool forms wait for the product version and offer no arbitrary target"
     await expect(pools.locator("form")).toHaveCount(0);
     release();
     await expect(pools.locator("form")).toBeVisible();
-    await expect(pools).toContainText("Artifactory 统一版本");
+    await expect(pools).toContainText("Emissary 目标版本");
     await expect(pools).toContainText("0.2.0");
     await expect(pools.getByRole("combobox")).toHaveCount(0);
   } finally { release(); }

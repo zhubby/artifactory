@@ -1,6 +1,6 @@
-//! [INPUT]: 依赖租户会话、产品统一版本与升级事务。
+//! [INPUT]: 依赖租户会话、部署指定的 Emissary 版本与升级事务。
 //! [OUTPUT]: 提供固定版本状态、手动升级、签名目录和并发策略。
-//! [POS]: 升级 HTTP 边界；目标由 Artifactory 产品统一版本确定。
+//! [POS]: 升级 HTTP 边界；兼容保留 product_version 字段名。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::auth::TenantState;
 pub use crate::store::Target;
@@ -17,10 +17,11 @@ use uuid::Uuid;
 
 pub async fn version(TenantState(state): TenantState, auth: Auth) -> Result<Json<Value>> {
     auth.session_role("viewer")?;
-    let releases = state.store.current_emissary_releases().await?;
+    let target = &state.settings.emissary_target_version;
+    let releases = state.store.current_emissary_releases(target).await?;
     let release = (releases.len() == 1).then(|| &releases[0]);
     Ok(Json(json!({
-        "product_version":crate::VERSION,
+        "product_version":target,
         "release_id":release.map(|r|r.id),
         "release_version":release.map(|r|&r.version),
         "release_status":match releases.len() { 0=>"missing",1=>"ready",_=>"ambiguous" },
@@ -74,9 +75,15 @@ pub async fn request_update(
     Json(input): Json<UpdateConfirmation>,
 ) -> Result<Json<Value>> {
     auth.session_role("admin")?;
+    let target = &state.settings.emissary_target_version;
+    if input.product_version != *target {
+        return Err(ApiError::Conflict(
+            "Emissary target version changed; confirm the upgrade again".into(),
+        ));
+    }
     let update = state
         .store
-        .request_emissary_update(id, auth.user_id, &input.product_version, input.release_id)
+        .request_emissary_update(id, auth.user_id, input.release_id, target)
         .await?;
     state.coordination.commands.notify_one();
     Ok(Json(json!({"id":update})))
@@ -91,7 +98,12 @@ pub async fn node_target(
     auth.session_role("admin")?;
     state
         .store
-        .set_node_target(id, &input, auth.user_id)
+        .set_node_target(
+            id,
+            &input,
+            auth.user_id,
+            &state.settings.emissary_target_version,
+        )
         .await?;
     Ok(Json(json!({"ok":true})))
 }
@@ -108,7 +120,12 @@ pub async fn pool_target(
     }
     state
         .store
-        .set_pool_target(id, &input, auth.user_id)
+        .set_pool_target(
+            id,
+            &input,
+            auth.user_id,
+            &state.settings.emissary_target_version,
+        )
         .await?;
     Ok(Json(json!({"ok":true})))
 }
@@ -126,7 +143,10 @@ pub async fn retry(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
     auth.session_role("admin")?;
-    let new_id = state.store.retry_update(id, auth.user_id).await?;
+    let new_id = state
+        .store
+        .retry_update(id, auth.user_id, &state.settings.emissary_target_version)
+        .await?;
     Ok(Json(json!({"id":new_id})))
 }
 

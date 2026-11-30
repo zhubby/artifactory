@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖节点、统一版本、升级HTTP夹具与主题键。
+ * [INPUT]: 依赖节点、Emissary 目标版本、升级HTTP夹具与主题键。
  * [OUTPUT]: 验证显式发起、条件围栏、确认稳定性和失败恢复。
  * [POS]: 节点手动OTA的浏览器回归；不访问真实设备。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -24,7 +24,7 @@ async function operations(page: Page) {
   return page.getByTestId("node-ota");
 }
 
-test("version differences and polling only prompt; one confirmation requests the fixed product version", async ({ page }) => {
+test("version differences and polling only prompt; one confirmation requests the configured Emissary version", async ({ page }) => {
   const events = await setup(page);
   const writes: { method: string; body: unknown; csrf: string | undefined }[] = [];
   let accepted = false;
@@ -44,7 +44,7 @@ test("version differences and polling only prompt; one confirmation requests the
   const trigger = panel.getByRole("button", { name: "升级至 0.2.0", exact: true });
   await trigger.click();
   const confirmation = page.getByRole("dialog", { name: "确认升级 Emissary", exact: true });
-  await expect(confirmation).toContainText("Artifactory 0.2.0");
+  await expect(confirmation).toContainText("Emissary 0.2.0");
   await expect(confirmation).toContainText("等待当前构建、产物和日志确认完成");
   await expect(confirmation).toContainText("自动恢复原版本");
   await expect(confirmation.getByRole("combobox")).toHaveCount(0);
@@ -129,12 +129,12 @@ test("a target change during confirmation requires a fresh confirmation", async 
   changed = true;
   await page.clock.fastForward(31_000);
   await expect(confirmation).toContainText("节点状态或目标发行已变化");
-  await expect(confirmation).toContainText("Artifactory 0.2.0");
+  await expect(confirmation).toContainText("Emissary 0.2.0");
   await expect(confirmation.getByRole("button", { name: "确认升级", exact: true })).toBeDisabled();
   expect(events.writes).toEqual([]);
   await confirmation.getByRole("button", { name: "取消", exact: true }).click();
   await panel.getByRole("button", { name: "升级至 0.3.0", exact: true }).click();
-  await expect(confirmation).toContainText("Artifactory 0.3.0");
+  await expect(confirmation).toContainText("Emissary 0.3.0");
   await expect(confirmation.getByRole("button", { name: "确认升级", exact: true })).toBeEnabled();
 });
 
@@ -143,13 +143,13 @@ test("a server version change rejects the frozen confirmation and cannot select 
   const writes: unknown[] = [];
   await page.route(`**/api/v1/nodes/${node.id}/emissary-update`, route => {
     writes.push(route.request().postDataJSON());
-    return route.fulfill({ status: 409, json: { error: "The Artifactory version changed; review the update target" } });
+    return route.fulfill({ status: 409, json: { error: "The Emissary target version changed; review the update target" } });
   });
   const panel = await operations(page);
   await panel.getByRole("button", { name: "升级至 0.2.0", exact: true }).click();
   const confirmation = page.getByRole("dialog", { name: "确认升级 Emissary", exact: true });
   await confirmation.getByRole("button", { name: "确认升级", exact: true }).click();
-  await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("The Artifactory version changed");
+  await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("The Emissary target version changed");
   await expect(confirmation).toBeVisible();
   expect(writes).toEqual([{ product_version: "0.2.0", release_id: "current" }]);
 });

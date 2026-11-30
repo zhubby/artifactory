@@ -49,6 +49,8 @@ controlPlane:
   temporaryStorage: 10Gi
   # Optional ConfigMap containing emissary-releases.json; mounted on every replica.
   releaseSourceConfigMap: ""
+  # Optional signed Emissary target version, independent of the chart version.
+  emissaryTargetVersion: ""
 # SMTP secret keys are ARTIFACTORY_SMTP_HOST/FROM/PORT/STARTTLS/USERNAME/PASSWORD.
 notifications:
   smtpSecretName: ""

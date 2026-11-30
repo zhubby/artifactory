@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖产品统一版本安装材料、共享弹窗、Select 与命令生成器。
+ * [INPUT]: 依赖 Emissary 目标版本安装材料、共享弹窗、Select 与命令生成器。
  * [OUTPUT]: 提供固定版本安装命令、一次性凭证和过期状态。
  * [POS]: 节点首次加入入口；关闭即销毁材料和待完成请求。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md

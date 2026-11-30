@@ -97,6 +97,8 @@ async fn storage_error_probe_helper() {
             registration_enabled: true,
             pki_dir: directory.path().into(),
             data_dir: directory.path().into(),
+            emissary_target_version:
+                artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION.into(),
             master_key: [0; 32],
             signing_keys: None,
             s3_endpoint: endpoint.clone(),

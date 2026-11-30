@@ -1,61 +1,42 @@
 <!--
-[INPUT]: 统一 VERSION、发布流水线与镜像和 Chart 清单。
-[OUTPUT]: 定义统一产品版本、来源标签与发布验收边界。
-[POS]: 版本治理入口；不替代实际部署记录。
+[INPUT]: 平台与 Emissary 版本文件、发布标签和构建输入。
+[OUTPUT]: 定义独立升版、签名发行与部署验证边界。
+[POS]: 平台和节点运行程序的版本治理入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
-# 统一版本与发布
+# 独立版本与发布
 
-项目使用单一稳定语义版本，权威来源为仓库根目录的 `VERSION`。0.2.0 是首个统一发布版本；Git 标签使用 `v0.2.0`，Helm Chart 与应用版本使用 `0.2.0`。
+| 发布线 | 版本来源 | 拆分基线 | Git 标签 |
+| --- | --- | --- | --- |
+| Artifactory 平台 | 仓库根目录的 `VERSION` | `0.2.6` | `v<version>` |
+| Emissary | `crates/emissary/VERSION` | `0.2.5` | `emissary-v<version>` |
 
-本文描述 Artifactory 平台自身版本。用户项目中的 Release 采用独立版本，规则见[项目版本交付](release-delivery.md)。
+平台版本覆盖 Control、Telemetry、Gateway、Operator、Web、规划 Worker、Helm Chart 和平台镜像。Emissary 版本覆盖设备二进制、签名 manifest 与 Emissary 镜像。用户项目的 Release 采用自己的版本。见[项目版本交付](release-delivery.md)。
 
-## 管理范围
+## 各自升版
 
-- Rust workspace 版本及其全部一方 crate 的 `Cargo.lock` 记录；crate 必须使用 `version.workspace = true`。
-- Web、`packages/` 下的一方 Node.js 包、对应 lockfile 顶层与根包版本。
-- `charts/` 下各 Chart 的 `version`、`appVersion`。
-- Release 镜像的 `0.2.0` / `v0.2.0` 标签和 OCI 版本、源码提交标识。
-- 原生 Emissary 程序与签名 manifest 的 `version`。
-
-第三方依赖版本、数据库迁移编号、HTTP / Protobuf API 版本不随应用版本一起替换。Operator Chart 保持其独立的 Kubernetes 最低版本约束。
-
-## 更新与检查
+正式发布时，先确认该发布线相对前一个标签有可交付改动，再按改动选择 major、minor 或 patch。只动一条发布线时，只更新这条线的版本文件及其清单。共享运行时依赖、协议或构建输入同时影响两条线时，两边可分别发布。测试、发布说明及版本元数据的单独改动不触发升版。平台 Web 镜像随包提供的使用文档可以独立维护，文档编辑本身不要求升版。普通提交保留当前版本，候选镜像用源码 SHA 区分。
 
 ```sh
-python3 scripts/version.py --set 0.3.0
+python3 scripts/version.py --set 0.2.7
+python3 scripts/version.py --set-emissary 0.2.6
 python3 scripts/version.py --check
-python3 scripts/version.py --check --tag v0.3.0
-python3 scripts/version.py --check --emissary-tag emissary-v0.3.0
-python3 -m unittest scripts.test_version -v
+python3 scripts/version.py --check --tag v0.2.7
+python3 scripts/version.py --check --emissary-tag emissary-v0.2.6
+python3 -m unittest scripts.test_version scripts.test_release_changes -v
 cargo metadata --locked --no-deps --format-version 1 > /dev/null
 ```
 
-`--set` 同步版本清单和 lockfile 中的一方版本，不升级依赖；Node JSON 文件在发生版本变化时使用两空格格式。当前流程只接受不带前导零的稳定 `major.minor.patch`，不隐式推送提交、创建标签或发布。
+按要发布的组件选用其中一条 `--set` 命令。脚本只写指定发布线的版本元数据，接受稳定 `major.minor.patch`。Cargo.lock 中的第三方依赖和协议版本各自维护。正式发布检查比较同线标签间的有效改动，忽略仅用于同步版本号的差异。出现共享依赖更新时，按各自的 Cargo 依赖闭包检查锁文件。
 
 ## 发布流程
 
-1. 更新统一版本，完成测试并提交源码；核对工作区没有夹带私有配置。
-2. 推送源码，创建指向该提交的注释标签 `v<version>`，推送标签；禁止移动已发布标签。
-3. 创建同名 GitHub Release。`release-images` 先检查标签与所有版本一致，再构建十类 Linux amd64 / arm64 镜像。
-4. 镜像发布任务验证 manifest 同时具有两种架构。部署使用稳定版本或已核对的 digest，不以 `latest` 作为发布证据。
-5. 同一流水线上传四个 Helm 包、`VERSION`、`SOURCE_COMMIT` 和 `SHA256SUMS`；下载后独立核对校验和与提交。
-6. 源码 CI、镜像发布、真实集群部署、设备运行分别记录结果。任何一层失败都不能冒称下一层通过。
+1. 运行版本检查和组件测试，提交源码。为要发布的组件创建指向该提交的注释标签。推送前运行 `python3 scripts/check_release_changes.py --tag <标签>`。
+2. 平台使用同标签 GitHub Release。`release-images` 发布九类 Linux amd64 / arm64 镜像及四个 Helm 包，并提供 `VERSION`、`SOURCE_COMMIT` 和 `SHA256SUMS`。
+3. Emissary 推送 `emissary-v<version>` 后由 `emissary-release` 构建六平台二进制并签名。该流程使用独立的签名 Secret 和发布环境。同一流水线使用 `emissary-v<version>` 发布 Linux 双架构镜像，并写入 Emissary 版本及源码提交标识。
+4. 部署时核对镜像摘要及制品校验和。使用独立的 Emissary 目标版本配置首次安装和手动升级。见 [Emissary OTA](emissary-ota.md)。
 
-原生 Emissary 二进制仍使用 `emissary-release` 的六平台构建与签名流程。该流程需要独立的签名 secret 和发布环境；普通 `v<version>` 镜像发布不代表已提供签名 OTA manifest，也不代表 Apple / Windows 正式发行签名。
-
-Emissary、控制平面及其他一方组件使用同一个 Artifactory 统一版本。
-例如当前产品统一版本为 `0.2.0`，各组件都报告 `0.2.0`。
-节点当前版本与产品统一版本的比较决定是否需要升级。
-版本不一致时只提示，管理员在控制台发起后才执行 OTA。
-原生发布标签 `emissary-v0.2.0` 只定位不可变源码。
-它不进入程序版本或签名 manifest 的 `version`。
-六平台构建和发布签名前均检查标签与根 `VERSION` 一致。
-各原生 runner 运行候选程序，复核版本、平台和源码提交。
-签名清单生成器拒绝不同于工作区包版本的 `--version`。
-升级目标与缺失签名资产的行为见 [Emissary OTA](emissary-ota.md)。
-
-发布容器显式注入已验证的版本与源码提交；Emissary Dockerfile 的默认版本也由版本脚本同步。若已发布标签的镜像流水线需要修复，可在 `main` 上通过 `release-images` 的 `workflow_dispatch` 指定原始标签；已有 Helm 资产时选择 `images_only=true`。该恢复路径仍检出并校验原标签，不移动标签、不覆盖 Helm 资产，镜像的 SHA 标签来自实际检出的源码，而不是工作流分支。
+尚未发布的候选镜像按源码 SHA 交付。历史平台标签的镜像可通过 `release-images` 手动指定原标签恢复。已有 Helm 资产时使用 `images_only=true`。历史 Emissary 标签的签名流程使用该标签所在源码的版本文件。
 
 ## 隔离的 Kubernetes 试部署
 
@@ -91,7 +72,7 @@ helm upgrade --install artifactory charts/artifactory \
 
 若集群无法直连镜像源，仅在本次 Helm values 中使用经过上游摘要核对的镜像传输端点，并用 `tag@sha256:<digest>` 固定内容；不要修改节点 DNS、containerd registry 配置或集群网络。可手动运行 `trial-image-mirrors`，为已发布版本复制三个固定摘要的依赖镜像。缓存标签为现有公开 `artifactory-control-plane` 镜像仓库内的 `<release-tag>-trial-<component>-<upstream-tag>`，明确不是控制平面版本；复制保留原始所有架构、配置、许可证与内容摘要，且拒绝覆盖不同内容的已有标签。第一方版本标签、`latest` 和原始 Release 资产均不改变。
 
-`deploy/releases/0.2.0-trial-values.yaml` 固定本次 0.2.0 试部署的第一方与依赖摘要，选择已核对内容的南大传输端点，并包含旧包 admission 兼容设置。用已下载且校验通过的 `artifactory-0.2.0.tgz` 安装时，在 trial profile 之后额外传入此 values 文件；它不包含凭据，不替代优先级、容量、权限或 CNI 的现场检查。该文件是历史版本快照，不随后续统一版本升级而改写。
+`deploy/releases/0.2.0-trial-values.yaml` 固定本次 0.2.0 试部署的第一方与依赖摘要，选择已核对内容的南大传输端点，并包含旧包 admission 兼容设置。用已下载且校验通过的 `artifactory-0.2.0.tgz` 安装时，在 trial profile 之后额外传入此 values 文件；它不包含凭据，不替代优先级、容量、权限或 CNI 的现场检查。该文件是历史版本快照，保留原始版本与摘要。
 
 ```sh
 kubectl --kubeconfig "$PRIVATE_KUBECONFIG" -n artifactory \

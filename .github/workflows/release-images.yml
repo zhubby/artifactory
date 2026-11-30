@@ -1,6 +1,6 @@
-# [INPUT]: 不可变 Release tag 与对应工作区源码。
-# [OUTPUT]: 独立双架构镜像、OCI Index 和四个 Chart。
-# [POS]: 按原生平台构建后按 digest 汇总发布。
+# [INPUT]: 不可变平台 Release 标签及对应源码。
+# [OUTPUT]: 平台双架构镜像、OCI Index 和四个 Chart。
+# [POS]: 平台发布入口，按架构构建后按摘要汇总。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: release-images
 
@@ -28,17 +28,22 @@ concurrency:
 
 jobs:
   verify-version:
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
+          fetch-depth: 0
       - name: Verify the canonical version and release tag
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           python3 scripts/version.py --check --tag "$RELEASE_TAG"
           python3 -m unittest scripts.test_version -v
+          if [ -f crates/emissary/VERSION ]; then
+            python3 scripts/check_release_changes.py --tag "$RELEASE_TAG"
+          fi
 
   build:
     needs: verify-version
@@ -59,11 +64,10 @@ jobs:
           - {name: image-worker, context: ., file: operators/image-operator/Dockerfile.worker}
           - {name: buildkit, context: ., file: operators/image-operator/Dockerfile.buildkit}
           - {name: gateway, context: ., file: crates/gateway/Dockerfile}
-          - {name: emissary, context: ., file: crates/emissary/Dockerfile}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
       - name: Resolve release source and image name
         id: source
         shell: bash
@@ -119,11 +123,11 @@ jobs:
     timeout-minutes: 10
     strategy:
       matrix:
-        component: [control-plane, web, planning-worker, planning-operator, source-preparer, image-operator, image-worker, buildkit, gateway, emissary]
+        component: [control-plane, web, planning-worker, planning-operator, source-preparer, image-operator, image-worker, buildkit, gateway]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
       - name: Resolve image name
         id: source
         shell: bash
@@ -185,7 +189,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
       - uses: azure/setup-helm@v4
         with:
           version: v3.19.0

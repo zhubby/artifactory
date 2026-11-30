@@ -464,6 +464,8 @@ def main():
             ARTIFACTORY_TERMINAL_RELAY_BIND='127.0.0.1:0', ARTIFACTORY_REGISTRATION_ENABLED='false',
             ARTIFACTORY_TELEMETRY_ENDPOINT='https://'+telemetry_grpc, ARTIFACTORY_TELEMETRY_URL='https://'+telemetry_http,
             ARTIFACTORY_TELEMETRY_TOKEN=token)
+        if runtime_release:
+            control_env['ARTIFACTORY_EMISSARY_TARGET_VERSION'] = runtime_release['version']
         private_json(directory/'control-env.json',control_env)
         if runtime_release:
             gateway_token = uuid.uuid4().hex+uuid.uuid4().hex

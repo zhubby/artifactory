@@ -45,6 +45,8 @@ async fn storage_tls_probe_helper() {
         registration_enabled: true,
         pki_dir: directory.clone().into(),
         data_dir: directory.into(),
+        emissary_target_version:
+            artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION.into(),
         master_key: [0; 32],
         signing_keys: None,
         s3_endpoint: endpoint.clone(),

@@ -28,7 +28,7 @@
 
 - [部署与运维](operations.md)
 - [Helm / Kubernetes 部署](helm.md)
-- [统一版本与发布](versioning.md)
+- [独立版本与发布](versioning.md)
 - [项目版本交付](release-delivery.md)
 - [控制平面多副本与设备容量](control-ha.md)
 - [Kubernetes Planning Operator 运维](operator-operations.md)

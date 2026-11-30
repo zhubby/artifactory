@@ -1,29 +1,33 @@
 <!--
-[INPUT]: Artifactory 统一版本、节点 mTLS、签名清单和固定启动器。
-[OUTPUT]: 定义管理员发起的同版本升级、信任、排空和失败恢复。
+[INPUT]: 部署选定的 Emissary 版本、节点 mTLS、签名清单和固定启动器。
+[OUTPUT]: 定义管理员发起的固定目标升级、信任、排空和失败恢复。
 [POS]: 原生节点升级的发布与运维契约。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 # Emissary OTA 升级
 
-全部一方组件共用根 `VERSION` 定义的 Artifactory 统一版本。
-Emissary 的升级目标固定为当前部署的产品统一版本。
+Emissary 在 `crates/emissary/VERSION` 维护自己的发布版本。
+升级和首次安装使用部署选定的 Emissary 目标版本。
+默认目标为 `0.2.5`，即拆分时已发布的签名版本。
+部署管理员可用 `ARTIFACTORY_EMISSARY_TARGET_VERSION` 指定目标。
+Helm 使用 `controlPlane.emissaryTargetVersion`，所有 Control 副本使用相同的目标。
+目标使用稳定 SemVer，例如 `0.2.5`。
 节点通过已有 mTLS 出站连接接收升级命令，使用私有 S3 的短期签名地址下载。
 普通升级不需要 SSH 或管理员密码。
 升级由租户管理员在控制台发起。
-版本不一致只显示可用升级，不自动创建更新或排空节点。
+目标高于节点版本时显示可用升级，不自动创建更新或排空节点。
 发行导入、节点上线和池恢复均不代表升级授权。
 
-节点当前版本与产品统一版本相同时，不重复升级。
-历史 `v`、`emissary-v` 前缀和合法构建元数据不改变产品版本。
-例如 `0.2.0+terminal.abc` 与 `0.2.0` 属于同一产品版本。
-版本不一致时，只选择当前租户中对应版本的签名发行。
+节点已达到目标或运行更高版本时，拒绝发起升级。
+历史 `v`、`emissary-v` 前缀和合法构建元数据不改变 Emissary 版本的优先级。
+例如 `0.2.0+terminal.abc` 与 `0.2.0` 具有相同优先级。
+升级使用当前租户中匹配目标版本的签名发行。
 缺少该发行或出现多个标签歧义时，不创建更新、不排空节点。
 版本目录的导入时间不参与目标选择。
 
 ## 从控制台发起升级
 
-在节点详情的运维分区查看节点当前版本和 Artifactory 统一版本。
+在节点详情的运维分区查看节点当前版本和 Emissary 目标版本。
 确认对应签名发行已就绪、节点在线且 OTA 启动器已启用。
 管理员点击「升级至目标版本」，确认后创建一次持久化更新。
 控制平面冻结目标发行，并通过现有 mTLS 连接下发命令。
@@ -31,8 +35,8 @@ Emissary 的升级目标固定为当前部署的产品统一版本。
 候选版本失败时，启动器恢复原版本并上报结果。
 
 同一节点重复提交当前目标时，返回原未完成更新。
-目标固定为产品统一版本，浏览器不能指定其他版本。
-确认请求携带当时的产品版本和发行 ID，作为目标前置条件。
+服务端使用部署选定的 Emissary 目标版本。
+确认请求携带当时的 Emissary 目标版本和发行 ID，作为目标前置条件。
 服务端目标已变化时拒绝请求，要求重新确认。
 节点离线、已吊销、证书过期或缺少 OTA 支持时拒绝发起。
 节点池暂停或并发额度已满时，先恢复策略或等待其他更新完成。
@@ -104,7 +108,7 @@ artifactory-emissary service --action start --config /path/to/emissary.json
 缓存未知或维护围栏存在时，等待准入恢复后再提交。
 提交成功前不报告已接受，锁竞争不覆盖原邮箱。
 控制平面滚动升级期间，已开始的更新继续使用原冻结清单。
-新更新使用接收请求的服务实例所运行的产品统一版本。
+新更新使用接收请求的服务实例所配置的 Emissary 目标版本。
 
 阶段为：等待接收 → 下载校验 → 排空 → 启动确认 → 成功。下载在启动器后台进行，不阻塞 Emissary 心跳。排空要求任务终态得到控制平面确认、Worker 退出、所有日志得到确认；Worker 的产物登记先于任务终态。旧运行程序先通过已认证心跳报告即将激活，取得控制平面确认后才允许启动器切换，因此候选程序无法连接时也保留可见的激活阶段。不会为了升级取消构建。
 
@@ -118,7 +122,7 @@ artifactory-emissary service --action start --config /path/to/emissary.json
 已经进入激活的操作继续完成或回滚，界面显示最终结果。
 取消不会修改原来的管理员排空状态。
 失败、回滚和取消的同一目标不会自动循环重试。
-管理员只能重试仍匹配当前产品统一版本的失败更新。
+管理员只能重试仍匹配当前 Emissary 目标版本的失败更新。
 节点已是当前版本时，拒绝重复重试。
 候选失败时，启动器仍自动恢复上一运行版本。
 
@@ -212,16 +216,16 @@ artifactory-emissary launcher-rollback --config /path/to/emissary.json \
 | 方法与路径 | 请求 / 行为 |
 | --- | --- |
 | `GET /emissary-releases` | 已导入版本目录 |
-| `GET /emissary-version` | `product_version`、唯一同版本发行及 ready / missing / ambiguous 状态 |
+| `GET /emissary-version` | Emissary 目标版本（沿用 `product_version` 字段）、唯一匹配发行及 ready / missing / ambiguous 状态 |
 | `POST /emissary-releases` | `{"tag":"emissary-v0.2.0"}` |
-| `POST /nodes/{id}/emissary-update` | `{"product_version":"0.2.0","release_id":"当前发行 UUID"}` 校验确认目标后发起升级；返回 `{"id":"更新 UUID"}`，重复请求返回原执行 ID |
+| `POST /nodes/{id}/emissary-update` | `{"product_version":"0.2.0","release_id":"当前发行 UUID"}` 以 `product_version` 确认 Emissary 目标后发起升级；返回 `{"id":"更新 UUID"}`，重复请求返回原执行 ID |
 | `PATCH /nodes/{id}/emissary-update` | 兼容历史目标配置，不创建更新；UUID 只接受唯一同版本发行 |
 | `PATCH /pools/{id}/emissary-update` | `{"release_id":null,"concurrency":1,"paused":false}`；修改并发与暂停，不发起升级 |
 | `GET /emissary-updates` | 最近 500 条执行记录 |
 | `POST /emissary-updates/{id}/retry` | 管理员重试终态失败 / 回滚 / 取消记录，复验节点与池准入，生成新执行 ID |
 | `POST /emissary-updates/{id}/cancel` | 取消尚未进入激活的执行 |
 
-节点页显示节点当前版本、Artifactory 统一版本、启动器和升级状态。
+节点页显示节点当前版本、Emissary 目标版本、启动器和升级状态。
 设置页提供签名发行导入、池并发 / 暂停策略与历史操作。
 界面区分同版本、等待发行、版本歧义和缺少 OTA 支持。
 有可用升级时等待管理员操作，不执行自动升级。

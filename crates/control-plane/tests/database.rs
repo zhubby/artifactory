@@ -538,7 +538,7 @@ async fn ota_failed_activation_pauses_pool_and_fences_stale_sessions() {
     let database = Database::with_tenant().await;
     let node = database.node().await;
     let release = Uuid::new_v4();
-    sql::execute(&mut database.pool.clone(), "INSERT INTO emissary_releases(tenant_id,id,version,manifest,signature,manifest_hash) VALUES('00000000-0000-0000-0000-000000000001',$1,$3,$2,'test','hash')", params![release, serde_json::json!({"assets":[{"os":"linux","arch":"amd64","name":"artifactory-emissary-linux-amd64"}]}).to_string(), artifactory_control_plane::VERSION]).await.unwrap();
+    sql::execute(&mut database.pool.clone(), "INSERT INTO emissary_releases(tenant_id,id,version,manifest,signature,manifest_hash) VALUES('00000000-0000-0000-0000-000000000001',$1,$3,$2,'test','hash')", params![release, serde_json::json!({"assets":[{"os":"linux","arch":"amd64","name":"artifactory-emissary-linux-amd64"}]}).to_string(), artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION]).await.unwrap();
     sql::execute(&mut database.pool.clone(), "UPDATE nodes SET capabilities=capabilities || '[\"emissary-ota-v1\"]'::jsonb,emissary_current_version='v-old',emissary_target_release=$1,draining=true WHERE id=$2", params![release, node]).await.unwrap();
     let cookie = ota_versions::admin(&database).await;
     assert_eq!(
@@ -547,7 +547,7 @@ async fn ota_failed_activation_pauses_pool_and_fences_stale_sessions() {
             &cookie,
             "POST",
             &format!("/nodes/{node}/emissary-update"),
-            serde_json::json!({"product_version":artifactory_control_plane::VERSION,"release_id":release})
+            serde_json::json!({"product_version":artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,"release_id":release})
         )
         .await
         .0,
@@ -631,7 +631,7 @@ async fn ota_retry_after_pool_move_respects_new_pool_capacity() {
     let release = Uuid::new_v4();
     let prior = Uuid::new_v4();
     let new_pool = Uuid::new_v4();
-    sql::execute(&mut database.pool.clone(), "INSERT INTO emissary_releases(tenant_id,id,version,manifest,signature,manifest_hash) VALUES('00000000-0000-0000-0000-000000000001',$1,$2,'{}','test','hash')", params![release, artifactory_control_plane::VERSION]).await.unwrap();
+    sql::execute(&mut database.pool.clone(), "INSERT INTO emissary_releases(tenant_id,id,version,manifest,signature,manifest_hash) VALUES('00000000-0000-0000-0000-000000000001',$1,$2,'{}','test','hash')", params![release, artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION]).await.unwrap();
     sql::execute(&mut database.pool.clone(), "INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status,finished_at) VALUES($1,$2,'00000000-0000-0000-0000-000000000001',$3,'failed',now())", params![prior, node, release]).await.unwrap();
     sql::execute(
         &mut database.pool.clone(),

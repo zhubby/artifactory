@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""[INPUT]: 当前程序、同源码旧版本号夹具、真实Control与私有S3。
+"""[INPUT]: Emissary独立版本、同源码旧版本号夹具、真实Control与私有S3。
 [OUTPUT]: 验证HTTP签名导入、显式升级、固定launcher和候选健康确认。
 [POS]: 普通进程OTA组合验收；不证明历史版本或六平台服务兼容。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -29,12 +29,12 @@ def build_baseline(supervisor, directory, environment, timeout, current):
     candidate = directory/'ota-current-emissary'
     shutil.copy2(current,candidate)
     candidate.chmod(0o700)
-    version = (ROOT/'VERSION').read_text().strip()
+    version = (ROOT/'crates/emissary/VERSION').read_text(encoding='utf-8').strip()
     commit = subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,env=environment,text=True,timeout=5).strip()
     expected = f'artifactory-emissary {version} '
     output = subprocess.check_output([candidate,'version'],env=environment,text=True,timeout=5)
     if not output.startswith(expected) or not output.strip().endswith('commit='+commit):
-        raise RuntimeError('candidate must report current product and full source commit')
+        raise RuntimeError('candidate must report the Emissary version and full source commit')
     platform = re.fullmatch(re.escape(expected)+r'(linux|darwin|windows)/(amd64|arm64) protocol=1 commit='+commit+r'\s*',output)
     if not platform:
         raise RuntimeError('candidate platform or protocol differs')

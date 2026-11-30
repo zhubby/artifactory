@@ -1,4 +1,4 @@
-# [INPUT]: Rust 工作区清单与 Emissary 依赖闭包。
+# [INPUT]: Rust 工作区清单、Emissary 依赖闭包与独立版本。
 # [OUTPUT]: 提供含 Git/LFS 的 Linux 原生执行节点镜像。
 # [POS]: 只交付 Emissary；Operator 使用独立镜像。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -12,7 +12,7 @@ COPY vendor ./vendor
 COPY crates ./crates
 COPY operators ./operators
 COPY proto ./proto
-ARG ARTIFACTORY_BUILD_VERSION=0.2.6
+ARG ARTIFACTORY_BUILD_VERSION=0.2.5
 ARG ARTIFACTORY_BUILD_COMMIT=development
 ENV ARTIFACTORY_BUILD_VERSION=${ARTIFACTORY_BUILD_VERSION} ARTIFACTORY_BUILD_COMMIT=${ARTIFACTORY_BUILD_COMMIT}
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/build/target cargo build --locked --release -p artifactory-emissary --bin artifactory-emissary && cp target/release/artifactory-emissary /usr/local/bin/

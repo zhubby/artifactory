@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖环境变量、私有签名密钥环、SMTP 与出口地址校验。
-//! [OUTPUT]: 提供服务启动设置、通知渠道配置与资源预算。
+//! [OUTPUT]: 提供服务启动设置、Emissary 目标版本、通知渠道配置与资源预算。
 //! [POS]: 部署配置进入业务进程的唯一转换边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use anyhow::{Context, Result, ensure};
@@ -16,6 +16,7 @@ pub struct Settings {
     pub registration_enabled: bool,
     pub pki_dir: PathBuf,
     pub data_dir: PathBuf,
+    pub emissary_target_version: String,
     pub master_key: [u8; 32],
     pub signing_keys: Option<crate::signing::KeyRing>,
     pub s3_endpoint: String,
@@ -228,6 +229,9 @@ impl Settings {
             data_dir: env::var("ARTIFACTORY_DATA_DIR")
                 .unwrap_or_else(|_| ".local/control-plane".into())
                 .into(),
+            emissary_target_version: emissary_target_version(
+                optional_env("ARTIFACTORY_EMISSARY_TARGET_VERSION")?.as_deref(),
+            )?,
             master_key,
             signing_keys: env::var_os("ARTIFACTORY_SIGNING_KEYS_FILE")
                 .filter(|p| !p.is_empty())
@@ -241,6 +245,28 @@ impl Settings {
             s3_secret_key: required("ARTIFACTORY_S3_SECRET_KEY")?,
         })
     }
+}
+
+/// 拆分版本时已发布的最近 Emissary 目标，由部署配置独立推进。
+pub const DEFAULT_EMISSARY_TARGET_VERSION: &str = "0.2.5";
+
+fn optional_env(name: &str) -> Result<Option<String>> {
+    match env::var(name) {
+        Ok(value) => Ok(Some(value)),
+        Err(env::VarError::NotPresent) => Ok(None),
+        Err(error) => Err(error).with_context(|| format!("{name} must be UTF-8")),
+    }
+}
+
+fn emissary_target_version(value: Option<&str>) -> Result<String> {
+    let target = value
+        .filter(|value| !value.is_empty())
+        .unwrap_or(DEFAULT_EMISSARY_TARGET_VERSION);
+    ensure!(
+        !target.contains('-') && crate::build::validate_release_version(target).is_ok(),
+        "ARTIFACTORY_EMISSARY_TARGET_VERSION requires a stable SemVer",
+    );
+    Ok(target.into())
 }
 
 fn validate_endpoint(endpoint: &str, allow_http: bool) -> Result<()> {
@@ -266,7 +292,17 @@ fn parse_registration_enabled(value: Option<&str>) -> Result<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_registration_enabled, validate_endpoint};
+    use super::{emissary_target_version, parse_registration_enabled, validate_endpoint};
+
+    #[test]
+    fn emissary_target_accepts_only_stable_canonical_versions() {
+        assert_eq!(emissary_target_version(None).unwrap(), "0.2.5");
+        assert_eq!(emissary_target_version(Some("")).unwrap(), "0.2.5");
+        assert_eq!(emissary_target_version(Some("10.9.8")).unwrap(), "10.9.8");
+        for invalid in ["emissary-v1.2.3", "1.2.3+build", "1.2.3-rc.1", " 1.2.3"] {
+            assert!(emissary_target_version(Some(invalid)).is_err(), "{invalid}");
+        }
+    }
 
     #[test]
     fn private_http_requires_an_explicit_endpoint_policy() {

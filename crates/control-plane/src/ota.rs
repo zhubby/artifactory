@@ -1,5 +1,5 @@
-//! [INPUT]: 依赖产品统一版本、部署发行配置、签名清单与网关票据。
-//! [OUTPUT]: 规范产品版本，验证签名发行并下发固定摘要升级包。
+//! [INPUT]: 依赖部署指定的 Emissary 目标、发行配置、签名清单与网关票据。
+//! [OUTPUT]: 规范 Emissary 版本，验证签名发行并下发固定摘要升级包。
 //! [POS]: 设备升级协调边界；不向设备暴露私有 S3。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{protocol::Command, state::AppState};
@@ -45,19 +45,19 @@ pub fn product_version(version: &str) -> Option<&str> {
     Some(product)
 }
 
-pub fn matches_product_version(version: &str) -> bool {
-    product_version(version) == Some(crate::VERSION)
+pub fn matches_target_version(version: &str, target: &str) -> bool {
+    product_version(version) == Some(target)
 }
 
-pub fn release_matches_product_version(version: &str) -> bool {
-    !version.contains('+') && matches_product_version(version)
+pub fn release_matches_target_version(version: &str, target: &str) -> bool {
+    !version.contains('+') && matches_target_version(version, target)
 }
 
-pub(crate) fn current_release_versions() -> Vec<String> {
+pub(crate) fn target_release_versions(target: &str) -> Vec<String> {
     vec![
-        crate::VERSION.to_owned(),
-        format!("v{}", crate::VERSION),
-        format!("emissary-v{}", crate::VERSION),
+        target.into(),
+        format!("v{target}"),
+        format!("emissary-v{target}"),
     ]
 }
 
@@ -420,19 +420,18 @@ mod tests {
         ] {
             assert_eq!(product_version(invalid), None, "{invalid}");
         }
-        assert!(matches_product_version(crate::VERSION));
-        assert!(matches_product_version(&format!(
-            "emissary-v{}+terminal.abc",
-            crate::VERSION
-        )));
-        assert!(!release_matches_product_version(&format!(
-            "{}+terminal.abc",
-            crate::VERSION
-        )));
-        assert!(!matches_product_version(&format!(
-            "{}-rc.1",
-            crate::VERSION
-        )));
+        let target = "10.9.8";
+        assert!(matches_target_version(target, target));
+        assert!(matches_target_version(
+            "emissary-v10.9.8+terminal.abc",
+            target
+        ));
+        assert!(!release_matches_target_version(
+            "10.9.8+terminal.abc",
+            target
+        ));
+        assert!(!matches_target_version("10.9.8-rc.1", target));
+        assert!(!matches_target_version(crate::VERSION, target));
     }
     #[test]
     fn signed_release_requires_all_platforms_and_protocol_one() {

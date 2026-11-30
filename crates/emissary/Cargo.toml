@@ -1,6 +1,10 @@
+# [INPUT]: 工作区 Rust 版本约束与 Emissary 的独立版本。
+# [OUTPUT]: 声明原生程序、发布工具与依赖。
+# [POS]: Cargo 版本由同目录 VERSION 同步。
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
 [package]
 name = "artifactory-emissary"
-version.workspace = true
+version = "0.2.5"
 edition.workspace = true
 default-run = "artifactory-emissary"
 

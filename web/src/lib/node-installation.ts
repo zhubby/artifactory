@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖产品统一版本安装材料与浏览器 UTF-8 编码。
+ * [INPUT]: 依赖 Emissary 目标版本安装材料与浏览器 UTF-8 编码。
  * [OUTPUT]: 提供安装类型、Shell 和 PowerShell 安装及注册命令。
  * [POS]: 弹窗的纯命令渲染边界；不请求或持久化凭证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md

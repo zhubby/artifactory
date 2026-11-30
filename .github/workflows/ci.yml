@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/version.py --check
-      - run: python3 -m unittest scripts.test_version -v
+      - run: python3 -m unittest scripts.test_version scripts.test_release_changes -v
   linux-end-to-end:
     needs: version-contract
     runs-on: ubuntu-latest

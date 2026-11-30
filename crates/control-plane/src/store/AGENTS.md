@@ -45,7 +45,7 @@ terminals.rs: 原子登记设备终端、Session 票据和实例租约，审计�
 node_queries.rs: 聚合项目授权原生平台，查询构建冻结范围内的设备。
 ota.rs: 串行导入发行，只派发已接受升级并保留冻结清单和健康回执。
 ota_renewal.rs: 在节点锁内复验当前会话、取消和原资产，续签不变更目标。
-ota_management.rs: 按真实管理员会话接受手动升级，约束版本、重试、并发和取消。
+ota_management.rs: 按真实管理员会话接受手动升级，约束 Emissary 目标版本、重试、并发和取消。
 ota_import_tests.rs: 验证预授权发行导入和手动升级接受共用租户互斥锁。
 performance.rs: 验证存储查询预算和响应规模。
 execution_fences.rs: 以真实事件、心跳与取消事务验证节点锁等待及权限租约拒绝。

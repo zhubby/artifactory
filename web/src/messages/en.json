@@ -781,23 +781,24 @@
     },
     "activeVersion": "Active update version",
     "aligned": "Up to date",
+    "aboveTarget": "Running a newer version than the target",
     "awaitingUpdate": "Update available; awaiting administrator action",
     "waitingRelease": "Awaiting matching installation package",
     "paused": "Further updates paused",
     "releaseStatus": {
-      "ready": "The signed release for Artifactory {version} is ready.",
-      "missing": "No signed release for Artifactory {version} is imported. Nodes keep their current version.",
-      "ambiguous": "Multiple releases match Artifactory {version}. Resolve the release conflict first."
+      "ready": "The signed release for Emissary {version} is ready.",
+      "missing": "No signed release for Emissary {version} is imported. Nodes keep their current version.",
+      "ambiguous": "Multiple releases match Emissary {version}. Resolve the release conflict first."
     },
-    "productVersion": "Artifactory version",
-    "followsProduct": "The target is the Artifactory version. Version differences only prompt; an administrator confirms each update.",
+    "productVersion": "Emissary target version",
+    "followsProduct": "An administrator confirms each update to the configured Emissary version.",
     "bootstrapHint": "This node needs a one-time OTA launcher setup on the machine. New installation commands include setup. The console cannot run this step remotely on older nodes.",
     "offline": "Node offline; update unavailable",
     "revoked": "Node authorization revoked",
     "certificateExpired": "Node certificate expired; update unavailable",
     "upgradeTo": "Update to {version}",
     "confirmTitle": "Confirm Emissary update",
-    "confirmDescription": "Update {name} from its current version to Artifactory {version}. The update waits for current builds, artifacts and log acknowledgments.",
+    "confirmDescription": "Update {name} from its current version to Emissary {version}. The update waits for current builds, artifacts and log acknowledgments.",
     "confirmRecovery": "Device terminals close during the update, and the node briefly reconnects when switching versions. If startup or health confirmation fails, the launcher automatically restores the original version.",
     "confirmUpgrade": "Confirm update",
     "conditionsChanged": "The node state or target release changed. Close this dialog and check again.",
@@ -1567,7 +1568,7 @@
   "installation": {
     "title": "Install and join node",
     "description": "Choose the target machine, then generate one command to install Emissary and join this pool.",
-    "version": "Artifactory version",
+    "version": "Emissary version",
     "os": "Target system",
     "arch": "Architecture",
     "generate": "Generate installation command",
@@ -1576,7 +1577,7 @@
     "target": "Installation target",
     "copyCommand": "Copy installation command",
     "missingEndpoint": "Configure the public device address in system settings first.",
-    "missingRelease": "Import the signed Emissary release matching the Artifactory version in node settings first.",
+    "missingRelease": "Import the signed release for the configured Emissary version in node settings first.",
     "missingPool": "Create a node pool before joining a device.",
     "unsupported": "This release does not include the selected system and architecture.",
     "openSettings": "Open node settings",
@@ -1602,7 +1603,7 @@
     "endpointHint": "Use the host and actual device TLS port, for example agents.example.com:31443 or [2001:db8::1]:8443. Leave empty to disable new installation commands.",
     "notConfigured": "Not configured",
     "systemAdminOnly": "Only a system administrator can change this address.",
-    "followsProduct": "The installation uses the Artifactory version. No separate version selection is needed."
+    "followsProduct": "The installation uses the configured Emissary version."
   },
   "telemetryDelivery": {
     "title": "Telemetry delivery",

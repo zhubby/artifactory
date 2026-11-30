@@ -22,9 +22,11 @@ Control 使用 `emptyDir`。源码解析任务和每个执行 Pod 直接向上�
 
 `auth.registrationEnabled` 默认 `true`，访客注册后没有租户或项目权限，需要创建租户或接受邀请。关闭公开注册时设置 `--set auth.registrationEnabled=false`；该开关映射到 control-plane 的 `ARTIFACTORY_REGISTRATION_ENABLED`，不会停用已有账号或会话。
 
+Emissary 首次安装与升级使用 `controlPlane.emissaryTargetVersion`。留空时使用 Control 内置目标 `0.2.5`。改变目标前，在各租户导入对应的签名发行。见[Emissary OTA](emissary-ota.md)。
+
 ## Release 镜像
 
-GitHub `release-images` 工作流仅在 **Release published** 时执行，正式版本和预发布版本都构建。它检出该 Release 的 tag，在原生 AMD64、ARM64 runner 分别构建，再发布包含 `linux/amd64` / `linux/arm64` 的 GHCR manifest：
+GitHub `release-images` 工作流在平台 GitHub Release（`v<version>`）发布时运行，也支持手动恢复同标签镜像。它检出该 Release 的 tag，在原生 AMD64、ARM64 runner 分别构建，再发布包含 `linux/amd64` / `linux/arm64` 的 GHCR manifest：
 
 - `ghcr.io/zhubby/artifactory-control-plane:<release-tag>`
 - `ghcr.io/zhubby/artifactory-web:<release-tag>`
@@ -35,7 +37,6 @@ GitHub `release-images` 工作流仅在 **Release published** 时执行，正式
 - `ghcr.io/zhubby/artifactory-image-worker:<release-tag>`
 - `ghcr.io/zhubby/artifactory-buildkit:<release-tag>`
 - `ghcr.io/zhubby/artifactory-gateway:<release-tag>`
-- `ghcr.io/zhubby/artifactory-emissary:<release-tag>`
 
 标签包含原始 Release tag、完整 `sha-<commit>`；语义版本额外提供不带 `v` 的版本标签。只有正式 Release 更新 `latest`。工作流使用 `GITHUB_TOKEN` 的 `packages:write`，不需要另存 PAT；它不会创建 Release。发布前先让对应提交的 `platform-contracts` 检查通过。首次 GHCR 包如果为私有，需要设置包可见性，或通过 `imagePullSecrets` 提供有读取权限的凭据。
 

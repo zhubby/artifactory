@@ -59,15 +59,21 @@ async fn confirmation(db: &Database) -> Value {
         params![
             TENANT,
             vec![
-                artifactory_control_plane::VERSION.to_owned(),
-                format!("v{}", artifactory_control_plane::VERSION),
-                format!("emissary-v{}", artifactory_control_plane::VERSION)
+                artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION.to_owned(),
+                format!(
+                    "v{}",
+                    artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION
+                ),
+                format!(
+                    "emissary-v{}",
+                    artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION
+                )
             ]
         ],
     )
     .await
     .unwrap();
-    json!({"product_version":artifactory_control_plane::VERSION,"release_id":targets.first().copied().unwrap_or_else(Uuid::new_v4)})
+    json!({"product_version":artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,"release_id":targets.first().copied().unwrap_or_else(Uuid::new_v4)})
 }
 
 async fn send_body(
@@ -137,7 +143,11 @@ async fn ota_manual_scheduler_catalog_and_reconnect_never_authorize_an_update() 
         scheduler::tick(&db.state).await.unwrap();
     }
     assert_eq!(counters(&db).await, (0, 0));
-    release(&db, artifactory_control_plane::VERSION).await;
+    release(
+        &db,
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
+    )
+    .await;
     sql::execute(
         &mut db.pool.clone(),
         "UPDATE node_pools SET emissary_updates_paused=true WHERE id=$1",
@@ -189,7 +199,11 @@ async fn ota_manual_scheduler_catalog_and_reconnect_never_authorize_an_update() 
 async fn ota_manual_parallel_requests_share_one_update_and_one_audit() {
     let db = Database::with_tenant().await;
     let node = enabled_node(&db).await;
-    let target = release(&db, artifactory_control_plane::VERSION).await;
+    let target = release(
+        &db,
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
+    )
+    .await;
     let (actor, cookie) = account(&db, "admin").await;
     let (first, second) = tokio::join!(request(&db, &cookie, node), request(&db, &cookie, node));
     assert_eq!(first.0, StatusCode::OK, "{}", first.1);
@@ -223,8 +237,19 @@ async fn ota_manual_rejects_unavailable_nodes_and_targets_without_record_or_drai
     let missing = request(&db, &cookie, node).await;
     assert_eq!(missing.0, StatusCode::CONFLICT, "{}", missing.1);
     assert_eq!(counters(&db).await, (0, 0));
-    release(&db, artifactory_control_plane::VERSION).await;
-    let alias = release(&db, &format!("v{}", artifactory_control_plane::VERSION)).await;
+    release(
+        &db,
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
+    )
+    .await;
+    let alias = release(
+        &db,
+        &format!(
+            "v{}",
+            artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION
+        ),
+    )
+    .await;
     let ambiguous = request(&db, &cookie, node).await;
     assert_eq!(ambiguous.0, StatusCode::CONFLICT, "{}", ambiguous.1);
     assert_eq!(counters(&db).await, (0, 0));
@@ -267,11 +292,14 @@ async fn ota_manual_rejects_unavailable_nodes_and_targets_without_record_or_drai
         assert_eq!(counters(&db).await, (0, 0), "{reason}");
     }
     for version in [
-        artifactory_control_plane::VERSION.to_owned(),
-        format!("{}+terminal.abc", artifactory_control_plane::VERSION),
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION.to_owned(),
+        format!(
+            "{}+terminal.abc",
+            artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION
+        ),
         format!(
             "emissary-v{}+terminal.abc",
-            artifactory_control_plane::VERSION
+            artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION
         ),
     ] {
         reset_node(&db, node).await;
@@ -303,7 +331,11 @@ async fn ota_manual_pool_capacity_rejects_a_second_node_without_fake_queue() {
     let db = Database::with_tenant().await;
     let first = enabled_node(&db).await;
     let second = enabled_node(&db).await;
-    release(&db, artifactory_control_plane::VERSION).await;
+    release(
+        &db,
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
+    )
+    .await;
     let (_, cookie) = account(&db, "admin").await;
     assert_eq!(request(&db, &cookie, first).await.0, StatusCode::OK);
     let full = request(&db, &cookie, second).await;
@@ -320,7 +352,11 @@ async fn ota_manual_preserves_an_active_old_target_and_rejects_replacement() {
     let db = Database::with_tenant().await;
     let node = enabled_node(&db).await;
     let old = release(&db, "0.1.0").await;
-    release(&db, artifactory_control_plane::VERSION).await;
+    release(
+        &db,
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
+    )
+    .await;
     let existing = Uuid::new_v4();
     sql::execute(&mut db.pool.clone(), "INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status) VALUES($1,$2,$3,$4,'downloading')", params![existing,node,TENANT,old]).await.unwrap();
     sql::execute(
@@ -350,7 +386,11 @@ async fn ota_manual_preserves_an_active_old_target_and_rejects_replacement() {
 async fn ota_manual_requires_admin_session_tenant_and_csrf_origin() {
     let db = Database::with_tenant().await;
     let node = enabled_node(&db).await;
-    release(&db, artifactory_control_plane::VERSION).await;
+    release(
+        &db,
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
+    )
+    .await;
     let (actor, cookie) = account(&db, "admin").await;
     let (_, member) = account(&db, "viewer").await;
     assert_eq!(request(&db, &member, node).await.0, StatusCode::FORBIDDEN);
@@ -414,7 +454,11 @@ async fn ota_manual_requires_admin_session_tenant_and_csrf_origin() {
 async fn ota_manual_retry_obeys_pause_and_node_admission_without_resuming_pool() {
     let db = Database::with_tenant().await;
     let node = enabled_node(&db).await;
-    let target = release(&db, artifactory_control_plane::VERSION).await;
+    let target = release(
+        &db,
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
+    )
+    .await;
     let prior = Uuid::new_v4();
     sql::execute(&mut db.pool.clone(), "INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status,finished_at) VALUES($1,$2,$3,$4,'failed',now())", params![prior,node,TENANT,target]).await.unwrap();
     let (_, cookie) = account(&db, "admin").await;
@@ -467,14 +511,18 @@ async fn ota_manual_retry_obeys_pause_and_node_admission_without_resuming_pool()
 async fn ota_manual_rejects_a_stale_confirmation_without_record_or_drain() {
     let db = Database::with_tenant().await;
     let node = enabled_node(&db).await;
-    let target = release(&db, artifactory_control_plane::VERSION).await;
+    let target = release(
+        &db,
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
+    )
+    .await;
     let old = release(&db, "0.1.0").await;
     let (_, cookie) = account(&db, "admin").await;
     let path = format!("/nodes/{node}/emissary-update");
     for body in [
         json!({"product_version":"0.1.0","release_id":target}),
-        json!({"product_version":artifactory_control_plane::VERSION,"release_id":old}),
-        json!({"product_version":artifactory_control_plane::VERSION,"release_id":Uuid::new_v4()}),
+        json!({"product_version":artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,"release_id":old}),
+        json!({"product_version":artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,"release_id":Uuid::new_v4()}),
     ] {
         let rejected = send_body(&db, authorized(&cookie, &path), Some(body)).await;
         assert_eq!(rejected.0, StatusCode::CONFLICT, "{}", rejected.1);
@@ -483,7 +531,7 @@ async fn ota_manual_rejects_a_stale_confirmation_without_record_or_drain() {
     let accepted = send_body(
         &db,
         authorized(&cookie, &path),
-        Some(json!({"product_version":artifactory_control_plane::VERSION,"release_id":target})),
+        Some(json!({"product_version":artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,"release_id":target})),
     )
     .await;
     assert_eq!(accepted.0, StatusCode::OK, "{}", accepted.1);
@@ -516,7 +564,11 @@ async fn wait_until_blocked(db: &Database, blocker: i32) {
 async fn ota_manual_rechecks_certificate_time_after_node_lock_wait() {
     let db = Database::with_tenant().await;
     let node = enabled_node(&db).await;
-    release(&db, artifactory_control_plane::VERSION).await;
+    release(
+        &db,
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
+    )
+    .await;
     let (_, cookie) = account(&db, "admin").await;
     let mut connection = db.pool.clone();
     let mut lock = connection.transaction().await.unwrap();
@@ -548,7 +600,11 @@ async fn ota_manual_rechecks_certificate_time_after_node_lock_wait() {
 async fn ota_manual_rechecks_login_session_time_after_node_lock_wait() {
     let db = Database::with_tenant().await;
     let node = enabled_node(&db).await;
-    release(&db, artifactory_control_plane::VERSION).await;
+    release(
+        &db,
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
+    )
+    .await;
     let (_, cookie) = account(&db, "admin").await;
     let token_hash = crypto::hash(cookie.strip_prefix("artifactory_session=").unwrap());
     sql::execute(
@@ -603,14 +659,18 @@ async fn ota_manual_rechecks_login_session_time_after_node_lock_wait() {
 async fn ota_manual_requires_a_strict_confirmation_document() {
     let db = Database::with_tenant().await;
     let node = enabled_node(&db).await;
-    let target = release(&db, artifactory_control_plane::VERSION).await;
+    let target = release(
+        &db,
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
+    )
+    .await;
     let (_, cookie) = account(&db, "admin").await;
     let path = format!("/nodes/{node}/emissary-update");
     for body in [
         None,
         Some(json!({})),
         Some(
-            json!({"product_version":artifactory_control_plane::VERSION,"release_id":target,"shell":"ignored"}),
+            json!({"product_version":artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,"release_id":target,"shell":"ignored"}),
         ),
     ] {
         let rejected = send_body(&db, authorized(&cookie, &path), body).await;
@@ -635,9 +695,9 @@ async fn ota_asset_renewal_is_bound_to_frozen_asset_generation_and_current_sessi
     let release = Uuid::new_v4();
     let update = Uuid::new_v4();
     let asset_sha = "a".repeat(64);
-    let manifest=json!({"version":artifactory_control_plane::VERSION,"commit":"b".repeat(40),"protocol_min":1,"protocol_max":1,"assets":[{"os":"linux","arch":"amd64","name":"artifactory-emissary-linux-amd64","size":10,"sha256":asset_sha}]}).to_string();
+    let manifest=json!({"version":artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,"commit":"b".repeat(40),"protocol_min":1,"protocol_max":1,"assets":[{"os":"linux","arch":"amd64","name":"artifactory-emissary-linux-amd64","size":10,"sha256":asset_sha}]}).to_string();
     let hash = hex::encode(Sha256::digest(manifest.as_bytes()));
-    sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_releases(tenant_id,id,version,manifest,signature,manifest_hash) VALUES($1,$2,$3,$4,'test',$5)",params![TENANT,release,artifactory_control_plane::VERSION,manifest,&hash]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_releases(tenant_id,id,version,manifest,signature,manifest_hash) VALUES($1,$2,$3,$4,'test',$5)",params![TENANT,release,artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,manifest,&hash]).await.unwrap();
     sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_updates(id,node_id,pool_id,release_id,generation,status) VALUES($1,$2,$3,$4,42,'downloading')",params![update,node,TENANT,release]).await.unwrap();
     let input = artifactory_control_plane::protocol::EmissaryAssetRenewRequest {
         session_id: session.to_string(),

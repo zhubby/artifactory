@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离 PostgreSQL、真实调度入口和租户 HTTP 会话。
-//! [OUTPUT]: 验证手动授权产品版本目标、版本兼容和历史重试围栏。
+//! [OUTPUT]: 验证部署独立选择 Emissary 目标、版本兼容和历史重试围栏。
 //! [POS]: OTA 产品版本合同的数据库与接口回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -73,7 +73,11 @@ pub(super) async fn request(
 async fn ota_versions_require_manual_request_and_ignore_old_pins() {
     let db = Database::with_tenant().await;
     let old = release(&db, "0.1.0").await;
-    let target = release(&db, artifactory_control_plane::VERSION).await;
+    let target = release(
+        &db,
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
+    )
+    .await;
     let (node, session) = enabled_node(&db, "0.1.0").await;
     let pins:(Option<Uuid>,Option<Uuid>)=sql::tuple(&mut db.pool.clone(),"SELECT n.emissary_target_release,p.emissary_target_release FROM nodes n JOIN node_pools p ON p.id=n.pool_id WHERE n.id=$1",params![node]).await.unwrap();
     assert_eq!(pins, (None, None));
@@ -89,7 +93,7 @@ async fn ota_versions_require_manual_request_and_ignore_old_pins() {
         &cookie,
         "POST",
         &format!("/nodes/{node}/emissary-update"),
-        json!({"product_version":artifactory_control_plane::VERSION,"release_id":target}),
+        json!({"product_version":artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,"release_id":target}),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -151,7 +155,7 @@ async fn ota_versions_require_manual_request_and_ignore_old_pins() {
         &cookie,
         "POST",
         &format!("/nodes/{other}/emissary-update"),
-        json!({"product_version":artifactory_control_plane::VERSION,"release_id":target}),
+        json!({"product_version":artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,"release_id":target}),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -188,12 +192,25 @@ async fn ota_versions_same_product_metadata_and_missing_or_ambiguous_assets_do_n
             .is_none()
     );
     assert_eq!(counters(&db).await, (0, 0));
-    let target = release(&db, artifactory_control_plane::VERSION).await;
+    let target = release(
+        &db,
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
+    )
+    .await;
     for version in [
-        artifactory_control_plane::VERSION.to_owned(),
-        format!("v{}", artifactory_control_plane::VERSION),
-        format!("emissary-v{}", artifactory_control_plane::VERSION),
-        format!("{}+terminal.abc", artifactory_control_plane::VERSION),
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION.to_owned(),
+        format!(
+            "v{}",
+            artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION
+        ),
+        format!(
+            "emissary-v{}",
+            artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION
+        ),
+        format!(
+            "{}+terminal.abc",
+            artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION
+        ),
     ] {
         sql::execute(
             &mut db.pool.clone(),
@@ -217,7 +234,14 @@ async fn ota_versions_same_product_metadata_and_missing_or_ambiguous_assets_do_n
     )
     .await
     .unwrap();
-    let alias = release(&db, &format!("v{}", artifactory_control_plane::VERSION)).await;
+    let alias = release(
+        &db,
+        &format!(
+            "v{}",
+            artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION
+        ),
+    )
+    .await;
     assert!(
         artifactory_control_plane::ota::next(&db.state, node, session)
             .await
@@ -239,7 +263,7 @@ async fn ota_versions_same_product_metadata_and_missing_or_ambiguous_assets_do_n
             &cookie,
             "POST",
             &format!("/nodes/{node}/emissary-update"),
-            json!({"product_version":artifactory_control_plane::VERSION,"release_id":alias})
+            json!({"product_version":artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,"release_id":alias})
         )
         .await
         .0,
@@ -263,7 +287,11 @@ async fn ota_versions_keep_inflight_manifest_frozen_after_product_version_change
     let (node, session) = enabled_node(&db, "0.0.1").await;
     let update = Uuid::new_v4();
     sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status) VALUES($1,$2,$3,$4,'downloading')",params![update,node,TENANT,old]).await.unwrap();
-    release(&db, artifactory_control_plane::VERSION).await;
+    release(
+        &db,
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
+    )
+    .await;
     let offer = artifactory_control_plane::ota::next(&db.state, node, session)
         .await
         .unwrap()
@@ -279,7 +307,7 @@ async fn ota_versions_keep_inflight_manifest_frozen_after_product_version_change
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_versions_health_matches_frozen_manifest_for_canonical_and_legacy_assets() {
     let db = Database::with_tenant().await;
-    let canonical = artifactory_control_plane::VERSION;
+    let canonical = artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION;
     for manifest_version in [canonical.to_owned(), format!("emissary-v{canonical}")] {
         let release = release(&db, &format!("test-{manifest_version}")).await;
         sql::execute(&mut db.pool.clone(),"UPDATE emissary_releases SET manifest=jsonb_set(manifest::jsonb,'{version}',to_jsonb($2::text))::text WHERE id=$1",params![release,&manifest_version]).await.unwrap();
@@ -307,19 +335,18 @@ async fn ota_versions_health_matches_frozen_manifest_for_canonical_and_legacy_as
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_versions_http_status_targets_and_stale_retry_use_one_product_release() {
-    let db = Database::with_tenant().await;
+    let mut db = Database::with_tenant().await;
+    let target_version = "10.9.8";
+    Arc::make_mut(&mut db.state.settings).emissary_target_version = target_version.into();
     let cookie = admin(&db).await;
     let (node, _) = enabled_node(&db, "0.1.0").await;
-    let old = release(&db, "0.1.0").await;
+    let old = release(&db, artifactory_control_plane::VERSION).await;
     let (status, version) = request(&db, &cookie, "GET", "/emissary-version", json!({})).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        version["product_version"],
-        artifactory_control_plane::VERSION
-    );
+    assert_eq!(version["product_version"], target_version);
     assert_eq!(version["release_status"], "missing");
     assert!(version["release_id"].is_null());
-    let target = release(&db, artifactory_control_plane::VERSION).await;
+    let target = release(&db, target_version).await;
     let (_, version) = request(&db, &cookie, "GET", "/emissary-version", json!({})).await;
     assert_eq!(version["release_status"], "ready");
     assert_eq!(version["release_id"], target.to_string());
@@ -364,8 +391,9 @@ async fn ota_versions_http_status_targets_and_stale_retry_use_one_product_releas
     let current_prior = Uuid::new_v4();
     sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status,finished_at) VALUES($1,$2,$3,$4,'failed',now())",params![current_prior,node,TENANT,target]).await.unwrap();
     for current in [
-        artifactory_control_plane::VERSION.to_owned(),
-        format!("{}+terminal.abc", artifactory_control_plane::VERSION),
+        target_version,
+        "10.9.8+terminal.abc",
+        "emissary-v10.10.0+build.1",
     ] {
         sql::execute(
             &mut db.pool.clone(),
@@ -374,6 +402,18 @@ async fn ota_versions_http_status_targets_and_stale_retry_use_one_product_releas
         )
         .await
         .unwrap();
+        assert_eq!(
+            request(
+                &db,
+                &cookie,
+                "POST",
+                &format!("/nodes/{node}/emissary-update"),
+                json!({"product_version":target_version,"release_id":target}),
+            )
+            .await
+            .0,
+            StatusCode::CONFLICT
+        );
         assert_eq!(
             request(
                 &db,
@@ -390,9 +430,9 @@ async fn ota_versions_http_status_targets_and_stale_retry_use_one_product_releas
     assert_eq!(
         counters(&db).await,
         (2, 0),
-        "aligned history cannot create a redundant retry"
+        "a node at or above target cannot drain or create an extra update"
     );
-    release(&db, &format!("v{}", artifactory_control_plane::VERSION)).await;
+    release(&db, &format!("v{}", target_version)).await;
     let (_, version) = request(&db, &cookie, "GET", "/emissary-version", json!({})).await;
     assert_eq!(version["release_status"], "ambiguous");
     assert!(version["release_id"].is_null());
@@ -419,7 +459,7 @@ async fn ota_uses_node_lock_and_pool_limit_and_never_changes_admin_drain() {
     let first = database.node().await;
     let second = database.node().await;
     let release = Uuid::new_v4();
-    sql::execute(&mut database.pool.clone(), "INSERT INTO emissary_releases(tenant_id,id,version,manifest,signature,manifest_hash) VALUES('00000000-0000-0000-0000-000000000001',$1,$3,$2,'test','hash')", params![release, serde_json::json!({"assets":[{"os":"linux","arch":"amd64","name":"artifactory-emissary-linux-amd64"}]}).to_string(), artifactory_control_plane::VERSION]).await.unwrap();
+    sql::execute(&mut database.pool.clone(), "INSERT INTO emissary_releases(tenant_id,id,version,manifest,signature,manifest_hash) VALUES('00000000-0000-0000-0000-000000000001',$1,$3,$2,'test','hash')", params![release, serde_json::json!({"assets":[{"os":"linux","arch":"amd64","name":"artifactory-emissary-linux-amd64"}]}).to_string(), artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION]).await.unwrap();
     sql::execute(&mut database.pool.clone(), "UPDATE nodes SET capabilities=capabilities || '[\"emissary-ota-v1\"]'::jsonb,emissary_current_version='v-old',emissary_launcher_version='v-old',draining=true", params![]).await.unwrap();
     sql::execute(
         &mut database.pool.clone(),
@@ -437,14 +477,14 @@ async fn ota_uses_node_lock_and_pool_limit_and_never_changes_admin_drain() {
             &cookie,
             "POST",
             &first_path,
-            serde_json::json!({"product_version":artifactory_control_plane::VERSION,"release_id":release})
+            serde_json::json!({"product_version":artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,"release_id":release})
         ),
         request(
             &database,
             &cookie,
             "POST",
             &second_path,
-            serde_json::json!({"product_version":artifactory_control_plane::VERSION,"release_id":release})
+            serde_json::json!({"product_version":artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,"release_id":release})
         )
     );
     assert!([a.0, b.0].contains(&StatusCode::OK));

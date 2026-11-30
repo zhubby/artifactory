@@ -1,5 +1,5 @@
 # [INPUT]: 依赖版本检查器、Cargo 清单和 Chart。
-# [OUTPUT]: 验证统一版本、发布标签与跨平台 UTF-8 读写。
+# [OUTPUT]: 验证独立版本推进、发布标签与跨平台 UTF-8 读写。
 # [POS]: 发布版本规则的回归。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 import json
@@ -22,12 +22,16 @@ class ProjectVersionTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.write("VERSION", "0.1.0\n")
-        self.write("Cargo.toml", '[workspace]\nmembers = ["crates/control-plane"]\n'
+        self.write("crates/emissary/VERSION", "0.1.1\n")
+        self.write("Cargo.toml", '[workspace]\nmembers = ["crates/control-plane", "crates/emissary"]\n'
                    '[workspace.package]\nversion = "0.1.0"\n')
         self.write("crates/control-plane/Cargo.toml", '[package]\n'
                    'name = "artifactory-control-plane"\nversion.workspace = true\n')
+        self.write("crates/emissary/Cargo.toml", '[package]\n'
+                   'name = "artifactory-emissary"\nversion = "0.1.1"\n')
         self.write("Cargo.lock", 'version = 4\n\n[[package]]\n'
                    'name = "artifactory-control-plane"\nversion = "0.1.0"\n\n'
+                   '[[package]]\nname = "artifactory-emissary"\nversion = "0.1.1"\n\n'
                    '[[package]]\nname = "third-party"\nversion = "0.1.0"\n')
         for directory, name in [("web", "artifactory-console"),
                                 ("packages/planning-worker", "artifactory-planning-worker")]:
@@ -50,7 +54,7 @@ class ProjectVersionTests(unittest.TestCase):
                    "thirdParty: moby/buildkit:v0.26.2-rootless\n"
                    "other: ghcr.io/zhubby/third-party:0.1.0\n")
         self.write("crates/emissary/Dockerfile", "FROM rust:1.95-bookworm\n"
-                   "ARG ARTIFACTORY_BUILD_VERSION=0.1.0\n")
+                   "ARG ARTIFACTORY_BUILD_VERSION=0.1.1\n")
 
     def write(self, relative, content):
         path = self.root / relative
@@ -87,9 +91,10 @@ class ProjectVersionTests(unittest.TestCase):
         with mock.patch.object(Path, "read_text", system_read), \
                 mock.patch.object(Path, "write_text", system_write):
             entries, packages = version.inspect_project(self.root)
-            version.synchronize(self.root, "0.2.0", entries, packages)
+            version.synchronize(self.root, "platform", "0.2.0", entries, packages)
             entries, _ = version.inspect_project(self.root)
-        self.assertTrue(all(value == "0.2.0" for _, _, value in entries))
+        self.assertTrue(all(value == "0.2.0" for _, _, value in entries["platform"]))
+        self.assertTrue(all(value == "0.1.1" for _, _, value in entries["emissary"]))
         self.assertTrue(chart.read_bytes().startswith("# 依赖统一版本 🧪\n".encode("utf-8")))
 
     def test_check_reports_node_package_drift(self):
@@ -144,8 +149,9 @@ class ProjectVersionTests(unittest.TestCase):
         result = self.run_version("--set", "0.2.0")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.root / "VERSION").read_text(), "0.2.0\n")
-        self.assertIn("ARG ARTIFACTORY_BUILD_VERSION=0.2.0\n",
+        self.assertIn("ARG ARTIFACTORY_BUILD_VERSION=0.1.1\n",
                       (self.root / "crates/emissary/Dockerfile").read_text())
+        self.assertEqual((self.root / "crates/emissary/VERSION").read_text(), "0.1.1\n")
         self.assertEqual(self.run_version("--check", "--tag", "v0.2.0").returncode, 0)
         package = json.loads((self.root / "web/package.json").read_text())
         lock = json.loads((self.root / "web/package-lock.json").read_text())
@@ -167,24 +173,41 @@ class ProjectVersionTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("v0.1.0", result.stderr)
 
-    def test_emissary_tag_matches_the_same_canonical_version(self):
-        result = self.run_version("--check", "--emissary-tag", "emissary-v0.1.0")
+    def test_set_emissary_changes_only_native_version_entries(self):
+        before = {path.relative_to(self.root).as_posix(): path.read_bytes()
+                  for path in self.root.rglob("*") if path.is_file()}
+        result = self.run_version("--set-emissary", "0.3.0")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Version 0.1.0", result.stdout)
+        changed = {relative for relative, content in before.items()
+                   if (self.root / relative).read_bytes() != content}
+        self.assertEqual(changed, {
+            "Cargo.lock", "crates/emissary/Cargo.toml", "crates/emissary/Dockerfile",
+            "crates/emissary/VERSION",
+        })
+        lock = (self.root / "Cargo.lock").read_text()
+        self.assertIn('name = "artifactory-control-plane"\nversion = "0.1.0"', lock)
+        self.assertIn('name = "artifactory-emissary"\nversion = "0.3.0"', lock)
+        self.assertEqual(self.run_version("--check", "--emissary-tag", "emissary-v0.3.0").returncode, 0)
+        self.assertEqual(self.run_version("--check", "--tag", "v0.1.0").returncode, 0)
+
+    def test_emissary_tag_matches_the_native_canonical_version(self):
+        result = self.run_version("--check", "--emissary-tag", "emissary-v0.1.1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Emissary 0.1.1", result.stdout)
 
     def test_emissary_tag_rejects_other_versions_and_tag_shapes_without_writes(self):
         before = {path: path.read_bytes() for path in self.root.rglob("*") if path.is_file()}
-        for tag in ["emissary-v0.2.0", "v0.1.0", "0.1.0", "emissary-v0.01.0",
-                    "emissary-v0.1.0+build", "emissary-v0.1.0-rc.1"]:
+        for tag in ["emissary-v0.1.0", "v0.1.1", "0.1.1", "emissary-v0.01.1",
+                    "emissary-v0.1.1+build", "emissary-v0.1.1-rc.1"]:
             with self.subTest(tag=tag):
                 result = self.run_version("--check", "--emissary-tag", tag)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("emissary-v0.1.0", result.stderr)
+                self.assertIn("emissary-v0.1.1", result.stderr)
         self.assertEqual(before, {path: path.read_bytes() for path in before})
 
     def test_emissary_tag_still_checks_workspace_version_drift(self):
         self.write_json("web/package.json", {"name": "artifactory-console", "version": "0.9.0"})
-        result = self.run_version("--check", "--emissary-tag", "emissary-v0.1.0")
+        result = self.run_version("--check", "--emissary-tag", "emissary-v0.1.1")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("web/package.json", result.stderr)
 

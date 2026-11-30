@@ -20,7 +20,8 @@ examples/ - 构建配方示例。
 vendor/ - 带连接回收修复的 Toasty 源码。
 </directory>
 <config>
-VERSION - 全项目版本 0.2.6。
+VERSION - Artifactory 平台版本 0.2.6。
+crates/emissary/VERSION - Emissary 版本 0.2.5。
 Cargo.toml - Rust 工作区和统一依赖。
 Dockerfile - 限定控制平面与遥测依赖的运行镜像。
 compose.yaml - 本机完整服务栈。
@@ -39,7 +40,8 @@ HTTP 仓库只在用户指定该协议时接入。
 每次构建独立选择源码引用与目标，并固定自己的源码清单。
 原生目标必须有项目授权的对应系统与架构设备，离线设备保留排队。
 首次安装固定签名版本与平台，设备公开地址仅系统管理员在设置中修改。
-全部一方组件共用 Artifactory 统一版本，Emissary 按此版本判断升级。
+平台与 Emissary 分别维护版本。正式发布要求该发布线有可交付改动。
+首次安装和升级使用部署选定的 Emissary 签名版本。
 Emissary 升级由租户管理员在控制台发起，版本差异不自动触发执行。
 OCI 镜像架构独立选择，由 BuildKit 构建池执行。
 模型名称由供应商定义，请求兼容能力显式配置。

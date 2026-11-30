@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖产品统一版本、OTA API、系统安装配置与设备详情。
+ * [INPUT]: 依赖 Emissary 目标版本 API、系统安装配置与设备详情。
  * [OUTPUT]: 提供手动升级、真实进度、并发策略与可键盘阅读的历史及空态。
  * [POS]: 节点确认后发起升级；首读展示骨架，轮询保留策略草稿。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/dialog";
 import { mutation, useRemote } from "@/lib/api";
 import { asError } from "@/lib/errors";
-import { matchesProductVersion } from "@/lib/emissary-version";
+import { compareEmissaryVersion } from "@/lib/emissary-version";
 import { notify } from "@/lib/notify";
 import type { EmissaryRelease, EmissaryUpdate, EmissaryVersion, Node, Pool, User } from "@/lib/types";
 
@@ -83,10 +83,12 @@ export function NodeOTA({ node, user, version, updates, reload, actionsReady = t
   const active = history.find(u => !u.finished_at);
   const supported = node.capabilities.includes("emissary-ota-v1");
   const current = node.emissary_current_version || node.diagnostics.emissary_version || "";
-  const aligned = !!version && matchesProductVersion(current, version.product_version);
+  const comparison = version ? compareEmissaryVersion(current, version.product_version) : undefined;
+  const meetsTarget = comparison !== undefined && comparison >= 0;
+  const targetReached = comparison === 0 ? "ota.aligned" : "ota.aboveTarget";
   const certificateValid = Date.parse(node.certificate_expires_at) > Date.now();
-  const phase = active ? `ota.stages.${active.status}` : !supported ? "ota.bootstrap" : aligned ? "ota.aligned" : node.revoked ? "ota.revoked" : !node.online ? "ota.offline" : !certificateValid ? "ota.certificateExpired" : node.emissary_pool_paused ? "ota.paused" : version?.release_status === "ready" ? "ota.awaitingUpdate" : "ota.waitingRelease";
-  const canRequest = actionsReady && user.role === "admin" && supported && node.online && !node.revoked && certificateValid && !aligned && !active && version?.release_status === "ready" && !!version.release_id && !node.emissary_pool_paused;
+  const phase = active ? `ota.stages.${active.status}` : !supported ? "ota.bootstrap" : meetsTarget ? targetReached : node.revoked ? "ota.revoked" : !node.online ? "ota.offline" : !certificateValid ? "ota.certificateExpired" : node.emissary_pool_paused ? "ota.paused" : version?.release_status === "ready" ? "ota.awaitingUpdate" : "ota.waitingRelease";
+  const canRequest = actionsReady && user.role === "admin" && supported && node.online && !node.revoked && certificateValid && !meetsTarget && !active && version?.release_status === "ready" && !!version.release_id && !node.emissary_pool_paused;
   return <div className="space-y-4 text-xs" data-testid="node-ota">
     <NodeFacts entries={[
       [t("ota.current"), <span className="font-mono" key="current">{current || "—"}</span>],
@@ -103,8 +105,8 @@ export function NodeOTA({ node, user, version, updates, reload, actionsReady = t
     {latest?.error && <p className="break-words text-destructive" role="status">{latest.error}</p>}
     {latest?.status === "rolled_back" && <p>{t("ota.restored", { version: node.emissary_current_version || "—" })}</p>}
     {user.role === "admin" && actionsReady && <div className="flex flex-wrap items-start gap-2">
-      {version && supported && !aligned && !active && !node.revoked && <RequestUpdate node={node} version={version} allowed={canRequest} reload={reload} />}
-      {latest && !node.revoked && <UpdateActions update={latest} version={version} reload={reload} allowRetry={!aligned} />}
+      {version && supported && !meetsTarget && !active && !node.revoked && <RequestUpdate node={node} version={version} allowed={canRequest} reload={reload} />}
+      {latest && !node.revoked && <UpdateActions update={latest} version={version} reload={reload} allowRetry={!meetsTarget} />}
     </div>}
   </div>;
 }

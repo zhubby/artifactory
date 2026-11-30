@@ -12,7 +12,7 @@ emissary_linux_filesystem.py: 创建160至1024MiB的ext4私有镜像，按loop�
 check_emissary_native_disk.py: 在自有ext4卷运行Linux系统服务，验证满盘补报与清理，失败输出脱敏断言。
 check_emissary_control_main.py: 验证注册、操作ACK、停旧切换与网关OTA，定点回收S3与数据库。
 emissary_safe_cutover.py: 验证停旧迁移、双副本读删与冻结同源码兼容副本的原件补交。
-emissary_control_ota.py: 构造同源码旧版本号夹具，经签名导入和真实网关验证固定launcher的runtime OTA。
+emissary_control_ota.py: 读取独立 Emissary 版本，经签名导入和真实网关验证固定 launcher 的运行程序升级。
 emissary_ota_fixture.py: 提供只读回环发行API，记录签名清单与六平台字节夹具的真实下载。
 emissary_ota_mailbox.py: 只读观察真实续签邮箱，核对冻结请求与回复并仅返回URL摘要。
 emissary_ota_processes.py: 在未回收leader身份下清扫自有会话，确认独立runtime组全部退出。
@@ -47,8 +47,10 @@ test_data_access.py: 验证数据库访问规则。
 test_deploy.py: 验证固定初始账号、单机部署清单与已有凭据保留。
 test_local_gateway.py: 验证本机网关环境的凭据隔离与固定来源。
 test_init_helm.py: 验证初始账号、镜像池权限与 Registry、终端私有入口的相加策略边界。
-test_version.py: 验证UTF-8版本读写、两类发布标签与官方镜像。
-version.py: 以UTF-8同步统一版本，核对发布标签及官方镜像。
+check_release_changes.py: 比较同线发布标签及依赖闭包，拒绝无有效改动的升版。
+test_release_changes.py: 用临时 Git 历史验证空升版、跨线隔离与依赖变更。
+test_version.py: 验证两条版本线独立读写、发布标签与官方镜像。
+version.py: 分别同步平台与 Emissary 的版本元数据并检查标签。
 wait_local_services.py: 等待本机依赖服务就绪。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

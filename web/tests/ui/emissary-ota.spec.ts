@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖节点、Artifactory 统一版本 API 与升级夹具。
+ * [INPUT]: 依赖节点、Emissary 目标版本 API 与升级夹具。
  * [OUTPUT]: 验证固定产品版本、历史空态、键盘滚动和操作边界。
  * [POS]: 运维设置和节点升级的浏览器回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -43,11 +43,11 @@ async function operations(page: Page) {
 }
 
 for (const role of ["admin", "viewer"] as const) {
-  test(`${role}: unified OTA controls respect role and remove manual version targets`, async ({ page }) => {
+  test(`${role}: Emissary OTA controls respect role and remove manual version targets`, async ({ page }) => {
     const events = await fixtureAPI(page, role);
     const panel = await operations(page);
     await expect(panel).toContainText("需要安装 OTA 支持");
-    await expect(panel).toContainText("Artifactory 统一版本");
+    await expect(panel).toContainText("Emissary 目标版本");
     await expect(panel).toContainText("0.2.0");
     await expect(page.getByRole("button", { name: "指定版本 / 回退版本" })).toHaveCount(0);
     await page.goto(tenantURL("/settings/emissary"));
@@ -55,7 +55,7 @@ for (const role of ["admin", "viewer"] as const) {
       const settings = page.getByTestId("emissary-settings");
       await expect(settings).toContainText("节点池升级策略");
       await expect(settings.getByTestId("product-version")).toHaveText("0.2.0");
-      await expect(settings).toContainText("尚未导入 Artifactory 0.2.0 对应的签名发行");
+      await expect(settings).toContainText("尚未导入 Emissary 0.2.0 对应的签名发行");
       await expect(settings.getByRole("combobox")).toHaveCount(0);
       await expect(page.getByRole("spinbutton", { name: "同时升级节点数" })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
@@ -72,7 +72,7 @@ for (const role of ["admin", "viewer"] as const) {
 }
 
 for (const current of ["0.2.0", "v0.2.0", "emissary-v0.2.0", "0.2.0+terminal.123"]) {
-  test(`${current} matches the Artifactory product version`, async ({ page }) => {
+  test(`${current} matches the Emissary target version`, async ({ page }) => {
     const events = await fixtureAPI(page);
     await page.route("**/api/v1/emissary-version", route => route.fulfill({ json: version }));
     await page.route("**/api/v1/nodes?*", route => route.fulfill({ json: [{ ...nodes[0], capabilities: ["emissary-ota-v1"], emissary_current_version: current }] }));
@@ -92,11 +92,11 @@ for (const status of ["ready", "missing", "ambiguous"] as const) {
     await page.route("**/api/v1/nodes?*", route => route.fulfill({ json: [{ ...nodes[0], capabilities: ["emissary-ota-v1"], emissary_current_version: "0.1.0" }] }));
     const panel = await operations(page);
     await expect(panel).toContainText(status === "ready" ? "有可用升级，等待管理员操作" : "等待对应安装包");
-    await expect(panel).toContainText(status === "ready" ? "签名发行已就绪" : status === "missing" ? "尚未导入 Artifactory 0.2.0" : "存在多个对应发行");
+    await expect(panel).toContainText(status === "ready" ? "签名发行已就绪" : status === "missing" ? "尚未导入 Emissary 0.2.0" : "存在多个对应发行");
   });
 }
 
-for (const current of ["0.2.00", "0.2.0+", "0.2.0-rc.1", "0.3.0"]) {
+for (const current of ["0.2.00", "0.2.0+", "0.2.0-rc.1"]) {
   test(`${current} does not falsely match the product version`, async ({ page }) => {
     await fixtureAPI(page);
     await page.route("**/api/v1/emissary-version", route => route.fulfill({ json: version }));
@@ -107,7 +107,16 @@ for (const current of ["0.2.00", "0.2.0+", "0.2.0-rc.1", "0.3.0"]) {
   });
 }
 
-test("pool policy saves only concurrency and pause while following the Artifactory version", async ({ page }) => {
+test("a node above the configured target is never offered a downgrade", async ({ page }) => {
+  await fixtureAPI(page);
+  await page.route("**/api/v1/emissary-version", route => route.fulfill({ json: version }));
+  await page.route("**/api/v1/nodes?*", route => route.fulfill({ json: [{ ...nodes[0], capabilities: ["emissary-ota-v1"], emissary_current_version: "emissary-v0.3.0+build.1" }] }));
+  const panel = await operations(page);
+  await expect(panel).toContainText("高于目标版本");
+  await expect(panel.getByRole("button", { name: "升级至 0.2.0" })).toHaveCount(0);
+});
+
+test("pool policy saves only concurrency and pause while following the configured Emissary version", async ({ page }) => {
   await fixtureAPI(page);
   const writes: unknown[] = [];
   await page.route("**/api/v1/pools/pool-main/emissary-update", route => {

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离数据库、真实账户角色与签名发行夹具。
-//! [OUTPUT]: 验证全局地址、统一版本安装材料和租户边界。
+//! [OUTPUT]: 验证全局地址、Emissary 目标安装材料和租户边界。
 //! [POS]: 设备安装 HTTP 接口的集成验收。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -141,7 +141,12 @@ async fn node_installation_settings_use_global_account_role_and_survive_tenant_s
 }
 
 async fn signed_release(db: &mut Database, tenant: Uuid) -> (tempfile::TempDir, Uuid) {
-    signed_release_version(db, tenant, artifactory_control_plane::VERSION).await
+    signed_release_version(
+        db,
+        tenant,
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
+    )
+    .await
 }
 
 async fn signed_release_version(
@@ -284,7 +289,10 @@ async fn node_installation_prepares_fixed_material_before_issuing_single_use_cre
         .unwrap();
     let material: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(material["device_endpoint"], "agents.example.com:31443");
-    assert_eq!(material["version"], artifactory_control_plane::VERSION);
+    assert_eq!(
+        material["version"],
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION
+    );
     assert_eq!(material["sha256"], "b".repeat(64));
     assert_eq!(material["size"], 10);
     assert_eq!(
@@ -332,7 +340,7 @@ async fn node_installation_prepares_fixed_material_before_issuing_single_use_cre
     assert_eq!(status, StatusCode::OK, "{options}");
     assert_eq!(
         options["product_version"],
-        artifactory_control_plane::VERSION
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION
     );
     assert_eq!(options["releases"][0]["id"], release.to_string());
     assert_eq!(
@@ -508,7 +516,7 @@ async fn node_installation_filters_untrusted_history_and_malformed_rotation_keys
     assert_eq!(options["releases"].as_array().unwrap().len(), 1);
     assert_eq!(
         options["product_version"],
-        artifactory_control_plane::VERSION
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION
     );
     assert_eq!(options["releases"][0]["id"], release.to_string());
     request(
@@ -607,10 +615,13 @@ async fn node_installation_lock_wait_does_not_extend_download_deadline() {
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn node_installation_rejects_other_versions_and_ambiguous_aliases_without_token() {
     let mut db = Database::new().await;
+    let target = "10.9.8";
+    Arc::make_mut(&mut db.state.settings).emissary_target_version = target.into();
     let (_, admin) = account(&db, "version-admin", "admin").await;
     let tenant_id = tenant(&db, &admin, "Version").await;
     let pool_id = pool(&db, tenant_id).await;
-    let (_old_directory, old) = signed_release_version(&mut db, tenant_id, "emissary-v0.0.1").await;
+    let (_old_directory, old) =
+        signed_release_version(&mut db, tenant_id, artifactory_control_plane::VERSION).await;
     request(
         &db,
         &admin,
@@ -630,10 +641,7 @@ async fn node_installation_rejects_other_versions_and_ambiguous_aliases_without_
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{options}");
-    assert_eq!(
-        options["product_version"],
-        artifactory_control_plane::VERSION
-    );
+    assert_eq!(options["product_version"], target);
     assert!(options["releases"].as_array().unwrap().is_empty());
     let input =
         |release| json!({"pool_id":pool_id,"release_id":release,"os":"linux","arch":"amd64"});
@@ -647,13 +655,21 @@ async fn node_installation_rejects_other_versions_and_ambiguous_aliases_without_
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{error}");
-    let (_directory, current) = signed_release(&mut db, tenant_id).await;
-    let (_alias_directory, alias) = signed_release_version(
-        &mut db,
-        tenant_id,
-        &format!("emissary-v{}", artifactory_control_plane::VERSION),
+    let (_directory, current) = signed_release_version(&mut db, tenant_id, target).await;
+    let (status, options) = request(
+        &db,
+        &admin,
+        Some(tenant_id),
+        "GET",
+        "/node-installation/options",
+        json!({}),
     )
     .await;
+    assert_eq!(status, StatusCode::OK, "{options}");
+    assert_eq!(options["releases"].as_array().unwrap().len(), 1);
+    assert_eq!(options["releases"][0]["id"], current.to_string());
+    let (_alias_directory, alias) =
+        signed_release_version(&mut db, tenant_id, &format!("emissary-v{target}")).await;
     let (status, options) = request(
         &db,
         &admin,
@@ -706,7 +722,10 @@ async fn node_installation_accepts_canonical_manifest_with_legacy_release_tag() 
         &mut db.pool.clone(),
         "UPDATE emissary_releases SET version=$1 WHERE id=$2",
         params![
-            format!("emissary-v{}", artifactory_control_plane::VERSION),
+            format!(
+                "emissary-v{}",
+                artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION
+            ),
             release
         ],
     )
@@ -742,6 +761,9 @@ async fn node_installation_accepts_canonical_manifest_with_legacy_release_tag() 
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{material}");
-    assert_eq!(material["version"], artifactory_control_plane::VERSION);
+    assert_eq!(
+        material["version"],
+        artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION
+    );
     db.close().await;
 }

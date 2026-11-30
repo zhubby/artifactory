@@ -17,7 +17,7 @@ lifecycle.rs: 按游标执行工作区清理并清扫镜像日志前缀。
 main.rs: 首次创建默认管理员，启动 HTTP、gRPC、规划运行时、通知和后台协调。
 node_query.rs: 按项目授权查询节点能力和资源。
 notifications/: 投影事务事件，隔离邮件与 Webhook 投递，扫描持久异常。
-ota.rs: 读取部署发行配置，规范统一产品版本，验签并派发固定升级包。
+ota.rs: 读取部署发行配置，规范独立 Emissary 目标版本，验签并派发固定升级包。
 ota_report.rs: 校验真实进度与冻结资产，拒绝迟到序号并投影排空停滞。
 ota_renewal.rs: 用原节点mTLS认证续签原冻结资产，不接受任意对象路径。
 pki.rs: 创建服务和设备证书。
@@ -27,7 +27,7 @@ recipe.rs: 校验应用分类、执行宿主和原生配方目标。
 planning_bridge.rs: 传递受权意图和材料；事务外查池，临时故障保留事件重试。材料出口复核 Coordinator 身份。
 scheduler.rs: 注入固定版本，分配任务并验证停止后的交付推广。
 signing/: 提供托管材料加密、导入和默认签名约束。
-settings.rs: 读取启动配置与密钥路径。
+settings.rs: 读取启动配置、独立 Emissary 目标与密钥路径。
 source.rs: 复用共享仓库校验与凭据引用契约。
 source_tasks.rs: 固定源码 CR UID，授权直接 Pod 的材料、阶段进度与结果。
 source_tasks_tests.rs: 验证绑定令牌、直接 CR 归属、重试身份及授权响应。

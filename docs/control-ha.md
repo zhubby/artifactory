@@ -67,6 +67,7 @@ owner 停止或失去数据库授权后不迁移 Shell；五秒转发硬截止�
 | `ARTIFACTORY_SCHEDULER_BATCH_SIZE` | 64 | 每轮 1–256 |
 | `ARTIFACTORY_CONTROL_DRAIN_SECONDS` | 5 | 1–30 秒 |
 | `ARTIFACTORY_EMISSARY_RELEASE_SOURCE` | 数据目录下的文件 | 所有副本读取相同的 OTA 仓库及可信公钥配置 |
+| `ARTIFACTORY_EMISSARY_TARGET_VERSION` | `0.2.5` | 所有 Control 副本使用相同的首次安装及升级目标 |
 | `ARTIFACTORY_TELEMETRY_WRITE_CONNECTIONS` | 12 | 每遥测副本 2–128 |
 | `ARTIFACTORY_TELEMETRY_READ_CONNECTIONS` | 4 | 每遥测副本 2–128，可配置只读数据库地址 |
 | `ARTIFACTORY_TELEMETRY_AUTH_CONNECTIONS` | 4 | 每遥测副本读取业务授权库的连接数，2–128 |

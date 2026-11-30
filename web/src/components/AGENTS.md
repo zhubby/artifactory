@@ -21,9 +21,9 @@ projects-workspace.tsx: 基于授权快照呈现项目焦点、搜索、排序�
 console.tsx: 按工作空间与项目隔离状态，组合顶栏、交付筛选工具层、节点池、设备终端路由、权限骨架与星标。
 dashboard.tsx: 读取完整窗口指标和近期活动，范围切换使用共享下拉，后台刷新保留内容。
 dashboard-charts.tsx: 按需加载 Recharts，以等比例圆角渐变柱和柔和曲线呈现构建结果与成功周转，保留断点和孤立样本。
-emissary-ota.tsx: 确认后发起固定产品版本升级，提供历史空态和键盘滚动，保留失败重试、取消、并发和暂停。
+emissary-ota.tsx: 确认后发起固定 Emissary 目标版本升级，提供历史空态和键盘滚动，保留失败重试、取消、并发和暂停。
 node-installation-settings.tsx: 按系统管理员权限配置全局设备公开地址，首读可重试。
-node-enrollment-dialog.tsx: 固定产品统一版本，展示平台安装命令、单用凭证与过期状态。
+node-enrollment-dialog.tsx: 按部署指定的 Emissary 版本，展示对应平台安装命令、单用凭证与过期状态。
 forms.tsx: 提供项目、节点、凭据表单，复用下拉并统一提交通知。
 lifecycle.tsx: 分别等待影响与当前操作，使用 HTTP 幂等键提交归档、恢复与删除。
 node-card.tsx: 直接消费列表快照，以 Standard 卡片呈现身份、硬件、槽位和等比例容量。

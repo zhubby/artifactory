@@ -55,6 +55,7 @@ async fn smtp_fixture(port: u16) -> anyhow::Result<SmtpFixture> {
         registration_enabled: true,
         pki_dir: ".local/pki".into(),
         data_dir: std::env::temp_dir(),
+        emissary_target_version: crate::settings::DEFAULT_EMISSARY_TARGET_VERSION.into(),
         master_key: [1; 32],
         signing_keys: None,
         s3_endpoint: "http://127.0.0.1:19000".into(),

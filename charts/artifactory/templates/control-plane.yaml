@@ -1,4 +1,4 @@
-# [INPUT]: 依赖控制平面预算、通知 SMTP Secret、出口白名单和签名密钥环。
+# [INPUT]: 依赖控制平面预算、Emissary 目标、通知出口和签名密钥环。
 # [OUTPUT]: 渲染 Control、终端私有流、通知出口和中断预算。
 # [POS]: 仅向 Control 复制私有密钥环，初始化沿用控制平面资源预算。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -115,6 +115,9 @@ spec:
             {{- end }}
             {{- if .Values.controlPlane.releaseSourceConfigMap }}
             - {name: ARTIFACTORY_EMISSARY_RELEASE_SOURCE, value: /etc/artifactory/emissary-releases.json}
+            {{- end }}
+            {{- if .Values.controlPlane.emissaryTargetVersion }}
+            - {name: ARTIFACTORY_EMISSARY_TARGET_VERSION, value: {{ .Values.controlPlane.emissaryTargetVersion | quote }}}
             {{- end }}
             {{- $secret := include "artifactory.credentials" . }}
             {{- if .Values.telemetry.enabled }}

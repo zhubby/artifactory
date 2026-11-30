@@ -781,23 +781,24 @@
     },
     "activeVersion": "本次升级版本",
     "aligned": "已是当前版本",
+    "aboveTarget": "运行版本高于目标版本",
     "awaitingUpdate": "有可用升级，等待管理员操作",
     "waitingRelease": "等待对应安装包",
     "paused": "后续升级已暂停",
     "releaseStatus": {
-      "ready": "Artifactory {version} 的签名发行已就绪。",
-      "missing": "尚未导入 Artifactory {version} 对应的签名发行；节点保持当前版本。",
-      "ambiguous": "Artifactory {version} 存在多个对应发行，请先排除发行冲突。"
+      "ready": "Emissary {version} 的签名发行已就绪。",
+      "missing": "尚未导入 Emissary {version} 对应的签名发行；节点保持当前版本。",
+      "ambiguous": "Emissary {version} 存在多个对应发行，请先排除发行冲突。"
     },
-    "productVersion": "Artifactory 统一版本",
-    "followsProduct": "升级目标固定为 Artifactory 统一版本。发现版本差异只提示，由管理员确认后执行。",
+    "productVersion": "Emissary 目标版本",
+    "followsProduct": "升级使用部署配置中的 Emissary 目标版本，由管理员确认后执行。",
     "bootstrapHint": "此节点尚未安装固定启动器，需在节点上完成一次 OTA 初始化。新安装命令会自动初始化；控制台不能为旧节点远程执行此步骤。",
     "offline": "节点离线，暂不能发起升级",
     "revoked": "节点授权已吊销",
     "certificateExpired": "节点证书已过期，暂不能升级",
     "upgradeTo": "升级至 {version}",
     "confirmTitle": "确认升级 Emissary",
-    "confirmDescription": "将 {name} 从当前版本升级至 Artifactory {version}。升级会等待当前构建、产物和日志确认完成。",
+    "confirmDescription": "将 {name} 从当前版本升级至 Emissary {version}。升级会等待当前构建、产物和日志确认完成。",
     "confirmRecovery": "升级过程中设备终端会关闭，切换版本时节点会短暂重连。新版本启动或健康确认失败时，启动器自动恢复原版本。",
     "confirmUpgrade": "确认升级",
     "conditionsChanged": "节点状态或目标发行已变化，请关闭弹窗并重新检查。",
@@ -1567,7 +1568,7 @@
   "installation": {
     "title": "安装并加入节点",
     "description": "选择目标机器，生成安装 Emissary 并加入节点池的命令。",
-    "version": "Artifactory 统一版本",
+    "version": "Emissary 版本",
     "os": "目标系统",
     "arch": "架构",
     "generate": "生成安装命令",
@@ -1576,7 +1577,7 @@
     "target": "安装目标",
     "copyCommand": "复制安装命令",
     "missingEndpoint": "请先在系统设置中配置设备公开连接地址。",
-    "missingRelease": "请先在节点设置中导入 Artifactory 同版本的签名 Emissary 发行。",
+    "missingRelease": "请先在节点设置中导入 Emissary 目标版本的签名发行。",
     "missingPool": "请先创建节点池，再加入设备。",
     "unsupported": "此版本不包含所选系统与架构的程序。",
     "openSettings": "打开节点设置",
@@ -1602,7 +1603,7 @@
     "endpointHint": "填写主机与真实设备 TLS 端口，例如 agents.example.com:31443 或 [2001:db8::1]:8443。留空将停用新安装命令。",
     "notConfigured": "尚未配置",
     "systemAdminOnly": "仅系统管理员可以修改此地址。",
-    "followsProduct": "安装版本与 Artifactory 统一版本一致，无需单独选择。"
+    "followsProduct": "安装程序使用部署配置中的 Emissary 目标版本。"
   },
   "telemetryDelivery": {
     "title": "遥测交付",
