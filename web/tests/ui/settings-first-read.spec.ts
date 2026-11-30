@@ -11,9 +11,9 @@ const reads = [
   { name: "project signing preview", path: `/projects/${project.slug}/settings/signing`, api: `/projects/${project.id}/signing-preview`, heading: "默认签名方案", result: [], empty: "项目尚未设置默认签名方案。" },
   { name: "image credentials", path: `/projects/${project.slug}/settings/resources`, api: `/projects/${project.id}/image-credentials`, heading: "镜像与构建凭据", result: [], empty: "暂无镜像与构建凭据" },
   { name: "tenant invitations", path: "/settings/members", api: "/tenant/invitations", heading: "邀请链接", result: [] },
-  { name: "OTA pools", path: "/settings/emissary", api: "/pools", heading: "节点池升级策略", result: [] },
-  { name: "OTA history", path: "/settings/emissary", api: "/emissary-updates", heading: "升级执行记录", result: [] },
-  { name: "Emissary target version", path: "/settings/emissary", api: "/emissary-version", heading: "Emissary 目标版本", result: { product_version: "0.2.0", release_id: null, release_version: null, release_status: "missing" } },
+  { name: "OTA pools", path: "/settings/emissary", tab: "节点池升级策略", api: "/pools", heading: "节点池升级策略", result: [] },
+  { name: "OTA history", path: "/settings/emissary", tab: "升级执行记录", api: "/emissary-updates", heading: "升级执行记录", result: [] },
+  { name: "Emissary target version", path: "/settings/emissary", tab: "版本", api: "/emissary-version", heading: "Emissary 目标版本", result: { product_version: "0.2.0", release_id: null, release_version: null, release_status: "missing" } },
   { name: "lifecycle impact", path: `/projects/${project.slug}/settings/lifecycle`, api: `/projects/${project.id}/lifecycle`, heading: "空间生命周期", result: { projects: 1, builds: 12, artifacts: 4, devices: 0 } },
   { name: "lifecycle operations", path: `/projects/${project.slug}/settings/lifecycle`, api: "/operations", heading: "空间生命周期", result: [] },
 ];
@@ -37,6 +37,7 @@ for (const scenario of reads) {
     });
     try {
       await page.goto(tenantURL(scenario.path));
+      if (scenario.tab) await page.getByRole("tab", { name: scenario.tab, exact: true }).click();
       const panel = page.locator("main section.panel").filter({ has: page.getByRole("heading", { name: scenario.heading, exact: true }) });
       await expect(panel.locator(".loading-state").first()).toBeVisible();
       if (scenario.empty) await expect(panel.getByText(scenario.empty, { exact: true })).toHaveCount(0);
@@ -93,6 +94,7 @@ test("OTA pool forms wait for the product version and offer no arbitrary target"
   });
   try {
     await page.goto(tenantURL("/settings/emissary"));
+    await page.getByRole("tab", { name: "节点池升级策略", exact: true }).click();
     const pools = page.locator("section.panel").filter({ has: page.getByRole("heading", { name: "节点池升级策略", exact: true }) });
     await expect(pools.locator(".loading-state")).toBeVisible();
     await expect(pools.locator("form")).toHaveCount(0);
@@ -143,19 +145,29 @@ test("OTA background history refresh retains rows and an unsaved pool policy dra
   try {
     await page.goto(tenantURL("/settings/emissary"));
     const ota = page.getByTestId("emissary-settings");
-    await expect(ota.getByRole("cell", { name: "Mac Studio", exact: true })).toBeVisible();
+    const policies = ota.getByRole("tab", { name: "节点池升级策略", exact: true });
+    const history = ota.getByRole("tab", { name: "升级执行记录", exact: true });
+    const row = ota.getByRole("cell", { name: "Mac Studio", exact: true });
+    await history.click();
+    await expect(row).toBeVisible();
+    await policies.click();
     const concurrency = ota.locator('input[name="concurrency"]');
     await concurrency.fill("7");
+    await history.click();
+    await expect(concurrency).toBeHidden();
     await page.clock.fastForward(3100);
     await expect.poll(() => reads).toBeGreaterThan(1);
-    await expect(ota.getByRole("cell", { name: "Mac Studio", exact: true })).toBeVisible();
+    await expect(row).toBeVisible();
+    await policies.click();
     await expect(concurrency).toHaveValue("7");
     await expect(ota.locator(".loading-state")).toHaveCount(0);
     await expect(page.getByRole("progressbar", { name: "页面加载", exact: true })).toBeHidden();
     release();
+    await ota.getByRole("tab", { name: "版本", exact: true }).click();
     await ota.locator('input[name="tag"]').fill("v0.2.0");
     await ota.getByRole("button", { name: "导入版本", exact: true }).click();
     await expect.poll(() => poolReads).toBeGreaterThan(1);
+    await policies.click();
     await expect(concurrency).toHaveValue("7");
   } finally { release(); }
 });

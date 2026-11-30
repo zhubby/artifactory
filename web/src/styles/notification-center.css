@@ -398,8 +398,7 @@
   color: var(--muted-foreground);
   font-size: 11px;
 }
-.notification-webhook-row summary,
-.notification-webhook-create summary {
+.notification-webhook-row summary {
   font-size: 12px;
   padding: 12px 0;
 }
@@ -408,10 +407,6 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 14px;
-}
-.notification-webhook-create {
-  border-top: 1px solid var(--border);
-  padding-top: 8px;
 }
 .notification-secret {
   padding: 16px;

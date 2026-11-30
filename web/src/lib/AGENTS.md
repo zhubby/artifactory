@@ -22,10 +22,10 @@ build-targets.ts: 校验构建目标合同，组合独立源码与目标的交�
 routes.ts: 校验节点池、设备终端、镜像构建器、项目目录和设置地址；邮箱返回只接受确认页和单个令牌。
 tenant.tsx: 提供租户作用域和请求头，以 Next 导航状态连接顶部进度并保留未保存保护。
 node-operation-types.ts: 定义有限操作、白名单探测结果和清单交付分页契约。
-types.ts: 定义节点池计数、可空队列、清单冲突、磁盘交付、Release、执行审计和镜像构建器类型。
+types.ts: 定义节点池计数、可空队列、交付与审计模型及 ImageBuild 和 Pod 观测契约。
 unsaved.tsx: 保护未保存编辑。
 utils.ts: 格式化日期、摘要和制品大小。
-workspace-navigation.ts: 租户概览、项目目录、节点池与镜像构建器使用独立地址；统一项目导航、设置与权限。
+workspace-navigation.ts: 定义租户业务入口与项目版本、构建、制品导航；按权限提供设置入口。
 
 notification-types.ts: 声明账户收件箱、完整授权范围、修订、偏好与外部投递合同。
 notification-copy.ts: 共享通知中心、关注星标与失败重试的中英文文案。

@@ -12,6 +12,7 @@ const version = { product_version: "0.2.0", release_id: "current", release_versi
 test("empty update history explains the next step without rendering an empty table", async ({ page }) => {
   await fixtureAPI(page);
   await page.goto(tenantURL("/settings/emissary"));
+  await page.getByRole("tab", { name: "升级执行记录", exact: true }).click();
   const history = page.locator("section.panel").filter({ has: page.getByRole("heading", { name: "升级执行记录", exact: true }) });
   await expect(history.getByRole("heading", { name: "尚无升级记录", exact: true })).toBeVisible();
   await expect(history).toContainText("管理员从设备详情发起升级后");
@@ -25,6 +26,7 @@ test("populated update history provides a named keyboard scroll region", async (
     status: "succeeded", finished_at: "2026-11-25T00:00:00Z", updated_at: "2026-11-25T00:00:00Z",
   }] }));
   await page.goto(tenantURL("/settings/emissary"));
+  await page.getByRole("tab", { name: "升级执行记录", exact: true }).click();
   const history = page.getByRole("region", { name: "升级执行记录", exact: true });
   await expect(history).toHaveAttribute("tabindex", "0");
   await expect(history.getByRole("row").filter({ hasText: "Mac Studio" })).toContainText("升级成功");
@@ -53,11 +55,24 @@ for (const role of ["admin", "viewer"] as const) {
     await page.goto(tenantURL("/settings/emissary"));
     if (role === "admin") {
       const settings = page.getByTestId("emissary-settings");
-      await expect(settings).toContainText("节点池升级策略");
-      await expect(settings.getByTestId("product-version")).toHaveText("0.2.0");
-      await expect(settings).toContainText("尚未导入 Emissary 0.2.0 对应的签名发行");
-      await expect(settings.getByRole("combobox")).toHaveCount(0);
-      await expect(page.getByRole("spinbutton", { name: "同时升级节点数" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Emissary", exact: true })).toBeVisible();
+      const tabs = settings.getByRole("tablist", { name: "Emissary" });
+      const installation = tabs.getByRole("tab", { name: "节点安装", exact: true });
+      await expect(installation).toHaveAttribute("aria-selected", "true");
+      await expect(settings.getByTestId("node-installation-settings")).toBeVisible();
+      await expect(settings.getByTestId("product-version")).toBeHidden();
+      await installation.focus();
+      await page.keyboard.press("ArrowRight");
+      const versions = tabs.getByRole("tab", { name: "版本", exact: true });
+      await expect(versions).toBeFocused();
+      await expect(versions).toHaveAttribute("aria-selected", "true");
+      const content = settings.getByRole("tabpanel", { name: "版本" });
+      await expect(content.getByTestId("product-version")).toBeVisible();
+      await expect(content.getByTestId("product-version")).toHaveText("0.2.0");
+      await expect(content).toContainText("尚未导入 Emissary 0.2.0 对应的签名发行");
+      await expect(settings.getByTestId("node-installation-settings")).toBeHidden();
+      await expect(content.getByRole("combobox")).toHaveCount(0);
+      await expect(content.getByRole("spinbutton", { name: "同时升级节点数" })).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
       await page.getByRole("textbox", { name: "GitHub Release 标签" }).fill("emissary-v0.2.0");
       await page.getByRole("button", { name: "导入版本", exact: true }).click();
@@ -124,6 +139,7 @@ test("pool policy saves only concurrency and pause while following the configure
     return route.fulfill({ json: { ok: true } });
   });
   await page.goto(tenantURL("/settings/emissary"));
+  await page.getByRole("tab", { name: "节点池升级策略", exact: true }).click();
   const policy = page.locator("section.panel").filter({ has: page.getByRole("heading", { name: "节点池升级策略", exact: true }) });
   await policy.getByRole("spinbutton", { name: "同时升级节点数" }).fill("3");
   await policy.getByRole("checkbox", { name: "暂停新的升级操作" }).check();
@@ -156,6 +172,7 @@ test("an in-flight historical update stays frozen and only the current release c
     { id: "current-failed", release_id: "current", node_id: nodes[0].id, node_name: "Current failure", previous_version: "0.1.0", version: "0.2.0", status: "failed", finished_at: "2026-11-25T00:00:00Z", updated_at: "2026-11-25T00:00:00Z" },
   ] }));
   await page.goto(tenantURL("/settings/emissary"));
+  await page.getByRole("tab", { name: "升级执行记录", exact: true }).click();
   await expect(page.getByRole("row").filter({ hasText: "Old failure" }).getByRole("button", { name: "重试", exact: true })).toHaveCount(0);
   await expect(page.getByRole("row").filter({ hasText: "Current failure" }).getByRole("button", { name: "重试", exact: true })).toBeVisible();
 });

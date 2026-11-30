@@ -8,7 +8,7 @@
 .select-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; cursor: pointer; }
 .select-trigger:not(:disabled) { background: var(--background); color: var(--foreground); }
 .select-trigger:hover:not(:disabled), .select-trigger[data-state="open"] { border-color: var(--placeholder); }
-.select-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.select-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .select-trigger:disabled { cursor: default; background: var(--quiet); color: var(--muted-foreground); }
 .select-trigger[aria-invalid="true"] { border-color: var(--destructive); }
 .select-trigger > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,12 +1,12 @@
 /**
- * [INPUT]: 依赖成员与邀请 API、统一表单、Select 和全局通知。
- * [OUTPUT]: 提供成员与邀请的独立表单、记录列表和空态。
- * [POS]: 成员与邀请独立展示首读骨架，刷新保留列表和表单草稿。
+ * [INPUT]: 依赖成员与邀请 API、共享弹窗、表单、Select 和全局通知。
+ * [OUTPUT]: 提供工作空间与项目成员列表、邀请历史和创建弹窗。
+ * [POS]: 设置页呈现完整成员列表，邀请链接在创建弹窗内复制。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CopyButton,
   Empty,
@@ -32,17 +32,25 @@ import type {
   User,
 } from "@/lib/types";
 
-export function TenantMembers({ user }: { user: User }) {
+export function TenantMembers({ user, readOnly = false }: { user: User; readOnly?: boolean }) {
   const { t, date } = useUI();
   const members = useRemote<TenantMember[]>("/tenant/members");
   const invites = useRemote<Invitation[]>("/tenant/invitations");
   const [error, setError] = useState<Error>();
+  const [dialog, setDialog] = useState<"add" | "invite">();
   const [link, setLink] = useState<string>();
+  const linkResult = useRef<HTMLDivElement>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [confirm, setConfirm] = useState<{
     kind: "remove" | "transfer";
     member: TenantMember;
   }>();
+  useEffect(() => {
+    if (link) linkResult.current?.focus();
+  }, [link]);
+
   async function act(path: string, body: unknown = {}, method = "POST") {
+    if (readOnly) return;
     setError(undefined);
     try {
       await mutation(path, body, method);
@@ -68,29 +76,9 @@ export function TenantMembers({ user }: { user: User }) {
           title={t("tenants.members")}
           detail={t("tenants.memberDetail")}
           live
-        />
-        <SubmitForm
-          label={t("tenants.add")}
-          onSubmit={async (form) => {
-            await mutation("/tenant/members", {
-              username: form.get("username"),
-              role: form.get("role"),
-            });
-            await members.reload();
-          }}
         >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t("login.username")}>
-              <Input name="username" required maxLength={100} />
-            </Field>
-            <Field label={t("common.role")}>
-              <Select className="input" name="role">
-                <option value="member">{t("tenants.member")}</option>
-                <option value="admin">{t("tenants.admin")}</option>
-              </Select>
-            </Field>
-          </div>
-        </SubmitForm>
+          {!readOnly && <Button onClick={() => setDialog("add")}>{t("tenants.add")}</Button>}
+        </SectionTitle>
         {!members.data ? (
           !members.error && <Loading />
         ) : !members.data.length ? <Empty title={t("security.empty")} detail={t("tenants.memberDetail")} /> : (
@@ -151,31 +139,9 @@ export function TenantMembers({ user }: { user: User }) {
           title={t("tenants.invitations")}
           detail={t("tenants.inviteDetail")}
           live
-        />
-        <SubmitForm
-          label={t("tenants.generateInvite")}
-          onSubmit={async (form) => {
-            const result = await mutation<{ token: string }>(
-              "/tenant/invitations",
-              { role: form.get("role") },
-            );
-            setLink(`${window.location.origin}/join/${result.token}`);
-            await invites.reload();
-          }}
         >
-          <Field label={t("common.role")}>
-            <Select name="role" className="input">
-              <option value="member">{t("tenants.member")}</option>
-              <option value="admin">{t("tenants.admin")}</option>
-            </Select>
-          </Field>
-        </SubmitForm>
-        {link && (
-          <div className="notice settings-invitation-link">
-            <code className="min-w-0 flex-1 break-all text-xs">{link}</code>
-            <CopyButton value={link} />
-          </div>
-        )}
+          {!readOnly && <Button onClick={() => setDialog("invite")}>{t("tenants.generateInvite")}</Button>}
+        </SectionTitle>
         {!invites.data ? (
           !invites.error && <Loading variant="list" />
         ) : !invites.data.length ? <Empty title={t("security.empty")} detail={t("tenants.inviteDetail")} /> : <ul className="settings-member-list settings-invitation-list">
@@ -212,9 +178,67 @@ export function TenantMembers({ user }: { user: User }) {
           ))}
         </ul>}
       </section>
+      {!readOnly && dialog && (
+        <Modal
+          open
+          dismissible={!submitting}
+          onOpenChange={(open) => {
+            if (open) return;
+            setDialog(undefined);
+            setLink(undefined);
+          }}
+          title={t(dialog === "add" ? "tenants.add" : "tenants.generateInvite")}
+          description={t(dialog === "add" ? "tenants.memberDetail" : "tenants.inviteDetail")}
+        >
+          {link ? (
+            <div className="notice settings-invitation-link" ref={linkResult} tabIndex={-1}>
+              <code className="min-w-0 flex-1 break-all text-xs">{link}</code>
+              <CopyButton value={link} />
+            </div>
+          ) : (
+            <SubmitForm
+              label={t(dialog === "add" ? "tenants.add" : "tenants.generateInvite")}
+              onSubmit={async (form, markSaved) => {
+                const role = form.get("role");
+                setSubmitting(true);
+                try {
+                  if (dialog === "add") {
+                    await mutation("/tenant/members", {
+                      username: form.get("username"),
+                      role,
+                    });
+                    markSaved();
+                    setDialog(undefined);
+                    void members.reload();
+                  } else {
+                    const result = await mutation<{ token: string }>("/tenant/invitations", { role });
+                    markSaved();
+                    setLink(`${window.location.origin}/join/${result.token}`);
+                    void invites.reload();
+                  }
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+            >
+              {dialog === "add" && (
+                <Field label={t("login.username")}>
+                  <Input name="username" required maxLength={100} />
+                </Field>
+              )}
+              <Field label={t("common.role")}>
+                <Select className="input" name="role">
+                  <option value="member">{t("tenants.member")}</option>
+                  <option value="admin">{t("tenants.admin")}</option>
+                </Select>
+              </Field>
+            </SubmitForm>
+          )}
+        </Modal>
+      )}
       <Modal
         description={t("tenants.memberDetail")}
-        open={!!confirm}
+        open={!readOnly && !!confirm}
         onOpenChange={(open) => {
           if (!open) setConfirm(undefined);
         }}
@@ -235,7 +259,7 @@ export function TenantMembers({ user }: { user: User }) {
           label={t("common.confirm")}
           successMessage={confirm?.kind === "transfer" ? false : undefined}
           onSubmit={async () => {
-            if (!confirm) return;
+            if (readOnly || !confirm) return;
             if (confirm.kind === "transfer") {
               await mutation("/tenant/owner", { user_id: confirm.member.id });
               notify.success(t("common.operationSucceeded"), { persist: true });
@@ -256,19 +280,24 @@ export function TenantMembers({ user }: { user: User }) {
   );
 }
 
-export function ProjectMembers({ project }: { project: Project; user: User }) {
+export function ProjectMembers({ project, readOnly = false }: { project: Project; user: User; readOnly?: boolean }) {
   const { t } = useUI();
   const members = useRemote<ProjectMember[]>(`/projects/${project.id}/members`);
   const options = useRemote<TenantMember[]>(
-    `/projects/${project.id}/member-options`,
+    readOnly ? null : `/projects/${project.id}/member-options`,
   );
+  const [adding, setAdding] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
   return (
     <section className="panel settings-member-section">
       <SectionTitle
         title={t("tenants.projectMembers")}
         detail={t("tenants.projectMemberDetail")}
         live
-      />
+      >
+        {!readOnly && <Button onClick={() => setAdding(true)}>{t("tenants.add")}</Button>}
+      </SectionTitle>
       <ErrorBox message={members.error || options.error} />
       {(members.error || options.error) && (
         <Button
@@ -278,37 +307,6 @@ export function ProjectMembers({ project }: { project: Project; user: User }) {
           {t("common.retry")}
         </Button>
       )}
-      <SubmitForm
-        label={t("tenants.add")}
-        onSubmit={async (form) => {
-          await mutation(
-            `/projects/${project.id}/members/${form.get("user")}`,
-            { role: form.get("role") },
-            "PUT",
-          );
-          await members.reload();
-        }}
-      >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t("tenants.members")}>
-            <Select className="input" name="user" required>
-              <option value="">{t("common.select")}</option>
-              {options.data?.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.username}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label={t("common.role")}>
-            <Select className="input" name="role">
-              <option value="viewer">{t("security.viewer")}</option>
-              <option value="operator">{t("security.operator")}</option>
-              <option value="admin">{t("security.admin")}</option>
-            </Select>
-          </Field>
-        </div>
-      </SubmitForm>
       {!members.data ? (
         !members.error && <Loading />
       ) : !members.data.length ? <Empty title={t("security.empty")} detail={t("tenants.projectMemberDetail")} /> : (
@@ -322,7 +320,7 @@ export function ProjectMembers({ project }: { project: Project; user: User }) {
                 {member.username}
               </span>
               <span className="tag">{t(`security.${member.role}`)}</span>
-              <SubmitForm
+              {!readOnly && <SubmitForm
                 children={null}
                 label={t("tenants.remove")}
                 onSubmit={async () => {
@@ -333,10 +331,62 @@ export function ProjectMembers({ project }: { project: Project; user: User }) {
                   );
                   await members.reload();
                 }}
-              />
+              />}
             </li>
           ))}
         </ul>
+      )}
+      {!readOnly && adding && (
+        <Modal
+          open
+          dismissible={!submitting}
+          onOpenChange={setAdding}
+          title={t("tenants.add")}
+          description={t("tenants.projectMemberDetail")}
+        >
+          <ErrorBox message={options.error} />
+          {options.error && (
+            <Button variant="secondary" onClick={() => void options.reload()}>
+              {t("common.retry")}
+            </Button>
+          )}
+          <SubmitForm
+            label={t("tenants.add")}
+            onSubmit={async (form, markSaved) => {
+              setSubmitting(true);
+              try {
+                await mutation(
+                  `/projects/${project.id}/members/${form.get("user")}`,
+                  { role: form.get("role") },
+                  "PUT",
+                );
+                markSaved();
+                setAdding(false);
+                void members.reload();
+              } finally {
+                setSubmitting(false);
+              }
+            }}
+          >
+            <Field label={t("tenants.members")}>
+              <Select className="input" name="user" required>
+                <option value="">{t("common.select")}</option>
+                {options.data?.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.username}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label={t("common.role")}>
+              <Select className="input" name="role">
+                <option value="viewer">{t("security.viewer")}</option>
+                <option value="operator">{t("security.operator")}</option>
+                <option value="admin">{t("security.admin")}</option>
+              </Select>
+            </Field>
+          </SubmitForm>
+        </Modal>
       )}
     </section>
   );

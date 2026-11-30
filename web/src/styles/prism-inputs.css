@@ -31,7 +31,7 @@
 }
 /* --- 错误与只读有独立语义，不由焦点取消 --- */
 :is(input.input,textarea.input)[aria-invalid=true] { --input-focus-edge: var(--destructive); border-color: var(--destructive); }
-:is(input.input,textarea.input)[readonly]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+:is(input.input,textarea.input)[readonly]:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 /* --- 辅助偏好用实体焦点替代光学层 --- */
 :root:is([data-transparency=reduce],[data-contrast=more]) :is(input.input,textarea.input):enabled:not(:disabled,[readonly],[type=file],[type=color],[type=range],[type=checkbox],[type=radio],[type=hidden],[type=button],[type=submit],[type=reset],[type=image]):focus,
 :root:is([data-transparency=reduce],[data-contrast=more]) :is(.workspace-filter,.audit-search,.prism-hall .ph-search,.space-search,.command-input):has(input:not(:disabled,[readonly]):focus) {
@@ -41,19 +41,19 @@
   box-shadow: none;
   border-color: var(--input-focus-edge,var(--control-border));
   outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more) {
   :is(input.input,textarea.input):enabled:not(:disabled,[readonly],[type=file],[type=color],[type=range],[type=checkbox],[type=radio],[type=hidden],[type=button],[type=submit],[type=reset],[type=image]):focus,
   :is(.workspace-filter,.audit-search,.prism-hall .ph-search,.space-search,.command-input):has(input:not(:disabled,[readonly]):focus) {
     background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
-    border-color: var(--input-focus-edge,var(--control-border)); outline: 2px solid var(--ring); outline-offset: 2px;
+    border-color: var(--input-focus-edge,var(--control-border)); outline: 2px solid var(--ring); outline-offset: -2px;
   }
 }
 @supports not ((backdrop-filter:blur(10px)) or (-webkit-backdrop-filter:blur(10px))) {
   :is(input.input,textarea.input):enabled:not(:disabled,[readonly],[type=file],[type=color],[type=range],[type=checkbox],[type=radio],[type=hidden],[type=button],[type=submit],[type=reset],[type=image]):focus,
   :is(.workspace-filter,.audit-search,.prism-hall .ph-search,.space-search,.command-input):has(input:not(:disabled,[readonly]):focus) {
-    background: var(--card); outline: 2px solid var(--ring); outline-offset: 2px;
+    background: var(--card); outline: 2px solid var(--ring); outline-offset: -2px;
   }
 }
 @media (forced-colors:active) {
@@ -61,7 +61,7 @@
   :is(.workspace-filter,.audit-search,.prism-hall .ph-search,.space-search,.command-input):has(input:not(:disabled,[readonly]):focus) {
     background: Canvas !important; color: CanvasText; border-color: CanvasText !important;
     -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important;
-    outline: 2px solid Highlight !important; outline-offset: 2px;
+    outline: 2px solid Highlight !important; outline-offset: -2px;
   }
 }
 @media (prefers-reduced-motion:reduce) {

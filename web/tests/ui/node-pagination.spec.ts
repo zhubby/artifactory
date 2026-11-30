@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 依赖有界节点分页和结构化启动元数据夹具。
- * [OUTPUT]: 验证服务端筛选分页与按需读取的元数据分组。
+ * [OUTPUT]: 验证列表默认值、平台筛选分页与按需读取的元数据分组。
  * [POS]: 节点列表和详情元数据标签的浏览器回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 import {fixtureAPI, nodes, tenantURL } from "./fixtures";
+import { chooseOption } from "./select-helpers";
 
 test("fleet pagination and search request bounded server pages", async ({
   page,
@@ -23,7 +24,9 @@ test("fleet pagination and search request bounded server pages", async ({
     expect(url.searchParams.get("limit")).toBe("100");
     const offset = Number(url.searchParams.get("offset"));
     const query = url.searchParams.get("q");
-    const data = query
+    const data = url.searchParams.get("arch") === "arm64"
+      ? []
+      : query
       ? [{ ...nodes[0], id: "search-result", name: "Search device" }]
       : Array.from({ length: offset === 0 ? 100 : 5 }, (_, index) => ({
           ...nodes[0],
@@ -36,13 +39,20 @@ test("fleet pagination and search request bounded server pages", async ({
   const previous = page.getByRole("button", { name: "Previous", exact: true });
   const next = page.getByRole("button", { name: "Next", exact: true });
   await expect(page.getByText("Device 0", { exact: true })).toBeVisible();
+  const grid = page.locator(".node-grid");
+  await expect(grid).toHaveClass(/\bis-list\b/);
+  await page.getByRole("button", { name: "Card view", exact: true }).click();
+  await expect(grid).not.toHaveClass(/\bis-list\b/);
+  await page.getByRole("button", { name: "List view", exact: true }).click();
   await expect(previous).toBeDisabled();
   await next.click();
   await expect(page.getByText("Device 100", { exact: true })).toBeVisible();
   await expect(page.getByText("Device 0", { exact: true })).toHaveCount(0);
   await expect(next).toBeDisabled();
-  await previous.click();
+  await chooseOption(page.getByRole("combobox", { name: "Filter by operating system", exact: true }), "linux");
+  await expect(page).toHaveURL(tenantURL("/nodes?os=linux"));
   await expect(page.getByText("Device 0", { exact: true })).toBeVisible();
+  await expect(previous).toBeDisabled();
   await page
     .getByRole("textbox", { name: "Filter current list" })
     .fill("Search device");
@@ -50,6 +60,15 @@ test("fleet pagination and search request bounded server pages", async ({
   expect(requests.some((query) => query.includes("offset=100"))).toBe(true);
   expect(requests.at(-1)).toContain("offset=0");
   expect(requests.at(-1)).toContain("q=Search%20device");
+  expect(requests.at(-1)).toContain("os=linux");
+  await chooseOption(page.getByRole("combobox", { name: "Filter by architecture", exact: true }), "arm64");
+  await expect(page).toHaveURL(tenantURL("/nodes?os=linux&arch=arm64"));
+  await expect(grid).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Clear filters", exact: true })).toBeVisible();
+  expect(requests.at(-1)).toContain("arch=arm64");
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(page).toHaveURL(tenantURL("/nodes"));
+  await expect(page.getByText("Device 0", { exact: true })).toBeVisible();
   await page.screenshot({
     path: "test-results/ui/node-pagination.png",
     fullPage: true,

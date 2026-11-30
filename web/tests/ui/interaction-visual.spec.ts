@@ -1,11 +1,64 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具。
- * [OUTPUT]: 验证切换器键盘、顶栏工具焦点顺序、窄屏布局与个人设置。
+ * [OUTPUT]: 验证切换器实底、键盘焦点轮廓、顶栏焦点顺序与窄屏布局。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 import { fixtureAPI, project, tenantId, tenantSlug, tenantURL, openPreferences, openNavigation } from "./fixtures";
+
+test("keyboard focus stays inside controls in both themes", async ({ page }, info) => {
+  await fixtureAPI(page);
+  for (const [theme, color] of [["light", "rgb(115, 115, 115)"], ["dark", "rgb(181, 181, 181)"]]) {
+    await page.emulateMedia({ colorScheme: theme === "light" ? "light" : "dark" });
+    await page.goto(tenantURL("/projects/desktop-client"));
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await openNavigation(page);
+    await page.keyboard.press("Tab");
+
+    const sidebar = page.locator(".sidebar");
+    const overview = sidebar.getByRole("link", { name: "项目概览", exact: true });
+    await sidebar.locator(".space-selector.project summary").focus();
+    await page.keyboard.press("Tab");
+    await expect(overview).toBeFocused();
+    await expect(overview).toHaveCSS("outline-color", color);
+    await expect(overview).toHaveCSS("outline-style", "solid");
+    await expect(overview).toHaveCSS("outline-offset", "-2px");
+    await page.screenshot({ path: info.outputPath(`sidebar-focus-${theme}.png`), animations: "disabled" });
+
+    if (page.viewportSize()!.width < 1024) await page.keyboard.press("Escape");
+    await openPreferences(page);
+    const panel = page.getByRole("dialog", { name: "个人设置", exact: true });
+    await page.keyboard.press("Tab");
+    const close = panel.getByRole("button", { name: "关闭对话框", exact: true });
+    await close.focus();
+    await expect(close).toHaveCSS("outline-color", color);
+    await expect(close).toHaveCSS("outline-offset", "-2px");
+    await expect(close).toHaveCSS("box-shadow", "none");
+  }
+});
+
+test("both space menus cover underlying text in light and dark themes", async ({ page }, info) => {
+  await fixtureAPI(page);
+  for (const theme of ["light", "dark"]) {
+    await page.goto(tenantURL("/projects/desktop-client"));
+    await page.evaluate(value => localStorage.setItem("artifactory-theme", value), theme);
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    for (const kind of ["tenant", "project"]) {
+      if (kind === "project") await openNavigation(page);
+      const selector = page.locator(`.space-selector.${kind}`);
+      await selector.locator("summary").click();
+      const menu = selector.locator(".space-selector-menu");
+      await expect(menu).toBeVisible();
+      await expect(menu).toHaveCSS("background-color", /^rgb\(/);
+      await expect(menu).toHaveCSS("backdrop-filter", "none");
+      await expect(menu.getByRole("textbox")).toBeFocused();
+      await page.screenshot({ path: info.outputPath(`${kind}-${theme}.png`), animations: "disabled" });
+      await page.keyboard.press("Escape");
+    }
+  }
+});
 
 test("space switchers enter the last result on ArrowUp from search", async ({ page }) => {
   await fixtureAPI(page);
@@ -130,7 +183,7 @@ test("long project names leave quick navigation labels readable and clickable", 
   await page.route("**/api/v1/projects/by-slug/desktop-client", route => route.fulfill({ json: longProject }));
   await page.goto(tenantURL("/projects/desktop-client"));
   await page.getByRole("button", { name: "快捷导航", exact: true }).click();
-  await page.getByRole("combobox", { name: "搜索项目或页面", exact: true }).fill("新建 Release");
+  await page.getByRole("combobox", { name: "搜索项目或页面", exact: true }).fill("新建版本");
   const option = page.getByRole("option");
   await expect(option).toHaveCount(1);
   const size = await option.evaluate(element => ({

@@ -186,7 +186,7 @@ test("self-registration requires explicit tenant and project grants before artif
     ),
   ).toBe(true);
   await expect(
-    page.getByRole("link", { name: "新建 Release", exact: true }),
+    page.getByRole("link", { name: "新建版本", exact: true }),
   ).toHaveCount(0);
   const denied = await page.request.post(
     `/api/v1/releases/${evidence.release_id}/builds`,
@@ -215,7 +215,7 @@ test("self-registration requires explicit tenant and project grants before artif
   expect((await page.request.get("/api/v1/auth/me")).status()).toBe(401);
   await login(page, registeredUser, registeredPassword);
   await expect(
-    page.getByRole("link", { name: "新建 Release", exact: true }),
+    page.getByRole("link", { name: "新建版本", exact: true }),
   ).toHaveCount(0);
 });
 
@@ -230,10 +230,10 @@ test("real console, native logs, artifact download and immutable release", async
     fullPage: true,
   });
   for (const [route, title] of [
-    [`projects/${evidence.project_slug}/builds`, "构建记录"],
+    [`projects/${evidence.project_slug}/builds`, "构建"],
     ["nodes", "原生节点"],
     [`projects/${evidence.project_slug}/artifacts`, "制品"],
-    [`projects/${evidence.project_slug}/releases`, "Release 版本"],
+    [`projects/${evidence.project_slug}/releases`, "版本"],
     ["settings", "基本信息"],
   ]) {
     await page.goto(tenantURL(`/${route}`));
@@ -355,7 +355,7 @@ test("readonly identity cannot trigger builds or modify nodes", async ({
   await page.getByRole("menuitem", { name: "退出登录", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await login(page, readonlyUser, readonlyPassword);
-  await expect(page.getByRole("link", { name: "新建 Release" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "新建版本" })).toHaveCount(0);
   const denied = await page.request.post(
     `/api/v1/releases/${evidence.release_id}/builds`,
     { headers: tenantHeaders, data: { parameters: {} } },
@@ -363,7 +363,7 @@ test("readonly identity cannot trigger builds or modify nodes", async ({
   expect(denied.status()).toBe(403);
   await page.goto(tenantURL(`/projects/${evidence.project_slug}/releases/new`));
   await expect(
-    page.getByText("当前账号没有创建 Release 的权限。", { exact: true }),
+    page.getByText("当前账号没有创建版本的权限。", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "继续", exact: true }),
@@ -464,11 +464,11 @@ test("real repository references and the build wizard preserve model configurati
     .locator(".project-card-title")
     .filter({ hasText: projectName })
     .click();
-  await page.getByRole("link", { name: "新建 Release", exact: true }).click();
+  await page.getByRole("link", { name: "新建版本", exact: true }).click();
   await expect(page).toHaveURL(/\/projects\/[^/]+\/releases\/new$/);
   await page.locator('input[name="version"]').fill(`0.0.${Date.now()}`);
   await page.locator('textarea[name="notes"]').fill("Native C release notes");
-  await page.getByRole("button",{name:"新建 Release",exact:true}).click();
+  await page.getByRole("button",{name:"新建版本",exact:true}).click();
   await expect(page).toHaveURL(/\/releases\/[0-9a-f-]{36}$/);
   const referenceResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/refs"));
   await page.getByRole("button",{name:"发起构建",exact:true}).click();

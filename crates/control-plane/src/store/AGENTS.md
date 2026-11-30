@@ -10,7 +10,7 @@ dashboard.sql: 以窄投影和统一读取时刻计算自然日、状态摘要�
 dashboard_tests.rs: 验证全量构建、状态分母、归档活动、空范围与夏令时边界。
 errors.rs: 转换数据库约束为业务错误。
 models.rs: 定义 Toasty 私有 CRUD 投影。
-management.rs: 事务改名和删除节点池并审计，保护引用和注册锁序，投影授权计数与池筛选。
+management.rs: 事务改名和删除节点池并审计，投影授权计数，在分页前按节点池和平台筛选节点。
 node_operations.rs: 锁后复核管理员与设备会话，持久化有限操作和摘要结果。
 node_installation.rs: 保存系统设备地址，按真实账户角色授权，原子签发安装凭证和审计。
 projects.rs: 写入项目配置和源码授权。
@@ -50,7 +50,7 @@ ota_import_tests.rs: 验证预授权发行导入和手动升级接受共用租�
 performance.rs: 验证存储查询预算和响应规模。
 execution_fences.rs: 以真实事件、心跳与取消事务验证节点锁等待及权限租约拒绝。
 
-images.rs: 保存执行与隔离候选，按租户和项目权限分页读取镜像执行。
+images.rs: 保存镜像执行、隔离候选、CR UID 和结果回执。
 registry_guard.rs: 领取递增发布租约，按冻结仓库、版本和摘要图授权正式 Manifest。
 
 planning_bridge_tests.rs: 提供隔离夹具，验证真实 outbox 统计、取消围栏和回执幂等。

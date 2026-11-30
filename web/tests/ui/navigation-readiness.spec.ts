@@ -98,7 +98,7 @@ test("ready navigation survives page changes and delayed permission polling with
     await page.goto(tenantURL(`/projects/${project.slug}`));
     await openNavigation(page);
     const sidebar = page.locator(".sidebar");
-    const releases = sidebar.getByRole("link", { name: "Release 版本", exact: true });
+    const releases = sidebar.getByRole("link", { name: "版本", exact: true });
     await expect(releases).toBeVisible();
     await releases.evaluate(node => Object.assign(window, { stableNavigationLink: node }));
     await releases.click();

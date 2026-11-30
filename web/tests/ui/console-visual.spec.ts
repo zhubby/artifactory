@@ -52,7 +52,7 @@ for (const locale of ["zh-CN", "en"] as const)
         [
           "builds",
           tenantURL("/projects/desktop-client/builds"),
-          en ? "Build runs" : "构建记录",
+          en ? "Builds" : "构建",
         ],
         [
           "build-detail",
@@ -67,7 +67,7 @@ for (const locale of ["zh-CN", "en"] as const)
         [
           "releases",
           tenantURL("/projects/desktop-client/releases"),
-          en ? "Releases" : "Release 版本",
+          en ? "Releases" : "版本",
         ],
         [
           "release-detail",

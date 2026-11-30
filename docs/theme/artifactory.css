@@ -48,7 +48,7 @@ body { font-size: 14px; line-height: 1.8; }
 .theme-popup .theme, .theme-system { width: 100%; min-height: 34px; padding: 6px 12px; border: 0; border-radius: 4px; background: transparent; color: var(--fg); text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
 .theme-system:hover { background: var(--theme-hover); }
 .theme-popup li:has(#rust), .theme-popup li:has(#coal), .theme-popup li:has(#ayu) { display: none; }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (max-width: 767px) {
   .content { padding: 20px 20px 48px; }
   .content h1 { font-size: 24px; }

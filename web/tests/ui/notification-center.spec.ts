@@ -343,32 +343,38 @@ test("project follow uses scoped API and webhook creation requires explicit opt 
     },
   );
   await page.goto(tenantURL("/projects/desktop-client/settings/integrations"));
-  await page.locator("summary").filter({ hasText: "添加 Webhook" }).click();
-  await page
-    .getByRole("textbox", { name: "名称", exact: true })
-    .fill("Release feed");
-  await page
+  const addWebhook = page.getByRole("button", { name: "添加 Webhook", exact: true });
+  await addWebhook.click();
+  const dialog = page.getByRole("dialog", { name: "添加 Webhook" });
+  const name = dialog.getByRole("textbox", { name: "名称", exact: true });
+  await expect(name).toBeFocused();
+  await name.fill("Release feed");
+  await dialog
     .getByRole("textbox", { name: "HTTPS 地址", exact: true })
     .fill("https://hooks.example.test/notify");
   await expect(
-    page.getByRole("checkbox", { name: "启用投递", exact: true }),
+    dialog.getByRole("checkbox", { name: "启用投递", exact: true }),
   ).not.toBeChecked();
-  await page.getByRole("button", { name: "添加 Webhook", exact: true }).click();
+  await dialog.getByRole("button", { name: "添加 Webhook", exact: true }).click();
+  const secret = dialog.getByText("fixture-one-time-secret", { exact: true });
+  await expect(secret).toBeVisible();
   expect(created).toMatchObject({
     enabled: false,
     event_types: ["build.status.changed", "release.publication.changed"],
   });
-  await expect(
-    page.getByText("fixture-one-time-secret", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "发送测试", exact: true }),
-  ).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "复制", exact: true })).toBeVisible();
   await page.addStyleTag({ content: "nextjs-portal {display:none}" });
   await page.screenshot({
     path: info.outputPath("notification-webhooks.png"),
     fullPage: false,
   });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("fixture-one-time-secret", { exact: true })).toHaveCount(0);
+  await expect(addWebhook).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "发送测试", exact: true }),
+  ).toBeDisabled();
 });
 
 test("unsubscribe link does not mutate until confirmed", async ({ page }) => {

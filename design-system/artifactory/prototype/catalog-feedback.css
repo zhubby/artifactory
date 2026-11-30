@@ -20,7 +20,7 @@
 .component-library .cf-button:hover:not(:disabled) { background:var(--surface-hover); }
 .component-library .cf-button:active:not(:disabled) { transform:scale(.97); }
 .component-library .cf-button:disabled { opacity:.5; cursor:not-allowed; }
-.component-library :is(.cf-button,.cf-menu summary,.cf-context-area,.cf-graph-node):focus-visible { outline:3px solid var(--primary); outline-offset:3px; }
+.component-library :is(.cf-button,.cf-menu summary,.cf-context-area,.cf-graph-node):focus-visible { outline:3px solid var(--focus); outline-offset:-3px; }
 .component-library .cf-help,.component-library .cf-output { color:var(--muted); font-size:12px; }
 .component-library .cf-output { min-height:20px; margin:12px 0 0!important; overflow-wrap:anywhere; }
 .component-library .cf-note { display:flex; gap:10px; padding:14px; margin-bottom:12px; border:1px solid var(--line); border-radius:16px; background:var(--success-bg); color:var(--success); }

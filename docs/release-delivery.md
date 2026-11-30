@@ -71,4 +71,4 @@ myapp-desktop-1.2.3-windows-amd64.zip
 
 下载票据绑定正式名称。GET、HEAD 与 Range 返回相同 `Content-Disposition`。版本同时提供 `<project>-<version>-release.json` 和 `<project>-<version>-SHA256SUMS`。
 
-外仓只分发已发布版本中选定的镜像。标签自动等于 Release 版本，冲突拒绝并读回校验。分发状态独立，不改变 Release 身份。外仓离开平台后的防覆盖由其不可变策略保证。
+外仓只分发已发布版本中选定的镜像。镜像标签使用版本号。平台拒绝标签冲突并读回校验。分发状态独立于版本。外仓离开平台后的防覆盖由其不可变策略保证。

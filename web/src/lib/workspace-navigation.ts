@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 依赖项目权限、项目路由和 Lucide 图标。
- * [OUTPUT]: 提供租户概览、项目目录、节点池、镜像构建器、项目业务和设置导航。
+ * [OUTPUT]: 提供租户业务、项目构建历史、制品、版本和设置导航。
  * [POS]: 统一侧栏与命令面板；租户概览和项目目录使用独立地址。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {
-  Archive, BookOpen, Container, Cpu, FileClock, FolderKanban, KeyRound, Layers3,
-  LayoutDashboard, Settings, ShieldCheck, SlidersHorizontal,
+  Archive, BookOpen, Container, Cpu, FileClock, FolderKanban, Hammer, KeyRound, Layers3,
+  LayoutDashboard, Package, Settings, ShieldCheck, SlidersHorizontal,
   Sparkles, Users, Workflow, Webhook, type LucideIcon,
 } from "lucide-react";
 import { projectPath } from "@/lib/routes";
@@ -26,6 +26,8 @@ export function workspaceNavigation(context: NavigationContext): {
       primary: [
         { id: "overview", path: base, label: "navigation.overview", icon: LayoutDashboard },
         { id: "releases", path: `${base}/releases`, label: "navigation.releases", icon: Archive },
+        { id: "builds", path: `${base}/builds`, label: "navigation.builds", icon: Hammer },
+        { id: "artifacts", path: `${base}/artifacts`, label: "navigation.artifacts", icon: Package },
       ],
       settings: project.effective_role === "admin"
         ? { id: "settings", path: `${base}/settings`, label: "workspace.manageProject", icon: Settings }
@@ -73,7 +75,7 @@ export function settingsNavigation(context: NavigationContext): NavigationGroup[
     { label: "workspace.settingsBasics", items: basics },
     { label: "workspace.settingsDelivery", items: [
       item("ai", "ai.settings", Sparkles),
-      item("emissary", "ota.title", Workflow),
+      item("emissary", "ota.settingsTitle", Workflow),
       item("integrations", "workspace.settingsIntegrations", Webhook),
       item("signing", "workspace.settingsSigningManagement", ShieldCheck),
     ] },

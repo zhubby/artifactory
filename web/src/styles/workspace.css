@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖主题变量、范围导航、共享顶栏工具与账户插槽。
- * [OUTPUT]: 提供侧栏骨架、响应式顶栏、设置正文与租户账户布局。
+ * [OUTPUT]: 提供侧栏骨架、响应式顶栏、设置正文与固定高度的个人设置弹窗。
  * [POS]: 统一业务与设置侧栏；手机工具同排，面包屑独立换行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -35,7 +35,7 @@
 .header-tools { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .header-docs { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 4px 8px; border-radius: 5px; color: var(--muted-foreground); font-size: 12px; font-weight: 400; white-space: nowrap; }
 .header-docs:hover { background: var(--secondary); color: var(--foreground); }
-.header-docs:focus-visible, .account-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.header-docs:focus-visible, .account-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .header-tools .account-trigger-name { max-width: 140px; }
 .workspace-tools > .account-slot-header { display: none; }
 .sidebar-skeleton { padding: 0 9px; }
@@ -68,7 +68,7 @@
 .space-selector summary small { display: none; }
 .space-selector summary strong { display: block; font-size: 12px; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .space-selector summary > svg { flex-shrink: 0; color: var(--muted-foreground); }
-.space-selector summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.space-selector summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .workspace-breadcrumb > .space-selector.tenant { flex: 0 1 auto; min-width: 72px; max-width: 240px; }
 .workspace-breadcrumb .space-selector.tenant summary { gap: 7px; min-height: 36px; padding: 6px 8px; }
 .workspace-breadcrumb .space-selector.tenant summary strong { line-height: 1.5; }
@@ -153,14 +153,14 @@
 .account-menu button[role="menuitem"]:hover { background: var(--secondary); }
 .account-menu button svg { width: 15px; height: 15px; color: var(--muted-foreground); }
 .account-overlay { z-index: 70; }
-.account-panel { position: fixed; left: 50%; top: 50%; z-index: 80; display: grid; grid-template-columns: 172px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); width: min(840px, calc(100% - 32px)); max-height: 88dvh; min-height: min(460px, 88dvh); translate: -50% -50%; border: 1px solid var(--border); border-radius: 8px; background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
+.account-panel { position: fixed; left: 50%; top: 50%; z-index: 80; display: grid; grid-template-columns: 172px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); width: min(840px, calc(100% - 32px)); height: min(600px, 88dvh); translate: -50% -50%; border: 1px solid var(--border); border-radius: 8px; background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
 .account-panel > header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 20px 24px; border-bottom: 1px solid var(--border); }
 .account-panel > header h2 { margin-top: 4px; font-size: 18px; font-weight: 550; }
 .account-panel > header p:last-child { margin-top: 6px; color: var(--muted-foreground); font-size: 12px; }
 .account-sections { display: flex; flex-direction: column; gap: 4px; padding: 16px 10px; border-right: 1px solid var(--border); background: var(--sidebar); }
 .account-sections button { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 5px; font-size: 12px; text-align: left; color: var(--muted-foreground); }
 .account-sections button.active { background: var(--accent); color: var(--foreground); }
-.account-panel-content { min-width: 0; min-height: 0; max-height: 60dvh; overflow: auto; overscroll-behavior: contain; padding: 24px; }
+.account-panel-content { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 24px; }
 .account-profile-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
 .account-profile-heading h3 { font-size: 14px; font-weight: 500; }
 .account-profile-heading p { margin-top: 4px; color: var(--muted-foreground); font-size: 12px; }
@@ -169,7 +169,7 @@
 .preference-select > svg { position: absolute; z-index: 1; top: 50%; left: 10px; transform: translateY(-50%); pointer-events: none; }
 .preference-select .select-trigger { width: 100%; min-width: 0; min-height: 36px; padding: 6px 8px 6px 32px; box-shadow: none; color: var(--foreground); font-size: 12px; }
 .preference-select .select-trigger:not(:disabled) { background: var(--card); }
-.preference-select:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
+.preference-select:focus-within { outline: 2px solid var(--ring); outline-offset: -2px; }
 .preference-select .select-trigger:focus-visible { outline: 0; }
 .preference-fields.expanded { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .expanded .preference-select { min-height: 44px; }
@@ -206,7 +206,7 @@
 .tenant-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .tenant-card { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 20px; min-width: 0; min-height: 156px; padding: 20px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); transition: border-color .15s, background .15s; }
 .tenant-card:hover { border-color: var(--placeholder); background: var(--quiet); }
-.tenant-card:has(.tenant-card-title:focus-visible) { outline: 2px solid var(--ring); outline-offset: 3px; }
+.tenant-card:has(.tenant-card-title:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
 .tenant-card-top { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: start; gap: 12px; }
 .tenant-card .tenant-glyph { width: 40px; height: 40px; border: 1px solid var(--border); }
 .tenant-card-identity { min-width: 0; }
@@ -286,11 +286,11 @@
   .project-card > a:last-child { grid-column: 2; grid-row: 1; }
   .project-shortcuts { flex-wrap: wrap; gap: 16px; }
   .management-section { padding: 16px; }
-  .account-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; max-height: 92dvh; }
+  .account-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); height: min(600px, 92dvh); }
   .account-panel > header { padding: 16px; }
   .account-sections { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 6px; }
   .account-sections button { flex-shrink: 0; min-height: 44px; }
-  .account-panel-content { max-height: 60dvh; padding: 20px 16px; }
+  .account-panel-content { padding: 20px 16px; }
   .account-menu button[role="menuitem"] { min-height: 44px; }
   .login-grid { grid-template-columns: minmax(0, 1fr); }
   .login-story { padding: 24px; border-right: 0; border-bottom: 1px solid var(--border); }

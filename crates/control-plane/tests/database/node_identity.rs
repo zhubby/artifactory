@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离数据库、租户会话与节点列表。
-//! [OUTPUT]: 验证注册改名、任务租约与列表查询预算。
+//! [OUTPUT]: 验证注册改名、任务租约、平台筛选与列表查询预算。
 //! [POS]: 复用 tenancy 夹具验证控制台设备身份边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -393,6 +393,65 @@ async fn node_identity_projects_typed_metadata_and_search_respects_visibility() 
     .unwrap();
     let (_, list) = request(&db, &owner, Some(a), "GET", "/nodes", json!({})).await;
     assert_eq!(list[0]["identity"], json!({}));
+    db.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
+async fn node_list_filters_platform_before_pagination() {
+    let db = Database::new().await;
+    let (_, owner) = account(&db, "owner", "viewer").await;
+    let local = tenant(&db, &owner, "Local").await;
+    let remote = tenant(&db, &owner, "Remote").await;
+    let matching = device(&db, local).await;
+    let wrong_arch = device(&db, local).await;
+    let wrong_os = device(&db, local).await;
+    let foreign = device(&db, remote).await;
+    sql::execute(
+        &mut db.pool.clone(),
+        "UPDATE nodes SET os='darwin',arch='arm64',created_at=now()-interval '1 day' WHERE id=ANY($1)",
+        params![vec![matching, foreign]],
+    )
+    .await
+    .unwrap();
+    sql::execute(
+        &mut db.pool.clone(),
+        "UPDATE nodes SET os='darwin' WHERE id=$1",
+        params![wrong_arch],
+    )
+    .await
+    .unwrap();
+    sql::execute(
+        &mut db.pool.clone(),
+        "UPDATE nodes SET arch='arm64' WHERE id=$1",
+        params![wrong_os],
+    )
+    .await
+    .unwrap();
+    for (query, expected) in [
+        ("os=darwin&limit=1", vec![wrong_arch]),
+        ("arch=arm64&limit=1", vec![wrong_os]),
+        ("os=darwin&arch=arm64&q=shared&limit=1", vec![matching]),
+        ("os=darwin&arch=arm64&offset=1", vec![]),
+    ] {
+        let (status, list) = request(
+            &db,
+            &owner,
+            Some(local),
+            "GET",
+            &format!("/nodes?{query}"),
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{list}");
+        let ids: Vec<&Value> = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|node| &node["id"])
+            .collect();
+        assert_eq!(json!(ids), json!(expected), "{query}: {list}");
+    }
     db.close().await;
 }
 

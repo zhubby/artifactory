@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖租户鉴权、共享名称校验与凭据加密。
-//! [OUTPUT]: 提供节点池增改删、设备改名、池筛选及凭据接口。
+//! [OUTPUT]: 提供节点池增改删、节点平台筛选、设备改名及凭据接口。
 //! [POS]: 管理写入先验证权限，再进入业务存储。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::auth::TenantState;
@@ -181,6 +181,8 @@ pub struct NodeQuery {
     #[serde(default)]
     q: String,
     pool_id: Option<Uuid>,
+    os: Option<String>,
+    arch: Option<String>,
 }
 fn node_page_size() -> i64 {
     100
@@ -195,6 +197,8 @@ pub async fn nodes(
     if !(1..=500).contains(&query.limit)
         || !(0..=10_000_000).contains(&query.offset)
         || query.q.len() > 100
+        || query.os.as_ref().is_some_and(|os| os.len() > 100)
+        || query.arch.as_ref().is_some_and(|arch| arch.len() > 100)
     {
         return Err(ApiError::BadRequest(
             "invalid node pagination or search".into(),
@@ -203,7 +207,14 @@ pub async fn nodes(
     Ok(Json(
         state
             .store
-            .nodes_in_pool(query.limit, query.offset, &query.q, query.pool_id)
+            .nodes_in_pool(
+                query.limit,
+                query.offset,
+                &query.q,
+                query.pool_id,
+                query.os.as_deref(),
+                query.arch.as_deref(),
+            )
             .await?,
     ))
 }

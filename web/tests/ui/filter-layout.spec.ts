@@ -19,7 +19,7 @@ async function expectSingleRow(group: Locator, count: number) {
     expect(Math.abs(box.top - boxes[0].top)).toBeLessThanOrEqual(1);
     expect(Math.abs(box.height - boxes[0].height)).toBeLessThanOrEqual(1);
   }
-  expect(boxes[0].height).toBe(group.page().viewportSize()!.width < 768 || await group.locator("xpath=ancestor::*[contains(@class, 'prism-device-toolbar')]").count() ? 44 : 40);
+  expect(boxes[0].height).toBe(group.page().viewportSize()!.width < 768 ? 44 : 40);
   await expectNoPageOverflow(group.page());
 }
 
@@ -33,8 +33,6 @@ test("business list search, status and order stay on one line", async ({ page },
     ["/projects/desktop-client/releases", 3],
     ["/projects/desktop-client/builds", 3],
     ["/projects/desktop-client/artifacts", 2],
-    ["/nodes", 2],
-    ["/pools", 1],
   ] as const) {
     await page.goto(tenantURL(path));
     await expect(page.locator(".list-count")).toBeVisible();
@@ -42,6 +40,18 @@ test("business list search, status and order stay on one line", async ({ page },
     if (path.endsWith("/releases")) {
       await page.screenshot({ path: info.outputPath("release-filters.png"), fullPage: true });
     }
+  }
+});
+
+test("native node and pool directory controls fit in the viewport", async ({ page }) => {
+  await fixtureAPI(page);
+  for (const [path, count] of [["/nodes", 6], ["/pools", 3]] as const) {
+    await page.goto(tenantURL(path));
+    const toolbar = page.locator(".prism-project-toolbar");
+    const controls = toolbar.locator(".workspace-filter, .select-trigger, .prism-project-view button");
+    await expect(controls).toHaveCount(count);
+    for (const control of await controls.all()) await expect(control).toBeInViewport({ ratio: 1 });
+    await expectNoPageOverflow(page);
   }
 });
 

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、工作空间夹具与真实控制台组件。
- * [OUTPUT]: 验证节点池导航、写入流程、只读权限与设备筛选。
+ * [OUTPUT]: 验证节点池搜索、双视图、导航、写入流程与只读权限。
  * [POS]: 节点池管理的浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -59,6 +59,45 @@ test("members can inspect pools and follow an exact device filter without admini
   await page.reload();
   await expect.poll(() => requests.some(url => new URL(url).searchParams.get("pool_id") === "pool-main")).toBe(true);
   expect(events.writes).toEqual([]);
+});
+
+test("pool search matches partial names and IDs in both views", async ({ page }) => {
+  await fixtureAPI(page, "viewer");
+  await page.route("**/api/v1/pools", route => route.fulfill({ json: [
+    { id: "pool-main", name: "Primary Builders", is_default: true, node_count: 2, online_count: 1 },
+    { id: "pool-mixed-02", name: "Mixed Builders", is_default: false, node_count: 2, online_count: 2 },
+    { id: "pool-empty", name: "Empty Builders", is_default: false, node_count: 0, online_count: 0 },
+  ] }));
+  await page.goto(tenantURL("/pools"));
+  const list = page.getByRole("button", { name: "列表视图", exact: true });
+  const grid = page.getByRole("button", { name: "卡片视图", exact: true });
+  const cards = page.getByRole("article");
+  const search = page.getByRole("textbox", { name: "搜索节点池名称或 ID", exact: true });
+  await expect(page.getByRole("combobox")).toHaveCount(0);
+  await expect(list).toHaveAttribute("aria-pressed", "true");
+  await expect(cards).toHaveCount(3);
+
+  await search.fill("  IMARY  ");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toHaveAccessibleName("Primary Builders");
+  await grid.click();
+  await expect(grid).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".node-pool-grid")).not.toHaveClass(/\bis-list\b/);
+  await expect(cards).toHaveCount(1);
+  await list.click();
+  await expect(page.locator(".node-pool-grid")).toHaveClass(/\bis-list\b/);
+
+  await search.fill("ED-02");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toHaveAccessibleName("Mixed Builders");
+  const devices = cards.first().getByRole("link", { name: "查看设备", exact: true });
+  await expect(devices).toHaveAttribute("href", tenantURL("/nodes?pool=pool-mixed-02"));
+
+  await search.fill("no-match");
+  await expect(cards).toHaveCount(0);
+  await page.getByRole("button", { name: "清除搜索", exact: true }).click();
+  await expect(cards).toHaveCount(3);
+  await expect(search).toHaveValue("");
 });
 
 test("failed pool writes preserve drafts and failed first reads offer retry", async ({ page }) => {

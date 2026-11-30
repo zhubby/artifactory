@@ -11,7 +11,7 @@
 .wizard-step-dot { display: grid; place-items: center; flex-shrink: 0; width: 22px; height: 22px; border: 1px solid var(--border); border-radius: 50%; font-size: 10px; }
 [aria-current="step"] > .wizard-step-dot { color: var(--primary-foreground); background: var(--primary); border-color: var(--primary); }
 .wizard-question { font-size: 18px; font-weight: 550; letter-spacing: -.3px; outline: 0; }
-.wizard-question:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
+.wizard-question:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .guide-options, .guide-goals, .guide-platforms { display: grid; gap: 8px; min-width: 0; padding: 0; border: 0; }
 .guide-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .guide-goals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -22,7 +22,7 @@
 .wizard-choice[data-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .wizard-choice[data-disabled="true"]:hover { background: transparent; }
 .wizard-choice[data-selected="true"] { border-color: var(--foreground); background: var(--quiet); }
-.wizard-choice:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.wizard-choice:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
 .wizard-choice-detail { display: block; margin-top: 4px; font-size: 11px; color: var(--muted-foreground); line-height: 1.6; }
 .guide-target { padding: 20px; border: 1px solid var(--border); border-radius: 6px; }
 .guide-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

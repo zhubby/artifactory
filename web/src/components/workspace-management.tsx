@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖统一设置导航、项目 API、Webhook 与签名配置。
  * [OUTPUT]: 提供具名分区和与主内容区对齐的设置正文。
- * [POS]: 按分区隔离设置状态；项目表单等待必需资源后挂载。
+ * [POS]: 按分区隔离设置状态，将归档只读状态传给弹窗和 Emissary 设置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -77,7 +77,7 @@ export function WorkspaceManagement({
       </fieldset>
     ) : admin ? (
       <fieldset disabled={readOnly}>
-        <SigningSettings />
+        <SigningSettings readOnly={readOnly} />
       </fieldset>
     ) : (
       <p className="notice">{t("workspace.adminRequired")}</p>
@@ -85,7 +85,7 @@ export function WorkspaceManagement({
   else if (!admin && !(!project && section === "tokens"))
     content = <p className="notice">{t("workspace.adminRequired")}</p>;
   else if (section === "integrations")
-    content = <fieldset disabled={readOnly}><NotificationWebhooks projectId={project?.id} /></fieldset>;
+    content = <fieldset disabled={readOnly}><NotificationWebhooks projectId={project?.id} readOnly={readOnly} /></fieldset>;
   else if (section === "lifecycle")
     content = (
       <LifecycleSettings
@@ -102,9 +102,9 @@ export function WorkspaceManagement({
     content = (
       <fieldset disabled={readOnly}>
         {project ? (
-          <ProjectMembers project={project} user={user} />
+          <ProjectMembers project={project} user={user} readOnly={readOnly} />
         ) : (
-          <TenantMembers user={user} />
+          <TenantMembers user={user} readOnly={readOnly} />
         )}
       </fieldset>
     );
@@ -173,16 +173,10 @@ export function WorkspaceManagement({
         </fieldset>
       </section>
     );
-  else if (["ai", "emissary"].includes(section))
-    content = (
-        <fieldset disabled={readOnly}>
-          {section === "emissary" ? (
-            <EmissarySettings user={user} />
-          ) : (
-            <AISettings />
-          )}
-        </fieldset>
-    );
+  else if (section === "emissary")
+    content = <EmissarySettings user={user} readOnly={readOnly} />;
+  else if (section === "ai")
+    content = <fieldset disabled={readOnly}><AISettings /></fieldset>;
   else
     content = (
       <fieldset disabled={readOnly}>

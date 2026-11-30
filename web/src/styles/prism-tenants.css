@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖语义主题变量、系统辅助偏好与工作空间大厅结构。
  * [OUTPUT]: 提供 Prism 大厅、珠光目录和液态玻璃交付雕塑。
- * [POS]: 只约束 prism-hall；功能玻璃与稳定内容面分层。
+ * [POS]: 只约束 prism-hall；顶栏浮层位于大厅内容和装饰上方。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .tenant-hall.prism-hall {
@@ -37,6 +37,8 @@
 }
 
 .prism-hall .hall-header {
+  position: relative;
+  z-index: 2;
   max-width: 1280px;
   min-height: 104px;
   margin-inline: auto;
@@ -316,7 +318,7 @@
 .prism-hall .ph-scene-caption > i { width: 20px; height: 1px; background: var(--ph-line); }
 
 /* --- 真实工作空间目录使用稳定、可读的 Standard 内容面 --- */
-.prism-hall .ph-directory { scroll-margin-top: 24px; outline-offset: 8px; }
+.prism-hall .ph-directory { scroll-margin-top: 24px; }
 .prism-hall .ph-directory-heading,
 .prism-hall .ph-directory-title { display: flex; align-items: center; gap: 12px; }
 .prism-hall .ph-directory-heading { justify-content: space-between; gap: 20px; margin-bottom: 23px; }
@@ -358,7 +360,7 @@
 }
 .prism-hall .ph-search input::placeholder { color: var(--muted-foreground); }
 .prism-hall .ph-search input::-webkit-search-cancel-button { display: none; }
-.prism-hall .ph-search:focus-within { outline: 2px solid var(--ph-blue); outline-offset: 4px; }
+.prism-hall .ph-search:focus-within { outline: 2px solid var(--ring); outline-offset: -2px; }
 .prism-hall .ph-clear {
   display: grid;
   place-items: center;
@@ -448,8 +450,8 @@
 .prism-hall .ph-enter-space > svg { transition: transform 220ms var(--ph-ease); }
 .prism-hall .ph-enter-space:active { transform: scale(.97); }
 .prism-hall :is(.ph-clear, .ph-enter-space, .ph-space-settings):focus-visible {
-  outline: 2px solid var(--ph-blue);
-  outline-offset: 3px;
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 .prism-hall .ph-empty {
   display: flex;
@@ -575,12 +577,12 @@
   .prism-hall .ph-glass::before, .prism-hall .ph-glass::after { display: none; }
   .prism-hall :is(.ph-create-button, .ph-enter-space, .ph-space-settings) { color: ButtonText; background: ButtonFace; border: 1px solid ButtonText; box-shadow: none; }
   .prism-hall .ph-hero h1 > span, .prism-hall .ph-search, .prism-hall .ph-search input { color: CanvasText; }
-  .prism-hall :is(.ph-clear, .ph-enter-space, .ph-space-settings, .ph-search):focus-visible, .prism-hall .ph-search:focus-within { outline-color: Highlight; }
+  .prism-hall :is(.ph-clear, .ph-create-button, .ph-enter-space, .ph-space-settings, .ph-search):focus-visible, .prism-hall .ph-search:focus-within { outline-color: Highlight; }
 }
 
 /* --- 名称覆盖卡面；设置和明确入口保留独立焦点 --- */
 .ph-workspace-card { position: relative; }
 .ph-workspace-name::after { content: ''; position: absolute; inset: 0; border-radius: 24px; }
 .ph-workspace-name:focus-visible { outline: none; }
-.ph-workspace-card:has(.ph-workspace-name:focus-visible) { outline: 3px solid var(--ring); outline-offset: 3px; }
+.ph-workspace-card:has(.ph-workspace-name:focus-visible) { outline: 3px solid var(--ring); outline-offset: -3px; }
 .ph-card-actions { position: relative; z-index: 1; }

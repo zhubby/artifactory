@@ -91,7 +91,7 @@
 .audit-empty { padding-block: 18px; color: var(--muted-foreground); font-size: 12px; }
 .audit-muted { color: var(--muted-foreground); font-size: 12px; line-height: 1.8; }
 .audit-accepted { margin-bottom: 16px; color: var(--success); font-size: 12px; }
-.planning-audit button:focus-visible,.planning-audit summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.planning-audit button:focus-visible,.planning-audit summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 @media(max-width:767px) {
   .audit-workspace { grid-template-columns: minmax(0,1fr); gap: 18px; }
   .audit-feed { max-height: 340px; padding-right: 2px; }

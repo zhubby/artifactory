@@ -110,7 +110,7 @@ export function WorkspaceSidebar({
               {Array.from({ length: settingsScope ? 3 : 1 }, (_, group) => (
                 <div className="sidebar-skeleton-group" key={group}>
                   {settingsScope && <span className="skeleton-block sidebar-skeleton-label" />}
-                  {Array.from({ length: settingsScope || projectScope ? 2 : state.navigation.primary.length }, (_, row) => (
+                  {Array.from({ length: settingsScope ? 2 : projectScope ? 4 : state.navigation.primary.length }, (_, row) => (
                     <div className="sidebar-skeleton-link" key={row}><span className="skeleton-block" /><span className="skeleton-block" /></div>
                   ))}
                 </div>

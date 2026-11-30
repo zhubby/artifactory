@@ -35,16 +35,16 @@ test("project navigation creates a Release using only version and multiline note
   });
   await page.goto(tenantURL(`/projects/${project.slug}`));
   await openNavigation(page);
-  await expect(page.locator(".sidebar .nav-item")).toHaveText(["项目概览","Release 版本","项目设置"]);
+  await expect(page.locator(".sidebar .nav-item")).toHaveText(["项目概览", "版本", "构建", "制品", "项目设置"]);
   if (page.viewportSize()!.width < 1024) await page.keyboard.press("Escape");
-  await page.getByRole("link",{name:"新建 Release",exact:true}).click();
+  await page.getByRole("link",{name:"新建版本",exact:true}).click();
   await page.locator('input[name="version"]').fill("v1.2.0");
   await page.locator('textarea[name="notes"]').fill("Changes\nDelivery notes");
-  await page.getByRole("button",{name:"新建 Release",exact:true}).click();
+  await page.getByRole("button",{name:"新建版本",exact:true}).click();
   await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("严格 SemVer");
   expect(payload).toBeUndefined();
   await page.locator('input[name="version"]').fill("1.2.0-rc.1");
-  await page.getByRole("button",{name:"新建 Release",exact:true}).click();
+  await page.getByRole("button",{name:"新建版本",exact:true}).click();
   await expect(page).toHaveURL(tenantURL(path));
   expect(payload).toEqual({version:"1.2.0-rc.1",notes:"Changes\nDelivery notes"});
   expect(events.writes).toEqual([]);
@@ -112,7 +112,7 @@ test("a build submits its independent tag, required goal, targets and protected 
   await dialog.getByText("高级参数（可选）",{exact:true}).click();
   await dialog.locator('textarea[name="parameters"]').fill('{"ARTIFACTORY_RELEASE_VERSION":"2.0.0"}');
   await dialog.getByRole("button",{name:"确认发起构建",exact:true}).click();
-  await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("参数必须为字符串键值 JSON 对象，且不能覆盖平台 Release 变量。");
+  await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("参数必须为字符串键值 JSON 对象，且不能覆盖平台版本变量。");
   expect(writes).toEqual([]);
   await dialog.locator('textarea[name="parameters"]').fill('{"PROFILE":"production"}');
   await dialog.getByRole("button",{name:"确认发起构建",exact:true}).click();
@@ -172,7 +172,7 @@ test("Release notes expand with the keyboard and retain complete long content in
   const notes = "Release summary\n" + "Delivery detail with full evidence. ".repeat(70) + "\nFinal retained note.";
   await page.route("**/api/v1/releases?*", route => route.fulfill({ json: [{ ...release, notes }] }));
   await page.goto(tenantURL(`/projects/${project.slug}/releases`));
-  const table = page.getByRole("region", { name: "Release 版本", exact: true });
+  const table = page.getByRole("region", { name: "版本", exact: true });
   await expect(table).toHaveAttribute("tabindex", "0");
   const disclosure = table.locator(".release-notes-disclosure");
   await expect(disclosure).not.toHaveAttribute("open", "");

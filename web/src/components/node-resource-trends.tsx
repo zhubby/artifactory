@@ -85,7 +85,7 @@ function TrendChart({ title, field, color, data, from, to }: {
                 contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 14, fontSize: 12, padding: "12px 14px" }}
                 labelStyle={{ color: "var(--foreground)", fontWeight: 600 }}
                 itemStyle={{ color: "var(--foreground)" }}
-                cursor={{ stroke: "var(--ring)", strokeDasharray: "3 3" }}
+                cursor={{ stroke: "var(--chart-turnaround)", strokeDasharray: "3 3" }}
                 labelFormatter={value => typeof value === "number" ? dateTime.format(value) : ""}
                 formatter={value => typeof value === "number" ? formatValue(value) : t("nodes.notReported")}
               />

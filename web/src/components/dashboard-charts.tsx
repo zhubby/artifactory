@@ -126,7 +126,7 @@ export default function DashboardCharts({ data }: { data: DashboardData }) {
             <XAxis {...dateAxis} padding={{ left: 4, right: 4 }} />
             <YAxis {...axis} width="auto" tickCount={5} domain={[0, "auto"]}
               tickFormatter={(value: number) => durationAxisFormat.format(value / unitSeconds)} />
-            <Tooltip {...tooltip} cursor={{ stroke: "var(--ring)", strokeDasharray: "3 3" }}
+            <Tooltip {...tooltip} cursor={{ stroke: "var(--chart-turnaround)", strokeDasharray: "3 3" }}
               formatter={value => typeof value === "number" ? seconds(value) : "—"} />
             <Line dataKey="median_turnaround_seconds" name={t("dashboard.median")} type="monotoneX"
               stroke={`url(#${lineGradient})`} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"

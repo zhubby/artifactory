@@ -1,15 +1,16 @@
 /**
- * [INPUT]: 依赖租户或项目 Webhook API、统一表单与安全投递摘要。
- * [OUTPUT]: 提供管理员端点配置、密钥轮换、测试和失败重试。
- * [POS]: 设置内的外部通知边界；新端点默认关闭且密钥仅短暂显示。
+ * [INPUT]: 依赖租户或项目 Webhook API、统一表单与弹窗。
+ * [OUTPUT]: 提供端点创建弹窗、端点配置、密钥轮换、测试和失败重试。
+ * [POS]: 设置内的外部通知边界。创建弹窗仅显示一次签名密钥。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { useUI } from "@/components/providers";
-import { ErrorBox, Field, Loading } from "@/components/common";
+import { CopyButton, ErrorBox, Field, Loading } from "@/components/common";
 import { SubmitForm } from "@/components/forms";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { mutation, useRemote } from "@/lib/api";
 import { asError } from "@/lib/errors";
@@ -20,7 +21,13 @@ import type {
   WebhookDelivery,
 } from "@/lib/notification-types";
 
-export function NotificationWebhooks({ projectId }: { projectId?: string }) {
+export function NotificationWebhooks({
+  projectId,
+  readOnly = false,
+}: {
+  projectId?: string;
+  readOnly?: boolean;
+}) {
   const c = useNotificationCopy();
   const path = projectId
     ? `/projects/${projectId}/notification-webhooks`
@@ -34,6 +41,12 @@ export function NotificationWebhooks({ projectId }: { projectId?: string }) {
     <section className="notification-webhooks">
       <h2>{c("webhooks")}</h2>
       <p className="management-description">{c("webhookHint")}</p>
+      <CreateWebhook
+        key={path}
+        path={path}
+        readOnly={readOnly}
+        reload={() => endpoints.reload({ progress: "background" })}
+      />
       <ErrorBox message={endpoints.error} />
       {secret && (
         <aside className="notification-secret">
@@ -59,37 +72,107 @@ export function NotificationWebhooks({ projectId }: { projectId?: string }) {
           />
         ))
       )}
-      <details className="notification-webhook-create">
-        <summary>{c("create")}</summary>
-        <SubmitForm
-          label={c("create")}
-          onSubmit={async (form, markSaved) => {
-            const result = await mutation<{ secret: string }>(path, {
-              name: form.get("name"),
-              url: form.get("url"),
-              enabled: form.get("enabled") === "on",
-              event_types: String(form.get("event_types"))
-                .split(",")
-                .map((v) => v.trim())
-                .filter(Boolean),
-            });
-            setSecret(result.secret);
-            markSaved();
-            await endpoints.reload({ progress: "background" });
-          }}
-        >
-          <WebhookFields />
-        </SubmitForm>
-      </details>
     </section>
   );
 }
-function WebhookFields({ endpoint }: { endpoint?: WebhookEndpoint }) {
+
+function CreateWebhook({
+  path,
+  readOnly,
+  reload,
+}: {
+  path: string;
+  readOnly: boolean;
+  reload: () => Promise<void>;
+}) {
+  const c = useNotificationCopy();
+  const [open, setOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [secret, setSecret] = useState("");
+  const nameInput = useRef<HTMLInputElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (secret) closeButton.current?.focus();
+  }, [secret]);
+
+  function close() {
+    setOpen(false);
+    setSecret("");
+  }
+
+  return (
+    <>
+      <Button className="mb-4" disabled={readOnly} onClick={() => setOpen(true)}>
+        {c("create")}
+      </Button>
+      <Modal
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) close();
+        }}
+        title={c("create")}
+        description={c(secret ? "secret" : "webhookHint")}
+        initialFocus={nameInput}
+        dismissible={!submitting}
+      >
+        {secret ? (
+          <>
+            <div className="notification-secret flex items-center gap-2">
+              <code className="min-w-0 flex-1">{secret}</code>
+              <CopyButton value={secret} />
+            </div>
+            <div className="form-footer">
+              <Button ref={closeButton} variant="secondary" onClick={close}>
+                {c("close")}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <fieldset disabled={readOnly}>
+            <SubmitForm
+              label={c("create")}
+              onSubmit={async (form, markSaved) => {
+                setSubmitting(true);
+                try {
+                  const result = await mutation<{ secret: string }>(path, {
+                    name: form.get("name"),
+                    url: form.get("url"),
+                    enabled: form.get("enabled") === "on",
+                    event_types: String(form.get("event_types"))
+                      .split(",")
+                      .map((v) => v.trim())
+                      .filter(Boolean),
+                  });
+                  markSaved();
+                  setSecret(result.secret);
+                  void reload();
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+            >
+              <WebhookFields nameInput={nameInput} />
+            </SubmitForm>
+          </fieldset>
+        )}
+      </Modal>
+    </>
+  );
+}
+
+function WebhookFields({
+  endpoint,
+  nameInput,
+}: {
+  endpoint?: WebhookEndpoint;
+  nameInput?: Ref<HTMLInputElement>;
+}) {
   const c = useNotificationCopy();
   return (
     <>
       <Field label={c("name")}>
         <Input
+          ref={nameInput}
           required
           name="name"
           maxLength={100}

@@ -51,7 +51,7 @@
 .cl-specimen-foot { padding:13px 18px 15px; }
 .cl-specimen-foot p { font-size:11px; color:var(--muted); line-height:1.75; margin-bottom:8px; overflow-wrap:anywhere; }
 .cl-specimen-foot>span { display:inline-block; padding:3px 7px; font-size:9px; color:var(--primary); border:1px solid var(--line); border-radius:6px; }
-.cl-highlight { outline:3px solid var(--primary); outline-offset:3px; }
+.cl-highlight { outline:3px solid var(--focus); outline-offset:-3px; }
 .cl-empty { padding:70px 20px; text-align:center; border:1px dashed var(--line-strong); border-radius:24px; }
 .cl-empty>span { display:inline-flex; color:var(--primary); margin-bottom:18px; }
 .cl-empty p { margin:12px 0 20px; color:var(--muted); font-size:13px; }
@@ -61,7 +61,7 @@
 [data-density=compact] .cl-specimen-head { padding-block:12px; }
 [data-density=compact] .cl-specimen-foot { padding-block:10px; }
 [data-density=compact] .cl-grid { gap:12px; }
-.component-library :is(button,a,input,textarea,summary,[tabindex]):focus-visible { outline:3px solid var(--primary); outline-offset:3px; }
+.component-library :is(button,a,input,textarea,summary,[tabindex]):focus-visible { outline:3px solid var(--focus); outline-offset:-3px; }
 @media(min-width:1700px) { .cl-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media(max-width:1150px) { .cl-layout { grid-template-columns:125px minmax(0,1fr); gap:16px; } .cl-grid { grid-template-columns:minmax(0,1fr); } }
 @media(max-width:767px) {

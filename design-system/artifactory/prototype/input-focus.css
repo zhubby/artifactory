@@ -40,17 +40,17 @@ body .component-library .cn-demo :is(input,textarea)[aria-invalid=true]:not(:dis
  --input-glass-top:var(--surface-solid);--input-glass-bottom:var(--surface-solid);--input-glass-light:transparent;--input-glass-shadow:none;
 }
 :root:is([data-transparency=reduce],[data-contrast=more]) body :is(input:not([type]),input[type=text],input[type=email],input[type=password],input[type=search],input[type=url],input[type=tel],input[type=number],textarea):not(:disabled,[readonly],.terminal-input):focus {
- outline:2px solid var(--primary);outline-offset:3px;-webkit-backdrop-filter:none;backdrop-filter:none;
+ outline:2px solid var(--focus);outline-offset:-2px;-webkit-backdrop-filter:none;backdrop-filter:none;
 }
 :root:is([data-transparency=reduce],[data-contrast=more]) body :is(.cn-input-action,.cn-stepper,.cn-tag-editor,.et-search,.ep-search,.df-audit-search,.cl-search,.command-search):has(input:not(:disabled,[readonly]):focus) {
- outline:2px solid var(--primary);outline-offset:3px;-webkit-backdrop-filter:none;backdrop-filter:none;
+ outline:2px solid var(--focus);outline-offset:-2px;-webkit-backdrop-filter:none;backdrop-filter:none;
 }
 :root:is([data-transparency=reduce],[data-contrast=more]) body :is(.cn-input-action,.cn-stepper,.cn-tag-editor,.et-search,.ep-search,.df-audit-search,.cl-search,.command-search) input:not(:disabled,[readonly]):focus { outline:none!important; }
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more) {
  :root:root { --input-glass-top:var(--surface-solid);--input-glass-bottom:var(--surface-solid);--input-glass-light:transparent;--input-glass-shadow:none; }
  body :is(input:not([type]),input[type=text],input[type=email],input[type=password],input[type=search],input[type=url],input[type=tel],input[type=number],textarea):not(:disabled,[readonly],.terminal-input):focus,
  body .component-library .cn-demo :is(.input,textarea):not(:disabled,[readonly],[type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=hidden]):focus,
- body :is(.cn-input-action,.cn-stepper,.cn-tag-editor,.et-search,.ep-search,.df-audit-search,.cl-search,.command-search):has(input:not(:disabled,[readonly]):focus) { outline:2px solid var(--primary);outline-offset:3px;-webkit-backdrop-filter:none!important;backdrop-filter:none!important; }
+ body :is(.cn-input-action,.cn-stepper,.cn-tag-editor,.et-search,.ep-search,.df-audit-search,.cl-search,.command-search):has(input:not(:disabled,[readonly]):focus) { outline:2px solid var(--focus);outline-offset:-2px;-webkit-backdrop-filter:none!important;backdrop-filter:none!important; }
  body :is(.cn-input-action,.cn-stepper,.cn-tag-editor,.et-search,.ep-search,.df-audit-search,.cl-search,.command-search) input:not(:disabled,[readonly]):focus,
  body .component-library .cn-demo :is(.cn-input-action,.cn-stepper,.cn-tag-editor) input:focus { outline:none!important; }
 }
@@ -58,7 +58,7 @@ body .component-library .cn-demo :is(input,textarea)[aria-invalid=true]:not(:dis
  :root:root { --input-glass-top:var(--surface-solid);--input-glass-bottom:var(--surface-solid);--input-glass-light:transparent;--input-glass-shadow:none; }
  body :is(input:not([type]),input[type=text],input[type=email],input[type=password],input[type=search],input[type=url],input[type=tel],input[type=number],textarea):not(:disabled,[readonly],.terminal-input):focus,
  body .component-library .cn-demo :is(.input,textarea):not(:disabled,[readonly],[type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=hidden]):focus,
- body :is(.cn-input-action,.cn-stepper,.cn-tag-editor,.et-search,.ep-search,.df-audit-search,.cl-search,.command-search):has(input:not(:disabled,[readonly]):focus) { outline:2px solid var(--primary);outline-offset:3px; }
+ body :is(.cn-input-action,.cn-stepper,.cn-tag-editor,.et-search,.ep-search,.df-audit-search,.cl-search,.command-search):has(input:not(:disabled,[readonly]):focus) { outline:2px solid var(--focus);outline-offset:-2px; }
  body :is(.cn-input-action,.cn-stepper,.cn-tag-editor,.et-search,.ep-search,.df-audit-search,.cl-search,.command-search) input:not(:disabled,[readonly]):focus,
  body .component-library .cn-demo :is(.cn-input-action,.cn-stepper,.cn-tag-editor) input:focus { outline:none!important; }
 }
@@ -67,7 +67,7 @@ body .component-library .cn-demo :is(input,textarea)[aria-invalid=true]:not(:dis
 }
 @media(forced-colors:active) {
  body :is(input:not([type]),input[type=text],input[type=email],input[type=password],input[type=search],input[type=url],input[type=tel],input[type=number],textarea):not(:disabled,[readonly],.terminal-input):focus,
- body :is(.cn-input-action,.cn-stepper,.cn-tag-editor,.et-search,.ep-search,.df-audit-search,.cl-search,.command-search):has(input:not(:disabled,[readonly]):focus) { outline:2px solid Highlight!important;outline-offset:3px;background:Canvas!important;color:CanvasText;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important; }
+ body :is(.cn-input-action,.cn-stepper,.cn-tag-editor,.et-search,.ep-search,.df-audit-search,.cl-search,.command-search):has(input:not(:disabled,[readonly]):focus) { outline:2px solid Highlight!important;outline-offset:-2px;background:Canvas!important;color:CanvasText;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important; }
  body :is(.cn-input-action,.cn-stepper,.cn-tag-editor,.et-search,.ep-search,.df-audit-search,.cl-search,.command-search) input:not(:disabled,[readonly]):focus,
  body .component-library .cn-demo :is(.cn-input-action,.cn-stepper,.cn-tag-editor) input:focus { outline:none!important;background:transparent!important; }
 }

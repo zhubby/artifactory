@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Prism 语义变量和真实控件、功能层类名。
- * [OUTPUT]: 提供 Standard 内容、分层 Regular 玻璃与系统偏好降级。
+ * [OUTPUT]: 提供 Standard 内容、分层 Regular 玻璃、账户与切换菜单实底。
  * [POS]: 在业务布局后加载；不改变数据、权限、焦点或滚动行为。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -14,7 +14,6 @@ body { background-image: radial-gradient(ellipse at 6% 2%,var(--ambient-blue),tr
 .section-title { min-height: 64px; padding: 16px 24px; }
 .section-title h2 { font-size: 16px; }
 .input { min-height: 44px; padding: 10px 14px; border-radius: var(--radius-input); border-color: var(--control-border); background: var(--card); font-size: 14px; }
-.input:focus { outline-width: 3px; }
 .input:hover:not(:disabled):not(:read-only) { border-color: var(--primary); }
 .workspace-filter { border-radius: var(--radius-control); border-color: var(--control-border); min-height: 40px; padding: 8px 14px; background: var(--card); }
 .workspace-filter input { font-size: 14px; }
@@ -24,6 +23,7 @@ body { background-image: radial-gradient(ellipse at 6% 2%,var(--ambient-blue),tr
 input[type=checkbox], input[type=radio] { accent-color: var(--primary); }
 [data-slot=button] { position: relative; border-radius: var(--radius-control); transition: background var(--motion-fast),color var(--motion-fast),box-shadow var(--motion-fast),transform var(--motion-fast) var(--ease); }
 [data-slot=button][data-variant=default] { box-shadow: inset 0 1px 1px #ffffff38,0 5px 12px -8px var(--primary); }
+[data-slot=button][data-variant=default]:focus-visible { outline-color: var(--primary-foreground); }
 [data-slot=button][data-variant=secondary] { background: var(--card); border-color: var(--control-border); }
 .tag { padding: 4px 8px; border-radius: 8px; font-size: 11px; }
 .notice { border-radius: 14px; font-size: 13px; }
@@ -62,6 +62,11 @@ td { height: 64px; padding: 14px 20px; font-size: 14px; }
   content: ''; position: absolute; top: 0; left: 15%; right: 15%; height: 16px; border-top: 1.5px solid var(--glass-inset); border-radius: 50% 50% 0 0; pointer-events: none;
 }
 :is(.account-menu,.space-selector-menu,.select-content) { background: radial-gradient(ellipse at 100% 100%,var(--glass-prism),transparent 65%),linear-gradient(145deg,color-mix(in srgb,var(--card) 84%,transparent),color-mix(in srgb,var(--card) 76%,transparent)); border-radius: var(--radius-menu); }
+.account-menu,.space-selector-menu {
+  background-color: var(--card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .modal-overlay,.account-overlay { background: var(--scrim); backdrop-filter: blur(3px); }
 .modal-panel,.account-panel { border-radius: var(--radius-glass); box-shadow: inset 0 1px 1px var(--glass-inset),inset 0 -1px 2px var(--glass-prism),0 3px 8px -4px var(--glass-contact),var(--shadow-high); background: linear-gradient(145deg,color-mix(in srgb,var(--card) 94%,transparent),color-mix(in srgb,var(--card) 88%,transparent)); }
 .modal-panel.drawer-panel { border-radius: 30px 0 0 30px; }

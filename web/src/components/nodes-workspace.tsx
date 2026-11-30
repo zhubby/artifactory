@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖节点池筛选 URL、节点 API、通知、安装弹窗与侧面板。
- * [OUTPUT]: 提供 NodesWorkspace 设备工作区。
- * [POS]: 衔接节点筛选、Standard 设备目录与详情交互。
+ * [INPUT]: 依赖平台与节点池筛选 URL、节点 API 和共用目录工具。
+ * [OUTPUT]: 提供分页筛选、列表与卡片视图、节点详情和安装入口。
+ * [POS]: 原生节点目录将筛选条件传给服务端。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -16,7 +16,7 @@ import { NodeCard } from "@/components/node-card";
 import { NodeDetailDialog } from "@/components/node-detail-dialog";
 import { NodeEnrollmentDialog } from "@/components/node-enrollment-dialog";
 import { Button } from "@/components/ui/button";
-import { ListToolbar } from "@/components/ui/list-toolbar";
+import { DirectoryToolbar, PlatformFilters, type DirectoryView } from "@/components/ui/directory-toolbar";
 import { Select } from "@/components/ui/select";
 import { useRouter } from "@/lib/tenant";
 import {
@@ -33,29 +33,48 @@ export function NodesWorkspace({
   user: User;
   readOnly: boolean;
 }) {
-  const { t } = useUI();
+  const { t, number } = useUI();
   const parameters = useSearchParams();
   const router = useRouter();
   const pool = parameters.get("pool") || "";
+  const os = parameters.get("os") || "";
+  const arch = parameters.get("arch") || "";
   const [query, setQuery] = useState("");
-  const [offset, setOffset] = useState(0);
+  const [view, setView] = useState<DirectoryView>("list");
+  const filterKey = JSON.stringify([query, pool, os, arch]);
+  const [page, setPage] = useState({ filterKey, offset: 0 });
+  if (page.filterKey !== filterKey) setPage({ filterKey, offset: 0 });
+  const offset = page.filterKey === filterKey ? page.offset : 0;
   const [selection, setSelection] = useState<string>();
   const [enroll, setEnroll] = useState(false);
   const nodes = useRemote<Node[]>(
-    `/nodes?limit=100&offset=${offset}&q=${encodeURIComponent(query)}${pool ? `&pool_id=${encodeURIComponent(pool)}` : ""}`,
+    `/nodes?limit=100&offset=${offset}&q=${encodeURIComponent(query)}${pool ? `&pool_id=${encodeURIComponent(pool)}` : ""}${os ? `&os=${encodeURIComponent(os)}` : ""}${arch ? `&arch=${encodeURIComponent(arch)}` : ""}`,
   );
   const pools = useRemote<Pool[]>("/pools");
   const selected = nodes.data?.find((node) => node.id === selection);
   useEffect(() => {
     setSelection(undefined);
-  }, [query, offset, pool]);
-  useEffect(() => { setOffset(0); }, [pool]);
+  }, [filterKey, offset]);
   useEffect(() => {
     if (selection && nodes.data && !selected) {
       setSelection(undefined);
       notify.info(t("nodes.noLongerListed"));
     }
   }, [selection, nodes.data, selected, t]);
+
+  function changeFilter(name: "pool" | "os" | "arch", value: string) {
+    const next = new URLSearchParams(parameters.toString());
+    if (value) next.set(name, value);
+    else next.delete(name);
+    const search = next.toString();
+    router.replace(search ? `/nodes?${search}` : "/nodes", { scroll: false });
+  }
+
+  function setOffset(offset: number) {
+    setPage({ filterKey, offset });
+  }
+
+  const filtering = Boolean(query.trim() || pool || os || arch);
   return (
     <section className="prism-devices-workspace">
       <PageTitle
@@ -70,33 +89,35 @@ export function NodesWorkspace({
           </Button>
         )}
       </PageTitle>
-      <div className="prism-device-toolbar">
-      <ListToolbar query={query} count={nodes.data?.length} placeholder={t("nodes.searchHint")}
-          onQueryChange={(value) => {
-            setQuery(value);
-            setOffset(0);
-          }}
-      >
-        <Select className="input" aria-label={t("nodePools.filter")} value={pool}
-          onChange={event => {
-            setOffset(0);
-            router.replace(event.target.value ? `/nodes?pool=${encodeURIComponent(event.target.value)}` : "/nodes");
-          }}>
+      <DirectoryToolbar query={query} onQueryChange={setQuery} searchLabel={t("search.label")}
+        placeholder={t("nodes.searchHint")} view={view} onViewChange={setView}>
+        <Select aria-label={t("nodePools.filter")} value={pool}
+          onChange={event => changeFilter("pool", event.target.value)}>
           <option value="">{t("nodePools.all")}</option>
           {pool && !pools.data?.some(item => item.id === pool) && <option value={pool}>{pool}</option>}
           {pools.data?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </Select>
-      </ListToolbar>
-      </div>
+        <PlatformFilters os={os} arch={arch}
+          onOsChange={value => changeFilter("os", value)}
+          onArchChange={value => changeFilter("arch", value)} />
+      </DirectoryToolbar>
+      {nodes.data && <p className="prism-project-count" role="status">{t("redesign.results", { count: number(nodes.data.length) })}</p>}
       <ErrorBox message={nodes.error || pools.error} />
       {!nodes.data ? (
         !nodes.error && <Loading />
       ) : !nodes.data.length ? (
         <section className="panel">
-          <Empty title={t("nodes.empty")} detail={t("nodes.emptyDetail")} />
+          <Empty title={t(filtering ? "workspace.noResults" : "nodes.empty")}
+            detail={t(filtering ? "workspace.trySearch" : "nodes.emptyDetail")} />
+          {filtering && <div className="prism-project-empty-action">
+            <Button variant="secondary" onClick={() => {
+              setQuery("");
+              router.replace("/nodes", { scroll: false });
+            }}>{t("prismProjects.clear")}</Button>
+          </div>}
         </section>
       ) : (
-        <div className="node-grid">
+        <div className={view === "list" ? "node-grid is-list" : "node-grid"}>
           {nodes.data.map((node) => (
             <NodeCard
               key={node.id}

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证工作空间隔离、独立项目目录权限、创建反馈与侧栏切换。
+ * [OUTPUT]: 验证工作空间隔离、项目权限、成员管理与侧栏切换。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -327,6 +327,74 @@ test("tenant settings use grouped keyboard navigation and preserve ownership con
     path: info.outputPath("tenant-members.png"),
     fullPage: true,
   });
+});
+
+test("tenant members stay visible and creation dialogs refresh their lists", async ({ page }) => {
+  await fixtureAPI(page);
+  const createdAt = new Date().toISOString();
+  const members = [
+    { id: "user-main", username: "alex", role: "owner", created_at: createdAt },
+    { id: "team-admin", username: "Team Admin", role: "admin", created_at: createdAt },
+  ];
+  const invitations: { id: string; role: string; expires_at: string }[] = [];
+  await page.route("**/api/v1/tenant/members", (route) => {
+    if (route.request().method() === "POST") {
+      const { username, role } = route.request().postDataJSON();
+      members.push({ id: "new-member", username, role, created_at: createdAt });
+      return route.fulfill({ status: 201, json: { ok: true } });
+    }
+    return route.fulfill({ json: members });
+  });
+  await page.route("**/api/v1/tenant/invitations", (route) => {
+    if (route.request().method() === "POST") {
+      const { role } = route.request().postDataJSON();
+      invitations.push({
+        id: "new-invite",
+        role,
+        expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+      });
+      return route.fulfill({ status: 201, json: { token: "test-invite" } });
+    }
+    return route.fulfill({ json: invitations });
+  });
+  await page.goto(tenantURL("/settings/members"));
+  const memberList = page.locator(".settings-member-list").first();
+  await expect(memberList.getByRole("listitem")).toHaveCount(2);
+  await expect(memberList).toContainText("alex");
+  await expect(memberList).toContainText("Team Admin");
+  await expect(page.locator('input[name="username"]')).toHaveCount(0);
+
+  const addButton = page.getByRole("button", { name: "添加成员", exact: true });
+  await addButton.click();
+  const addDialog = page.getByRole("dialog", { name: "添加成员", exact: true });
+  await addDialog.getByRole("textbox", { name: "用户名", exact: true }).fill("New Member");
+  await addDialog.getByRole("button", { name: "添加成员", exact: true }).click();
+  await expect(addDialog).toHaveCount(0);
+  await expect(addButton).toBeFocused();
+  await expect(memberList.getByRole("listitem")).toHaveCount(3);
+  await expect(memberList).toContainText("New Member");
+
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: async (value: string) => { document.documentElement.dataset.copiedInvite = value; } },
+  }));
+  const inviteButton = page.getByRole("button", { name: "生成邀请链接", exact: true });
+  await inviteButton.click();
+  const inviteDialog = page.getByRole("dialog", { name: "生成邀请链接", exact: true });
+  await chooseOption(inviteDialog.getByRole("combobox", { name: "角色", exact: true }), "admin");
+  await inviteDialog.getByRole("button", { name: "生成邀请链接", exact: true }).click();
+  const inviteLink = new URL("/join/test-invite", page.url()).href;
+  await expect(inviteDialog).toContainText(inviteLink);
+  await inviteDialog.getByRole("button", { name: "复制", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-copied-invite", inviteLink);
+  await page.keyboard.press("Escape");
+  await expect(inviteDialog).toHaveCount(0);
+  await expect(inviteButton).toBeFocused();
+  await expect(page.locator(".settings-invitation-list").getByRole("listitem")).toHaveCount(1);
+  expect(invitations[0]?.role).toBe("admin");
+  await inviteButton.click();
+  await expect(inviteDialog.getByRole("combobox", { name: "角色", exact: true })).toHaveAttribute("data-value", "member");
+  await expect(inviteDialog).not.toContainText(inviteLink);
 });
 
 test("device authorization preserves both modes and saves explicit empty grants", async ({

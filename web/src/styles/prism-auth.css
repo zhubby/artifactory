@@ -169,7 +169,7 @@
 .prism-auth-switch { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin-top: 20px; color: var(--muted-foreground); font-size: 12px; }
 .prism-auth .prism-auth-switch > a { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; text-decoration: none; }
 .prism-auth .prism-auth-switch > a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.prism-auth a:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; border-radius: 6px; }
+.prism-auth a:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 6px; }
 .prism-auth-account-note { display: flex; align-items: flex-start; justify-content: center; gap: 7px; margin-top: 18px; padding-inline: 8px; color: var(--muted-foreground); font-size: 12px; line-height: 1.8; }
 .prism-auth-account-note > svg { flex-shrink: 0; margin-top: 3px; }
 .prism-auth-footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 11px; line-height: 1.7; }

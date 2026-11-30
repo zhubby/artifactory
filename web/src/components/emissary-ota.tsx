@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 Emissary 目标版本 API、系统安装配置与设备详情。
- * [OUTPUT]: 提供手动升级、真实进度、并发策略与可键盘阅读的历史及空态。
- * [POS]: 节点确认后发起升级；首读展示骨架，轮询保留策略草稿。
+ * [INPUT]: 依赖 Emissary API、系统安装配置、设备详情和共享标签。
+ * [OUTPUT]: 提供节点手动升级、真实进度和工作空间 Emissary 设置。
+ * [POS]: 设置标签切换和轮询保留表单草稿。节点确认后发起升级。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -16,6 +16,7 @@ import { NodeFacts } from "@/components/node-detail-parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/dialog";
+import { Tabs } from "@/components/ui/tabs";
 import { mutation, useRemote } from "@/lib/api";
 import { asError } from "@/lib/errors";
 import { compareEmissaryVersion } from "@/lib/emissary-version";
@@ -111,45 +112,63 @@ export function NodeOTA({ node, user, version, updates, reload, actionsReady = t
   </div>;
 }
 
-export function EmissarySettings({ user }: { user: User }) {
+export function EmissarySettings({ user, readOnly }: { user: User; readOnly: boolean }) {
   const { t, date } = useUI();
+  const [tab, setTab] = useState("installation");
   const version = useRemote<EmissaryVersion>("/emissary-version", 30000);
   const releases = useRemote<EmissaryRelease[]>("/emissary-releases");
   const pools = useRemote<Pool[]>("/pools");
   const updates = useRemote<EmissaryUpdate[]>("/emissary-updates", 3000);
-  const admin = user.role === "admin";
+  const admin = user.role === "admin" && !readOnly;
   async function reload() { await Promise.all([version.reload(), releases.reload(), pools.reload(), updates.reload()]); }
-  return <div className="space-y-6" data-testid="emissary-settings">
-    <NodeInstallationSettings />
+  return <div data-testid="emissary-settings">
     <ErrorBox message={version.error || releases.error || pools.error || updates.error} />
     {((!version.data && version.error) || (!releases.data && releases.error) || (!pools.data && pools.error) || (!updates.data && updates.error)) && <Button variant="secondary" onClick={() => void reload()}>{t("common.retry")}</Button>}
-    <section className="panel"><SectionTitle title={t("ota.productVersion")} detail={t("ota.followsProduct")} />
-      <div className="space-y-3 p-6 pt-0">{!version.data ? !version.error && <Loading /> : <><p className="font-mono text-sm" data-testid="product-version">{version.data.product_version}</p><ReleaseStatus version={version.data} /></>}</div>
-    </section>
-    <section className="panel"><SectionTitle title={t("ota.releases")} detail={t("ota.importHint")} />
-      <div className="space-y-4 p-6 pt-0">
-        {admin && <SubmitForm label={t("ota.import")} onSubmit={async form => { await mutation("/emissary-releases", { tag: form.get("tag") }); await reload(); }}>
-          <Field label={t("ota.tag")}><Input name="tag" required maxLength={100} placeholder={version.data ? `emissary-v${version.data.product_version}` : "emissary-v0.2.0"} /></Field>
-        </SubmitForm>}
-        {!releases.data ? !releases.error && <Loading /> : <div className="flex flex-wrap gap-2">{releases.data.map(r => <span className="tag" key={r.id}>{r.version}</span>)}{!releases.data.length && <p className="text-xs text-muted-foreground">{t("ota.noReleases")}</p>}</div>}
-      </div>
-    </section>
-    <section className="panel"><SectionTitle title={t("ota.pools")} detail={t("ota.poolHint")} />
-      {!pools.data || !version.data ? !(pools.error || version.error) && <Loading variant="form" /> : <div className="grid gap-6 p-6 pt-0 md:grid-cols-2">{pools.data.map(pool => <div className="space-y-3 rounded-lg border border-border p-4" key={pool.id}>
-        <h3 className="text-sm font-medium">{pool.name}</h3>
-        <p className="text-xs">{t("ota.productVersion")} <span className="font-mono">{version.data?.product_version}</span></p>
-        {admin ? <SubmitForm onSubmit={async form => {
-          await mutation(`/pools/${pool.id}/emissary-update`, { release_id: null, concurrency: Number(form.get("concurrency")), paused: form.get("paused") === "on" }, "PATCH"); await reload();
-        }}>
-          <Field label={t("ota.concurrency")}><Input name="concurrency" type="number" required min={1} max={32} defaultValue={pool.emissary_update_concurrency || 1} /></Field>
-          <label className="flex gap-2 text-xs"><input type="checkbox" name="paused" defaultChecked={pool.emissary_updates_paused} />{t("ota.pause")}</label>
-        </SubmitForm> : <p className="text-xs">{pool.emissary_updates_paused ? t("ota.pause") : t("ota.stages.idle")}</p>}
-      </div>)}</div>}
-    </section>
-    <section className="panel"><SectionTitle title={t("ota.history")} />
-      {!updates.data ? !updates.error && <Loading variant="table" /> : !updates.data.length ? <Empty title={t("ota.noUpdates")} detail={t("ota.noUpdatesHint")} /> : <div className="table-scroll" role="region" tabIndex={0} aria-label={t("ota.history")}><table><thead><tr>{[t("common.name"),t("ota.target"),t("ota.phase"),t("common.time"),t("ota.reason"),""].map((s,i)=><th key={i}>{s}</th>)}</tr></thead><tbody>
-        {updates.data.map(u => <tr key={u.id}><td>{u.node_name}</td><td className="font-mono">{u.previous_version} → {u.version}</td><td>{t(`ota.stages.${u.status}`)}</td><td className="text-xs">{date(u.updated_at)}</td><td className="max-w-sm break-words text-xs">{u.error || "—"}</td><td>{admin && <UpdateActions update={u} version={version.data} reload={reload} />}</td></tr>)}
-      </tbody></table></div>}
-    </section>
+    <Tabs value={tab} onChange={setTab} label={t("ota.settingsTitle")} items={[
+      { value: "installation", label: t("installation.settingsTitle") },
+      { value: "versions", label: t("ota.versions") },
+      { value: "pools", label: t("ota.pools") },
+      { value: "history", label: t("ota.history") },
+    ]}>
+      {selected => <>
+        <div hidden={selected !== "installation"}>
+          <NodeInstallationSettings readOnly={readOnly} />
+        </div>
+        <div hidden={selected !== "versions"} className="space-y-6">
+          <section className="panel"><SectionTitle title={t("ota.productVersion")} detail={t("ota.followsProduct")} />
+            <div className="space-y-3 p-6 pt-0">{!version.data ? !version.error && <Loading /> : <><p className="font-mono text-sm" data-testid="product-version">{version.data.product_version}</p><ReleaseStatus version={version.data} /></>}</div>
+          </section>
+          <section className="panel"><SectionTitle title={t("ota.releases")} detail={t("ota.importHint")} />
+            <div className="space-y-4 p-6 pt-0">
+              {admin && <SubmitForm label={t("ota.import")} onSubmit={async form => { await mutation("/emissary-releases", { tag: form.get("tag") }); await reload(); }}>
+                <Field label={t("ota.tag")}><Input name="tag" required maxLength={100} placeholder={version.data ? `emissary-v${version.data.product_version}` : "emissary-v0.2.0"} /></Field>
+              </SubmitForm>}
+              {!releases.data ? !releases.error && <Loading /> : <div className="flex flex-wrap gap-2">{releases.data.map(r => <span className="tag" key={r.id}>{r.version}</span>)}{!releases.data.length && <p className="text-xs text-muted-foreground">{t("ota.noReleases")}</p>}</div>}
+            </div>
+          </section>
+        </div>
+        <div hidden={selected !== "pools"}>
+          <section className="panel"><SectionTitle title={t("ota.pools")} detail={t("ota.poolHint")} />
+            {!pools.data || !version.data ? !(pools.error || version.error) && <Loading variant="form" /> : <div className="grid gap-6 p-6 pt-0 md:grid-cols-2">{pools.data.map(pool => <div className="space-y-3 rounded-lg border border-border p-4" key={pool.id}>
+              <h3 className="text-sm font-medium">{pool.name}</h3>
+              <p className="text-xs">{t("ota.productVersion")} <span className="font-mono">{version.data?.product_version}</span></p>
+              {admin ? <SubmitForm onSubmit={async form => {
+                await mutation(`/pools/${pool.id}/emissary-update`, { release_id: null, concurrency: Number(form.get("concurrency")), paused: form.get("paused") === "on" }, "PATCH"); await reload();
+              }}>
+                <Field label={t("ota.concurrency")}><Input name="concurrency" type="number" required min={1} max={32} defaultValue={pool.emissary_update_concurrency || 1} /></Field>
+                <label className="flex gap-2 text-xs"><input type="checkbox" name="paused" defaultChecked={pool.emissary_updates_paused} />{t("ota.pause")}</label>
+              </SubmitForm> : <p className="text-xs">{pool.emissary_updates_paused ? t("ota.pause") : t("ota.stages.idle")}</p>}
+            </div>)}</div>}
+          </section>
+        </div>
+        <div hidden={selected !== "history"}>
+          <section className="panel"><SectionTitle title={t("ota.history")} />
+            {!updates.data ? !updates.error && <Loading variant="table" /> : !updates.data.length ? <Empty title={t("ota.noUpdates")} detail={t("ota.noUpdatesHint")} /> : <div className="table-scroll" role="region" tabIndex={0} aria-label={t("ota.history")}><table><thead><tr>{[t("common.name"),t("ota.target"),t("ota.phase"),t("common.time"),t("ota.reason"),""].map((s,i)=><th key={i}>{s}</th>)}</tr></thead><tbody>
+              {updates.data.map(u => <tr key={u.id}><td>{u.node_name}</td><td className="font-mono">{u.previous_version} → {u.version}</td><td>{t(`ota.stages.${u.status}`)}</td><td className="text-xs">{date(u.updated_at)}</td><td className="max-w-sm break-words text-xs">{u.error || "—"}</td><td>{admin && <UpdateActions update={u} version={version.data} reload={reload} />}</td></tr>)}
+            </tbody></table></div>}
+          </section>
+        </div>
+      </>}
+    </Tabs>
   </div>;
 }

@@ -17,7 +17,7 @@
 .release-notes-disclosure[open] .release-notes-collapse { display: inline; }
 .release-notes-disclosure[open] .release-notes-toggle svg { rotate: 180deg; }
 .release-notes-body { line-height: 1.8; overflow-wrap: anywhere; }
-.release-notes-disclosure:has(summary:focus-visible) { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: 10px; }
+.release-notes-disclosure:has(summary:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 10px; }
 .delivery-build-table td:first-child { min-width: 190px; }
 .delivery-build-table td:nth-child(2) { min-width: 140px; }
 .delivery-build-table td:last-child a { display: inline-grid; place-items: center; width: 44px; min-height: 44px; border-radius: 14px; }

@@ -189,7 +189,7 @@ impl ControlStore {
     }
 
     pub async fn nodes(&self, limit: i64, offset: i64, q: &str) -> Result<Vec<dto::NodeSummary>> {
-        self.nodes_in_pool(limit, offset, q, None).await
+        self.nodes_in_pool(limit, offset, q, None, None, None).await
     }
 
     pub async fn nodes_in_pool(
@@ -198,6 +198,8 @@ impl ControlStore {
         offset: i64,
         q: &str,
         pool: Option<Uuid>,
+        os: Option<&str>,
+        arch: Option<&str>,
     ) -> Result<Vec<dto::NodeSummary>> {
         // 在数据库投影摘要，避免列表传输和反序列化完整元数据。
         Ok(sql::scalars(&mut self.pool.clone(), r#"SELECT to_jsonb(summary) FROM (
@@ -223,10 +225,12 @@ impl ControlStore {
             )) ELSE '{}'::jsonb END AS summary) identity
             WHERE n.tenant_id=$4 AND ($5 OR EXISTS(SELECT 1 FROM projects pr WHERE pr.id=ANY($6) AND project_node_allowed(pr.id,n.id)))
                 AND ($7::uuid IS NULL OR n.pool_id=$7)
+                AND ($8::text IS NULL OR n.os=$8)
+                AND ($9::text IS NULL OR n.arch=$9)
                 AND ($3='' OR strpos(lower(concat_ws(' ',n.name,n.os,n.arch,n.id::text,p.name,
                     identity.summary->>'hostname',identity.summary->>'device_model',identity.summary->>'cpu_model')),lower($3))>0)
             ORDER BY n.created_at DESC,n.id DESC LIMIT $1 OFFSET $2
-        ) summary"#, params![limit, offset, q,self.tenant()?,self.scoped_admin(),self.scoped_projects().unwrap_or_default(),pool]).await?)
+        ) summary"#, params![limit, offset, q, self.tenant()?, self.scoped_admin(), self.scoped_projects().unwrap_or_default(), pool, os, arch]).await?)
     }
 
     pub async fn rename_node(&self, id: Uuid, name: &str) -> Result<()> {

@@ -129,7 +129,7 @@ export function Modal({
             </div>
             <Dialog.Close
               disabled={!dismissible}
-              className="absolute top-3 right-3 flex size-8 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:size-11"
+              className="absolute top-3 right-3 flex size-8 items-center justify-center rounded text-muted-foreground hover:text-foreground max-md:size-11"
               aria-label={t("dialog.close")}
             >
               <X size={18} />

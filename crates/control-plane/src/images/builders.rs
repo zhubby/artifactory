@@ -1,224 +1,388 @@
-//! [INPUT]: 依赖授权后的镜像执行与部署命名空间内的 ImageBuild。
-//! [OUTPUT]: 提供白名单实例状态，区分缺失、未绑定与查询故障。
-//! [POS]: 租户镜像构建器的只读 Kubernetes 观察边界。
+//! [INPUT]: 依赖租户项目读权限与部署命名空间内的 ImageBuild 和 Pod。
+//! [OUTPUT]: 提供实时资源列表、UID 绑定详情和 Pod 状态投影。
+//! [POS]: 镜像构建器的只读 Kubernetes API 边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
-use super::dispatch::{current_observation, image_build_api, image_build_name};
-use crate::store::images::ImageBuilderExecution;
-use futures::{StreamExt, stream};
-use kube::{Api, Client, api::DynamicObject};
-use serde::Serialize;
-use std::time::Duration;
+use super::dispatch::{current_observation, image_build_api};
+use crate::{
+    auth::Auth,
+    error::{ApiError, Result},
+};
+use k8s_openapi::{
+    api::core::v1::{Container, ContainerStatus, Pod},
+    apimachinery::pkg::{api::resource::Quantity, apis::meta::v1::Time},
+};
+use kube::{
+    Api, Client,
+    api::{DynamicObject, ListParams},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::{collections::BTreeMap, future::Future, time::Duration};
 use tokio::time::{Instant, timeout_at};
+use uuid::Uuid;
+
+const READ_TIMEOUT: Duration = Duration::from_secs(5);
+const READ_BATCH: u32 = 100;
 
 #[derive(Serialize)]
-pub(crate) struct ImageBuilder {
-    #[serde(flatten)]
-    execution: ImageBuilderExecution,
-    instance: Instance,
+pub(crate) struct BuilderPage {
+    enabled: bool,
+    namespace: Option<String>,
+    items: Vec<ImageBuilder>,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(tag = "state", rename_all = "snake_case")]
-enum Instance {
-    Disabled,
-    Pending,
-    Unavailable,
-    Missing,
-    Unverified,
-    Present {
-        name: String,
-        namespace: String,
-        phase: Option<Phase>,
-    },
+#[derive(Serialize)]
+pub(crate) struct BuilderDetail {
+    resource: ImageBuilder,
+    pods: Vec<BuilderPod>,
+    pods_available: bool,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum Phase {
-    Building,
-    Publishing,
-    CleanupPending,
-    Succeeded,
-    Failed,
-    Canceled,
-}
-
-pub(crate) async fn observe(executions: Vec<ImageBuilderExecution>) -> (bool, Vec<ImageBuilder>) {
-    let namespace = super::configured_namespace();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let api = if let Some(namespace) = &namespace
-        && executions.iter().any(|row| row.image_build_uid.is_some())
-    {
-        timeout_at(deadline, Client::try_default())
-            .await
-            .ok()
-            .and_then(|result| result.ok())
-            .map(|client| image_build_api(&client, namespace))
-    } else {
-        None
-    };
-    let namespace_ref = namespace.as_deref();
-    let api_ref = api.as_ref();
-    let items = stream::iter(executions)
-        .map(|execution| async move {
-            let instance = match (namespace_ref, execution.image_build_uid.as_deref(), api_ref) {
-                (None, _, _) => Instance::Disabled,
-                (_, None, _) => Instance::Pending,
-                (Some(namespace), Some(uid), Some(api)) => {
-                    observe_one(api, deadline, namespace, uid, &execution).await
-                }
-                _ => Instance::Unavailable,
-            };
-            ImageBuilder {
-                execution,
-                instance,
-            }
-        })
-        .buffered(5)
-        .collect()
-        .await;
-    (namespace.is_some(), items)
-}
-
-async fn observe_one(
-    api: &Api<DynamicObject>,
-    deadline: Instant,
-    namespace: &str,
-    uid: &str,
-    execution: &ImageBuilderExecution,
-) -> Instance {
-    let name = image_build_name(execution.id);
-    let request_deadline = deadline.min(Instant::now() + Duration::from_secs(2));
-    match timeout_at(request_deadline, api.get(&name)).await {
-        Ok(Ok(build)) => verified_instance(build, name, namespace, uid, execution),
-        // 只有对象级 404 证明实例缺失。CRD 缺失也会返回 404。
-        Ok(Err(kube::Error::Api(status)))
-            if status.code == 404
-                && status
-                    .details
-                    .as_ref()
-                    .is_some_and(|details| details.name == name) =>
-        {
-            Instance::Missing
-        }
-        _ => Instance::Unavailable,
-    }
-}
-
-fn verified_instance(
-    build: DynamicObject,
+#[derive(Serialize)]
+struct ImageBuilder {
     name: String,
-    namespace: &str,
-    uid: &str,
-    execution: &ImageBuilderExecution,
-) -> Instance {
-    let spec = &build.data["spec"];
-    if build.metadata.uid.as_deref() != Some(uid)
-        || build.metadata.name.as_deref() != Some(name.as_str())
-        || build.metadata.namespace.as_deref() != Some(namespace)
-        || spec["executionId"] != execution.id.to_string()
-        || spec["tenantId"] != execution.tenant_id.to_string()
-        || spec["projectId"] != execution.project_id.to_string()
+    namespace: String,
+    uid: Uuid,
+    created_at: Option<Time>,
+    deletion_timestamp: Option<Time>,
+    generation: Option<i64>,
+    observed_generation: Option<i64>,
+    phase: Option<String>,
+    #[serde(flatten)]
+    spec: BuilderSpec,
+}
+
+#[derive(Deserialize, Serialize)]
+struct BuilderSpec {
+    pool: String,
+    platforms: Vec<String>,
+    #[serde(default, rename(deserialize = "publishOnly"))]
+    publish_only: bool,
+    #[serde(rename(deserialize = "allowEmulation"))]
+    allow_emulation: bool,
+    #[serde(default, rename(deserialize = "cancelRequested"))]
+    cancel_requested: bool,
+    #[serde(rename(deserialize = "timeoutSeconds"))]
+    timeout_seconds: u32,
+}
+
+#[derive(Serialize)]
+struct BuilderPod {
+    name: String,
+    uid: String,
+    platform: Option<String>,
+    phase: Option<String>,
+    reason: Option<String>,
+    node_name: Option<String>,
+    created_at: Option<Time>,
+    start_time: Option<Time>,
+    deletion_timestamp: Option<Time>,
+    conditions: Vec<PodCondition>,
+    containers: Vec<BuilderContainer>,
+}
+
+#[derive(Serialize)]
+struct PodCondition {
+    #[serde(rename = "type")]
+    kind: String,
+    status: String,
+    reason: Option<String>,
+    last_transition_time: Option<Time>,
+}
+
+#[derive(Serialize)]
+struct BuilderContainer {
+    name: String,
+    image: Option<String>,
+    init: bool,
+    ready: Option<bool>,
+    restart_count: Option<i32>,
+    state: Option<&'static str>,
+    reason: Option<String>,
+    exit_code: Option<i32>,
+    requests: BTreeMap<String, Quantity>,
+    limits: BTreeMap<String, Quantity>,
+}
+
+pub(crate) async fn list(auth: &Auth) -> Result<BuilderPage> {
+    let namespace = super::configured_namespace();
+    let mut items = Vec::new();
+    if let Some(namespace) = &namespace
+        && auth
+            .project_roles
+            .keys()
+            .any(|id| auth.project(*id, "read").is_ok())
     {
-        return Instance::Unverified;
+        let deadline = Instant::now() + READ_TIMEOUT;
+        let client = read(deadline, Client::try_default()).await?;
+        let api = image_build_api(&client, namespace);
+        let mut params = ListParams::default().limit(READ_BATCH);
+        loop {
+            let page = read(deadline, api.list(&params)).await?;
+            items.extend(
+                page.items
+                    .into_iter()
+                    .filter_map(|build| project_resource(build, namespace, auth)),
+            );
+            match page
+                .metadata
+                .continue_
+                .as_deref()
+                .filter(|token| !token.is_empty())
+            {
+                Some(token) => params = params.continue_token(token),
+                None => break,
+            }
+        }
+        items.sort_unstable_by(|a, b| {
+            b.created_at
+                .cmp(&a.created_at)
+                .then_with(|| a.name.cmp(&b.name))
+        });
+    }
+    Ok(BuilderPage {
+        enabled: namespace.is_some(),
+        namespace,
+        items,
+    })
+}
+
+pub(crate) async fn detail(auth: &Auth, name: &str, uid: Uuid) -> Result<BuilderDetail> {
+    if !valid_name(name) {
+        return Err(ApiError::BadRequest("invalid ImageBuild name".into()));
+    }
+    let namespace = super::configured_namespace().ok_or(ApiError::NotFound)?;
+    if !auth
+        .project_roles
+        .keys()
+        .any(|id| auth.project(*id, "read").is_ok())
+    {
+        return Err(ApiError::NotFound);
+    }
+    let deadline = Instant::now() + READ_TIMEOUT;
+    let client = read(deadline, Client::try_default()).await?;
+    let api = image_build_api(&client, &namespace);
+    let resource = read(deadline, api.get_opt(name))
+        .await?
+        .and_then(|build| project_resource(build, &namespace, auth))
+        .filter(|resource| resource.name == name && resource.uid == uid)
+        .ok_or(ApiError::NotFound)?;
+    let pods = list_pods(client, &resource, deadline).await;
+    Ok(BuilderDetail {
+        resource,
+        pods_available: pods.is_ok(),
+        pods: pods.unwrap_or_default(),
+    })
+}
+
+async fn list_pods(
+    client: Client,
+    resource: &ImageBuilder,
+    deadline: Instant,
+) -> Result<Vec<BuilderPod>> {
+    let api: Api<Pod> = Api::namespaced(client, &resource.namespace);
+    let mut params = ListParams::default().limit(READ_BATCH);
+    // Operator 给 Pod 附上 CR 名称标签。长名称无法用作标签值。
+    if resource.name.len() <= 63 {
+        params = params.labels(&format!("artifactory.dev/image-build={}", resource.name));
+    }
+    let mut pods = Vec::new();
+    loop {
+        let page = read(deadline, api.list(&params)).await?;
+        pods.extend(
+            page.items
+                .into_iter()
+                .filter_map(|pod| project_pod(pod, resource)),
+        );
+        match page
+            .metadata
+            .continue_
+            .as_deref()
+            .filter(|token| !token.is_empty())
+        {
+            Some(token) => params = params.continue_token(token),
+            None => break,
+        }
+    }
+    pods.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    Ok(pods)
+}
+
+async fn read<T>(deadline: Instant, request: impl Future<Output = kube::Result<T>>) -> Result<T> {
+    timeout_at(deadline, request)
+        .await
+        .map_err(|_| ApiError::GatewayTimeout("Kubernetes API timed out".into()))?
+        .map_err(|_| ApiError::BadGateway("Kubernetes API unavailable".into()))
+}
+
+fn valid_name(name: &str) -> bool {
+    name.len() <= 253 && name.split('.').all(artifactory_image_protocol::dns_label)
+}
+
+fn uuid_field(spec: &Value, field: &str) -> Option<Uuid> {
+    Uuid::parse_str(spec.get(field)?.as_str()?).ok()
+}
+
+fn project_resource(build: DynamicObject, namespace: &str, auth: &Auth) -> Option<ImageBuilder> {
+    let spec = build.data.get("spec")?;
+    if build.metadata.namespace.as_deref() != Some(namespace)
+        || uuid_field(spec, "tenantId")? != auth.tenant_id
+        || auth
+            .project(uuid_field(spec, "projectId")?, "read")
+            .is_err()
+    {
+        return None;
     }
     let status = &build.data["status"];
-    let cleanup_pending = status["message"]
-        .as_str()
-        .is_some_and(|message| message.starts_with("CleanupPending:"));
     let phase = if current_observation(&build) {
         match status["phase"].as_str() {
-            Some("Building") => Some(Phase::Building),
-            Some("Publishing") => Some(Phase::Publishing),
-            Some("Succeeded" | "Failed" | "Canceled") if cleanup_pending => {
-                Some(Phase::CleanupPending)
+            Some("Succeeded" | "Failed" | "Canceled")
+                if status["message"]
+                    .as_str()
+                    .is_some_and(|message| message.starts_with("CleanupPending:")) =>
+            {
+                Some("CleanupPending".into())
             }
-            Some("Succeeded") => Some(Phase::Succeeded),
-            Some("Failed") => Some(Phase::Failed),
-            Some("Canceled") => Some(Phase::Canceled),
+            Some(phase @ ("Building" | "Publishing" | "Succeeded" | "Failed" | "Canceled")) => {
+                Some(phase.into())
+            }
             _ => None,
         }
     } else {
         None
     };
-    Instance::Present {
+    let name = build.metadata.name.filter(|name| valid_name(name))?;
+    Some(ImageBuilder {
         name,
         namespace: namespace.into(),
+        uid: Uuid::parse_str(build.metadata.uid.as_deref()?).ok()?,
+        created_at: build.metadata.creation_timestamp,
+        deletion_timestamp: build.metadata.deletion_timestamp,
+        generation: build.metadata.generation,
+        observed_generation: status["observedGeneration"].as_i64(),
         phase,
-    }
+        spec: BuilderSpec::deserialize(spec).ok()?,
+    })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{Instance, Phase, image_build_name, verified_instance};
-    use crate::store::images::ImageBuilderExecution;
-    use kube::api::DynamicObject;
-    use serde_json::{Value, json};
-    use uuid::Uuid;
-
-    #[test]
-    fn image_builder_phase_requires_a_bound_identity_and_current_generation() {
-        let execution: ImageBuilderExecution = serde_json::from_value(json!({
-            "id": Uuid::new_v4(), "tenant_id": Uuid::new_v4(), "project_id": Uuid::new_v4(),
-            "image_build_uid": "bound-uid", "image_name": "api", "project_name": "api", "project_slug": "api",
-            "release_id": Uuid::new_v4(), "build_number": 7, "operation": "build",
-            "pool": "default", "platforms": ["linux/amd64"], "status": "running",
-            "created_at": "2026-11-30T00:00:00Z"
+fn project_pod(pod: Pod, resource: &ImageBuilder) -> Option<BuilderPod> {
+    let metadata = pod.metadata;
+    if metadata.namespace.as_deref() != Some(&resource.namespace)
+        || !metadata.owner_references.as_ref().is_some_and(|owners| {
+            owners.iter().any(|owner| {
+                owner.controller == Some(true)
+                    && owner.api_version == "images.artifactory.dev/v1alpha1"
+                    && owner.kind == "ImageBuild"
+                    && owner.name == resource.name
+                    && Uuid::parse_str(&owner.uid).ok() == Some(resource.uid)
+            })
+        })
+    {
+        return None;
+    }
+    let spec = pod.spec?;
+    let status = pod.status.unwrap_or_default();
+    let containers = spec
+        .init_containers
+        .unwrap_or_default()
+        .into_iter()
+        .map(|container| {
+            project_container(
+                container,
+                status
+                    .init_container_statuses
+                    .as_deref()
+                    .unwrap_or_default(),
+                true,
+            )
+        })
+        .chain(spec.containers.into_iter().map(|container| {
+            project_container(
+                container,
+                status.container_statuses.as_deref().unwrap_or_default(),
+                false,
+            )
         }))
-        .unwrap();
-        let name = image_build_name(execution.id);
-        let object = json!({
-            "apiVersion": "images.artifactory.dev/v1alpha1", "kind": "ImageBuild",
-            "metadata": {"name": name, "namespace": "images", "uid": "bound-uid", "generation": 2},
-            "spec": {"executionId": execution.id, "tenantId": execution.tenant_id,
-                     "projectId": execution.project_id, "taskSecret": "private-task"},
-            "status": {"phase": "Failed", "observedGeneration": 2,
-                       "message": "CleanupPending: waiting for Pod deletion\nprivate-message"}
-        });
-        let observe = |value| {
-            let build: DynamicObject = serde_json::from_value(value).unwrap();
-            verified_instance(build, name.clone(), "images", "bound-uid", &execution)
-        };
-        let instance = observe(object.clone());
-        assert_eq!(
-            instance,
-            Instance::Present {
-                name: name.clone(),
-                namespace: "images".into(),
-                phase: Some(Phase::CleanupPending),
+        .collect();
+    let conditions = status
+        .conditions
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|condition| {
+            Some(PodCondition {
+                kind: status_code(Some(condition.type_))?,
+                status: status_code(Some(condition.status))?,
+                reason: status_code(condition.reason),
+                last_transition_time: condition.last_transition_time,
+            })
+        })
+        .collect();
+    Some(BuilderPod {
+        name: metadata.name?,
+        uid: metadata.uid?,
+        platform: metadata.labels.as_ref().and_then(|labels| {
+            match labels.get("artifactory.dev/platform").map(String::as_str) {
+                Some("amd64") => Some("linux/amd64".into()),
+                Some("arm64") => Some("linux/arm64".into()),
+                Some("publish") => Some("publish".into()),
+                _ => None,
             }
-        );
-        assert_eq!(
-            serde_json::to_value(instance).unwrap(),
-            json!({"state":"present", "name":name, "namespace":"images", "phase":"cleanup_pending"})
-        );
-        for field in [
-            "/metadata/uid",
-            "/metadata/namespace",
-            "/spec/executionId",
-            "/spec/tenantId",
-            "/spec/projectId",
-        ] {
-            let mut changed = object.clone();
-            *changed.pointer_mut(field).unwrap() = json!(Uuid::new_v4());
-            assert_eq!(observe(changed), Instance::Unverified, "{field}");
+        }),
+        phase: status_code(status.phase),
+        reason: status_code(status.reason),
+        node_name: spec.node_name,
+        created_at: metadata.creation_timestamp,
+        start_time: status.start_time,
+        deletion_timestamp: metadata.deletion_timestamp,
+        conditions,
+        containers,
+    })
+}
+
+fn status_code(value: Option<String>) -> Option<String> {
+    value.filter(|code| {
+        !code.is_empty()
+            && code.len() <= 80
+            && code
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+    })
+}
+
+fn project_container(
+    container: Container,
+    statuses: &[ContainerStatus],
+    init: bool,
+) -> BuilderContainer {
+    let status = statuses.iter().find(|status| status.name == container.name);
+    let (state, reason, exit_code) = match status.and_then(|status| status.state.as_ref()) {
+        Some(state) if state.waiting.is_some() => (
+            Some("Waiting"),
+            state.waiting.as_ref().and_then(|wait| wait.reason.clone()),
+            None,
+        ),
+        Some(state) if state.running.is_some() => (Some("Running"), None, None),
+        Some(state) if state.terminated.is_some() => {
+            let ended = state.terminated.as_ref().unwrap();
+            (
+                Some("Terminated"),
+                ended.reason.clone(),
+                Some(ended.exit_code),
+            )
         }
-        for (field, value) in [
-            ("/status/observedGeneration", json!(1)),
-            ("/status/phase", json!("unknown")),
-            ("/status", Value::Null),
-        ] {
-            let mut missing = object.clone();
-            *missing.pointer_mut(field).unwrap() = value;
-            assert_eq!(
-                observe(missing),
-                Instance::Present {
-                    name: name.clone(),
-                    namespace: "images".into(),
-                    phase: None,
-                },
-                "{field}"
-            );
-        }
+        _ => (None, None, None),
+    };
+    let resources = container.resources.unwrap_or_default();
+    BuilderContainer {
+        name: container.name,
+        image: container.image,
+        init,
+        ready: status.map(|status| status.ready),
+        restart_count: status.map(|status| status.restart_count),
+        state,
+        reason: status_code(reason),
+        exit_code,
+        requests: resources.requests.unwrap_or_default(),
+        limits: resources.limits.unwrap_or_default(),
     }
 }

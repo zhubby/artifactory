@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Prism MASTER.md、根主题属性与系统偏好。
- * [OUTPUT]: 提供明暗主题、卡片与字段玻璃、语义颜色和动效变量。
+ * [OUTPUT]: 提供明暗主题、中性焦点、玻璃材质、语义颜色与动效变量。
  * [POS]: 控制台与独立原型共用同一设计语义。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -18,7 +18,7 @@
   --primary: #a4baff;
   --primary-foreground: #112245;
   --primary-soft: #21375e;
-  --ring: #b8cbff;
+  --ring: #b5b5b5;
   --destructive: #ffafbc;
   --danger-bg: #4b2330;
   --success: #85e2bd;
@@ -99,7 +99,7 @@
   --primary: #2459e0;
   --primary-foreground: #ffffff;
   --primary-soft: #e8efff;
-  --ring: #2459e0;
+  --ring: #737373;
   --destructive: #b5263e;
   --danger-bg: #ffedf0;
   --success: #146c50;

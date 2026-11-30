@@ -32,7 +32,7 @@
 .df-audit-toolbar{display:flex;align-items:center;gap:10px;padding:8px;border-radius:24px;isolation:auto;box-shadow:inset 0 1px 1px var(--glass-inset),var(--shadow)}
 .df-audit-toolbar::before,.df-audit-toolbar::after{pointer-events:none}
 .df-audit-search{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface-solid);color:var(--muted)}
-.df-audit-search:focus-within{outline:2px solid var(--primary);outline-offset:2px}
+.df-audit-search:focus-within{outline:2px solid var(--focus);outline-offset:-2px}
 .df-audit-search>svg{flex-shrink:0}
 .df-audit-search input{width:100%;min-width:0;border:0;outline:0;background:none;color:var(--text);font:13px var(--font-sans)}
 .df-audit-search input::placeholder{color:var(--muted)}

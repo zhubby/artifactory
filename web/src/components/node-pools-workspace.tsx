@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖租户节点池 API、共享表单、弹窗和通知。
- * [OUTPUT]: 提供 NodePoolsWorkspace 列表、创建、重命名和删除确认。
+ * [INPUT]: 依赖授权节点池快照、共享目录工具栏、表单和弹窗。
+ * [OUTPUT]: 提供节点池搜索、双视图、创建、重命名和删除确认。
  * [POS]: 工作空间的 Standard 节点池目录；设备计数来自授权聚合。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -14,7 +14,7 @@ import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { ListToolbar } from "@/components/ui/list-toolbar";
+import { DirectoryToolbar, type DirectoryView } from "@/components/ui/directory-toolbar";
 import { mutation, useRemote } from "@/lib/api";
 import { LocalizedError } from "@/lib/errors";
 import { Link } from "@/lib/tenant";
@@ -26,19 +26,30 @@ export function NodePoolsWorkspace({ user, readOnly }: { user: User; readOnly: b
   const { t, number } = useUI();
   const pools = useRemote<Pool[]>("/pools");
   const [query, setQuery] = useState("");
+  const [view, setView] = useState<DirectoryView>("list");
   const [action, setAction] = useState<PoolAction>();
   const canManage = user.role === "admin" && !readOnly;
-  const visible = pools.data?.filter(pool => `${pool.name} ${pool.id}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const needle = query.trim().toLowerCase();
+  const visible = pools.data?.filter(pool =>
+    pool.name.toLowerCase().includes(needle) || pool.id.toLowerCase().includes(needle),
+  );
   return <section className="prism-node-pools-workspace">
     <PageTitle eyebrow={t("workspace.tenantWorkbench")} title={t("nodePools.title")} description={t("nodePools.description")}>
       {canManage && <Button onClick={() => setAction({ kind: "create" })}><Plus />{t("nodePools.create")}</Button>}
     </PageTitle>
-    <div className="prism-device-toolbar"><ListToolbar query={query} onQueryChange={setQuery} count={visible?.length} placeholder={t("nodePools.search")} /></div>
+    <DirectoryToolbar query={query} onQueryChange={setQuery} searchLabel={t("nodePools.search")}
+      view={view} onViewChange={setView} />
+    {visible && <p className="prism-project-count" role="status">{t("redesign.results", { count: number(visible.length) })}</p>}
     <ErrorBox message={pools.error} />
     {pools.error && <Button variant="secondary" onClick={() => void pools.reload()}>{t("common.retry")}</Button>}
     {!pools.data ? !pools.error && <Loading variant="cards" /> : !visible?.length ? (
-      <section className="panel"><Empty title={t("nodePools.empty")} detail={t(query ? "nodePools.noMatches" : "nodePools.emptyHint")} /></section>
-    ) : <div className="node-pool-grid">
+      <section className="panel">
+        <Empty title={t("nodePools.empty")} detail={t(needle ? "nodePools.noMatches" : "nodePools.emptyHint")} />
+        {needle && <div className="prism-project-empty-action">
+          <Button variant="secondary" onClick={() => setQuery("")}>{t("nodePools.clearSearch")}</Button>
+        </div>}
+      </section>
+    ) : <div className={`node-pool-grid${view === "list" ? " is-list" : ""}`}>
       {visible.map(pool => <article key={pool.id} aria-label={pool.name} className="panel node-pool-card min-w-0">
         <div className="flex min-w-0 items-start gap-3">
           <span className="node-pool-icon"><Layers3 size={23} aria-hidden="true" /></span>

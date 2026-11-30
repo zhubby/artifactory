@@ -2,8 +2,8 @@
 > L2 | Parent: ../AGENTS.md
 
 index.html: 提供应用容器、可访问入口与本地资源加载。
-tokens.css: 定义标准内容、输入聚焦玻璃、Regular主题与64px顶栏变量。
-styles.css: 实现236px导航、64px顶栏、页面与响应式布局。
+tokens.css: 定义明暗主题、输入聚焦玻璃、内侧焦点颜色与 Regular 材质。
+styles.css: 实现236px导航、64px顶栏、内侧键盘焦点与响应式布局。
 flows.css: 定义交付正文、珠光选中卡片、执行阅读与发布状态。
 audit.css: 定义浮动选中轮次、玻璃筛选与稳定证据阅读面。
 admin.css: 呈现设备目录、侧面板、资源图表与节点池。

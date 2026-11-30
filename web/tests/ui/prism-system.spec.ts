@@ -21,8 +21,10 @@ test("project search, lifecycle, ordering and views preserve authorized snapshot
   await expect(cards.first()).toContainText("Zeta Service");
   await expect(cards.first().getByRole("link", { name: /设置/ })).toHaveCount(0);
   await expect(cards.last().getByRole("link", { name: "管理项目 Alpha Desktop", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "列表视图", exact: true }).click();
   await expect(page.getByRole("button", { name: "列表视图", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".prism-project-grid")).toHaveClass(/\bis-list\b/);
+  await page.getByRole("button", { name: "卡片视图", exact: true }).click();
+  await expect(page.locator(".prism-project-grid")).not.toHaveClass(/\bis-list\b/);
   await chooseOption(page.getByRole("combobox", { name: "项目排序", exact: true }), "name");
   await expect(cards.first()).toContainText("Alpha Desktop");
   await page.getByRole("textbox", { name: "搜索项目", exact: true }).fill("ZETA");

@@ -1,8 +1,8 @@
 "use client";
 /**
- * [INPUT]: 依赖租户会话、签名公开 API、通知、统一表单和 Select。
+ * [INPUT]: 依赖租户会话、签名公开 API、通知、统一表单、Modal 和 Select。
  * [OUTPUT]: 提供凭据导入、版本停用、方案和项目默认方案。
- * [POS]: 凭据与方案就绪后挂载表单；预览首读显示骨架，刷新保留草稿。
+ * [POS]: 新增和轮换凭据共用弹窗；项目预览首读显示骨架，刷新保留草稿。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { useState } from "react";
@@ -13,6 +13,7 @@ import { SubmitForm } from "@/components/forms";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/dialog";
 import type { Project, SigningBinding, SigningMetadata } from "@/lib/types";
 import { asError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
@@ -78,7 +79,7 @@ async function file64(file: FormDataEntryValue | null) {
   return btoa(text);
 }
 
-export function SigningSettings() {
+export function SigningSettings({ readOnly }: { readOnly: boolean }) {
   const { t, locale } = useUI();
   const credentials = useRemote<{
     configured: boolean;
@@ -88,13 +89,55 @@ export function SigningSettings() {
   const [rotate, setRotate] = useState("");
   const [platform, setPlatform] = useState("android");
   const [notary, setNotary] = useState(false);
-  const [generation, setGeneration] = useState(0);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [error, setError] = useState<Error>();
   const [busy, setBusy] = useState(false);
   const selected = credentials.data?.credentials.find(
     (value) => value.id === rotate,
   );
   const currentPlatform = selected?.platform || platform;
+  const importDisabled = readOnly || !credentials.data?.configured;
+  async function importCredential(form: FormData, markSaved: () => void) {
+    setImporting(true);
+    try {
+      const material =
+        currentPlatform === "macos"
+          ? {
+              kind: "macos_pkcs12",
+              file_base64: await file64(form.get("file")),
+              password: form.get("password"),
+              ...(notary
+                ? {
+                    notary: {
+                      key_id: form.get("key_id"),
+                      issuer_id: form.get("issuer_id"),
+                      private_key: await (form.get("notary_file") as File).text(),
+                    },
+                  }
+                : {}),
+            }
+          : {
+              kind: "android_keystore",
+              file_base64: await file64(form.get("file")),
+              store_password: form.get("password"),
+              key_password: form.get("key_password"),
+              alias: form.get("alias"),
+              purpose: form.get("purpose"),
+            };
+      await mutation(
+        rotate
+          ? `/signing/credentials/${rotate}/versions`
+          : "/signing/credentials",
+        { ...(rotate ? {} : { name: form.get("name") }), material },
+      );
+      markSaved();
+    } finally {
+      setImporting(false);
+    }
+    setImportOpen(false);
+    await Promise.all([credentials.reload(), profiles.reload()]);
+  }
   async function toggle(resource: string, id: string, enabled: boolean) {
     setBusy(true);
     setError(undefined);
@@ -121,54 +164,38 @@ export function SigningSettings() {
         </Button>
       )}
       <section className="panel management-section">
-        <h2>{t("signing.title")}</h2>
-        <p className="management-description">{t("signing.description")}</p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2>{t("signing.title")}</h2>
+            <p className="management-description">{t("signing.description")}</p>
+          </div>
+          <Button
+            disabled={importDisabled}
+            onClick={() => {
+              setRotate("");
+              setPlatform("android");
+              setNotary(false);
+              setImportOpen(true);
+            }}
+          >
+            {t("signing.add")}
+          </Button>
+        </div>
         {credentials.data && !credentials.data.configured && (
           <p role="status" className="notice">
             {t("signing.notConfigured")}
           </p>
         )}
-        {!credentials.data ? !credentials.error && <Loading variant="form" /> : <fieldset disabled={!credentials.data.configured}>
-          <SubmitForm
-            key={generation}
-            onSubmit={async (form) => {
-              const material =
-                currentPlatform === "macos"
-                  ? {
-                      kind: "macos_pkcs12",
-                      file_base64: await file64(form.get("file")),
-                      password: form.get("password"),
-                      ...(notary
-                        ? {
-                            notary: {
-                              key_id: form.get("key_id"),
-                              issuer_id: form.get("issuer_id"),
-                              private_key: await (
-                                form.get("notary_file") as File
-                              ).text(),
-                            },
-                          }
-                        : {}),
-                    }
-                  : {
-                      kind: "android_keystore",
-                      file_base64: await file64(form.get("file")),
-                      store_password: form.get("password"),
-                      key_password: form.get("key_password"),
-                      alias: form.get("alias"),
-                      purpose: form.get("purpose"),
-                    };
-              await mutation(
-                rotate
-                  ? `/signing/credentials/${rotate}/versions`
-                  : "/signing/credentials",
-                { ...(rotate ? {} : { name: form.get("name") }), material },
-              );
-              setGeneration((value) => value + 1);
-              setNotary(false);
-              await Promise.all([credentials.reload(), profiles.reload()]);
-            }}
-          >
+      </section>
+      <Modal
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        dismissible={!importing}
+        title={t("signing.add")}
+        description={t("signing.description")}
+      >
+        <fieldset disabled={importDisabled}>
+          <SubmitForm onSubmit={importCredential}>
             <Field label={t("signing.importMode")}>
               <Select
                 value={rotate}
@@ -277,8 +304,8 @@ export function SigningSettings() {
               </>
             )}
           </SubmitForm>
-        </fieldset>}
-      </section>
+        </fieldset>
+      </Modal>
       <section className="panel management-section">
         <h2>{t("signing.credentials")}</h2>
         {!credentials.data ? (

@@ -9,7 +9,7 @@
 import { useEffect } from "react";
 import { createPrismCapsule } from "./prism-capsule";
 
-const surfaces = ".sidebar,.workspace-topbar,.account-menu,.space-selector-menu,.select-content,.modal-panel,.account-panel,.prism-auth-glass,.ph-glass,.prism-auth .header-tools,.prism-hall .header-tools,.prism-project-toolbar,.prism-device-toolbar,.prism-delivery-toolbar,.audit-toolbar,.node-detail-tabs,.terminal-controls,.inbox-drawer";
+const surfaces = ".sidebar,.workspace-topbar,.account-menu,.space-selector-menu,.select-content,.modal-panel,.account-panel,.prism-auth-glass,.ph-glass,.prism-auth .header-tools,.prism-hall .header-tools,.prism-project-toolbar,.prism-delivery-toolbar,.audit-toolbar,.node-detail-tabs,.terminal-controls,.inbox-drawer";
 const groups = ".sidebar-navigation nav:not(.workspace-settings-navigation),.workspace-settings-group,.ui-tabs,.header-tools,.account-sections,.node-detail-tabs,.inbox-tabs,.prism-project-view";
 const controls = ".nav-item,.ui-tab,.header-docs,.command-trigger,.account-trigger,.inbox-bell,.account-sections button,.node-detail-tabs button,.inbox-tabs button,.prism-project-view button";
 const selectedControls = ".nav-item.active,.ui-tab[aria-selected=true],button[aria-current=page],.account-sections button.active,.node-detail-tabs button[aria-selected=true],.inbox-tabs button[aria-pressed=true],.prism-project-view button[aria-pressed=true]";

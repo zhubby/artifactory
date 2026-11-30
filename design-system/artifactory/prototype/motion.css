@@ -12,7 +12,7 @@
 .liquid-surface { transform-style: preserve-3d; }
 .device-card,.project-card,.tenant-card { transition:transform 320ms var(--ease),box-shadow 320ms var(--ease); }
 .liquid-pointer:is(.device-card,.project-card,.tenant-card) { transition:transform 100ms ease-out,box-shadow 320ms var(--ease); }
-.liquid-surface:has(:focus-visible) { outline:2px solid var(--primary);outline-offset:3px; }
+.liquid-surface:has(:focus-visible) { outline:2px solid var(--focus);outline-offset:-2px; }
 /* --- 交互卡片：半透明外壳与稳定文字分层 --- */
 :root {
   --card-glass-top:rgba(255,255,255,.72);

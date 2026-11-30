@@ -1,12 +1,15 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证工作台导航、设置正文宽度、工作空间切换及草稿保护。
+ * [OUTPUT]: 验证工作台导航、项目构建与制品入口、设置布局及草稿保护。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { chooseOption } from "./select-helpers";
 import { expect, test, type Page } from "@playwright/test";
+import type { ImageArtifact } from "../../src/lib/types";
 import {
+  artifact,
+  build,
   fixtureAPI,
   project,
   release,
@@ -51,14 +54,15 @@ test("tenant and project business sidebars expose only their own scope", async (
   const events = await fixtureAPI(page);
   const sidebar = page.locator(".sidebar");
   const tenantLabels = ["概览", "项目", "原生节点", "节点池", "镜像构建器", "工作空间设置"];
+  const projectLabels = ["项目概览", "版本", "构建", "制品", "项目设置"];
   for (const [path, labels, active] of [
     ["/", tenantLabels, "概览"],
     ["/projects", tenantLabels, "项目"],
     ["/nodes", tenantLabels, "原生节点"],
     ["/pools", tenantLabels, "节点池"],
     ["/image-builders", tenantLabels, "镜像构建器"],
-    ["/projects/desktop-client", ["项目概览", "Release 版本", "项目设置"], "项目概览"],
-    [`/projects/desktop-client/releases/${release.id}/builds/128`, ["项目概览", "Release 版本", "项目设置"], "Release 版本"],
+    ["/projects/desktop-client", projectLabels, "项目概览"],
+    [`/projects/desktop-client/releases/${release.id}/builds/128`, projectLabels, "版本"],
   ] as const) {
     await page.goto(tenantURL(path));
     await expect(page.locator(".workspace-breadcrumb > .space-selector.tenant")).toBeVisible();
@@ -76,6 +80,58 @@ test("tenant and project business sidebars expose only their own scope", async (
       await page.keyboard.press("Escape");
     }
   }
+  expect(events.writes).toEqual([]);
+});
+
+test("project sidebar opens scoped build history and artifacts for readers", async ({ page }) => {
+  const events = await fixtureAPI(page, "viewer");
+  const image: ImageArtifact = {
+    id: "image-main",
+    name: "Desktop Client Runtime",
+    target: "container",
+    repository: "desktop-client/runtime",
+    digest: `sha256:${"a".repeat(64)}`,
+    platforms: [{ platform: "linux/amd64", digest: `sha256:${"b".repeat(64)}` }],
+    release_id: release.id,
+    release_version: release.version,
+    project_id: project.id,
+    project_slug: project.slug,
+    build_number: 127,
+    created_at: artifact.created_at,
+  };
+  await page.route(`**/api/v1/images?project_id=${project.id}`, route => route.fulfill({ json: [image] }));
+  const requests = new Set<string>();
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (["/api/v1/builds", "/api/v1/artifacts", "/api/v1/images"].includes(url.pathname)) {
+      requests.add(url.pathname + url.search);
+    }
+  });
+  const home = tenantURL(`/projects/${project.slug}`);
+  await page.goto(home);
+  const sidebar = page.locator(".sidebar");
+  await openNavigation(page);
+  await sidebar.getByRole("link", { name: "构建", exact: true }).click();
+  await expect(page).toHaveURL(`${home}/builds`);
+  await expect(page.getByRole("heading", { name: "构建", level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: `查看构建 ${build.number}` })).toHaveAttribute(
+    "href", `${home}/releases/${build.release_id}/builds/${build.number}`,
+  );
+  await openNavigation(page);
+  await expect(sidebar.getByRole("link", { name: "构建", exact: true })).toHaveAttribute("aria-current", "page");
+  await sidebar.getByRole("link", { name: "制品", exact: true }).click();
+  await expect(page).toHaveURL(`${home}/artifacts`);
+  await expect(page.getByRole("heading", { name: "制品", level: 1, exact: true })).toBeVisible();
+  await expect(page.getByText(artifact.path.split("/").at(-1)!, { exact: true })).toBeVisible();
+  const images = page.getByRole("region", { name: "镜像结果", exact: true });
+  const imageRow = images.getByRole("row", { name: new RegExp(image.name) });
+  await expect(imageRow).toBeVisible();
+  await expect(imageRow.getByRole("link", { name: `#${image.build_number}`, exact: true })).toHaveAttribute(
+    "href", `${home}/releases/${image.release_id}/builds/${image.build_number}`,
+  );
+  await openNavigation(page);
+  await expect(sidebar.getByRole("link", { name: "制品", exact: true })).toHaveAttribute("aria-current", "page");
+  expect(requests).toEqual(new Set(["builds", "artifacts", "images"].map(kind => `/api/v1/${kind}?project_id=${project.id}`)));
   expect(events.writes).toEqual([]);
 });
 
@@ -324,6 +380,30 @@ test("personal overlay preserves business drafts while profile writes are accoun
   expect(headers.every((value) => !value["x-artifactory-tenant"])).toBe(true);
 });
 
+test("personal settings keep a fixed height while long content scrolls", async ({ page }) => {
+  await fixtureAPI(page);
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 560 });
+  await page.goto(tenantURL("/"));
+  await openPreferences(page);
+  const dialog = page.getByRole("dialog", { name: "个人设置", exact: true });
+  const sections = dialog.getByRole("navigation", { name: "个人设置分区", exact: true });
+  const height = await dialog.evaluate(element => element.getBoundingClientRect().height);
+
+  for (const section of ["个人信息", "安全", "通知", "偏好"]) {
+    const tab = sections.getByRole("button", { name: section, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-current", "page");
+    if (section === "通知") {
+      const save = dialog.getByRole("button", { name: "保存", exact: true });
+      await save.scrollIntoViewIfNeeded();
+      await expect(save).toBeInViewport();
+      expect(await dialog.locator(".account-panel-content").evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    }
+    expect(await dialog.evaluate(element => element.getBoundingClientRect().height), section).toBe(height);
+    await expect(dialog.getByRole("button", { name: "关闭对话框", exact: true })).toBeInViewport();
+  }
+});
+
 test("wrong current password preserves the security form and business position", async ({
   page,
 }) => {
@@ -369,7 +449,7 @@ for (const fallback of [false, true]) {
       );
     await fixtureAPI(page);
     await page.goto(tenantURL("/projects/desktop-client"));
-    await page.getByRole("link", { name: "新建 Release", exact: true }).click();
+    await page.getByRole("link", { name: "新建版本", exact: true }).click();
     await page.locator('textarea[name="notes"]').fill("Unsaved build goal");
     const rejected = page
       .waitForEvent("dialog")
@@ -420,7 +500,7 @@ test("navigation drawer traps focus, closes on Escape and returns focus", async 
   await expect(trigger).toBeFocused();
   await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");
   await trigger.click();
-  await drawer.getByRole("link", { name: "Release 版本", exact: true }).click();
+  await drawer.getByRole("link", { name: "版本", exact: true }).click();
   await expect(page).toHaveURL(tenantURL("/projects/desktop-client/releases"));
   await expect(drawer).toHaveCount(0);
   await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");

@@ -7,11 +7,12 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, ArrowUpRight, FolderGit2, GitBranch, LayoutGrid, List, Plus, Search, Settings2, ShieldCheck } from "lucide-react";
+import { ArrowRight, ArrowUpRight, FolderGit2, GitBranch, Plus, Settings2, ShieldCheck } from "lucide-react";
 import { useUI } from "@/components/providers";
 import { ProjectForm } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import { DirectoryToolbar, type DirectoryView } from "@/components/ui/directory-toolbar";
 import { Modal } from "@/components/ui/dialog";
 import { Empty, ErrorBox, Loading, PageTitle, Status } from "@/components/common";
 import { useRemote } from "@/lib/api";
@@ -26,7 +27,7 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState("recent");
-  const [view, setView] = useState<"grid" | "list">("grid");
+  const [view, setView] = useState<DirectoryView>("list");
   const [creating, setCreating] = useState(false);
   const pools = useRemote<Pool[]>(creating ? "/pools" : null);
   const credentials = useRemote<Credential[]>(creating ? "/credentials" : null);
@@ -58,12 +59,11 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
       <div className="prism-project-object" aria-hidden="true"><span className="prism-project-orbit" /><span className="prism-project-tile"><FolderGit2 size={44} /></span><span className="prism-project-node"><GitBranch size={21} /></span><span className="prism-project-caption">SOURCE TO RELEASE</span></div>
     </section>}
     <div className="workspace-section-heading prism-project-heading"><div><h2>{t("workspace.allProjects")}</h2><span>{projects ? number(projects.length) : "—"}</span></div><p>{t("prismProjects.collectionHint")}</p></div>
-    <div className="prism-project-toolbar">
-      <label className="workspace-filter"><Search size={18} aria-hidden="true" /><input value={query} onChange={event => setQuery(event.target.value)} aria-label={t("workspace.searchProject")} placeholder={t("workspace.searchProject")} /></label>
+    <DirectoryToolbar query={query} onQueryChange={setQuery} searchLabel={t("workspace.searchProject")}
+      view={view} onViewChange={setView}>
       <Select value={filter} onChange={event => setFilter(event.target.value)} aria-label={t("prismProjects.filter")}><option value="all">{t("prismProjects.all")}</option><option value="active">{t("lifecycle.active")}</option><option value="archived">{t("lifecycle.archived")}</option><option value="deleting">{t("lifecycle.deleting")}</option></Select>
       <Select value={sort} onChange={event => setSort(event.target.value)} aria-label={t("prismProjects.sort")}><option value="recent">{t("prismProjects.recent")}</option><option value="name">{t("prismProjects.name")}</option></Select>
-      <div className="prism-project-view" role="group" aria-label={t("prismProjects.view")}><Button variant="ghost" size="icon" aria-label={t("prismProjects.grid")} aria-pressed={view === "grid"} onClick={() => setView("grid")}><LayoutGrid /></Button><Button variant="ghost" size="icon" aria-label={t("prismProjects.list")} aria-pressed={view === "list"} onClick={() => setView("list")}><List /></Button></div>
-    </div>
+    </DirectoryToolbar>
     <p className="prism-project-count" role="status">{t("prismProjects.results", { count: filtered?.length || 0 })}</p>
     {!filtered ? <Loading variant="cards" /> : !filtered.length ? <section className="panel"><Empty title={projects?.length ? t("workspace.noResults") : t(user.role === "admin" ? "projects.first" : "tenants.noProjects")} detail={projects?.length ? t("workspace.trySearch") : t(user.role === "admin" ? "projects.firstDetail" : "tenants.requestAccess")} />{(needle || filter !== "all") && <div className="prism-project-empty-action"><Button variant="secondary" onClick={() => { setQuery(""); setFilter("all"); }}>{t("prismProjects.clear")}</Button></div>}</section> :
       <div className={`project-grid prism-project-grid ${view === "list" ? "is-list" : ""}`}>{filtered.map(project => <article className="project-card prism-project-card" key={project.id}>

@@ -14,15 +14,15 @@ build-device-targets.spec.ts: 验证项目授权平台禁选、在线默认、�
 build-wizard.spec.ts: 验证严格 SemVer、版本说明键盘展开、独立源码与目标、单构建交付、候选失效重选、失败重试和权限。
 console-visual.spec.ts: 验证多语言概览、独立项目目录、侧栏设置与个人设置布局。
 dashboard.spec.ts: 验证聚合、范围、请求隔离、等宽图表、空态、孤立样本及双语主题无障碍。
-emissary-ota.spec.ts: 验证独立 Emissary 目标版本、手动升级提示、签名发行状态、历史空态、键盘滚动和权限。
+emissary-ota.spec.ts: 验证 Emissary 横向标签与键盘切换、目标版本、手动升级提示、历史空态和权限。
 emissary-manual-update.spec.ts: 验证管理员确认发起、条件围栏、状态变化、失败恢复和多视口无障碍。
 errors.spec.ts: 验证错误状态和本地化。
 dropdown-controls.spec.ts: 验证首读门控、明暗主题与普通表单弹层齐宽对齐、焦点、必填空值、迟到默认值、字段事件、重置及长列表边界。
 select-helpers.ts: 通过可见触发器和选项执行共享下拉选择。
 filter-layout.spec.ts: 验证筛选同行、尺寸断点、长名称与滚动焦点边界。
 fixtures.ts: 提供 Release、构建目标、节点池计数、镜像构建器、节点安装、设备平台与概览 HTTP 夹具。
-image-builders.spec.ts: 验证租户镜像构建器的实例状态、分页、错误恢复和窄屏宽度。
-interaction-visual.spec.ts: 验证切换器键盘访问、顶栏通知焦点、320px长名称与短视口侧栏。
+image-builders.spec.ts: 验证 ImageBuild 搜索、Pod 详情、错误恢复和窄屏宽度。
+interaction-visual.spec.ts: 验证菜单实底、明暗主题键盘焦点、顶栏焦点顺序和窄屏侧栏。
 lifecycle-controls.spec.ts: 验证 HTTP 操作入口、幂等键、隐藏操作历史、范围恢复与终态停止轮询。
 loading-progress.spec.ts: 验证前台并发结束、失败释放、租户解析取消、轮询静默与未保存导航保护。
 loading-motion.spec.ts: 采样骨架与进度条动画帧，验证系统减少动态效果、快速请求防闪及 SSE 静默。
@@ -39,8 +39,8 @@ terminal.spec.ts: 验证真实 xterm、字节 ACK、重连、撤权屏幕及播�
 node-detail-design.spec.ts: 验证设备摘要、图形设备型号、分钟趋势断点、范围、重试和窄屏布局。
 node-identification.spec.ts: 验证身份、重名短 ID、重命名权限、草稿、UTF8、Unicode 空白与边框取整下的溢出。
 notifications.spec.ts: 验证浮层文档布局、顶栏访问、字段校验、弹窗焦点、计时暂停及交互期间的来源隔离与轮询恢复。
-node-pagination.spec.ts: 验证节点分页筛选及结构化元数据分组。
-node-pools.spec.ts: 验证节点池导航、管理员增改删、失败草稿、设备筛选和双语窄屏无障碍。
+node-pagination.spec.ts: 验证列表默认值、平台筛选分页及结构化元数据。
+node-pools.spec.ts: 验证节点池双视图、名称与 ID 搜索、管理写入和双语窄屏无障碍。
 node-installation.spec.ts: 验证固定 Emissary 目标安装、过期、关闭秘密清理和系统地址权限。
 node-installation-commands.spec.ts: 隔离执行 Shell 与 PowerShell，验证传参、摘要、进程策略与 CA 保留。
 peripheral-visual.spec.ts: 验证认证顶栏账户不遮挡说明、邀请页、项目目录空态和错误页的视觉边界。
@@ -49,18 +49,18 @@ prism-optics.spec.ts: 采样顶栏直属高光、跨路由弹簧、稳定按压�
 preferences.spec.ts: 验证用户视觉和语言偏好。
 readable-routes.spec.ts: 验证项目目录、概览构建深链接、slug 导航和作用域切换。
 registration.spec.ts: 验证注册交互。
-signing.spec.ts: 验证设置导航、导入清空秘密、异步默认选择、不可用方案和验签状态。
+signing.spec.ts: 验证新增签名弹窗导入与清空秘密、异步默认选择、不可用方案和验签状态。
 skeleton-loading.spec.ts: 验证节点首次读取骨架、失败退出加载和历史日志分页保留输出。
 tenant-chooser.spec.ts: 验证会话确认与登录跳转、租户卡片、创建幂等、搜索和读取失败重试。
-tenancy.spec.ts: 验证租户隔离、独立项目目录权限、项目创建与资源授权。
-workspace-hierarchy.spec.ts: 验证业务侧栏、租户切换、设置正文宽度与别名、权限、草稿和生命周期。
+tenancy.spec.ts: 验证租户隔离、项目权限、资源授权及成员和邀请弹窗。
+workspace-hierarchy.spec.ts: 验证侧栏作用域、项目构建与制品入口、设置布局、租户切换和草稿。
 
 navigation-actions.spec.ts: 验证正文动作、账户就绪后的全局工具顺序、320px边界和星标失败恢复。
-navigation-followup.spec.ts: 验证账户跨断点焦点和草稿、星标读取重试及明暗骨架截图。
+navigation-followup.spec.ts: 验证大厅账户菜单层级、跨断点焦点与草稿、星标重试及骨架截图。
 navigation-readiness.spec.ts: 验证权限首读骨架、范围隔离、失败重试与已就绪导航保留。
-settings-first-read.spec.ts: 验证设置首读依赖门控、失败重试、分区隔离和轮询草稿保留。
+settings-first-read.spec.ts: 验证设置首读依赖门控、失败重试、分区隔离及 Emissary 标签切换和轮询时的草稿保留。
 
-notification-center.spec.ts: 验证顶栏入口、嵌套抽屉焦点、账户独立请求、修订收据、水位已读与邮箱确认。
+notification-center.spec.ts: 验证通知抽屉焦点、账户独立请求、修订收据、水位已读、邮箱确认和 Webhook 创建弹窗。
 
 notification-followup.spec.ts: 验证顶栏抽屉、完整范围、实时阅读窗口、渠道偏好、邮箱返回与 WCAG AA。
 

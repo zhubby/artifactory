@@ -62,7 +62,7 @@
 .et-search{display:flex;gap:10px;align-items:center;width:276px;min-height:46px;padding:0 15px;border-radius:999px;color:var(--muted)}
 .et-search input{width:100%;min-width:0;background:transparent;border:0;outline:0;padding:11px 0;font-size:13px;color:var(--text);border-radius:0}
 .et-search input::placeholder{color:var(--muted)}
-.et-search:focus-within{outline:3px solid var(--primary);outline-offset:3px}
+.et-search:focus-within{outline:3px solid var(--focus);outline-offset:-3px}
 .et-search input:focus-visible{outline:none}
 .et-search input::-webkit-search-cancel-button{display:none}
 .et-clear{background:transparent;display:grid;place-items:center;height:30px;min-width:30px;border-radius:50%;color:var(--muted)}

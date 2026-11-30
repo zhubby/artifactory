@@ -13,7 +13,7 @@ node_installation.rs: 验证全局设备地址、Emissary 目标安装、签名�
 build_logs.rs: 验证历史日志分页、过滤、授权和终态流结束。
 device_load.rs: 验证三个控制平面的设备群连接、续租和调度预算。
 node_metadata.rs: 验证启动、心跳和重连保留名称及节点查询范围。
-node_identity.rs: 验证注册改名、识别摘要、任务租约与列表预算。
+node_identity.rs: 验证注册改名、识别摘要、任务租约、平台筛选与列表预算。
 node_pools.rs: 验证池写入权限、删除保护、注册锁序、审计及授权计数和设备筛选。
 node_placement.rs: 验证候选准入、资源时钟和设备槽位。
 node_tools.rs: 验证内嵌 Coordinator 前缀、服务鉴权及真实 MCP SDK 节点工具。
@@ -31,7 +31,7 @@ terminal_routing.rs: 以真实 TLS 验证三副本、丢 ACK 与内部断流恢�
 terminal_recovery.rs: 为三副本测试重取附着票据，断言内部短断不产生终态。
 terminal_load.rs: 四线程量化十会话credit、RTT、心跳与资源；超限保留实际采样。
 transport_certificates.rs: 为设备和终端传输验收签发独立 CA、服务与客户端证书。
-tenancy_isolation.rs: 验证跨租户历史、镜像构建器分页、制品流与源码计划引用隔离。
+tenancy_isolation.rs: 验证 ImageBuild 列表与 Pod 归属、跨租户历史、制品流及源码引用隔离。
 tenancy_locks.rs: 验证权限撤销复验与设备授权外键锁顺序。
 tenancy_regressions.rs: 验证租户隔离和管理权限回归。
 transport.rs: 组合真实 Tonic/mTLS、设备负载与制品传输回归。

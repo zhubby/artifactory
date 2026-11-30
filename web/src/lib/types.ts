@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖控制平面公开 JSON 契约。
- * [OUTPUT]: 提供节点池计数、镜像构建器、Release、交付诊断、采样裁剪与规划审计类型。
+ * [OUTPUT]: 提供节点池计数、ImageBuild 与 Pod 观测、交付与审计类型。
  * [POS]: API 数据与组件的类型边界；不定义私钥响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -190,28 +190,59 @@ export interface ImageExecution {
   destination_repository: string; destination_credential: string | null; destination_registry?: string | null; error: string | null;
 }
 export interface ImageBuilder {
-  id: string;
-  image_name: string;
-  project_name: string;
-  project_slug: string;
-  release_id: string;
-  build_number: number;
-  operation: ImageExecution["operation"];
+  name: string;
+  namespace: string;
+  uid: string;
+  created_at: string | null;
+  deletion_timestamp: string | null;
+  generation: number | null;
+  observed_generation: number | null;
+  phase: string | null;
   pool: string;
   platforms: string[];
-  status: string;
-  created_at: string;
-  instance: {
-    state: "present";
-    namespace: string;
-    name: string;
-    phase?: "building" | "publishing" | "cleanup_pending" | "succeeded" | "failed" | "canceled" | null;
-  } | { state: "pending" | "missing" | "unavailable" | "unverified" | "disabled" };
+  publish_only: boolean;
+  allow_emulation: boolean;
+  cancel_requested: boolean;
+  timeout_seconds: number;
 }
 export interface ImageBuilderPage {
   enabled: boolean;
+  namespace: string | null;
   items: ImageBuilder[];
-  next_before: string | null;
+}
+export interface ImageBuilderPod {
+  name: string;
+  uid: string;
+  platform: string | null;
+  phase: string | null;
+  reason: string | null;
+  node_name: string | null;
+  created_at: string | null;
+  start_time: string | null;
+  deletion_timestamp: string | null;
+  conditions: {
+    type: string;
+    status: string;
+    reason: string | null;
+    last_transition_time: string | null;
+  }[];
+  containers: {
+    name: string;
+    image: string | null;
+    init: boolean;
+    ready: boolean | null;
+    restart_count: number | null;
+    state: string | null;
+    reason: string | null;
+    exit_code: number | null;
+    requests: Record<string, string>;
+    limits: Record<string, string>;
+  }[];
+}
+export interface ImageBuilderDetail {
+  resource: ImageBuilder;
+  pods: ImageBuilderPod[];
+  pods_available: boolean;
 }
 export interface Build {
   target_requirements: BuildTarget[];

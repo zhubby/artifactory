@@ -27,7 +27,7 @@
 .settings-state[data-state=revoked] { color: var(--destructive); background: var(--danger-bg); }
 .settings-identity-detail { min-width: 104px; max-width: 240px; }
 .settings-identity-detail > summary { min-height: 36px; width: fit-content; padding-block: 8px; color: var(--foreground); cursor: pointer; }
-.settings-identity-detail > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: 4px; }
+.settings-identity-detail > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 4px; }
 .settings-identity-detail > code { display: block; margin: 2px 0 8px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--quiet); font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; user-select: all; }
 .settings-footnote { display: flex; align-items: flex-start; gap: 9px; margin-top: 24px; max-width: 72ch; color: var(--muted-foreground); font-size: 12px; line-height: 1.8; }
 .settings-footnote > svg { flex-shrink: 0; margin-top: 3px; }
@@ -40,7 +40,7 @@
 .settings-model-table table { min-width: 680px; }
 .settings-model-name { display: inline-flex; align-items: center; min-height: 40px; text-align: left; color: var(--primary); font-size: 14px; font-weight: 600; line-height: 1.6; overflow-wrap: anywhere; }
 .settings-model-name:hover { text-decoration: underline; text-underline-offset: 4px; }
-.settings-model-name:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: 4px; }
+.settings-model-name:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 4px; }
 .settings-model-id { font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
 .settings-endpoint { max-width: 28ch; overflow-wrap: anywhere; }
 .settings-model-budget { min-width: 130px; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.8; }
@@ -54,23 +54,21 @@
 .settings-project-choices { display: grid; gap: 4px; max-height: 220px; overflow: auto; overscroll-behavior: contain; padding: 14px; margin: -14px; }
 .settings-project-choices > label,.settings-scope-choices > label,.settings-model-options > label { display: flex; align-items: center; gap: 10px; min-height: 44px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; cursor: pointer; }
 .settings-project-choices > label:has(input:checked),.settings-scope-choices > label:has(input:checked),.settings-model-options > label:has(input:checked) { border-color: color-mix(in srgb,var(--primary) 45%,var(--border)); background: var(--primary-soft); }
-.settings-project-choices > label:has(:focus-visible),.settings-scope-choices > label:has(:focus-visible),.settings-model-options > label:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.settings-project-choices > label:has(:focus-visible),.settings-scope-choices > label:has(:focus-visible),.settings-model-options > label:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
 .settings-scope-choices,.settings-model-options { display: flex; flex-wrap: wrap; gap: 10px; }
 .settings-model-options { display: grid; grid-template-columns: minmax(0,1fr); }
 .settings-compatibility { padding: 0 20px; border-radius: 18px; }
 .settings-compatibility > summary { min-height: 48px; display: flex; align-items: center; }
 .settings-compatibility[open] { padding-bottom: 20px; }
 
-/* --- 成员标题、表单与记录使用同一起点 --- */
+/* --- 成员区展示标题、入口与记录 --- */
 .settings-members { display: grid; min-width: 0; gap: 24px; }
 .settings-member-section { margin-top: 0; }
-.settings-member-section > .section-title { align-items: flex-start; padding: 24px; }
+.settings-member-section > .section-title { align-items: flex-start; flex-wrap: wrap; padding: 24px; }
 .settings-member-section > .section-title > div { display: grid; gap: 8px; }
+.settings-member-section > .section-title > [data-slot=button] { flex-shrink: 0; min-height: 44px; }
 .settings-member-section > .section-title h2 { font-size: 18px; line-height: 1.5; }
 .settings-member-section > .section-title > div > span { display: block; max-width: 64ch; font-size: 13px; line-height: 1.8; }
-.settings-member-section > .form-stack { padding: 24px; border-bottom: 1px solid var(--border); }
-.settings-member-section > .form-stack .form-footer { padding-top: 0; margin-top: 0; border-top: 0; }
-.settings-member-section > .form-stack .form-footer [data-slot=button] { min-height: 44px; }
 .settings-member-list { margin: 0; padding-inline: 24px; list-style: none; }
 .settings-member-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; min-width: 0; padding-block: 20px; border-bottom: 1px solid var(--border); font-size: 13px; }
 .settings-member-row:last-child { border-bottom: 0; }
@@ -80,7 +78,7 @@
 .settings-member-row > .form-stack { display: block; }
 .settings-member-row > .form-stack .form-footer { padding: 0; margin: 0; border: 0; }
 .settings-invitation-list .settings-member-name { font-size: 13px; color: var(--muted-foreground); }
-.settings-invitation-link { display: flex; align-items: flex-start; gap: 12px; margin: 20px 24px; }
+.settings-invitation-link { display: flex; align-items: center; gap: 12px; }
 .settings-member-section > .loading-state { padding: 20px 24px; }
 .settings-member-section > .empty-state { padding: 40px 24px; }
 
@@ -115,9 +113,8 @@
   .prism-settings .management-section { padding: 20px; }
   .settings-heading { align-items: flex-start; flex-direction: column; gap: 16px; }
   .settings-heading h2 { font-size: 18px; }
-  .settings-member-section > .section-title,.settings-member-section > .form-stack { padding: 20px; }
+  .settings-member-section > .section-title { padding: 20px; }
   .settings-member-list { padding-inline: 20px; }
-  .settings-invitation-link { margin-inline: 20px; }
   .settings-member-name { flex-basis: 100%; }
   .settings-member-row > [data-slot=button] { min-height: 44px; }
   .settings-image-list { padding-inline: 20px; }

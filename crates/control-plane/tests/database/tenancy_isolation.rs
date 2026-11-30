@@ -1,41 +1,145 @@
-//! [INPUT]: 依赖真实PostgreSQL、租户会话和跨租户资源引用。
-//! [OUTPUT]: 验证镜像构建器、历史、制品与源码计划引用的租户隔离。
+//! [INPUT]: 依赖隔离 PostgreSQL、租户会话和本地 Kubernetes API 夹具。
+//! [OUTPUT]: 验证 ImageBuild 及 Pod 归属、制品和源码计划引用的租户隔离。
 //! [POS]: 租户验收中的对象访问隔离回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
+use std::{path::PathBuf, time::Duration};
 
-async fn image_builder_executions(db: &Database, project: Uuid, count: i32) {
-    let source = Uuid::new_v4();
-    db.source(project, source).await;
-    sql::execute(
-        &mut db.pool.clone(),
-        r#"WITH r AS (
-            INSERT INTO releases(id,project_id,version) VALUES (gen_random_uuid(),$1,'1.0.0')
-            RETURNING id,version
-        ), b AS (
-            INSERT INTO builds(id,project_id,requested_ref,source_repository_url,release_id,release_version)
-            SELECT gen_random_uuid(),$1,'main','https://example.com/image.git',r.id,r.version FROM r
-            RETURNING id
-        ), j AS (
-            INSERT INTO jobs(id,build_id,target,target_config)
-            SELECT gen_random_uuid(),id,'app','{}' FROM b RETURNING id,tenant_id
-        )
-        INSERT INTO image_executions(id,tenant_id,project_id,job_id,source_manifest_id,operation,status,
-            build_token_hash,publish_token_hash,task_envelope,spec,candidate_repository,destination_repository,tags,deadline_at)
-        SELECT gen_random_uuid(),j.tenant_id,$1,j.id,$2,
-            CASE WHEN n % 2 = 0 THEN 'build' ELSE 'publish' END,
-            'succeeded','private-build','private-publish','private-task',
-            '{"name":"app","pool":"image-pool","platforms":["linux/arm64"],"secrets":{"fixture":"private-ref"}}',
-            'candidate','destination','{}',now() FROM j CROSS JOIN generate_series(1,$3::int) n"#,
-        params![project, source, count],
-    )
-    .await
-    .unwrap();
+const IMAGE_BUILD_API: &str = "/apis/images.artifactory.dev/v1alpha1/namespaces/images/imagebuilds";
+
+fn fixture_image_build(name: &str, tenant: Uuid, project: Uuid) -> Value {
+    json!({
+        "apiVersion": "images.artifactory.dev/v1alpha1",
+        "kind": "ImageBuild",
+        "metadata": {"name":name, "namespace":"images", "uid":Uuid::new_v4(), "generation":2},
+        "spec": {
+            "executionId":Uuid::new_v4(), "tenantId":tenant, "projectId":project,
+            "pool":"image-pool", "platforms":["linux/arm64"], "allowEmulation":false,
+            "timeoutSeconds":900, "taskSecret":"private-task"
+        },
+        "status":{"phase":"Building","observedGeneration":2,"message":"private-operator-message"}
+    })
+}
+
+fn fixture_image_pod(name: &str, image: &Value, owner_uid: Value) -> Value {
+    json!({
+        "apiVersion":"v1", "kind":"Pod",
+        "metadata": {
+            "name":name, "namespace":"images", "uid":Uuid::new_v4(),
+            "labels":{"artifactory.dev/image-build":image["metadata"]["name"], "artifactory.dev/platform":"arm64"},
+            "ownerReferences":[{
+                "apiVersion":image["apiVersion"], "kind":"ImageBuild", "name":image["metadata"]["name"],
+                "uid":owner_uid, "controller":true
+            }]
+        },
+        "spec":{"nodeName":"worker-node","containers":[{
+            "name":"worker","image":"example.com/worker:1",
+            "resources":{"requests":{"cpu":"250m"}},
+            "env":[{"name":"PASSWORD","value":"private-pod-env"}]
+        }]},
+        "status":{
+            "phase":"Running",
+            "conditions":[{"type":"Ready","status":"True","message":"private-pod-condition"}],
+            "containerStatuses":[{
+                "name":"worker","image":"example.com/worker:1","imageID":"example.com/worker@sha256:1",
+                "ready":true,"restartCount":1,"state":{"running":{}}
+            }]
+        }
+    })
 }
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn image_builders_scope_and_paginate_durable_execution_history() {
+async fn image_builders_scope_live_resources_and_verify_pod_ownership() {
+    const FIXTURE_PATH: &str = "ARTIFACTORY_IMAGE_READ_FIXTURE";
+    if let Some(path) = std::env::var_os(FIXTURE_PATH) {
+        assert_image_builder_authorization(PathBuf::from(path)).await;
+        return;
+    }
+
+    let temp = tempfile::tempdir().unwrap();
+    let fixture_path = temp.path().join("resources.json");
+    let app = axum::Router::new()
+        .fallback(
+            |axum::extract::State(path): axum::extract::State<PathBuf>, uri: axum::http::Uri| async move {
+                let items: Vec<Value> = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+                let (status, body) = if uri.path() == IMAGE_BUILD_API {
+                    let continuation = uri.query().is_some_and(|query| {
+                        url::form_urlencoded::parse(query.as_bytes())
+                            .any(|(key, value)| key == "continue" && value == "page-two")
+                    });
+                    let (page, next) = if continuation {
+                        (&items[1..], "")
+                    } else {
+                        (&items[..1], "page-two")
+                    };
+                    (StatusCode::OK, json!({
+                        "apiVersion":"images.artifactory.dev/v1alpha1","kind":"ImageBuildList",
+                        "metadata":{"continue":next},"items":page
+                    }))
+                } else if let Some(name) = uri.path().strip_prefix(&format!("{IMAGE_BUILD_API}/"))
+                    && let Some(item) = items.iter().find(|item| item["metadata"]["name"] == name)
+                {
+                    (StatusCode::OK, item.clone())
+                } else if uri.path() == "/api/v1/namespaces/images/pods" {
+                    let image = &items[1];
+                    (StatusCode::OK, json!({
+                        "apiVersion":"v1","kind":"PodList","metadata":{},
+                        "items":[
+                            fixture_image_pod("forged-worker", image, json!(Uuid::new_v4())),
+                            fixture_image_pod("owned-worker", image, image["metadata"]["uid"].clone())
+                        ]
+                    }))
+                } else {
+                    (StatusCode::NOT_FOUND, json!({
+                        "apiVersion":"v1","kind":"Status","status":"Failure","reason":"NotFound","code":404
+                    }))
+                };
+                (status, axum::Json(body))
+            },
+        )
+        .with_state(fixture_path.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let config = temp.path().join("kubeconfig.json");
+    std::fs::write(&config, json!({
+        "apiVersion":"v1","kind":"Config",
+        "clusters":[{"name":"test","cluster":{"server":origin}}],
+        "users":[{"name":"test","user":{}}],
+        "contexts":[{"name":"test","context":{"cluster":"test","user":"test","namespace":"images"}}],
+        "current-context":"test"
+    }).to_string()).unwrap();
+    let output = tokio::time::timeout(
+        Duration::from_secs(90),
+        tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tenancy::isolation::image_builders_scope_live_resources_and_verify_pod_ownership",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env(FIXTURE_PATH, &fixture_path)
+            .env("KUBECONFIG", &config)
+            .env("ARTIFACTORY_IMAGE_NAMESPACE", "images")
+            .env_remove("KUBERNETES_SERVICE_HOST")
+            .env_remove("KUBERNETES_SERVICE_PORT")
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    server.abort();
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+async fn assert_image_builder_authorization(fixture_path: PathBuf) {
     let db = Database::new().await;
     let (owner_id, owner) = account(&db, "image-owner", "viewer").await;
     let (member_id, member) = account(&db, "image-member", "viewer").await;
@@ -59,75 +163,64 @@ async fn image_builders_scope_and_paginate_durable_execution_history() {
     )
     .await
     .unwrap();
-    image_builder_executions(&db, visible, 22).await;
-    image_builder_executions(&db, hidden, 1).await;
-    image_builder_executions(&db, foreign, 1).await;
+    let images = [
+        fixture_image_build("hidden-image", a, hidden),
+        fixture_image_build("visible-image", a, visible),
+        fixture_image_build("foreign-image", b, foreign),
+    ];
+    std::fs::write(fixture_path, serde_json::to_vec(&images).unwrap()).unwrap();
 
-    let (status, first) = request(&db, &member, Some(a), "GET", "/image-builders", json!({})).await;
-    assert_eq!(status, StatusCode::OK, "{first}");
-    let first_items = first["items"].as_array().unwrap();
-    assert_eq!(first_items.len(), 20);
-    let cursor = first["next_before"].as_str().unwrap();
-    let boundary: Uuid = first_items.last().unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap();
-    sql::execute(
-        &mut db.pool.clone(),
-        "DELETE FROM image_executions WHERE id=$1",
-        params![boundary],
-    )
-    .await
-    .unwrap();
-    let path = format!(
-        "/image-builders?{}",
-        url::form_urlencoded::Serializer::new(String::new())
-            .append_pair("before", cursor)
-            .finish()
-    );
-    let (status, second) = request(&db, &member, Some(a), "GET", &path, json!({})).await;
-    assert_eq!(status, StatusCode::OK, "{second}");
-    let second_items = second["items"].as_array().unwrap();
-    assert_eq!(second_items.len(), 2);
-    assert!(second["next_before"].is_null());
-    for item in first_items.iter().chain(second_items) {
-        assert_eq!(item["project_name"], "Visible images");
-        assert_eq!(item["image_name"], "app");
-        assert_eq!(item["pool"], "image-pool");
-        assert_eq!(item["platforms"], json!(["linux/arm64"]));
-        assert_eq!(item["status"], "succeeded");
-        assert_eq!(item["build_number"], 1);
-        assert!(item.get("tenant_id").is_none());
-        assert!(item.get("image_build_uid").is_none());
-        assert!(!item.to_string().contains("private-"));
+    let list_path = "/image-builders";
+    let (status, list) = request(&db, &member, Some(a), "GET", list_path, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(list["enabled"], true);
+    assert_eq!(list["namespace"], "images");
+    let items = list["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{list}");
+    let image = &items[0];
+    assert_eq!(image["name"], "visible-image");
+    assert_eq!(image["uid"], images[1]["metadata"]["uid"]);
+    assert_eq!(image["phase"], "Building");
+    assert_eq!(image["platforms"], json!(["linux/arm64"]));
+    assert!(image.get("build_number").is_none());
+    assert!(!list.to_string().contains("private-"));
+
+    let path_for = |image: &Value| {
+        format!(
+            "/image-builders/{}?uid={}",
+            image["metadata"]["name"].as_str().unwrap(),
+            image["metadata"]["uid"].as_str().unwrap()
+        )
+    };
+    let detail_path = path_for(&images[1]);
+    let (status, detail) = request(&db, &member, Some(a), "GET", &detail_path, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(&detail["resource"], image);
+    assert_eq!(detail["pods_available"], true);
+    let pods = detail["pods"].as_array().unwrap();
+    assert_eq!(pods.len(), 1, "{detail}");
+    assert_eq!(pods[0]["name"], "owned-worker");
+    assert_eq!(pods[0]["node_name"], "worker-node");
+    assert_eq!(pods[0]["conditions"][0]["type"], "Ready");
+    assert_eq!(pods[0]["containers"][0]["state"], "Running");
+    assert_eq!(pods[0]["containers"][0]["requests"]["cpu"], "250m");
+    assert!(!detail.to_string().contains("private-"));
+
+    for path in [
+        path_for(&images[0]),
+        path_for(&images[2]),
+        format!("/image-builders/visible-image?uid={}", Uuid::new_v4()),
+    ] {
+        let (status, data) = request(&db, &member, Some(a), "GET", &path, json!({})).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{data}");
     }
-    let ids: std::collections::BTreeSet<_> = first_items
-        .iter()
-        .chain(second_items)
-        .map(|item| item["id"].as_str().unwrap())
-        .collect();
-    assert_eq!(ids.len(), 22);
-
     assert_eq!(
-        request(&db, &member, Some(b), "GET", &path, json!({}))
+        request(&db, &member, Some(b), "GET", list_path, json!({}))
             .await
             .0,
         StatusCode::FORBIDDEN
     );
-    assert_eq!(
-        request(
-            &db,
-            &member,
-            Some(a),
-            "GET",
-            "/image-builders?before=invalid",
-            json!({})
-        )
-        .await
-        .0,
-        StatusCode::BAD_REQUEST
-    );
+
     let token = "image-build-only-token";
     sql::execute(&mut db.pool.clone(),
         "INSERT INTO api_tokens(id,user_id,tenant_id,name,token_hash,project_ids,scopes,expires_at) VALUES(gen_random_uuid(),$1,$2,'Writer',$3,$4,ARRAY['build'],now()+interval '1 hour')",

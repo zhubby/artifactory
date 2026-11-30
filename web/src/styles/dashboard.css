@@ -46,7 +46,7 @@
 .dashboard-chart-panel header p { margin-top: 7px; color: var(--muted-foreground); font-size: 12px; line-height: 1.7; }
 .dashboard-section-heading p { margin-top: 7px; color: var(--muted-foreground); font-size: 12px; line-height: 1.7; }
 .dashboard-chart { position: relative; height: 244px; min-width: 0; margin-inline: -7px; font-variant-numeric: tabular-nums; }
-.dashboard-chart .recharts-wrapper:focus-visible, .dashboard-chart .recharts-surface:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: 12px; }
+.dashboard-chart .recharts-wrapper:focus-visible, .dashboard-chart .recharts-surface:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 12px; }
 .dashboard-chart .recharts-tooltip-wrapper { z-index: 1; outline: none; }
 .dashboard-chart .recharts-default-tooltip { box-shadow: var(--content-shadow); }
 .dashboard-result-bar { stroke-linejoin: round; }
@@ -78,7 +78,7 @@
 .dashboard-activity-footer { display: flex; justify-content: flex-end; padding: 13px 0 4px; border-top: 1px solid var(--border); }
 .dashboard-activity-footer a { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding-inline: 12px; border-radius: 999px; color: var(--muted-foreground); font-size: 12px; }
 .dashboard-activity-footer a:hover { color: var(--primary); }
-.dashboard :is(.dashboard-activity-identity a, .dashboard-section-heading > a, .dashboard-activity-footer a):focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.dashboard :is(.dashboard-activity-identity a, .dashboard-section-heading > a, .dashboard-activity-footer a):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 
 @container dashboard (width < 950px) {
   .dashboard-metric { padding: 22px 19px; }

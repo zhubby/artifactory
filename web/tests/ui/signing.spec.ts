@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖控制台浏览器夹具和签名公开接口和共享 Select 交互助手。
- * [OUTPUT]: 验证侧栏签名分区、凭据导入、默认方案和制品证据。
+ * [OUTPUT]: 验证侧栏签名分区、弹窗导入凭据、默认方案和制品证据。
  * [POS]: 托管签名的用户流程验收，后端密码学另行验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -29,7 +29,7 @@ const binding = {
   available: true,
 };
 
-test("credential import submits private material once and clears the form", async ({
+test("credential import retains a failed draft and clears it after success", async ({
   page,
 }, info) => {
   await fixtureAPI(page);
@@ -37,6 +37,7 @@ test("credential import submits private material once and clears the form", asyn
     route.fulfill({ json: [] }),
   );
   let imported = false;
+  let submissions = 0;
   await page.route("**/api/v1/signing/credentials", async (route) => {
     if (route.request().method() === "POST") {
       expect(route.request().postDataJSON()).toEqual({
@@ -50,6 +51,8 @@ test("credential import submits private material once and clears the form", asyn
           purpose: "application",
         },
       });
+      if (++submissions === 1)
+        return route.fulfill({ status: 500, json: { message: "Import unavailable" } });
       imported = true;
       return route.fulfill({ json: { id: binding.credential_id } });
     }
@@ -77,7 +80,11 @@ test("credential import submits private material once and clears the form", asyn
   await expect(page).toHaveURL(tenantURL("/settings/signing"));
   await expect(page.locator('.sidebar a[href$="/settings/signing"]'))
     .toHaveAttribute("aria-current", "page");
-  const form = page.locator("form").first();
+  const add = page.getByRole("button", { name: "新增签名", exact: true });
+  const dialog = page.getByRole("dialog", { name: "新增签名", exact: true });
+  await expect(page.getByLabel("文件密码", { exact: true })).toHaveCount(0);
+  await add.click();
+  const form = dialog.locator("form");
   await form.getByLabel("凭据名称").fill("Release");
   await form.locator('input[name="file"]').setInputFiles({
     name: "release.p12",
@@ -92,11 +99,20 @@ test("credential import submits private material once and clears the form", asyn
     .fill("private-key-password");
   await form.getByLabel("密钥别名").fill("release");
   await form.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(() => submissions).toBe(1);
+  await expect(dialog.getByRole("button", { name: "保存", exact: true })).toBeEnabled();
+  await expect(form.getByLabel("文件密码", { exact: true })).toHaveValue("private-store-password");
+  await form.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(add).toBeFocused();
   await expect(page.getByText("最新版本", { exact: false })).toBeVisible();
-  await expect(page.locator('input[name="password"]')).toHaveValue("");
-  await expect(
-    page.getByText("private-store-password", { exact: true }),
-  ).toHaveCount(0);
+  await add.click();
+  await expect(dialog.getByLabel("凭据名称")).toHaveValue("");
+  await expect(dialog.getByLabel("文件密码", { exact: true })).toHaveValue("");
+  await expect(dialog.getByLabel("私钥密码", { exact: true })).toHaveValue("");
+  await expect(dialog.locator('input[name="file"]')).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
   expect(imported).toBe(true);
   await page.screenshot({
     path: info.outputPath("signing-credentials.png"),

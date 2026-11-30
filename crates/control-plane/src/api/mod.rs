@@ -153,6 +153,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/images", get(images::list))
         .route("/api/v1/image-builders", get(images::builders))
+        .route("/api/v1/image-builders/{name}", get(images::builder_detail))
         .route(
             "/api/v1/image-executions/{id}/publish",
             post(images::publish),

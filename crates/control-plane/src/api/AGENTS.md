@@ -9,7 +9,7 @@ releases.rs: 提供版本元数据、说明编辑、独立构建创建和交付�
 build_logs.rs: 提供日志静态分页与终态排空后结束的 SSE。
 emissary_updates.rs: 提供独立 Emissary 目标、手动升级、签名目录与升级策略接口。
 lifecycle.rs: 提供工作区生命周期任务接口。
-management.rs: 提供节点池增改删、精确设备筛选、设备改名和凭据接口。
+management.rs: 提供节点池增改删、节点池与节点平台筛选、设备改名和凭据接口。
 node_operations.rs: 只向当前租户管理员提供有限操作创建、分页、读取和取消。
 node_installation.rs: 配置系统设备地址，固定目标版本的可信发行，生成有界安装材料与脚本。
 projects.rs: 提供项目配置、授权原生平台与源码引用查询接口。
@@ -18,7 +18,7 @@ telemetry.rs: 提供设备与构建时序查询接口。
 tenants.rs: 提供租户、成员与项目授权接口。
 terminals.rs: 校验设备终端票据和同源 WebSocket，以关闭码区分撤权、终态和内部短断。
 
-images.rs: 提供租户镜像构建器和构建日志，仅分发已发布版本的固定标签。
+images.rs: 提供租户的 ImageBuild 目录和 Pod 详情，按发布范围分发镜像。
 
 artifact_gateway.rs: 将加密票据转换为网关内部对象 URL 与固定交付文件名。
 registry_guard.rs: 复核网关身份、仓库 JWT 与冻结租约，授权单次正式 Manifest。

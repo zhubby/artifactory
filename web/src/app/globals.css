@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Tailwind、Prism 卡片与字段材质、选择反馈和业务样式。
- * [OUTPUT]: 提供全局字体、主题映射、浮层、高光和系统动效适配。
+ * [OUTPUT]: 提供全局字体、主题映射、中性内侧焦点与系统动效适配。
  * [POS]: 由根布局加载的控制台样式入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -45,7 +45,6 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-ring: var(--ring);
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-warning: var(--warning);
@@ -62,7 +61,7 @@ button:not(:disabled), a, summary { cursor: pointer; }
 button:disabled { cursor: default; }
 a { color: inherit; text-decoration: none; }
 ::selection { background: var(--selection); }
-:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 code, pre, kbd { font-family: var(--font-mono); }
 kbd { border: 1px solid var(--border); border-radius: 3px; padding: 1px 4px; font-size: 10px; background: var(--quiet); }
 fieldset { min-inline-size: 0; }

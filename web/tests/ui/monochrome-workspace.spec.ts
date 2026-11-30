@@ -191,7 +191,7 @@ test("viewer quick navigation exposes no administrative or create-build actions"
   await page.goto(tenantURL("/projects/desktop-client"));
   await page.getByRole("button", { name: "快捷导航", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByRole("option").filter({ hasText: "新建 Release" })).toHaveCount(0);
+  await expect(page.getByRole("option").filter({ hasText: "新建版本" })).toHaveCount(0);
   await expect(page.getByRole("option").filter({ hasText: "工作空间设置" })).toHaveCount(0);
   await expect(page.getByRole("option").filter({ hasText: project.name }).first()).toBeVisible();
   await page.keyboard.press("Escape");

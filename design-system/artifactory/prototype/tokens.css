@@ -16,6 +16,7 @@
  --muted:#53627a;
  --subtle:#626f84;
  --primary:#2459e0;
+ --focus:#737373;
  --on-primary:#ffffff;
  --primary-soft:#e8efff;
  --surface:rgba(255,255,255,.94);
@@ -80,6 +81,7 @@
  --muted:#b0bfd4;
  --subtle:#9cacc4;
  --primary:#a4baff;
+ --focus:#b5b5b5;
  --on-primary:#112245;
  --primary-soft:#21375e;
  --surface:rgba(29,34,43,.96);
