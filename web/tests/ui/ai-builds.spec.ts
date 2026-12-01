@@ -160,7 +160,9 @@ for (const locale of ["zh-CN", "en"] as const) {
     await page.goto(tenantURL(`/projects/desktop-client/releases/${build.release_id}`));
     await page.getByRole("button", { name: locale === "zh-CN" ? "发起构建" : "Start build", exact: true }).click();
     const guide = page.getByRole("dialog");
-    await guide.locator('input[name="ref"]').fill("refs/heads/main");
+    const source = guide.locator('input[name="ref"]');
+    await source.fill("refs/heads/main");
+    await source.press("Enter");
     await guide.getByRole("button", { name: locale === "zh-CN" ? "继续" : "Continue", exact: true }).click();
     await guide.getByRole("radio", { name: locale === "zh-CN" ? "自定义" : "Custom", exact: true }).check();
     await guide.locator('textarea[name="goal"]').fill("Build a signed desktop release");

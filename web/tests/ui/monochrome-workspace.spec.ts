@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证快捷导航、应用分类、草稿保护与日志状态保持。
+ * [OUTPUT]: 验证快捷导航、平台多选、草稿保护与日志状态保持。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -73,7 +73,7 @@ test("quick navigation shortcuts preserve the active modal and still toggle the 
   await expect(close).toBeFocused();
 });
 
-test("native platform selection preserves each application's settings", async ({page})=>{
+test("native platform selection preserves the target instructions", async ({page})=>{
  await fixtureAPI(page);
  await page.route("**/api/v1/projects/*/build-platforms",route=>route.fulfill({json:[
    {os:"linux",arch:"amd64",device_count:1,online_count:1},
@@ -83,7 +83,9 @@ test("native platform selection preserves each application's settings", async ({
  await page.goto(tenantURL(`/projects/desktop-client/releases/${build.release_id}`));
  await page.getByRole("button",{name:"发起构建",exact:true}).click();
  const dialog=page.getByRole("dialog");
- await dialog.locator('input[name="ref"]').fill("refs/heads/main");
+ const source = dialog.locator('input[name="ref"]');
+ await source.fill("refs/heads/main");
+ await source.press("Enter");
  await dialog.getByRole("button",{name:"继续",exact:true}).click();
  await dialog.getByRole("radio",{name:"构建并收集产物",exact:true}).check();
  await dialog.getByRole("button",{name:"继续",exact:true}).click();
@@ -92,15 +94,13 @@ test("native platform selection preserves each application's settings", async ({
  const macIntel = target.getByRole("checkbox", { name: "macOS · Intel x64", exact: true });
  await macArm.check();
  await target.getByRole("checkbox", { name: "Linux · x64", exact: true }).uncheck();
- await target.getByText("高级目标设置",{exact:true}).click();
- await target.getByRole("textbox", { name: "应用平台", exact: true }).fill("ios");
+ const advanced = target.getByRole("textbox", { name: "高级目标设置", exact: true });
+ const instructions = "保留原生调试符号。";
+ await advanced.fill(instructions);
  await macIntel.check();
  await expect(macArm).toBeChecked();
  await expect(macIntel).toBeChecked();
- const app = (name: string) => target.getByRole("group", { name, exact: true })
-   .getByRole("textbox", { name: "应用平台", exact: true });
- await expect(app("macOS · ARM64")).toHaveValue("ios");
- await expect(app("macOS · Intel x64")).toHaveValue("macos");
+ await expect(advanced).toHaveValue(instructions);
 });
 
 test("detail tabs and preferences preserve the live subscription and the log position", async ({ page }) => {

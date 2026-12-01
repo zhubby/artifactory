@@ -1,23 +1,70 @@
 /**
  * [INPUT]: 依赖全局语义变量与 Combobox 的选项状态。
- * [OUTPUT]: 提供建议浮层、候选玻璃选择与加载骨架样式。
- * [POS]: 可编辑建议入口的局部样式，不改变共享输入合同。
+ * [OUTPUT]: 提供类别筛选、引用浮层和加载骨架样式。
+ * [POS]: 固定候选行高，保持长引用和手动确认行在浮层宽度内。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .root { position: relative; min-width: 0; }
-.input { padding-right: 32px; }
-.chevron { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); color: var(--muted-foreground); pointer-events: none; }
-.popup { position: fixed; z-index: 90; overflow-y: auto; overscroll-behavior: contain; pointer-events: auto; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--foreground); box-shadow: var(--shadow); }
-.option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px; padding: 8px; border: 0; border-radius: 10px; text-align: left; font-size: 12px; cursor: pointer; transition: background-color var(--motion-fast),box-shadow var(--motion-normal); }
+.root .input { padding-inline: 34px 32px; }
+.search, .chevron { position: absolute; z-index: 1; top: 50%; transform: translateY(-50%); color: var(--muted-foreground); pointer-events: none; }
+.search { inset-inline-start: 11px; }
+.chevron { inset-inline-end: 10px; }
+.filters { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.filters button {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  cursor: pointer;
+}
+.filters button:hover { background: var(--secondary); }
+.filters button[aria-pressed="true"] { border-color: var(--border); background: var(--secondary); color: var(--foreground); }
+.filters button:focus-visible { outline: 1px solid var(--muted-foreground); outline-offset: 1px; }
+.popup {
+  position: fixed;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow);
+}
+.list { display: flex; flex-direction: column; min-height: 0; }
+.viewport { min-height: 0; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; }
+.track { position: relative; }
+.window { position: absolute; inset-inline: 0; }
+.option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding-inline: 8px;
+  border: 0;
+  border-radius: 6px;
+  text-align: start;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color var(--motion-fast), box-shadow var(--motion-normal);
+}
 .option:hover, .option[data-active="true"] { background: var(--secondary); box-shadow: inset 0 1px 1px var(--glass-inset); }
 .option[aria-selected="true"] { background: radial-gradient(ellipse at 20% 0%,var(--glass-reflection),transparent 70%),linear-gradient(150deg,color-mix(in srgb,var(--glass-top) 70%,var(--primary-soft)),color-mix(in srgb,var(--glass-bottom) 60%,var(--primary-soft))); box-shadow: inset 0 1px 1px var(--glass-inset),inset 0 -1px 1px var(--glass-prism); }
 .option[data-active="true"] { box-shadow: inset 0 1px 1px var(--glass-inset),inset 0 -1px 1px var(--glass-prism),0 3px 9px -7px var(--glass-contact); }
-.option > svg { flex-shrink: 0; }
-.copy { display: grid; min-width: 0; gap: 3px; }
-.copy > span { font-weight: 500; overflow-wrap: anywhere; }
-.copy > code { color: var(--muted-foreground); font-size: 10px; overflow-wrap: anywhere; }
-.message { padding: 10px 8px; color: var(--muted-foreground); font-size: 12px; line-height: 1.7; }
-.loading { display: grid; gap: 12px; padding: 14px 8px; }
+.option svg { flex-shrink: 0; }
+.copy { display: flex; flex: 1; align-items: center; min-width: 0; gap: 8px; font-weight: 500; }
+.copy > span, .draft { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kind { flex-shrink: 0; color: var(--muted-foreground); font-size: 11px; }
+.manual { flex-shrink: 0; padding-top: 2px; border-top: 1px solid var(--border); }
+.manual .option { justify-content: space-between; }
+.manual .kind { color: var(--foreground); font-weight: 600; }
+.draft { color: var(--muted-foreground); font-family: var(--font-mono), monospace; }
+.message { overflow: auto; padding: 6px 8px; color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
+.loading { display: grid; gap: 8px; overflow: hidden; padding: 8px; }
 .skeleton { display: block; width: 70%; height: 10px; border-radius: 3px; background: var(--secondary); animation: pulse 1.6s ease-in-out infinite; }
 .skeleton:last-child { width: 46%; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
@@ -26,4 +73,13 @@
 :global(:is([data-transparency=reduce],[data-contrast=more])) .option[aria-selected=true] { background: var(--primary-soft); box-shadow: none; }
 @media (prefers-reduced-motion:reduce) { .option { transition: none; } }
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more) { .option[aria-selected=true] { background: var(--primary-soft); box-shadow: none; } }
-@media (forced-colors:active) { .option[aria-selected=true],.option[data-active=true] { background: Highlight; color: HighlightText; box-shadow: none; outline-color: Highlight; forced-color-adjust: none; } }
+@media (forced-colors:active) {
+  .option[aria-selected=true], .option[data-active=true], .filters button[aria-pressed=true] {
+    background: Highlight;
+    color: HighlightText;
+    box-shadow: none;
+    outline-color: Highlight;
+    forced-color-adjust: none;
+  }
+  .option:where([aria-selected=true], [data-active=true]) :is(.kind, .draft) { color: HighlightText; }
+}

@@ -27,7 +27,7 @@ prism-notifications.css: 通知功能玻璃、消息列表与账户订阅的 Pri
 prism-projects.css: 项目双视图、仓库副标题截断与资源和交付目录共用的筛选栏。
 prism-settings.css: 定义设置与账户的阅读面、模型和升级历史列宽、成员与凭据行布局。
 prism-workspace.css: 悬浮侧栏、顶栏面包屑焦点、手机44px工具与账户布局。
-wizard.css: 定义构建和项目接入的步骤导航、固定操作与确认摘要。
+wizard.css: 定义构建和项目接入的步骤导航、固定操作、目标分组间距与确认摘要。
 workspace.css: 定义共享顶栏、侧栏骨架、设置正文宽度与个人设置弹窗高度。
 
 notification-center.css: 定义顶栏未读数、名称旁星标、单行筛选和通知抽屉。

@@ -13,8 +13,8 @@ build-plan-target.tsx: 结构化呈现原生顺序步骤与 OCI 参数，按计�
 planning-conversations.tsx: 搜索已加载审计动作并筛选异常。单行动作名称与摘要关联完整证据。
 planning-audit-content.tsx: 安全渲染任务上下文、正文、源码和日志，区分证据类型并复制当前原文。
 build-table.tsx: 以可键盘滚动的表格展示构建归属、源码、目标和状态，提供具名详情入口。
-build-wizard.tsx: 在源码步骤显示仓库引用读取状态。确认时将自然语言补充要求写入规划目标。
-build-target-picker.tsx: 展开勾选的原生平台为独立执行目标，按设备授权过滤可选项。高级设置使用文本输入。
+build-wizard.tsx: 确认仓库引用后推进向导，预览并合并各目标及全局的自然语言要求。
+build-target-picker.tsx: 按设备授权生成独立原生目标。每个目标单独选择制品格式，同一卡片共用自然语言要求。
 common.tsx: 提供内容骨架、标题动作和共享状态图标。制品表区分验签与公证。
 command-palette.tsx: 搜索当前范围导航。关闭后将焦点交给版本创建弹窗。
 projects-workspace.tsx: 展示可筛选的项目双视图，并从页面标题打开项目接入向导。

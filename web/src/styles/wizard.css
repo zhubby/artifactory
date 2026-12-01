@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖主题变量、四步构建弹窗和目标卡片类名。
- * [OUTPUT]: 提供固定导航、仓库读取反馈、平台禁选和确认摘要。
+ * [OUTPUT]: 提供固定导航、仓库读取反馈、目标分组间距和确认摘要。
  * [POS]: 构建和项目接入向导的响应式布局，正文在弹窗内滚动。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -36,7 +36,7 @@
 .wizard-choice[data-selected="true"] { border-color: var(--foreground); background: var(--quiet); }
 .wizard-choice:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
 .wizard-choice-detail { display: block; margin-top: 4px; font-size: 11px; color: var(--muted-foreground); line-height: 1.6; }
-.guide-target { padding: 20px; border: 1px solid var(--border); border-radius: 6px; }
+.guide-target { display: grid; gap: 20px; min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: 6px; }
 .guide-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .guide-actions button { min-height: 44px; }
 .wizard-review > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--border); }
@@ -51,7 +51,7 @@
   .wizard-steps li { gap: 5px; font-size: 11px; }
   .guide-options { grid-template-columns: minmax(0, 1fr); }
   .guide-platforms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .guide-target { padding: 14px; }
+  .guide-target { gap: 16px; padding: 14px; }
   .wizard-review > div { grid-template-columns: minmax(0, 1fr); gap: 6px 12px; }
   .wizard-review dd { grid-template-columns: minmax(0, 1fr) 44px; }
   .wizard-review button { min-width: 44px; min-height: 44px; }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实构建引导、Release 轮询与构建接口夹具。
- * [OUTPUT]: 验证四步草稿、放弃确认、最终创建、多目标、主题与无障碍。
+ * [OUTPUT]: 验证四步草稿、放弃确认、多目标自然语言要求和最终提交。
  * [POS]: Release 内分步弹窗的行为验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,7 +23,7 @@ test("four guided steps preserve answers and create a build only after confirmat
   await expect(dialog.locator('input[name="ref"]')).toHaveValue("");
   await expect(dialog.getByRole("button",{name:"继续",exact:true})).toBeDisabled();
   await dialog.locator('input[name="ref"]').fill("refs/tags/v1.2.0");
-  await page.keyboard.press("Escape");
+  await dialog.locator('input[name="ref"]').press("Enter");
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await expect(dialog.getByRole("heading",{name:"这次构建要完成什么？",exact:true})).toBeFocused();
   await expect(dialog.getByRole("radio")).toHaveCount(2);
@@ -40,7 +40,7 @@ test("four guided steps preserve answers and create a build only after confirmat
   await dialog.getByRole("button",{name:"修改源码",exact:true}).click();
   await expect(dialog.locator('input[name="ref"]')).toHaveValue("refs/tags/v1.2.0");
   await dialog.locator('input[name="ref"]').fill("refs/heads/release/v1");
-  await page.keyboard.press("Escape");
+  await dialog.locator('input[name="ref"]').press("Enter");
   await dialog.getByRole("button",{name:"保存并返回确认",exact:true}).click();
   await expect(dialog.getByText("refs/heads/release/v1",{exact:true})).toBeVisible();
   await dialog.getByRole("button",{name:"确认发起构建",exact:true}).click();
@@ -72,11 +72,12 @@ test("validation stays on the current question and checks UTF8 byte limits",asyn
   const source=dialog.locator('input[name="ref"]');
   await source.fill("   ");
   await expect(dialog.getByRole("button",{name:"继续",exact:true})).toBeDisabled();
-  await source.fill("-invalid");await page.keyboard.press("Escape");
-  await dialog.getByRole("button",{name:"继续",exact:true}).click();
-  await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("源码引用");
+  await source.fill("-invalid");await source.press("Enter");
+  await expect(dialog.getByRole("button",{name:"继续",exact:true})).toBeDisabled();
+  await expect(source).toHaveAttribute("aria-invalid","true");
+  await expect(source).toHaveAccessibleDescription(/源码引用/);
   await expect(dialog.getByRole("heading",{name:"要构建哪份源码？",exact:true})).toBeVisible();
-  await source.fill("refs/heads/main");await page.keyboard.press("Escape");
+  await source.fill("refs/heads/main");await source.press("Enter");
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await dialog.getByRole("radio",{name:"自定义",exact:true}).check();
   await dialog.locator('textarea[name="goal"]').fill("汉".repeat(5400));
@@ -86,7 +87,7 @@ test("validation stays on the current question and checks UTF8 byte limits",asyn
   expect(events.writes).toEqual([]);
 });
 
-test("target cards preserve custom keys and support native and image deliveries together",async({page})=>{
+test("mixed target cards preserve their own instructions through review and submit",async({page})=>{
   await fixtureAPI(page);const writes:unknown[]=[];
   await page.route(`**/api/v1/releases/${release.id}/builds`,async route=>{
     if(route.request().method()==="POST"){writes.push(route.request().postDataJSON());return route.fulfill({json:build});}
@@ -95,20 +96,37 @@ test("target cards preserve custom keys and support native and image deliveries 
   const dialog=await review(page);
   await dialog.getByRole("button",{name:"修改交付目标",exact:true}).click();
   const first=dialog.getByRole("region",{name:"目标 1",exact:true});
-  await first.getByText("高级目标设置",{exact:true}).click();
+  const nativeInstructions = "保留调试符号。\n归档文档和许可证。";
+  const nativeInput = first.getByRole("textbox", { name: "高级目标设置", exact: true });
+  await nativeInput.fill(nativeInstructions);
   await first.getByRole("checkbox",{name:"macOS · ARM64",exact:true}).check();
-  const macKey=first.getByRole("group",{name:"macOS · ARM64",exact:true}).getByRole("textbox",{name:"目标键",exact:true});
-  await macKey.fill("desktop-app");
-  await expect(macKey).toHaveValue("desktop-app");
+  await expect(nativeInput).toHaveValue(nativeInstructions);
   await dialog.getByRole("button",{name:"添加目标",exact:true}).click();
   const second=dialog.getByRole("region",{name:"目标 2",exact:true});
   await second.getByRole("radio",{name:/^OCI 镜像/}).check();
   await second.getByRole("checkbox",{name:"linux/arm64",exact:true}).uncheck();
+  const imageInstructions = "镜像内仅保留运行时依赖。";
+  const imageInput = second.getByRole("textbox", { name: "高级目标设置", exact: true });
+  await imageInput.fill(imageInstructions);
+  await dialog.getByRole("button",{name:"保存并返回确认",exact:true}).click();
+  await expect(dialog.getByText("保留调试符号。 归档文档和许可证。", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(imageInstructions, { exact: true })).toBeVisible();
+  await dialog.getByRole("button",{name:"修改交付目标",exact:true}).click();
+  await expect(nativeInput).toHaveValue(nativeInstructions);
+  await expect(imageInput).toHaveValue(imageInstructions);
   await dialog.getByRole("button",{name:"保存并返回确认",exact:true}).click();
   await dialog.getByRole("button",{name:"确认发起构建",exact:true}).click();
   await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   expect(writes).toHaveLength(1);
-  expect(writes[0]).toMatchObject({targets:["linux-amd64","desktop-app","image"],target_requirements:[{kind:"native",key:"linux-amd64",os:"linux",arch:"amd64"},{kind:"native",key:"desktop-app",os:"darwin",arch:"arm64"},{kind:"image",key:"image",platforms:["linux/amd64"]}]});
+  expect(writes[0]).toMatchObject({
+    goal: `构建本项目，并收集所选平台的可分发产物。\n\n高级目标要求\nlinux-amd64, darwin-arm64\n${nativeInstructions}\n\nimage\n${imageInstructions}`,
+    targets: ["linux-amd64", "darwin-arm64", "image"],
+    target_requirements: [
+      { kind: "native", key: "linux-amd64", os: "linux", arch: "amd64" },
+      { kind: "native", key: "darwin-arm64", os: "darwin", arch: "arm64" },
+      { kind: "image", key: "image", platforms: ["linux/amd64"] },
+    ],
+  });
 });
 
 test("pending confirmation blocks dismissal and failed requests preserve the draft for retry",async({page})=>{

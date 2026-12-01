@@ -1,17 +1,17 @@
 /**
  * [INPUT]: 依赖项目引用、授权设备平台、目标卡片、构建接口和共享弹窗。
- * [OUTPUT]: 提供四步构建引导、仓库读取反馈和自然语言补充要求。
+ * [OUTPUT]: 提供四步构建引导、引用确认和按目标汇总的自然语言要求。
  * [POS]: Release 内构建入口；只读版本，独立保存本次源码、要求和目标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Pencil, Play } from "lucide-react";
 import { ErrorBox, Field, Status } from "@/components/common";
 import { BuildTargetPicker, defaultTargetChoice, initialTarget, targetsForChoices, type TargetChoice } from "@/components/build-target-picker";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
-import { Combobox } from "@/components/ui/combobox";
+import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { Modal, ModalClose } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/input";
 import { mutation } from "@/lib/api";
@@ -28,11 +28,14 @@ type Step=0|1|2|3;
 const stepNames=["source","goal","targets","review"] as const;
 const questions=["wizard.sourceQuestion","wizard.goalQuestion","buildGuide.targetsQuestion","wizard.reviewQuestion"] as const;
 const bytes=(value:string)=>new TextEncoder().encode(value).length;
+const validSource = (value: string) =>
+  !!value && value === value.trim() && bytes(value) <= 255 && !value.startsWith("-") && !/[\0\r\n]/.test(value);
 
 export function BuildWizard({release,project,onClose,canBuild=true}:{release:Release;project:Project;onClose:()=>void;canBuild?:boolean}) {
   const {t}=useUI();
   const router=useRouter();
   const formID=useId();
+  const sourceID=useId();
   const question=useRef<HTMLHeadingElement>(null);
   const busy=useRef(false);
   const refs=useRepositoryRefs(project.id);
@@ -42,6 +45,13 @@ export function BuildWizard({release,project,onClose,canBuild=true}:{release:Rel
   const [step,setStep]=useState<Step>(0);
   const [returnToReview,setReturnToReview]=useState(false);
   const [source,setSource]=useState("");
+  const [sourceDraft,setSourceDraft]=useState("");
+  const draftValid = validSource(sourceDraft);
+  const draftInvalid = !!sourceDraft && !draftValid;
+  const sourceOptions = useMemo<ComboboxOption[]>(() => refs.data ? [
+    ...refs.data.branches.map(ref => ({ value: ref.ref, label: ref.name, kind: "branch" as const })),
+    ...refs.data.tags.map(ref => ({ value: ref.ref, label: ref.name, kind: "tag" as const })),
+  ] : [], [refs.data]);
   const [choices,setChoices]=useState<TargetChoice[]>([initialTarget]);
   const [customGoal,setCustomGoal]=useState("");
   const [goalTemplate,setGoalTemplate]=useState<""|"Build"|"Custom">("");
@@ -54,7 +64,16 @@ export function BuildWizard({release,project,onClose,canBuild=true}:{release:Rel
   const targets=targetsForChoices(choices);
   const goal=goalTemplate==="Build"?t("wizard.goalBuildText"):customGoal;
   const instructions=additionalInstructions.trim();
-  const fullGoal=instructions?[goal.trim(),t("buildGuide.additionalHeading")+"\n"+instructions].join("\n\n"):goal;
+  const targetInstructions = choices.filter(choice => choice.instructions.trim()).map(choice => ({
+    id: choice.id,
+    keys: targetsForChoices([choice]).map(target => target.key).join(", "),
+    text: choice.instructions.trim(),
+  }));
+  const targetInstructionsText = targetInstructions.map(({ keys, text }) => `${keys}\n${text}`).join("\n\n");
+  const goalWithTargets = targetInstructionsText
+    ? `${goal.trim()}\n\n${t("buildGuide.targetRequirementsHeading")}\n${targetInstructionsText}`
+    : goal;
+  const fullGoal = instructions ? [goalWithTargets.trim(), `${t("buildGuide.additionalHeading")}\n${instructions}`].join("\n\n") : goalWithTargets;
 
   useEffect(()=>{
     if(!platforms.data||defaultApplied.current||targetsTouched.current)return;
@@ -67,13 +86,14 @@ export function BuildWizard({release,project,onClose,canBuild=true}:{release:Rel
   },[step]);
 
   function valid(current:Step) {
-    if(current===0&&(!source.trim()||source!==source.trim()||bytes(source)>255||source.startsWith("-")||/[\0\r\n]/.test(source)))throw new LocalizedError("wizard.invalidRef");
+    if(current===0&&!validSource(source))throw new LocalizedError("wizard.invalidRef");
     if(current===1&&(!goal.trim()||bytes(goal)>16000))throw new LocalizedError("wizard.invalidGoal");
     if(current===2&&(choices.some(choice=>choice.kind==="native"&&!choice.targets.length)||!validBuildTargets(targets)))throw new LocalizedError("releaseFlow.invalidTargets");
     if(current===2&&targets.some(target=>target.kind==="native")){
       if(!platforms.data)throw new LocalizedError(platforms.loading?"buildGuide.devicesLoading":"buildGuide.devicesLoadFailed");
       if(!targetsHaveDevices(targets,platforms.data))throw new LocalizedError("buildGuide.devicesInvalid");
     }
+    if(current===2&&bytes(goalWithTargets)>16000)throw new LocalizedError("buildGuide.instructionsTooLong");
     if(current===3&&bytes(fullGoal)>16000)throw new LocalizedError("buildGuide.instructionsTooLong");
   }
   function advance(){
@@ -111,7 +131,7 @@ export function BuildWizard({release,project,onClose,canBuild=true}:{release:Rel
       }}><ArrowLeft aria-hidden="true" />{t("wizard.back")}</Button>
     )}
     <span className="text-xs text-muted-foreground">{t("wizard.progress",{current:step+1,total:4})}</span>
-    <Button type="submit" form={formID} disabled={pending||(step===0&&!source.trim())||(step===3&&!available)}>{pending?t("common.processing"):t(step===3?"buildGuide.confirm":returnToReview?"buildGuide.returnToReview":"wizard.continue")}{step===3?<Play />:<ArrowRight />}</Button>
+    <Button type="submit" form={formID} disabled={pending||(step===0&&!validSource(source))||(step===3&&!available)}>{pending?t("common.processing"):t(step===3?"buildGuide.confirm":returnToReview?"buildGuide.returnToReview":"wizard.continue")}{step===3?<Play />:<ArrowRight />}</Button>
   </div>;
   return <Modal open onOpenChange={open=>{if(!open)onClose();}} dismissible={!pending} initialFocus={question} size="wide" title={t("builds.start")} description={t("wizard.description")} footer={footer} navigation={
     <div className="guide-navigation"><div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"><strong>{project.name}</strong><span className="text-muted-foreground">Release {release.version}</span></div>
@@ -126,13 +146,22 @@ export function BuildWizard({release,project,onClose,canBuild=true}:{release:Rel
       <p className="mb-6 mt-3 text-sm leading-6 text-muted-foreground">{t(["releaseFlow.sourceHint","wizard.goalInputHint","buildGuide.targetsHint","wizard.reviewHint"][step])}</p>
       <fieldset disabled={pending} className="min-w-0 border-0 p-0">
       {step===0 && <>
-        <Field label={t("releaseFlow.source")}>
-          <Combobox aria-label={t("releaseFlow.source")} name="ref" value={source} required maxLength={255}
-            onValueChange={value=>{setSource(value);setDirty(true);}}
-            options={[...(refs.data?.branches||[]),...(refs.data?.tags||[])].map(ref=>({value:ref.ref,label:ref.name}))}
-            loading={refs.loading} error={!!refs.error} emptyLabel={t("wizard.noRefs")}
-            loadingLabel={t("common.loading")} errorLabel={t("common.requestFailed")} placeholder={t("buildGuide.sourcePlaceholder")} />
-        </Field>
+        <div className="grid min-w-0 gap-2">
+          <label htmlFor={sourceID} className="text-sm font-medium">{t("releaseFlow.source")}</label>
+          <Combobox id={sourceID} aria-label={t("releaseFlow.source")} name="ref" value={source} draft={sourceDraft} maxLength={255} required
+            aria-invalid={draftInvalid || undefined} aria-describedby={draftInvalid ? `${sourceID}-error` : undefined}
+            onDraftChange={value=>{setSourceDraft(value);setSource("");setDirty(true);}}
+            onValueChange={value=>{setSource(value);setSourceDraft(value);setDirty(true);setError(undefined);}}
+            options={sourceOptions} defaultRef={refs.data?.default_ref} canUseDraft={draftValid}
+            loading={refs.loading} error={!!refs.error} placeholder={t("wizard.searchRefs")}
+            labels={{
+              all: t("buildGuide.allRefs"), branch: t("wizard.branch"), tag: t("wizard.tag"),
+              category: t("wizard.sourceCategory"), defaultBranch: t("wizard.defaultBranch"),
+              useDraft: t("buildGuide.useRef"), empty: t("wizard.noRefs"),
+              loading: t("buildGuide.refsLoading"), error: t("common.requestFailed"),
+            }} />
+          {draftInvalid && <p id={`${sourceID}-error`} className="text-xs text-destructive">{t("wizard.invalidRef")}</p>}
+        </div>
         <div role="status">
           {refs.loading && <div className="guide-refs-loading">
             <span aria-hidden="true"><Status value="running" label={t("buildGuide.refsLoading")} /></span>
@@ -156,7 +185,8 @@ export function BuildWizard({release,project,onClose,canBuild=true}:{release:Rel
         {(platforms.loading||platforms.error||platforms.data?.length===0)&&<div className="notice mb-4" role="status">{t(platforms.loading?"buildGuide.devicesLoading":platforms.error?"buildGuide.devicesLoadFailed":"buildGuide.devicesEmpty")}
           {platforms.error&&<Button type="button" variant="ghost" className="ml-2" onClick={platforms.reload}>{t("common.retry")}</Button>}
         </div>}
-        <BuildTargetPicker choices={choices} platforms={platforms.data} onChange={value=>{targetsTouched.current=true;setChoices(value);setDirty(true);}} />
+        <BuildTargetPicker choices={choices} platforms={platforms.data} managedMacSigning={!!project.signing_defaults?.macos}
+          onChange={value=>{targetsTouched.current=true;setChoices(value);setDirty(true);}} />
       </>}
       {step===3&&<>
         <dl className="wizard-review">
@@ -165,7 +195,18 @@ export function BuildWizard({release,project,onClose,canBuild=true}:{release:Rel
             {label:t("releaseFlow.source"),value:source,edit:"wizard.editSource",step:0 as Step},
             {label:t("releaseFlow.buildGoal"),value:goal,edit:"buildGuide.editGoal",step:1 as Step},
             {label:t("releaseFlow.targets"),value:buildTargetSummary({selected_targets:targets.map(target=>target.key),target_requirements:targets}),edit:"buildGuide.editTargets",step:2 as Step},
-          ].map(item=><div key={item.step}><dt>{item.label}</dt><dd><span>{item.value}</span><Button type="button" size="icon" variant="ghost" aria-label={t(item.edit)} onClick={()=>edit(item.step)}><Pencil /></Button></dd></div>)}
+          ].map(item=><div key={item.step}><dt>{item.label}</dt><dd>
+            <div>
+              <span>{item.value}</span>
+              {item.step===2&&targetInstructions.length>0&&<ul className="mt-3 space-y-3">
+                {targetInstructions.map(({id,keys,text})=><li key={id}>
+                  <span className="text-xs font-medium text-muted-foreground">{keys}</span>
+                  <p>{text}</p>
+                </li>)}
+              </ul>}
+            </div>
+            <Button type="button" size="icon" variant="ghost" aria-label={t(item.edit)} onClick={()=>edit(item.step)}><Pencil /></Button>
+          </dd></div>)}
         </dl>
         <details className="wizard-advanced mt-5" open={showInstructions} onToggle={event=>setShowInstructions(event.currentTarget.open)}>
           <summary>{t("wizard.advanced")}</summary>

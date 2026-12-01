@@ -4,14 +4,14 @@
 ai-builds.spec.ts: 验证应用与宿主分类、规划、具名消息、澄清和切回审计标签的终态补读。
 accessibility.spec.ts: 验证租户卡片、业务页面与覆盖面板的 WCAG 自动检查。
 browser-audit.spec.ts: 验证侧栏设置草稿保护与退出重试。
-build-source-edge.spec.ts: 验证引用读取动效、手动输入、失败重试、窄屏建议布局与键盘选择。
+build-source-edge.spec.ts: 验证万级引用搜索与虚拟滚动、键盘定位、显式确认和读取重试。
 build-history.spec.ts: 验证显式执行标签的终态静态日志、分页锚点、尾部事件与发布状态轮询。
 build-detail-design.spec.ts: 验证当前计划身份、历史选择轮询、执行归属、澄清草稿、日志标签生命周期与双语主题响应式无障碍。
 build-execution-states.spec.ts: 验证无设备尝试的镜像执行、混合目标切换和无任务、无计划的终态说明。
 build-process.spec.ts: 验证本代 ready、started 门槛，旧代隔离、源码失败和双语主题可读性。
-build-guide.spec.ts: 验证源码引用、构建要求、混合目标、整行目标按钮、放弃草稿和失败重试。
-build-device-targets.spec.ts: 验证授权运行平台多选、高级文本字段和设备读取重试。
-build-wizard.spec.ts: 验证版本弹窗与草稿确认、严格 SemVer、独立构建要求、发布重试和权限。
+build-guide.spec.ts: 验证源码引用、混合目标要求、草稿保留、整行目标按钮和失败重试。
+build-device-targets.spec.ts: 验证授权平台多选、桌面和移动格式、自然语言输入与读取重试。
+build-wizard.spec.ts: 验证版本草稿、严格 SemVer、目标与全局要求的组合提交、发布重试和权限。
 console-visual.spec.ts: 验证多语言概览、独立项目目录、侧栏设置与个人设置布局。
 dashboard.spec.ts: 验证聚合、范围、请求隔离、等宽图表、空态、孤立样本及双语主题无障碍。
 emissary-ota.spec.ts: 验证 Emissary 横向标签与键盘切换、目标版本、手动升级提示、历史空态和权限。
@@ -27,7 +27,7 @@ lifecycle-controls.spec.ts: 验证 HTTP 操作入口、幂等键、隐藏操作�
 loading-progress.spec.ts: 验证前台并发结束、失败释放、租户解析取消、轮询静默与未保存导航保护。
 loading-motion.spec.ts: 采样骨架与进度条动画帧，验证系统减少动态效果、快速请求防闪及 SSE 静默。
 images.spec.ts: 验证正式镜像分发、候选只读、凭据空态与完整引用、秘密清空、刷新草稿和增量日志阅读。
-monochrome-workspace.spec.ts: 验证快捷导航、应用分类、草稿保护与日志状态。
+monochrome-workspace.spec.ts: 验证快捷导航、平台切换时保留目标要求、草稿保护与日志状态。
 model-compatibility.spec.ts: 验证任意模型名、兼容配置回显、协议切换与密钥留空保存。
 planning-feedback.spec.ts: 验证实时与已确认统计、终态优先、旧审计身份和镜像确认说明。
 planning-audit.spec.ts: 验证审计按需加载、工具关联、已加载搜索与异常筛选、复制失败反馈、手机焦点跳转、分页和阅读状态。

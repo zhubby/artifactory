@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖独立 Release 说明、Build 目标、源码夹具和共享下拉。
- * [OUTPUT]: 验证版本创建、构建要求与单构建交付。
+ * [OUTPUT]: 验证版本创建、目标与全局构建要求的提交及单构建交付。
  * [POS]: Release 与 Build 职责边界的浏览器回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,7 +10,7 @@ import { compareReleaseVersions, isReleaseVersion } from "../../src/lib/releases
 import { validBuildTargets } from "../../src/lib/build-targets";
 import type { Release } from "../../src/lib/types";
 const path = `/projects/${project.slug}/releases/${release.id}`;
-const defaultTargets = [{kind:"native",key:"linux-amd64",os:"linux",arch:"amd64",application_platform:"linux",artifact_key:"app",format_suffix:".tar.gz"}];
+const defaultTargets = [{kind:"native",key:"linux-amd64",os:"linux",arch:"amd64",application_platform:"linux",artifact_key:"app"}];
 
 test("strict SemVer rejects normalization and orders prerelease identifiers numerically", () => {
   for (const version of ["1.2.0","1.2.0-rc.1","0.0.0","1.0.0-0","1.0.0-01a"]) expect(isReleaseVersion(version),version).toBe(true);
@@ -106,13 +106,13 @@ test("a build submits its own tag, targets and natural-language requirements",as
   const dialog=page.getByRole("dialog");
   await expect(dialog.locator('textarea[name="goal"]')).toHaveCount(0);
   await dialog.locator('input[name="ref"]').fill("refs/tags/v1.2.0");
-  await page.keyboard.press("Escape");
+  await dialog.locator('input[name="ref"]').press("Enter");
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await dialog.getByRole("radio",{name:"自定义",exact:true}).check();
   await dialog.locator('textarea[name="goal"]').fill("Build from the selected tag");
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
-  await dialog.getByText("高级目标设置",{exact:true}).click();
-  await dialog.getByRole("textbox",{name:"目标键",exact:true}).fill("linux-production");
+  const targetInstructions = "保留调试符号并生成压缩包。";
+  await dialog.getByRole("textbox",{name:"高级目标设置",exact:true}).fill(targetInstructions);
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await dialog.getByText("高级参数（可选）",{exact:true}).click();
   const instructions = "使用生产配置构建。\n只收集最终发布文件。";
@@ -121,9 +121,9 @@ test("a build submits its own tag, targets and natural-language requirements",as
   await expect(page).toHaveURL(tenantURL(`${path}/builds/${build.number}`));
   expect(writes).toEqual([{
     ref: "refs/tags/v1.2.0",
-    goal: `Build from the selected tag\n\n补充要求\n${instructions}`,
-    targets: ["linux-production"],
-    target_requirements: defaultTargets.map(target => ({ ...target, key: "linux-production" })),
+    goal: `Build from the selected tag\n\n高级目标要求\nlinux-amd64\n${targetInstructions}\n\n补充要求\n${instructions}`,
+    targets: ["linux-amd64"],
+    target_requirements: defaultTargets,
     parameters: {},
   }]);
   expect(events.writes).toEqual([]);
@@ -252,6 +252,7 @@ test("each build chooses its own source and target contract", async ({ page }) =
   await page.getByRole("button", { name: "发起构建", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.locator('input[name="ref"]').fill("refs/heads/main");
+  await dialog.locator('input[name="ref"]').press("Enter");
   await dialog.getByRole("button", { name: "继续", exact: true }).click();
   await dialog.getByRole("radio", { name: "自定义", exact: true }).check();
   await expect(dialog.locator('textarea[name="goal"]')).toHaveAttribute("required", "");

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖源码引用查询和构建自定义建议列表。
- * [OUTPUT]: 验证引用读取反馈、空值门控、显式选择、建议布局和键盘交互。
+ * [OUTPUT]: 验证万级引用搜索、有限渲染、显式确认和异步读取。
  * [POS]: 构建独立源码入口的交互回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,14 +13,19 @@ async function openWizard(page: Page) {
 }
 const sourceInput = (page: Page) => page.locator('input[name="ref"]');
 
-test("all repository refs remain available in a searchable custom suggestion list", async ({ page }, testInfo) => {
+test("10,000 repository refs stay searchable with a bounded list of rendered options", async ({ page }, testInfo) => {
   const events = await fixtureAPI(page);
-  const branches = Array.from({ length: 125 }, (_, index) => ({
+  const branches = Array.from({ length: 9997 }, (_, index) => ({
     name: `topic/${index}`, ref: `refs/heads/topic/${index}`, oid: "a".repeat(40),
   }));
-  await page.route("**/api/v1/projects/project-main/refs", route => route.fulfill({
-    json: { default_ref: "refs/heads/topic/124", branches, tags: [] },
+  const tags = ["topic/9996", "topic/9996-final", "stable/topic/9996"].map(name => ({
+    name, ref: `refs/tags/${name}`, oid: "b".repeat(40),
   }));
+  let reads = 0;
+  await page.route("**/api/v1/projects/project-main/refs", route => {
+    reads += 1;
+    return route.fulfill({ json: { default_ref: "refs/heads/topic/8450", branches, tags } });
+  });
   await openWizard(page);
   const source = sourceInput(page);
   const next = page.getByRole("button", { name: "继续", exact: true });
@@ -30,11 +35,59 @@ test("all repository refs remain available in a searchable custom suggestion lis
   await expect(source).toHaveAttribute("role", "combobox");
   await source.click();
   const list = page.getByRole("listbox");
-  await expect(list.getByRole("option")).toHaveCount(125);
+  const options = list.getByRole("option");
+  await expect(options.first()).toHaveText("topic/8450默认分支");
+  await expect(options.first()).toHaveAttribute("aria-setsize", "10000");
+  expect(await options.count()).toBeLessThanOrEqual(13);
   await expect(source).toHaveValue("");
   await expect(next).toBeDisabled();
-  await source.fill("TOPIC/12");
-  await expect(list.getByRole("option")).toHaveCount(6);
+  // 用滚轮或触摸滑动浏览，再用键盘定位至最后一项。
+  if (testInfo.project.name === "mobile") {
+    const bounds = (await list.boundingBox())!;
+    const client = await page.context().newCDPSession(page);
+    const x = Math.round(bounds.x + bounds.width / 2);
+    const y = Math.round(bounds.y + bounds.height - 20);
+    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (const distance of [40, 85, 135, 185]) {
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchMove", touchPoints: [{ x, y: y - distance }],
+      });
+    }
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await client.detach();
+  } else {
+    await options.first().hover();
+    await page.mouse.wheel(0, 5000);
+  }
+  await expect.poll(async () => Number(await options.first().getAttribute("aria-posinset"))).toBeGreaterThan(1);
+  expect(await options.count()).toBeLessThanOrEqual(13);
+  await source.press("ArrowDown");
+  await source.press("End");
+  const lastID = await source.getAttribute("aria-activedescendant");
+  const last = page.locator(`[id="${lastID}"]`);
+  await expect(last).toHaveText("stable/topic/9996标签");
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await expect(last).toHaveAttribute("aria-posinset", "10000");
+  expect(await options.count()).toBeLessThanOrEqual(13);
+  await source.press("Enter");
+  await expect(source).toHaveValue("refs/tags/stable/topic/9996");
+  await expect(next).toBeEnabled();
+  await source.fill("TOPIC/999");
+  await source.fill("TOPIC/9996");
+  await expect(next).toBeDisabled();
+  await expect(options).toHaveText([
+    "topic/9996分支", "topic/9996标签", "topic/9996-final标签",
+    "stable/topic/9996标签", "使用此引用TOPIC/9996",
+  ]);
+  const tagFilter = page.getByRole("button", { name: "标签", exact: true });
+  await tagFilter.click();
+  await expect(tagFilter).toHaveAttribute("aria-pressed", "true");
+  await expect(source).toBeFocused();
+  await expect(options.first()).toHaveText("topic/9996标签");
+  await expect(options).toHaveCount(4);
+  await source.fill("refs/TAGS/topic/9996-final");
+  await expect(options.first()).toHaveText("topic/9996-final标签");
+  await expect(options).toHaveCount(2);
   await expect(list).toBeVisible();
   const bounds = await list.locator("..").boundingBox();
   const inputBounds = await source.boundingBox();
@@ -47,12 +100,13 @@ test("all repository refs remain available in a searchable custom suggestion lis
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   expect(bounds!.y).toBeGreaterThanOrEqual(0);
   expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
-  await page.screenshot({ path: testInfo.outputPath("source-suggestions.png"), fullPage: true });
-  await list.getByRole("option", { name: "topic/123 refs/heads/topic/123", exact: true }).click();
-  await expect(source).toHaveValue("refs/heads/topic/123");
+  await page.screenshot({ path: testInfo.outputPath("source-suggestions.png") });
+  await list.getByRole("option", { name: "topic/9996-final 标签", exact: true }).click();
+  await expect(source).toHaveValue("refs/tags/topic/9996-final");
   await expect(next).toBeEnabled();
   await expect(source).toBeFocused();
   await expect(list).toHaveCount(0);
+  expect(reads).toBe(1);
   expect(events.writes).toEqual([]);
 });
 
@@ -66,16 +120,18 @@ test("source keyboard navigation selects explicitly and preserves ordinary text 
   await source.press("ArrowDown");
   await source.press("End");
   const active = await source.getAttribute("aria-activedescendant");
-  await expect(page.locator(`[id="${active}"]`)).toHaveText("v1.2.0refs/tags/v1.2.0");
+  await expect(page.locator(`[id="${active}"]`)).toHaveText("v1.2.0标签");
   await source.press("Home");
   const first = await source.getAttribute("aria-activedescendant");
-  await expect(page.locator(`[id="${first}"]`)).toHaveText("mainrefs/heads/main");
+  await expect(page.locator(`[id="${first}"]`)).toHaveText("main默认分支");
   await source.press("ArrowDown");
   await source.press("Enter");
   await expect(source).toHaveValue("refs/heads/release/v1");
   await expect(source).toHaveAttribute("aria-expanded", "false");
   expect(events.writes).toEqual([]);
   await source.fill("custom-ref");
+  const next = page.getByRole("button", { name: "继续", exact: true });
+  await expect(next).toBeDisabled();
   await source.evaluate(element => {
     element.addEventListener("keydown", event => {
       if (!["Home", "End"].includes((event as KeyboardEvent).key)) return;
@@ -94,6 +150,7 @@ test("source keyboard navigation selects explicitly and preserves ordinary text 
   await source.press("Enter");
   await expect(source).toHaveValue("custom-ref");
   await expect(source).toHaveAttribute("aria-expanded", "false");
+  await expect(next).toBeEnabled();
   expect(events.writes).toEqual([]);
   await source.press("ArrowDown");
   await source.press("Escape");
@@ -129,15 +186,16 @@ test("a late source lookup never replaces an explicit source selection", async (
     await expect(animation).toHaveCSS("animation-name", "none");
     await expect(loading).toBeVisible();
     await source.fill("refs/tags/custom");
-    await expect(page.getByRole("listbox")).toHaveAttribute("aria-busy", "true");
     await expect(page.getByRole("listbox").locator("..").getByRole("status")).toBeVisible();
+    await expect(page.getByRole("button", { name: "继续", exact: true })).toBeDisabled();
+    await page.getByRole("option", { name: "使用此引用 refs/tags/custom" }).click();
+    await expect(page.getByRole("button", { name: "继续", exact: true })).toBeEnabled();
   } finally {
     finish();
   }
   await expect(loading).toHaveCount(0);
-  await expect(page.getByRole("listbox")).toHaveAttribute("aria-busy", "false");
   await expect(source).toHaveValue("refs/tags/custom");
-  await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(0);
+  await expect(page.getByRole("listbox")).toHaveCount(0);
   await source.clear();
   await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(3);
   expect(events.writes).toEqual([]);

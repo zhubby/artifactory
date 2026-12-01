@@ -18,7 +18,7 @@ repository-refs.ts: 查询项目引用，取消过期请求并隔离迟到响应
 build-platforms.ts: 查询项目授权原生平台，优先在线默认并隔离项目迟到响应。
 releases.ts: 校验严格 SemVer，按 SemVer 比较版本。
 emissary-version.ts: 规范化设备历史标签与构建元数据，比较 Emissary 目标版本。
-build-targets.ts: 校验构建目标合同，组合独立源码与目标的交付候选摘要。
+build-targets.ts: 校验构建目标合同，组合宿主、制品格式与镜像平台摘要。
 routes.ts: 校验节点池、设备终端、镜像构建器、项目目录和设置地址；邮箱返回只接受确认页和单个令牌。
 tenant.tsx: 提供租户作用域和请求头，以 Next 导航状态连接顶部进度并保留未保存保护。
 node-operation-types.ts: 定义有限操作、白名单探测结果和清单交付分页契约。

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖构建目标合同和构建摘要类型。
- * [OUTPUT]: 提供构建目标校验及源码、平台摘要。
+ * [OUTPUT]: 提供构建目标校验及源码、平台、制品格式摘要。
  * [POS]: 构建引导与发布候选共用的边界；服务端执行最终校验。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -24,7 +24,7 @@ export function validBuildTargets(targets: BuildTarget[]) {
 export function buildTargetSummary(build: Pick<Build, "selected_targets" | "target_requirements">) {
   return build.target_requirements.map(target => target.kind === "image"
     ? `${target.key} (${target.platforms.join(", ")})`
-    : `${target.key} (${target.os}/${target.arch})`).join(" · ") || build.selected_targets.join(" · ");
+    : [`${target.key} (${target.os}/${target.arch})`, target.format_suffix].filter(Boolean).join(" ")).join(" · ") || build.selected_targets.join(" · ");
 }
 
 export function buildDeliveryLabel(build: Build) {

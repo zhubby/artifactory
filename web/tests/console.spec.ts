@@ -475,8 +475,8 @@ test("real repository references and the build wizard preserve model configurati
   const next = guide.getByRole("button", { name: "继续", exact: true });
   await expect(sourceRef).toHaveValue("");
   await expect(next).toBeDisabled();
-  await sourceRef.click();
-  await page.getByRole("option", { name: /refs\/heads\/main$/ }).click();
+  await sourceRef.fill("refs/heads/main");
+  await page.getByRole("option").and(page.locator('[data-value="refs/heads/main"]')).click();
   await expect(sourceRef).toHaveValue("refs/heads/main");
   await next.click();
   await guide.getByRole("radio", { name: "自定义", exact: true }).check();

@@ -83,7 +83,9 @@ test("image-only confirmation describes validated planning without requiring nat
   await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}`));
   await page.getByRole("button",{name:"发起构建",exact:true}).click();
   const dialog=page.getByRole("dialog");
-  await dialog.locator('input[name="ref"]').fill("refs/heads/main");
+  const source = dialog.locator('input[name="ref"]');
+  await source.fill("refs/heads/main");
+  await source.press("Enter");
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await dialog.getByRole("radio",{name:"构建并收集产物",exact:true}).check();
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
