@@ -37,7 +37,7 @@ test("version differences and polling only prompt; one confirmation requests the
     accepted = true; await route.fulfill({ json: { id: "requested" } });
   });
   const panel = await operations(page);
-  await expect(panel).toContainText("有可用升级，等待管理员操作");
+  await expect(panel.getByRole("img", { name: "有可用升级，等待管理员操作", exact: true })).toBeVisible();
   await expect.poll(() => reads).toBeGreaterThan(1);
   expect(events.writes).toEqual([]);
   expect(writes).toEqual([]);
@@ -55,7 +55,7 @@ test("version differences and polling only prompt; one confirmation requests the
   await trigger.click();
   await confirmation.getByRole("button", { name: "确认升级", exact: true }).click();
   await expect(confirmation).toHaveCount(0);
-  await expect(panel).toContainText("等待执行");
+  await expect(panel.getByRole("img", { name: "等待执行", exact: true })).toBeVisible();
   await expect(panel.getByRole("button", { name: "升级至 0.2.0", exact: true })).toHaveCount(0);
   expect(writes).toEqual([{ method: "POST", body: { product_version: "0.2.0", release_id: "current" }, csrf: "1" }]);
 });
@@ -94,7 +94,7 @@ for (const [name, overrides, release, reason, hidden] of [
   ["offline", { online: false }, version, "节点离线", false],
   ["paused", { emissary_pool_paused: true }, version, "后续升级已暂停", false],
   ["expired", { certificate_expires_at: "2020-01-01T00:00:00Z" }, version, "节点证书已过期", false],
-  ["bootstrap", { capabilities: [] }, version, "需在节点上完成一次 OTA 初始化", true],
+  ["bootstrap", { capabilities: [] }, version, "需要安装 OTA 支持", true],
   ["revoked", { revoked: true }, version, "节点授权已吊销", true],
   ["aligned", { emissary_current_version: "0.2.0+build.123" }, version, "已是当前版本", true],
   ["missing", {}, { ...version, release_status: "missing", release_id: null }, "等待对应安装包", false],
@@ -103,7 +103,7 @@ for (const [name, overrides, release, reason, hidden] of [
   test(`${name}: unavailable conditions cannot request an update`, async ({ page }) => {
     const events = await setup(page, overrides, release as typeof version);
     const panel = await operations(page);
-    await expect(panel).toContainText(reason);
+    await expect(panel.getByRole("img", { name: new RegExp(reason) })).toBeVisible();
     const button = panel.getByRole("button", { name: "升级至 0.2.0", exact: true });
     if (hidden) await expect(button).toHaveCount(0); else await expect(button).toBeDisabled();
     expect(events.writes).toEqual([]);
@@ -113,7 +113,7 @@ for (const [name, overrides, release, reason, hidden] of [
 test("viewers see a version difference without an upgrade action", async ({ page }) => {
   const events = await setup(page, {}, version, "viewer");
   const panel = await operations(page);
-  await expect(panel).toContainText("有可用升级，等待管理员操作");
+  await expect(panel.getByRole("img", { name: "有可用升级，等待管理员操作", exact: true })).toBeVisible();
   await expect(panel.getByRole("button", { name: "升级至 0.2.0", exact: true })).toHaveCount(0);
   expect(events.writes).toEqual([]);
 });

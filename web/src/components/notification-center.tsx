@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖账户通知 API、单行筛选、共享下拉和失效上下文。
- * [OUTPUT]: 提供顶栏铃铛及保留阅读窗口的实时列表与记录。
+ * [OUTPUT]: 提供顶栏铃铛、带状态图标的实时列表与记录。
  * [POS]: 账户通知页面复用共享顶栏；铃铛共用抽屉与授权地址。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,7 +21,7 @@ import { useAccount } from "@/components/account";
 import { HeaderTools } from "@/components/header-tools";
 import { useNotificationCenter } from "@/components/notification-provider";
 import { NotificationSettings } from "@/components/notification-settings";
-import { ErrorBox, Loading } from "@/components/common";
+import { ErrorBox, Loading, Status } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { api, mutation, useRemote } from "@/lib/api";
@@ -343,8 +343,12 @@ export function NotificationInbox({ full = false }: { full?: boolean }) {
                 className="inbox-item"
                 aria-label={item.title[locale === "en" ? "en" : "zh"]}
                 onClick={() => setDetail(item.id)}
+                aria-description={[
+                  item.attention_revision > item.read_revision ? c("unread") : "",
+                  item.needs_action ? c("action") : "",
+                ].filter(Boolean).join(" · ") || undefined}
               >
-                <span className="inbox-dot" />
+                <span className="inbox-dot" aria-hidden="true" />
                 <span>
                   <strong>{item.title[locale === "en" ? "en" : "zh"]}</strong>
                   <p>{item.summary[locale === "en" ? "en" : "zh"]}</p>
@@ -353,7 +357,7 @@ export function NotificationInbox({ full = false }: { full?: boolean }) {
                       .filter(Boolean)
                       .join(" / ")}{" "}
                     · {date(item.updated_at)}
-                    {item.needs_action && <em>{c("action")}</em>}
+                    {item.needs_action && <Status value="needs_input" label={c("action")} small />}
                   </small>
                 </span>
               </button>

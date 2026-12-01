@@ -28,12 +28,9 @@
 .audit-action:hover { background: var(--quiet); }
 .audit-action[aria-pressed="true"] { background: var(--secondary); border-color: transparent; }
 .audit-action-icon { flex-shrink: 0; margin-top: 3px; color: var(--muted-foreground); }
-.audit-action.outcome-completed .audit-action-icon,.audit-action.outcome-accepted .audit-action-icon { color: var(--success); }
-.audit-action.outcome-failed .audit-action-icon,.audit-action.outcome-rejected .audit-action-icon { color: var(--destructive); }
 .audit-action-copy { min-width: 0; flex: 1; }
 .audit-action-copy strong { display: block; font-size: 12px; line-height: 1.8; font-weight: 500; overflow-wrap: anywhere; }
 .audit-action-copy > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px; color: var(--muted-foreground); line-height: 1.8; overflow-wrap: anywhere; }
-.audit-action-state { flex-shrink: 0; max-width: 70px; font-size: 10px; line-height: 1.8; color: var(--muted-foreground); }
 .audit-action > svg { flex-shrink: 0; margin-top: 3px; color: var(--muted-foreground); }
 .audit-hints { margin-bottom: 14px; }
 .audit-hints > summary { padding-block: 12px; cursor: pointer; color: var(--muted-foreground); font-size: 11px; }
@@ -42,9 +39,6 @@
 .audit-inspector > header > div { min-width: 0; }
 .audit-inspector h3 { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .audit-tool-name { display: block; margin-top: 5px; font: 10px/1.8 var(--font-mono); color: var(--muted-foreground); overflow-wrap: anywhere; }
-.audit-outcome { flex-shrink: 0; max-width: 45%; font-size: 11px; line-height: 1.8; color: var(--muted-foreground); }
-.audit-outcome.outcome-failed,.audit-outcome.outcome-rejected { color: var(--destructive); }
-.audit-outcome.outcome-accepted { color: var(--success); }
 .audit-detail-meta { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 10px 14px; color: var(--muted-foreground); font-size: 10px; }
 .audit-inspector .ui-tabs { gap: 20px; margin-bottom: 16px; }
 .audit-inspector .ui-tab { padding-inline: 0; font-size: 11px; }
@@ -90,7 +84,6 @@
 .audit-retention-note { margin-top: 16px; color: var(--muted-foreground); font-size: 11px; line-height: 1.8; }
 .audit-empty { padding-block: 18px; color: var(--muted-foreground); font-size: 12px; }
 .audit-muted { color: var(--muted-foreground); font-size: 12px; line-height: 1.8; }
-.audit-accepted { margin-bottom: 16px; color: var(--success); font-size: 12px; }
 .planning-audit button:focus-visible,.planning-audit summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 @media(max-width:767px) {
   .audit-workspace { grid-template-columns: minmax(0,1fr); gap: 18px; }

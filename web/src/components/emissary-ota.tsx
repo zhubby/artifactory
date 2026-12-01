@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 Emissary API、系统安装配置、设备详情和共享标签。
+ * [INPUT]: 依赖 Emissary API、系统安装配置、设备详情、共享标签与状态图标。
  * [OUTPUT]: 提供节点手动升级、真实进度和工作空间 Emissary 设置。
  * [POS]: 设置标签切换和轮询保留表单草稿。节点确认后发起升级。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,7 +10,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { EmissaryUpdateProgress } from "@/components/emissary-update-progress";
 import { NodeInstallationSettings } from "@/components/node-installation-settings";
 import { useUI } from "@/components/providers";
-import { Empty, ErrorBox, Field, SectionTitle, Loading } from "@/components/common";
+import { Empty, ErrorBox, Field, SectionTitle, Loading, Status } from "@/components/common";
 import { SubmitForm } from "@/components/forms";
 import { NodeFacts } from "@/components/node-detail-parts";
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,9 @@ function UpdateActions({ update, version, reload, allowRetry = true }: { update:
 
 function ReleaseStatus({ version }: { version: EmissaryVersion }) {
   const { t } = useUI();
-  return <p className="text-xs leading-5 text-muted-foreground" data-testid="emissary-release-status">{t(`ota.releaseStatus.${version.release_status}`, { version: version.product_version })}</p>;
+  return <span data-testid="emissary-release-status">
+    <Status small value={version.release_status} label={t(`ota.releaseStatus.${version.release_status}`, { version: version.product_version })} />
+  </span>;
 }
 
 function RequestUpdate({ node, version, allowed, reload }: { node: Node; version: EmissaryVersion; allowed: boolean; reload: () => Promise<unknown> }) {
@@ -86,9 +88,16 @@ export function NodeOTA({ node, user, version, updates, reload, actionsReady = t
   const current = node.emissary_current_version || node.diagnostics.emissary_version || "";
   const comparison = version ? compareEmissaryVersion(current, version.product_version) : undefined;
   const meetsTarget = comparison !== undefined && comparison >= 0;
-  const targetReached = comparison === 0 ? "ota.aligned" : "ota.aboveTarget";
   const certificateValid = Date.parse(node.certificate_expires_at) > Date.now();
-  const phase = active ? `ota.stages.${active.status}` : !supported ? "ota.bootstrap" : meetsTarget ? targetReached : node.revoked ? "ota.revoked" : !node.online ? "ota.offline" : !certificateValid ? "ota.certificateExpired" : node.emissary_pool_paused ? "ota.paused" : version?.release_status === "ready" ? "ota.awaitingUpdate" : "ota.waitingRelease";
+  const [phase, phaseLabel] = active ? [active.status, `ota.stages.${active.status}`]
+    : !supported ? ["needs_input", "ota.bootstrap"]
+    : meetsTarget ? (comparison === 0 ? ["succeeded", "ota.aligned"] : ["above_target", "ota.aboveTarget"])
+    : node.revoked ? ["revoked", "ota.revoked"]
+    : !node.online ? ["offline", "ota.offline"]
+    : !certificateValid ? ["expired", "ota.certificateExpired"]
+    : node.emissary_pool_paused ? ["paused", "ota.paused"]
+    : version?.release_status === "ready" ? ["awaiting_update", "ota.awaitingUpdate"]
+    : ["waiting_release", "ota.waitingRelease"];
   const canRequest = actionsReady && user.role === "admin" && supported && node.online && !node.revoked && certificateValid && !meetsTarget && !active && version?.release_status === "ready" && !!version.release_id && !node.emissary_pool_paused;
   return <div className="space-y-4 text-xs" data-testid="node-ota">
     <NodeFacts entries={[
@@ -96,7 +105,7 @@ export function NodeOTA({ node, user, version, updates, reload, actionsReady = t
       [t("ota.productVersion"), <span className="font-mono" key="target">{version?.product_version || "—"}</span>],
       ...(active ? [[t("ota.activeVersion"), <span className="font-mono" key="active">{active.version}</span>] as [string, ReactNode]] : []),
       [t("ota.launcher"), <span className="font-mono" key="launcher">{node.emissary_launcher_version || "—"}</span>],
-      [t("ota.phase"), version || !supported || active ? t(phase) : "—"],
+      [t("ota.phase"), version || !supported || active ? <Status small value={phase} label={t(phaseLabel)} /> : "—"],
     ]} />
     <EmissaryUpdateProgress node={node} />
     {version && <><p className="text-xs leading-5 text-muted-foreground">{t("ota.followsProduct")}</p><ReleaseStatus version={version} /></>}
@@ -157,14 +166,14 @@ export function EmissarySettings({ user, readOnly }: { user: User; readOnly: boo
               }}>
                 <Field label={t("ota.concurrency")}><Input name="concurrency" type="number" required min={1} max={32} defaultValue={pool.emissary_update_concurrency || 1} /></Field>
                 <label className="flex gap-2 text-xs"><input type="checkbox" name="paused" defaultChecked={pool.emissary_updates_paused} />{t("ota.pause")}</label>
-              </SubmitForm> : <p className="text-xs">{pool.emissary_updates_paused ? t("ota.pause") : t("ota.stages.idle")}</p>}
+              </SubmitForm> : <Status small value={pool.emissary_updates_paused ? "paused" : "idle"} label={t(pool.emissary_updates_paused ? "ota.pause" : "ota.stages.idle")} />}
             </div>)}</div>}
           </section>
         </div>
         <div hidden={selected !== "history"}>
           <section className="panel"><SectionTitle title={t("ota.history")} />
             {!updates.data ? !updates.error && <Loading variant="table" /> : !updates.data.length ? <Empty title={t("ota.noUpdates")} detail={t("ota.noUpdatesHint")} /> : <div className="table-scroll" role="region" tabIndex={0} aria-label={t("ota.history")}><table><thead><tr>{[t("common.name"),t("ota.target"),t("ota.phase"),t("common.time"),t("ota.reason"),""].map((s,i)=><th key={i}>{s}</th>)}</tr></thead><tbody>
-              {updates.data.map(u => <tr key={u.id}><td>{u.node_name}</td><td className="font-mono">{u.previous_version} → {u.version}</td><td>{t(`ota.stages.${u.status}`)}</td><td className="text-xs">{date(u.updated_at)}</td><td className="max-w-sm break-words text-xs">{u.error || "—"}</td><td>{admin && <UpdateActions update={u} version={version.data} reload={reload} />}</td></tr>)}
+              {updates.data.map(u => <tr key={u.id}><td>{u.node_name}</td><td className="font-mono">{u.previous_version} → {u.version}</td><td><Status small value={u.status} label={t(`ota.stages.${u.status}`)} /></td><td className="text-xs">{date(u.updated_at)}</td><td className="max-w-sm break-words text-xs">{u.error || "—"}</td><td>{admin && <UpdateActions update={u} version={version.data} reload={reload} />}</td></tr>)}
             </tbody></table></div>}
           </section>
         </div>

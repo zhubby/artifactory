@@ -71,7 +71,8 @@ for(const locale of ["zh-CN","en"]) test(`${locale} legacy audit keeps unmatched
   await expect(audit.getByRole("button",{name:/package.json/})).toBeVisible();
   await expect(audit.locator(".audit-action")).toHaveCount(4);
   await audit.getByRole("button",{name:/package.json/}).click();
-  await expect(audit.getByText(locale==="en"?"No recorded result":"未记录结果",{exact:true})).toBeVisible();
+  const inspector = audit.getByRole("region", { name: locale === "en" ? "Action details" : "动作详情", exact: true });
+  await expect(inspector.getByRole("img", { name: locale === "en" ? "No recorded result" : "未记录结果", exact: true })).toBeVisible();
   await audit.getByRole("button",{name:locale==="en"?"Load more messages":"加载更多消息",exact:true}).click();
   await expect(audit.getByRole("button",{name:/Merged audit message/})).toBeVisible();
 });
@@ -82,7 +83,7 @@ test("image-only confirmation describes validated planning without requiring nat
   await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}`));
   await page.getByRole("button",{name:"发起构建",exact:true}).click();
   const dialog=page.getByRole("dialog");
-  await expect(dialog.locator('input[name="ref"]')).toHaveValue("refs/heads/main");
+  await dialog.locator('input[name="ref"]').fill("refs/heads/main");
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await dialog.getByRole("radio",{name:"构建并收集产物",exact:true}).check();
   await dialog.getByRole("button",{name:"继续",exact:true}).click();

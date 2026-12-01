@@ -6,7 +6,7 @@
  */
 /* --- 玻璃深度由表面反光、底缘反射和接触阴影组成 --- */
 [data-prism-surface] { isolation: isolate; }
-.header-tools,.prism-project-toolbar,.prism-delivery-toolbar,.audit-toolbar { position: relative; }
+.header-tools,.prism-project-toolbar,.audit-toolbar { position: relative; }
 .prism-hall .ph-scene .ph-glass { pointer-events: auto; }
 .prism-sheen { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; z-index: -1; box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--glass-inset) 32%,transparent),inset 2px 3px 9px -5px var(--glass-inset),inset -2px -4px 9px -5px var(--glass-prism); }
 .prism-sheen::before {

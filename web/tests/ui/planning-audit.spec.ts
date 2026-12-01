@@ -81,7 +81,7 @@ test("pairs same-name tools by identity and renders nested file text without exe
   await expect(detail.getByText("7 ms", { exact: true })).toBeVisible();
   await expect(audit.getByRole("button", { name: /提交构建计划/ })).toHaveCount(1);
   await audit.getByRole("button", { name: /提交构建计划/ }).click();
-  await expect(detail.getByText("平台已接纳", { exact: true }).first()).toBeVisible();
+  await expect(detail.getByRole("img", { name: "平台已接纳", exact: true })).toBeVisible();
 });
 
 test("task input leads with the goal and keeps remaining context folded", async ({ page }) => {

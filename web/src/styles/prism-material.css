@@ -27,11 +27,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--primary); }
 [data-slot=button][data-variant=secondary] { background: var(--card); border-color: var(--control-border); }
 .tag { padding: 4px 8px; border-radius: 8px; font-size: 11px; }
 .notice { border-radius: 14px; font-size: 13px; }
-.status { padding: 4px 9px; border-radius: 999px; background: var(--secondary); font-size: 12px; }
-.status-succeeded,.status-online,.status-active,.status-published { color: var(--success); background: var(--success-bg); }
-.status-failed,.status-lost,.status-revoked,.status-publish_failed { background: var(--danger-bg); }
-.status-running,.status-resolving,.status-leased,.status-preparing { color: var(--info); background: var(--info-bg); }
-.status-needs_input,.status-waiting,.status-draining,.status-publishing { background: var(--warning-bg); }
 .empty-state { padding: 64px 24px; }
 .skeleton-block { border-radius: 999px; }
 .skeleton-icon { border-radius: 12px; }
@@ -69,6 +64,8 @@ td { height: 64px; padding: 14px 20px; font-size: 14px; }
 }
 .modal-overlay,.account-overlay { background: var(--scrim); backdrop-filter: blur(3px); }
 .modal-panel,.account-panel { border-radius: var(--radius-glass); box-shadow: inset 0 1px 1px var(--glass-inset),inset 0 -1px 2px var(--glass-prism),0 3px 8px -4px var(--glass-contact),var(--shadow-high); background: linear-gradient(145deg,color-mix(in srgb,var(--card) 94%,transparent),color-mix(in srgb,var(--card) 88%,transparent)); }
+.modal-panel.discard-dialog { background: var(--card); border-radius: 22px; }
+.discard-dialog-icon { background: var(--danger-bg); }
 .modal-panel.drawer-panel { border-radius: 30px 0 0 30px; }
 .modal-panel.drawer-panel[data-state=open] { animation: drawer-enter var(--motion-enter) var(--ease); }
 @media (max-width:767px) {
@@ -88,7 +85,7 @@ td { height: 64px; padding: 14px 20px; font-size: 14px; }
 :root[data-transparency=reduce] :is(.sidebar,.workspace-topbar,.account-menu,.space-selector-menu,.select-content,.modal-panel,.account-panel) { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
 :root[data-transparency=reduce] :is(.sidebar,.workspace-topbar,.modal-panel,.account-panel)::before,:root[data-transparency=reduce] :is(.sidebar,.workspace-topbar,.modal-panel,.account-panel)::after,:root[data-transparency=reduce] .prism-sheen { display: none; }
 @supports not (backdrop-filter:blur(10px)) { :is(.sidebar,.workspace-topbar,.account-menu,.space-selector-menu,.select-content,.modal-panel,.account-panel) { background: var(--card); } }
-@media (prefers-contrast:more) { :root { --border: var(--control-border); } .status { border: 1px solid currentColor; } }
+@media (prefers-contrast:more) { :root { --border: var(--control-border); } }
 @media (forced-colors:active) {
   :root,:root[data-theme=light] { --background: Canvas; --foreground: CanvasText; --card: Canvas; --secondary: Canvas; --accent: Canvas; --border: CanvasText; --control-border: CanvasText; --muted-foreground: CanvasText; --subtle-foreground: CanvasText; --primary: LinkText; --primary-foreground: HighlightText; --ring: Highlight; --quiet: Canvas; --primary-soft: Canvas; --table-header: Canvas; --table-border: CanvasText; --pearl-top: Canvas; --pearl-bottom: Canvas; --success: CanvasText; --warning: CanvasText; --destructive: CanvasText; --info: CanvasText; }
   body { background-image: none; }

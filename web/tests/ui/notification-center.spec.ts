@@ -148,7 +148,7 @@ test("email verification waits for explicit confirmation", async ({ page }) => {
   ).toBeVisible();
   expect(calls).toBe(0);
   await page.getByRole("button", { name: "确认验证邮箱", exact: true }).click();
-  await expect(page.getByText("邮箱已验证", { exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "邮箱已验证", exact: true })).toBeVisible();
   expect(calls).toBe(1);
 });
 
@@ -283,7 +283,7 @@ test("unverified email cannot opt in and dirty preferences stay when updates arr
   await expect(
     page.getByRole("checkbox", { name: "构建 · 邮件", exact: true }),
   ).toBeDisabled();
-  await expect(page.getByText("等待验证", { exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "等待验证", exact: true })).toBeVisible();
   await page
     .getByRole("checkbox", { name: "构建 · 站内通知", exact: true })
     .uncheck();
@@ -393,7 +393,7 @@ test("unsubscribe link does not mutate until confirmed", async ({ page }) => {
   ).toBeVisible();
   expect(sent).toBe(0);
   await page.getByRole("button", { name: "确认退订", exact: true }).click();
-  await expect(page.getByText("已退订邮件通知", { exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "已退订邮件通知", exact: true })).toBeVisible();
   expect(sent).toBe(1);
 });
 
@@ -519,12 +519,16 @@ test("Webhook administration edits, tests, rotates and retries failed delivery",
     });
   });
   await page.goto(tenantURL("/settings/integrations"));
+  const webhook = page.locator(".notification-webhook-row");
+  await expect(webhook.getByRole("img", { name: "投递已启用", exact: true })).toBeVisible();
+  await expect(webhook.getByRole("img", { name: "投递失败", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "发送测试", exact: true }).click();
   await page.getByRole("button", { name: "轮换签名密钥", exact: true }).click();
   await expect(
     page.getByText("fixture-rotated-secret", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "投递记录", exact: true }).click();
+  await expect(webhook.getByRole("img", { name: "投递失败", exact: true })).toHaveCount(2);
   await page.getByRole("button", { name: "重试", exact: true }).click();
   await page.locator(".notification-webhook-row details summary").click();
   await page

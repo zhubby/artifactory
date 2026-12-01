@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖真实控件、业务夹具和三种视口的 Playwright 配置。
- * [OUTPUT]: 验证筛选同行、统一高度、局部滚动和下拉焦点边界。
+ * [OUTPUT]: 验证目录筛选断点、交付表格行对齐和下拉焦点边界。
  * [POS]: 跨列表、概览和通知页面的筛选布局回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { fixtureAPI, project, tenantId, tenantURL } from "./fixtures";
+import { fixtureAPI, project, release, tenantId, tenantURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
 
 async function expectSingleRow(group: Locator, count: number) {
@@ -27,17 +27,65 @@ async function expectNoPageOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 }
 
-test("business list search, status and order stay on one line", async ({ page }, info) => {
+async function expectDeliveryFilters(toolbar: Locator, count: number) {
+  const width = toolbar.page().viewportSize()!.width;
+  if (width >= 1200) {
+    await expectSingleRow(toolbar, count);
+    return;
+  }
+  const search = toolbar.locator(".workspace-filter");
+  const filters = toolbar.getByRole("combobox");
+  await expect(filters).toHaveCount(count - 1);
+  const searchBox = (await search.boundingBox())!;
+  const height = width < 768 ? 44 : 40;
+  expect(searchBox.height).toBe(height);
+  for (const filter of await filters.all()) {
+    const box = (await filter.boundingBox())!;
+    expect(box.y).toBeGreaterThan(searchBox.y + height);
+    expect(box.height).toBe(height);
+    await expect(filter).toBeInViewport({ ratio: 1 });
+  }
+  if (count === 3) {
+    const [first, second] = await filters.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().top));
+    expect(Math.abs(first - second)).toBeLessThanOrEqual(1);
+  }
+  await expectNoPageOverflow(toolbar.page());
+}
+
+test("delivery lists share directory filters and center their row contents", async ({ page }, info) => {
   await fixtureAPI(page);
-  for (const [path, count] of [
-    ["/projects/desktop-client/releases", 3],
-    ["/projects/desktop-client/builds", 3],
-    ["/projects/desktop-client/artifacts", 2],
+  await page.route("**/api/v1/releases?*", route => route.fulfill({ json: [
+    release,
+    { ...release, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", version: "1.1.0", notes: "" },
+  ] }));
+  for (const [path, count, table] of [
+    ["/releases", 3, ".delivery-release-table"],
+    ["/builds", 3, ".delivery-build-table"],
+    ["/artifacts", 2, ".delivery-artifact-table"],
   ] as const) {
-    await page.goto(tenantURL(path));
-    await expect(page.locator(".list-count")).toBeVisible();
-    await expectSingleRow(page.locator(".list-toolbar-controls"), count);
-    if (path.endsWith("/releases")) {
+    await page.goto(tenantURL(`/projects/${project.slug}${path}`));
+    const toolbar = page.locator(".prism-project-toolbar");
+    await expect(toolbar.locator("+ .prism-project-count")).toHaveText(/\d/);
+    await expectDeliveryFilters(toolbar, count);
+    const rows = page.locator(`${table} tbody tr`);
+    await expect(rows.first()).toBeVisible();
+    for (const row of await rows.all()) {
+      const offsets = await row.evaluate(element => {
+        const rowBox = element.getBoundingClientRect();
+        const rowCenter = rowBox.y + rowBox.height / 2;
+        return Array.from(element.children, cell => {
+          const summary = cell.querySelector("details:not([open]) > summary");
+          const content = document.createRange();
+          content.selectNodeContents(summary ?? cell);
+          const box = summary?.getBoundingClientRect() ?? content.getBoundingClientRect();
+          return Math.abs(box.y + box.height / 2 - rowCenter);
+        });
+      });
+      for (const [column, offset] of offsets.entries()) {
+        expect(offset, `${path} column ${column + 1}`).toBeLessThanOrEqual(4);
+      }
+    }
+    if (path === "/releases") {
       await page.screenshot({ path: info.outputPath("release-filters.png"), fullPage: true });
     }
   }
@@ -80,7 +128,8 @@ test("scrolling filters keep keyboard focus and the dropdown visible", async ({ 
   await expect(sort).toHaveAttribute("data-value", "oldest");
   await page.getByRole("textbox", { name: "筛选当前列表", exact: true }).fill("no-result");
   await expect(page.locator("tbody tr")).toHaveCount(0);
-  await expectSingleRow(page.locator(".list-toolbar-controls"), 3);
+  await expect(page.locator(".prism-project-count")).toHaveText(/0/);
+  await expectDeliveryFilters(page.locator(".prism-project-toolbar"), 3);
 });
 
 test("notification scope filters remain aligned with long project names", async ({ page }, info) => {

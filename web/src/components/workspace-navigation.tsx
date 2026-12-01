@@ -152,7 +152,7 @@ export function WorkspaceBreadcrumb(context: WorkspaceContext) {
   const { tenant, project, relativePath } = context;
   const state = navigationState(context);
   const releaseRoute = /\/releases\/([^/]+)(?:\/builds\/([1-9][0-9]*))?$/.exec(relativePath);
-  const release = useRemote<Release>(releaseRoute && releaseRoute[1] !== "new" ? `/releases/${releaseRoute[1]}` : null);
+  const release = useRemote<Release>(releaseRoute ? `/releases/${releaseRoute[1]}` : null);
   const build = releaseRoute?.[2] || /\/builds\/([1-9][0-9]*)$/.exec(relativePath)?.[1];
   const settingsLabel = state.navigation.settings?.label || (project ? "workspace.manageProject" : "workspace.manageTenant");
   return (
@@ -171,7 +171,7 @@ export function WorkspaceBreadcrumb(context: WorkspaceContext) {
           )}
         </>
       ) : state.current && <><ChevronRight aria-hidden="true" /><span>{t(state.current.label)}</span></>}
-      {releaseRoute && <><ChevronRight aria-hidden="true" />{releaseRoute[1] === "new" ? <span>{t("releaseFlow.create")}</span> : <Link href={`${state.base}/releases/${releaseRoute[1]}`}>{release.data?.version || t("releaseFlow.version")}</Link>}</>}
+      {releaseRoute && <><ChevronRight aria-hidden="true" /><Link href={`${state.base}/releases/${releaseRoute[1]}`}>{release.data?.version || t("releaseFlow.version")}</Link></>}
       {build && <><ChevronRight aria-hidden="true" /><span>#{build}</span></>}
       {/^\/nodes\/[^/]+\/terminal$/.test(relativePath) && <><ChevronRight aria-hidden="true" /><span>{t("terminal.title")}</span></>}
     </nav>

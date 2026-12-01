@@ -163,12 +163,8 @@
   color: var(--muted-foreground);
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
-}
-.inbox-item em {
-  font-style: normal;
-  font-weight: 500;
-  color: var(--foreground);
 }
 .inbox-dot {
   margin-top: 7px;
@@ -312,14 +308,10 @@
 .notification-email-status {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 12px;
   font-size: 12px;
   margin: 16px 0;
-}
-.notification-email-status strong {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--muted-foreground);
 }
 .notification-email-actions {
   display: flex;
@@ -520,16 +512,6 @@
 }
 .is-unread .inbox-item strong {
   font-weight: 600;
-}
-.inbox-item em {
-  font-style: normal;
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  font-size: 10px;
-  padding: 1px 4px;
-  display: inline-block;
-  margin: 6px 0 0 6px;
-  color: var(--foreground);
 }
 .inbox-read {
   margin-top: 10px;

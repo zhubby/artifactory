@@ -35,9 +35,11 @@ for (const theme of ["light", "dark"]) {
     await page.goto(tenantURL("/projects/desktop-client"));
     await expect(page.getByRole("heading", { name: "Desktop Client", exact: true })).toBeVisible();
     await audit(page);
-    await page.goto(tenantURL("/projects/desktop-client/releases/new"));
-    await expect(page.locator('input[name="version"]')).toBeVisible();
+    await page.getByRole("button", { name: "新建版本", exact: true }).click();
+    const create = page.getByRole("dialog", { name: "新建版本", exact: true });
+    await expect(create.locator('input[name="version"]')).toBeVisible();
     await audit(page);
+    await page.keyboard.press("Escape");
     await page.goto(tenantURL("/projects/desktop-client/builds/128"));
     await page.getByRole("tab", { name: "执行", exact: true }).click();
     await expect(page.getByRole("log")).toContainText("native compilation complete");

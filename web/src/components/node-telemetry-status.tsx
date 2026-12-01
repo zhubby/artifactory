@@ -1,16 +1,18 @@
 /**
- * [INPUT]: 依赖节点心跳缓存与有界遥测链路诊断。
+ * [INPUT]: 依赖节点心跳缓存、有界遥测链路诊断与共享状态图标。
  * [OUTPUT]: 展示队列进展、清单冲突、永久拒收与磁盘观测。
  * [POS]: 节点运维区的只读链路解释；不发起采集请求。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
+import { Status } from "@/components/common";
 import { NodeDisclosure, NodeFacts, NodeSection, NodeTimestamp } from "@/components/node-detail-parts";
 import { useUI } from "@/components/providers";
 import type { Node } from "@/lib/types";
 import { bytes } from "@/lib/utils";
 const states = new Set(["ready", "connecting", "schema_wait", "schema_unsupported", "encoding_unsupported", "overloaded", "database_unavailable", "authentication_failed", "authorization_denied", "startup_unregistered", "clock_future", "expired_sample", "malformed", "bounds_exceeded", "id_content_conflict", "identity_retired", "unclassified_rejection", "connection_unavailable", "storage_unavailable", "storage_or_configuration_unavailable", "waiting_inventory_receiver"]);
 const diskStates = new Set(["ready", "scan_failed", "unsafe_entry", "scan_budget_exceeded"]);
+const waitingStates = new Set(["schema_wait", "schema_unsupported", "encoding_unsupported", "overloaded", "startup_unregistered", "waiting_inventory_receiver"]);
 export function NodeTelemetryStatus({ node }: { node: Node }) {
   const { t } = useUI();
   const value = node.diagnostics.metrics?.telemetry;
@@ -18,12 +20,18 @@ export function NodeTelemetryStatus({ node }: { node: Node }) {
   const size = (value: unknown) => number(value) === undefined ? undefined : bytes(value as number);
   const seconds = (value: unknown) => number(value) === undefined ? undefined : t("telemetryDelivery.seconds", { count: value as number });
   const duration = (value: unknown) => number(value) === undefined ? undefined : t("telemetryDelivery.milliseconds", { count: value as number });
-  const state = (value?: string) => t(`telemetryDelivery.states.${value && states.has(value) ? value : "unknown"}`);
-  const status = !value ? state() : !node.online && ((number(value.spool_records) || 0) + (number(value.fresh_records) || 0) + (number(value.inventory_records) || 0) > 0)
-    ? t("telemetryDelivery.offlineBacklog") : state(value.state);
+  const state = (value?: string) => {
+    const key = value && states.has(value) ? value : "unknown";
+    const icon = ["ready", "connecting", "unknown"].includes(key) ? key : waitingStates.has(key) ? "waiting" : "error";
+    return <Status small value={icon} label={t(`telemetryDelivery.states.${key}`)} />;
+  };
+  const hasBacklog = !node.online && [value?.spool_records, value?.fresh_records, value?.inventory_records].some(count => (number(count) ?? 0) > 0);
+  const diskState = value?.disk_state && diskStates.has(value.disk_state) ? value.disk_state : "unknown";
   return <NodeSection title={t("telemetryDelivery.title")}>
     <div data-testid="node-telemetry-status">
-      <p role="status" className="mb-3 text-sm">{status}</p>
+      <div role="status" className="mb-3">
+        {hasBacklog ? <Status small value="offline" label={t("telemetryDelivery.offlineBacklog")} /> : state(value?.state)}
+      </div>
       {value?.negotiation_state === "retrying_safe_format" && <p className="node-section-note mb-3">{t("telemetryDelivery.safeFormat")}</p>}
       {value?.last_rejection_reason && <NodeFacts entries={[
         [t("telemetryDelivery.lastRejection"), state(value.last_rejection_reason)],
@@ -46,7 +54,11 @@ export function NodeTelemetryStatus({ node }: { node: Node }) {
         [t("telemetryDelivery.lastInventoryAck"), <NodeTimestamp key="inventory" value={value?.last_inventory_ack_at} />],
         [t("telemetryDelivery.uploadLatency"), number(value?.upload_latency_ms) === undefined ? undefined : t("telemetryDelivery.milliseconds", { count: value!.upload_latency_ms! })],
         [t("telemetryDelivery.backoff"), seconds(value?.backoff_seconds)],
-        [t("telemetryDelivery.collectorStatus"), value?.collector_error ? t("telemetryDelivery.collectorUnavailable") : number(value?.collector_duration_ms) === undefined ? undefined : t("telemetryDelivery.collectorAvailable")],
+        [t("telemetryDelivery.collectorStatus"), value?.collector_error
+          ? <Status small value="error" label={t("telemetryDelivery.collectorUnavailable")} />
+          : number(value?.collector_duration_ms) === undefined
+            ? <Status small value="unknown" label={t("nodes.unknown")} />
+            : <Status small value="ready" label={t("telemetryDelivery.collectorAvailable")} />],
         [t("telemetryDelivery.collector"), number(value?.collector_duration_ms) === undefined ? undefined : t("telemetryDelivery.milliseconds", { count: value!.collector_duration_ms! })],
         [t("telemetryDelivery.corrupt"), number(value?.corrupt_records)],
         [t("telemetryDelivery.dropped"), number(value?.dropped_batches)],
@@ -81,7 +93,7 @@ export function NodeTelemetryStatus({ node }: { node: Node }) {
       <div data-testid="telemetry-disk-observation">
         <NodeDisclosure title={t("telemetryDelivery.diskTitle")}>
           <NodeFacts entries={[
-            [t("telemetryDelivery.diskState"), t(`telemetryDelivery.diskStates.${value?.disk_state && diskStates.has(value.disk_state) ? value.disk_state : "unknown"}`)],
+            [t("telemetryDelivery.diskState"), <Status small value={diskState === "ready" || diskState === "unknown" ? diskState : "degraded"} label={t(`telemetryDelivery.diskStates.${diskState}`)} />],
             [t("telemetryDelivery.diskObserved"), <NodeTimestamp key="disk" value={value?.disk_observed_at} />],
             [t("telemetryDelivery.diskContents"), size(value?.disk_file_bytes)],
             [t("telemetryDelivery.diskRecords"), size(value?.disk_record_bytes)],

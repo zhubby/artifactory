@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖受控查询、视图状态、平台词条和共享下拉。
  * [OUTPUT]: 提供目录筛选栏、视图切换和系统架构筛选。
- * [POS]: 项目、原生节点与节点池共用目录工具。
+ * [POS]: 资源与交付目录共用搜索和筛选布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -19,10 +19,11 @@ export function DirectoryToolbar({ query, onQueryChange, searchLabel, placeholde
   onQueryChange: (value: string) => void;
   searchLabel: string;
   placeholder?: string;
-  view: DirectoryView;
-  onViewChange: (value: DirectoryView) => void;
   children?: ReactNode;
-}) {
+} & (
+  | { view: DirectoryView; onViewChange: (value: DirectoryView) => void }
+  | { view?: never; onViewChange?: never }
+)) {
   const { t } = useUI();
   return <div className="prism-project-toolbar">
     <label className="workspace-filter">
@@ -31,12 +32,12 @@ export function DirectoryToolbar({ query, onQueryChange, searchLabel, placeholde
         aria-label={searchLabel} placeholder={placeholder ?? searchLabel} />
     </label>
     {children}
-    <div className="prism-project-view" role="group" aria-label={t("directory.view")}>
+    {view && <div className="prism-project-view" role="group" aria-label={t("directory.view")}>
       <Button variant="ghost" size="icon" aria-label={t("directory.grid")}
         aria-pressed={view === "grid"} onClick={() => onViewChange("grid")}><LayoutGrid aria-hidden="true" /></Button>
       <Button variant="ghost" size="icon" aria-label={t("directory.list")}
         aria-pressed={view === "list"} onClick={() => onViewChange("list")}><List aria-hidden="true" /></Button>
-    </div>
+    </div>}
   </div>;
 }
 

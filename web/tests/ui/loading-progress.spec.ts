@@ -70,14 +70,16 @@ test("tenant polling preserves cards without flashing foreground progress", asyn
 
 test("rejecting an unsaved navigation leaves no progress behind", async ({ page }) => {
   await fixtureAPI(page);
-  await page.goto(tenantURL("/projects/desktop-client/releases/new"));
-  await page.locator('textarea[name="notes"]').fill("Keep the current release draft");
+  const settings = tenantURL("/projects/desktop-client/settings/general");
+  const draft = page.locator('textarea[name="build_context"]');
+  await page.goto(settings);
+  await draft.fill("Keep the current project draft");
   await expect(page.getByRole("progressbar")).toBeHidden();
   await openNavigation(page);
   page.once("dialog", dialog => dialog.dismiss());
-  await page.getByRole("link", { name: "返回工作空间工作台", exact: true }).click();
-  await expect(page).toHaveURL(tenantURL("/projects/desktop-client/releases/new"));
-  await expect(page.locator('textarea[name="notes"]')).toHaveValue("Keep the current release draft");
+  await page.getByRole("link", { name: "返回项目工作台", exact: true }).click();
+  await expect(page).toHaveURL(settings);
+  await expect(draft).toHaveValue("Keep the current project draft");
   await page.waitForTimeout(350);
   await expect(page.getByRole("progressbar")).toBeHidden();
 });

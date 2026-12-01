@@ -57,7 +57,7 @@
 .dashboard-chart-footer { display: grid; align-content: start; gap: 10px; margin-top: 14px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 11px; line-height: 1.8; }
 .dashboard-chart-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; list-style: none; padding: 0; }
 .dashboard-chart-legend li { display: inline-flex; align-items: center; gap: 7px; }
-.dashboard-chart-legend li > span { width: 13px; height: 7px; border-radius: 999px; box-shadow: inset 0 1px 1px #ffffff40; }
+.dashboard-chart-swatch { width: 13px; height: 7px; border-radius: 999px; box-shadow: inset 0 1px 1px #ffffff40; }
 
 /* --- 活动清单保留真实状态、时间与直接导航 --- */
 .dashboard-activity { min-width: 0; padding: 24px 26px 10px; border: 1px solid var(--border); border-radius: var(--radius-content); background: linear-gradient(155deg, var(--pearl-top), var(--card) 42%); box-shadow: var(--content-shadow); }
@@ -128,6 +128,6 @@
   .dashboard-result-bar { fill: Highlight; stroke: Canvas; filter: none; }
   .dashboard-turnaround-line .recharts-line-curve { stroke: Highlight; }
   .dashboard-chart-sample { fill: Highlight; stroke: Canvas; }
-  .dashboard-chart-legend li > span { border: 1px solid CanvasText; background: Canvas !important; box-shadow: none; }
+  .dashboard-chart-swatch { border: 1px solid CanvasText; background: Canvas !important; box-shadow: none; }
   .dashboard-activity-icon { color: CanvasText; background: Canvas; border-color: CanvasText; }
 }

@@ -21,7 +21,6 @@
 .inbox-item p { font-size: 13px; line-height:1.7; }
 .inbox-item small { font-size: 11px; }
 .is-unread .inbox-dot { background: var(--primary); }
-.inbox-item em { border-radius: 8px; padding: 3px 6px; font-size:11px; background:var(--primary-soft); color:var(--primary); }
 .inbox-footer a { min-height: 40px; font-size:14px; color:var(--primary); }
 .notification-page-header { min-height:80px; border-radius:0 0 24px 24px; background:linear-gradient(145deg,var(--glass-top),var(--glass-bottom)); -webkit-backdrop-filter: blur(10px) saturate(210%); backdrop-filter: blur(10px) saturate(210%); box-shadow:inset 0 1px 1px var(--glass-inset),var(--shadow); }
 .notification-page-title h1 { font-size:32px; letter-spacing:-.025em; }

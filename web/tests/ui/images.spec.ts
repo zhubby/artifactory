@@ -78,9 +78,9 @@ test("registry credential creation clears private inputs and supports revocation
   await section.getByRole("button", { name: "新增凭据", exact: true }).click();
   await expect(section.locator('input[name="password"]')).toHaveValue("");
   await expect(section.getByText("registry-credential", { exact: true })).toBeVisible();
-  await expect(section.getByText("已启用", { exact: true })).toBeVisible();
+  await expect(section.getByRole("img", { name: "已启用", exact: true })).toBeVisible();
   await section.getByRole("button", { name: "停用", exact: true }).click();
-  await expect(section.getByText("已停用", { exact: true })).toBeVisible();
+  await expect(section.getByRole("img", { name: "已停用", exact: true })).toBeVisible();
 });
 
 for (const theme of ["light", "dark"] as const) test(`${theme}: credential records preserve full references and form drafts on refresh`, async ({ page }, info) => {

@@ -65,25 +65,26 @@ test("server error details remain verbatim when changing language", async ({
   );
 });
 
-test("invalid JSON is a localized form error and never reaches the backend", async ({
+test("oversized build instructions show a localized error and retain the draft", async ({
   page,
 }) => {
   const events = await fixtureAPI(page);
   await page.goto(tenantURL(`/projects/desktop-client/releases/${release.id}`));
   await page.getByRole("button",{name:"发起构建",exact:true}).click();
   const dialog=page.getByRole("dialog");
+  await dialog.locator('input[name="ref"]').fill("refs/heads/main");
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await dialog.getByRole("radio",{name:"构建并收集产物",exact:true}).check();
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await dialog.getByText("高级参数（可选）",{exact:true}).click();
-  await dialog.locator('textarea[name="parameters"]').fill('{"unfinished":');
+  const instructions = dialog.getByRole("textbox", { name: "补充构建要求", exact: true });
+  const draft = "汉".repeat(5400);
+  await instructions.fill(draft);
   await dialog.getByRole("button",{name:"确认发起构建",exact:true}).click();
   await expect(page.locator('[data-notify][data-kind="error"]')).toContainText(
-    "JSON 格式无效，请检查后重试",
+    "16000 字节",
   );
-  await expect(page.locator('textarea[name="parameters"]')).toHaveValue(
-    '{"unfinished":',
-  );
+  await expect(instructions).toHaveValue(draft);
   expect(events.writes).toEqual([]);
 });

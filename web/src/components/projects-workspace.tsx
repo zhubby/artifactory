@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作空间授权项目快照、共享表单、下拉和反馈。
- * [OUTPUT]: 提供可搜索、排序、筛选和切换视图的项目目录。
+ * [OUTPUT]: 提供可搜索、排序、筛选和切换视图的项目目录。副标题保留完整悬停文本。
  * [POS]: Console 的工作空间入口；只展示真实快照，不为装饰追加请求。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -52,7 +52,9 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
     {recent && <section className="prism-project-feature panel" aria-label={t("prismProjects.latestActivity")}>
       <div className="prism-project-feature-copy"><p className="eyebrow">{t("prismProjects.latestActivity")}</p>
         <h2><Link href={projectPath(recent.slug)}>{recent.name}</Link></h2>
-        <p className="prism-feature-repo"><GitBranch size={16} aria-hidden="true" /><span>{recent.repository_url}</span></p>
+        <p className="prism-feature-repo" title={recent.repository_url}>
+          <GitBranch size={16} aria-hidden="true" /><span>{recent.repository_url}</span>
+        </p>
         <div className="prism-feature-facts"><Status value={recent.last_build!.status} /><span>#{recent.last_build!.number}</span><time>{date(recent.last_build!.created_at)}</time></div>
         <Link className="prism-project-continue" href={projectPath(recent.slug)}>{t("prismProjects.continue")}<ArrowRight size={16} aria-hidden="true" /></Link>
       </div>
@@ -67,7 +69,13 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
     <p className="prism-project-count" role="status">{t("prismProjects.results", { count: filtered?.length || 0 })}</p>
     {!filtered ? <Loading variant="cards" /> : !filtered.length ? <section className="panel"><Empty title={projects?.length ? t("workspace.noResults") : t(user.role === "admin" ? "projects.first" : "tenants.noProjects")} detail={projects?.length ? t("workspace.trySearch") : t(user.role === "admin" ? "projects.firstDetail" : "tenants.requestAccess")} />{(needle || filter !== "all") && <div className="prism-project-empty-action"><Button variant="secondary" onClick={() => { setQuery(""); setFilter("all"); }}>{t("prismProjects.clear")}</Button></div>}</section> :
       <div className={`project-grid prism-project-grid ${view === "list" ? "is-list" : ""}`}>{filtered.map(project => <article className="project-card prism-project-card" key={project.id}>
-        <div className="project-card-identity"><span className="project-glyph"><FolderGit2 size={24} aria-hidden="true" /></span><div className="min-w-0"><span className="prism-project-slug">{project.slug}</span><h2><Link className="project-card-title" href={projectPath(project.slug)}>{project.name}<ArrowUpRight aria-hidden="true" /></Link></h2></div></div>
+        <div className="project-card-identity">
+          <span className="project-glyph"><FolderGit2 size={24} aria-hidden="true" /></span>
+          <div className="min-w-0">
+            <span className="prism-project-slug" title={project.slug}>{project.slug}</span>
+            <h2><Link className="project-card-title" href={projectPath(project.slug)}>{project.name}<ArrowUpRight aria-hidden="true" /></Link></h2>
+          </div>
+        </div>
         <p className="project-card-repository" title={project.repository_url}><GitBranch size={15} aria-hidden="true" /><span>{project.repository_url}</span></p>
         <div className="project-card-latest"><Status value={project.last_build?.status || project.status} /><span>{project.last_build ? `#${project.last_build.number} · ${date(project.last_build.created_at)}` : t("projects.noBuilds")}</span></div>
         <footer><span className="project-card-count"><span>{t("prismProjects.buildCount")}</span><strong>{number(project.build_count)}</strong></span>

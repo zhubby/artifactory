@@ -1,14 +1,14 @@
 "use client";
 /**
  * [INPUT]: 依赖租户会话、签名公开 API、通知、统一表单、Modal 和 Select。
- * [OUTPUT]: 提供凭据导入、版本停用、方案和项目默认方案。
+ * [OUTPUT]: 提供凭据导入、版本停用、方案与公证要求图标。
  * [POS]: 新增和轮换凭据共用弹窗；项目预览首读显示骨架，刷新保留草稿。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { useState } from "react";
 import { useRemote, mutation } from "@/lib/api";
 import { useUI } from "@/components/providers";
-import { Field, ErrorBox, Loading } from "@/components/common";
+import { Field, ErrorBox, Loading, Status } from "@/components/common";
 import { SubmitForm } from "@/components/forms";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -56,7 +56,7 @@ export function SigningSummary({ bindings }: { bindings: SigningBinding[] }) {
             SHA-256: {binding.metadata.fingerprint_sha256}
           </p>
           {binding.notarize && (
-            <span className="text-sm">{t("signing.notarizeRequired")}</span>
+            <Status value="notary_required" label={t("signing.notarizeRequired")} small />
           )}
           {binding.available === false && (
             <p role="status" className="text-sm text-destructive">
@@ -413,9 +413,9 @@ export function SigningSettings({ readOnly }: { readOnly: boolean }) {
             className="flex flex-wrap items-center justify-between gap-3 border-b py-3"
             key={profile.profile}
           >
-            <span>
-              {profile.profile} · {profile.platform}
-              {profile.notarize ? ` · ${t("signing.notarizeRequired")}` : ""}
+            <span className="flex flex-wrap items-center gap-2">
+              <span>{profile.profile} · {profile.platform}</span>
+              {profile.notarize && <Status value="notary_required" label={t("signing.notarizeRequired")} small />}
             </span>
             <Button
               disabled={busy}

@@ -96,16 +96,21 @@ for (const locale of ["zh-CN", "en"] as const)
       await page.unroute("**/api/v1/projects/by-slug/desktop-client");
 
       await fixtureAPI(page, "viewer");
-      await page.goto(tenantURL("/projects/desktop-client/releases/new"));
-      await expect(page.locator(".notice")).toBeVisible();
+      const releases = tenantURL("/projects/desktop-client/releases");
+      const createName = locale === "en" ? "Create Release" : "新建版本";
+      await page.goto(releases);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.getByRole("button", { name: createName, exact: true })).toHaveCount(0);
       await capture("no-release-permission");
 
       await fixtureAPI(page);
-      await page.goto(tenantURL("/projects/desktop-client/releases/new"));
-      await expect(page.locator('textarea[name="notes"]')).toBeVisible();
+      await page.goto(releases);
+      await page.getByRole("button", { name: createName, exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: createName, exact: true });
+      await expect(dialog.locator('textarea[name="notes"]')).toBeVisible();
       await capture("release-form");
-      await page.locator('input[name="version"]').fill("1.2.0-rc.1");
-      await page.locator('textarea[name="notes"]').fill("Build and verify native signed packages with reproducible delivery names.");
+      await dialog.locator('input[name="version"]').fill("1.2.0-rc.1");
+      await dialog.locator('textarea[name="notes"]').fill("Build and verify native signed packages with reproducible delivery names.");
       await capture("release-notes");
     });
   }

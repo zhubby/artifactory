@@ -47,12 +47,8 @@
 .audit-action { position: relative; min-height: 76px; padding: 14px 10px; border: 1px solid transparent; border-radius: 16px; gap: 10px; transition: background var(--motion-fast),border-color var(--motion-fast); }
 .audit-action[aria-pressed=true] { border-color: color-mix(in srgb,var(--primary) 25%,var(--border)); background: var(--primary-soft); }
 .audit-action-icon { display: grid; place-items: center; width: 28px; height: 28px; margin-top: 0; border-radius: 9px; background: var(--secondary); }
-.audit-action.outcome-failed .audit-action-icon,.audit-action.outcome-rejected .audit-action-icon { background: var(--danger-bg); }
-.audit-action.outcome-completed .audit-action-icon,.audit-action.outcome-accepted .audit-action-icon { background: var(--success-bg); }
 .audit-action-copy strong { font-size: 13px; }
 .audit-action-copy > span { margin-top: 3px; font-size: 12px; }
-.audit-action-state { margin-top: 3px; font-size: 11px; max-width: 76px; }
-.audit-action.outcome-failed .audit-action-state,.audit-action.outcome-rejected .audit-action-state { color: var(--destructive); }
 .audit-action > svg { margin-top: 6px; }
 .audit-hints { border-top: 1px solid var(--border); margin: 8px 4px 16px; }
 .audit-hints > summary { min-height: 44px; padding: 14px 0; font-size: 12px; }
@@ -64,12 +60,10 @@
 .audit-inspector-title { min-width: 0; }
 .audit-inspector-eyebrow { margin-bottom: 4px; color: var(--muted-foreground); font-size: 11px; }
 .audit-inspector-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; }
-.audit-inspector-actions .audit-outcome { max-width: none; white-space: nowrap; }
 .audit-inspector-actions [data-slot=button] { min-height: 36px; font-size: 12px; }
 .audit-inspector .ui-tabs { margin-bottom: 20px; }
 .audit-detail-meta { gap: 10px 18px; margin-block: 14px 20px; font-size: 12px; }
 .audit-tool-name { font-size: 12px; }
-.audit-outcome { font-size: 12px; }
 .audit-detail-body { scrollbar-gutter: stable; padding-right: 4px; line-height: 1.9; }
 .audit-detail-body pre { padding: 16px; border-radius: 14px; line-height: 1.9; }
 .audit-fields dt,.audit-file-bar,.audit-technical,.audit-retention-note,.audit-session-technical { font-size: 12px; }
@@ -89,7 +83,7 @@
 .audit-mobile-jump { display: none; }
 :root:is([data-transparency=reduce],[data-contrast=more]) .audit-toolbar { background: var(--card); backdrop-filter: none; }
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) { .audit-toolbar { background: var(--card); backdrop-filter: none; } }
-@media(max-width:1099px) { .audit-workspace { grid-template-columns: minmax(220px,.8fr) minmax(0,1.2fr); gap: 14px; } .audit-action-state { display: none; } .audit-inspector { padding: 20px; } }
+@media(max-width:1099px) { .audit-workspace { grid-template-columns: minmax(220px,.8fr) minmax(0,1.2fr); gap: 14px; } .audit-inspector { padding: 20px; } }
 @media(max-width:767px) {
  .audit-intro { margin-top: 18px; gap: 12px; }
  .audit-intro h2 { font-size: 21px; }
@@ -108,7 +102,6 @@
  .audit-mobile-jump [data-slot=button] { min-height: 44px; }
  .audit-workspace { grid-template-columns: minmax(0,1fr); gap: 20px; }
  .audit-feed { max-height: 360px; scroll-margin-top: 104px; }
- .audit-action-state { display: block; }
  .audit-action-copy strong { font-size: 14px; }
  .audit-inspector h3 { font-size: 18px; }
  .audit-inspector-heading { gap: 10px; }

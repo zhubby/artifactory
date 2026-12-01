@@ -313,7 +313,7 @@ test("verification returns through login and still waits for confirmation", asyn
   await expect(page).toHaveURL("/notifications/verify?token=return-token");
   expect(consumed).toBe(0);
   await page.getByRole("button", { name: "确认验证邮箱", exact: true }).click();
-  await expect(page.getByText("邮箱已验证", { exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "邮箱已验证", exact: true })).toBeVisible();
   expect(consumed).toBe(1);
 });
 for (const destination of [

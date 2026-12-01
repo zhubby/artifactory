@@ -31,17 +31,19 @@ test("keyboard quick navigation searches authorized projects and restores focus 
   expect(events.writes).toEqual([]);
 });
 
-test("quick navigation respects unsaved build drafts and viewer permissions", async ({ page }) => {
+test("quick navigation respects unsaved project drafts", async ({ page }) => {
   const events = await fixtureAPI(page);
-  await page.goto(tenantURL("/projects/desktop-client/releases/new"));
-  await page.locator('textarea[name="notes"]').fill("Preserve the exact draft");
+  const settings = tenantURL("/projects/desktop-client/settings/general");
+  const draft = page.locator('textarea[name="build_context"]');
+  await page.goto(settings);
+  await draft.fill("Preserve the exact draft");
   await page.keyboard.press("Control+k");
   await page.getByRole("combobox", { name: "搜索项目或页面", exact: true }).fill("返回工作空间工作台");
   const rejected = page.waitForEvent("dialog").then(dialog => dialog.dismiss());
   await page.keyboard.press("Enter");
   await rejected;
-  await expect(page).toHaveURL(tenantURL("/projects/desktop-client/releases/new"));
-  await expect(page.locator('textarea[name="notes"]')).toHaveValue("Preserve the exact draft");
+  await expect(page).toHaveURL(settings);
+  await expect(draft).toHaveValue("Preserve the exact draft");
   expect(events.writes).toEqual([]);
 });
 
@@ -71,7 +73,7 @@ test("quick navigation shortcuts preserve the active modal and still toggle the 
   await expect(close).toBeFocused();
 });
 
-test("Build target forms keep host and application platforms consistent", async ({page})=>{
+test("native platform selection preserves each application's settings", async ({page})=>{
  await fixtureAPI(page);
  await page.route("**/api/v1/projects/*/build-platforms",route=>route.fulfill({json:[
    {os:"linux",arch:"amd64",device_count:1,online_count:1},
@@ -81,20 +83,24 @@ test("Build target forms keep host and application platforms consistent", async 
  await page.goto(tenantURL(`/projects/desktop-client/releases/${build.release_id}`));
  await page.getByRole("button",{name:"发起构建",exact:true}).click();
  const dialog=page.getByRole("dialog");
+ await dialog.locator('input[name="ref"]').fill("refs/heads/main");
  await dialog.getByRole("button",{name:"继续",exact:true}).click();
  await dialog.getByRole("radio",{name:"构建并收集产物",exact:true}).check();
  await dialog.getByRole("button",{name:"继续",exact:true}).click();
  const target=dialog.getByRole("region",{name:"目标 1",exact:true});
+ const macArm = target.getByRole("checkbox", { name: "macOS · ARM64", exact: true });
+ const macIntel = target.getByRole("checkbox", { name: "macOS · Intel x64", exact: true });
+ await macArm.check();
+ await target.getByRole("checkbox", { name: "Linux · x64", exact: true }).uncheck();
  await target.getByText("高级目标设置",{exact:true}).click();
- await chooseOption(target.getByRole("combobox",{name:"构建宿主系统",exact:true}), "darwin");
- const application = target.getByRole("combobox",{name:"应用平台",exact:true});
- await expect(application).toHaveAttribute("data-value", "");
- await application.click();
- await expect(page.getByRole("listbox").getByRole("option")).toHaveText(["非应用目标","macos","ios","android"]);
- await page.getByRole("option", { name: "ios", exact: true }).click();
- await expect(application).toHaveAttribute("data-value", "ios");
- await chooseOption(target.getByRole("combobox",{name:"架构",exact:true}), "arm64");
- await expect(application).toHaveAttribute("data-value", "ios");
+ await target.getByRole("textbox", { name: "应用平台", exact: true }).fill("ios");
+ await macIntel.check();
+ await expect(macArm).toBeChecked();
+ await expect(macIntel).toBeChecked();
+ const app = (name: string) => target.getByRole("group", { name, exact: true })
+   .getByRole("textbox", { name: "应用平台", exact: true });
+ await expect(app("macOS · ARM64")).toHaveValue("ios");
+ await expect(app("macOS · Intel x64")).toHaveValue("macos");
 });
 
 test("detail tabs and preferences preserve the live subscription and the log position", async ({ page }) => {
@@ -181,7 +187,7 @@ test("status and text filters compose, and the empty result does not hide the to
   await expect(page.locator("tbody")).toContainText("#127");
   await page.getByRole("textbox", { name: "筛选当前列表", exact: true }).fill("no-result");
   await expect(page.locator("tbody tr")).toHaveCount(0);
-  await expect(page.locator(".list-toolbar")).toBeVisible();
+  await expect(page.locator(".prism-project-toolbar")).toBeVisible();
   await page.getByRole("textbox", { name: "筛选当前列表", exact: true }).clear();
   await expect(page.locator("tbody tr")).toHaveCount(1);
 });

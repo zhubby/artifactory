@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证工作台导航、项目构建与制品入口、设置布局及草稿保护。
+ * [OUTPUT]: 验证目录布局、项目导航、构建状态图标及草稿保护。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,6 +11,7 @@ import {
   artifact,
   build,
   fixtureAPI,
+  nodes,
   project,
   release,
   repositoryRefs,
@@ -39,6 +40,56 @@ const betaTenant = {
   archived_at: null,
   created_at: "2026-11-15T00:00:00Z",
 };
+
+test("project and node directories truncate long subtitles in both views", async ({ page }) => {
+  await fixtureAPI(page);
+  const repository = `https://git.example.com/${"production-workspace/".repeat(10)}desktop.git`;
+  const hostname = `${"production-runner-".repeat(10)}mac`;
+  await page.route("**/api/v1/projects", route => route.fulfill({
+    json: [{ ...project, repository_url: repository }],
+  }));
+  await page.route("**/api/v1/nodes?*", route => route.fulfill({
+    json: [{ ...nodes[0], diagnostics: { ...nodes[0].diagnostics, hostname } }, nodes[1]],
+  }));
+
+  async function expectTruncated(selector: string, value: string) {
+    const text = page.locator(selector).filter({ hasText: value });
+    await expect(text).toHaveCSS("white-space", "nowrap");
+    await expect(text).toHaveCSS("text-overflow", "ellipsis");
+    expect(await text.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+  }
+
+  await page.goto(tenantURL("/projects"));
+  const projectGrid = page.locator(".prism-project-grid");
+  await expect(projectGrid).toHaveClass(/is-list/);
+  await expectTruncated(".project-card-repository > span", repository);
+  await expectTruncated(".prism-feature-repo > span", repository);
+  await expect(projectGrid.locator(".project-card-repository")).toHaveAttribute("title", repository);
+  await page.getByRole("button", { name: "卡片视图", exact: true }).click();
+  await expect(projectGrid).not.toHaveClass(/is-list/);
+  await expectTruncated(".project-card-repository > span", repository);
+
+  await page.goto(tenantURL("/nodes"));
+  const nodeGrid = page.locator(".node-grid");
+  const online = nodeGrid.getByRole("article", { name: nodes[0].name });
+  const offline = nodeGrid.getByRole("article", { name: nodes[1].name });
+  const details = online.getByRole("button", { name: `查看 ${nodes[0].name} 的详情`, exact: true });
+  await expect(nodeGrid).toHaveClass(/is-list/);
+  await expectTruncated(".node-identity-line", hostname);
+  await expect(online.getByRole("img", { name: "在线", exact: true }).locator(".lucide-wifi")).toBeVisible();
+  await expect(offline.getByRole("img", { name: "离线", exact: true }).locator(".lucide-wifi-off")).toBeVisible();
+  await expect(online.locator(".node-status")).toHaveText("");
+  await expect(offline.locator(".node-status")).toHaveText("");
+  await expect(details).toHaveText("");
+  await expect(details.locator(".lucide-eye")).toBeVisible();
+  expect((await online.getByRole("meter").boundingBox())?.width).toBeLessThanOrEqual(132);
+  await details.click();
+  await expect(page.getByRole("dialog", { name: nodes[0].name })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "卡片视图", exact: true }).click();
+  await expect(nodeGrid).not.toHaveClass(/is-list/);
+  await expectTruncated(".node-identity-line", hostname);
+});
 
 async function otherTenantAPI(page: Page) {
   const currentTenant = { ...betaTenant, id: tenantId, slug: tenantSlug, name: "Build Team" };
@@ -133,6 +184,39 @@ test("project sidebar opens scoped build history and artifacts for readers", asy
   await expect(sidebar.getByRole("link", { name: "制品", exact: true })).toHaveAttribute("aria-current", "page");
   expect(requests).toEqual(new Set(["builds", "artifacts", "images"].map(kind => `/api/v1/${kind}?project_id=${project.id}`)));
   expect(events.writes).toEqual([]);
+});
+
+test("build history distinguishes icon-only statuses by shape", async ({ page }, info) => {
+  await fixtureAPI(page);
+  const statuses = [
+    ["running", "执行中"],
+    ["canceled", "已取消"],
+    ["failed", "失败"],
+    ["queued", "排队中"],
+    ["succeeded", "成功"],
+  ] as const;
+  await page.route(`**/api/v1/builds?project_id=${project.id}`, route => route.fulfill({
+    json: statuses.map(([status], index) => ({
+      ...build,
+      id: `build-${status}`,
+      number: build.number - index,
+      status,
+    })),
+  }));
+  await page.goto(tenantURL(`/projects/${project.slug}/builds`));
+  const table = page.locator(".delivery-build-table");
+  const shapes = new Set<string>();
+  for (const [, name] of statuses) {
+    const indicator = table.getByRole("img", { name, exact: true });
+    await expect(indicator).toBeVisible();
+    await expect(indicator).toHaveAttribute("title", name);
+    await expect(indicator).toHaveText("");
+    shapes.add(await indicator.locator("svg").innerHTML());
+  }
+  expect(shapes.size).toBe(statuses.length);
+  const running = table.getByRole("img", { name: "执行中", exact: true }).locator("svg");
+  await expect(running).toHaveCSS("animation-name", "none");
+  if (info.project.name === "desktop") await table.screenshot({ path: info.outputPath("build-status-icons.png") });
 });
 
 test("settings reuse the sidebar with canonical groups and alias selection", async ({ page }) => {
@@ -244,13 +328,15 @@ test("the topbar tenant selector resets every workspace scope and is keyboard ac
 });
 
 for (const kind of ["tenant", "project"] as const) {
-  test(`${kind} switching rejects and then accepts leaving an unsaved build draft`, async ({ page }) => {
+  test(`${kind} switching rejects and then accepts leaving an unsaved project draft`, async ({ page }) => {
     const events = await fixtureAPI(page);
     await otherTenantAPI(page);
     await page.route("**/api/v1/projects", route => route.fulfill({ json: [project, other] }));
     await page.route("**/api/v1/projects/by-slug/server-api", route => route.fulfill({ json: other }));
-    await page.goto(tenantURL("/projects/desktop-client/releases/new"));
-    await page.locator('textarea[name="notes"]').fill("Keep this build draft");
+    const settings = tenantURL("/projects/desktop-client/settings/general");
+    const draft = page.locator('textarea[name="build_context"]');
+    await page.goto(settings);
+    await draft.fill("Keep this build draft");
     for (const accept of [false, true]) {
       if (kind === "project") await openNavigation(page);
       const selector = page.locator(`.space-selector.${kind}`);
@@ -265,17 +351,17 @@ for (const kind of ["tenant", "project"] as const) {
       await selector.locator(".space-option").click();
       await confirmation;
       if (!accept) {
-        await expect(page).toHaveURL(tenantURL("/projects/desktop-client/releases/new"));
-        await expect(page.locator('textarea[name="notes"]')).toHaveValue("Keep this build draft");
+        await expect(page).toHaveURL(settings);
+        await expect(draft).toHaveValue("Keep this build draft");
       }
     }
-    await expect(page).toHaveURL(kind === "tenant" ? tenantURL("/projects", betaTenant.slug) : tenantURL("/projects/server-api/releases"));
+    await expect(page).toHaveURL(kind === "tenant" ? tenantURL("/projects", betaTenant.slug) : tenantURL("/projects/server-api"));
     await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");
     expect(events.writes).toEqual([]);
   });
 }
 
-test("searchable project switch preserves lists and resets detail and creation context", async ({
+test("searchable project switch preserves lists and handles legacy creation links", async ({
   page,
 }) => {
   await fixtureAPI(page);
@@ -297,6 +383,11 @@ test("searchable project switch preserves lists and resets detail and creation c
     "settings",
   ]) {
     await page.goto(tenantURL(`/projects/desktop-client/${section}`));
+    if (section === "releases/new") {
+      await expect(page).toHaveURL(tenantURL("/projects/desktop-client/releases"));
+      await expect(page.getByRole("button", { name: "新建版本", exact: true })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "新建版本", exact: true })).toHaveCount(0);
+    }
     if (page.viewportSize()!.width < 1024) {
       await page.getByRole("button", { name: "打开导航", exact: true }).click();
     }
@@ -334,8 +425,9 @@ test("personal overlay preserves business drafts while profile writes are accoun
       account = { ...account, ...route.request().postDataJSON() };
     return route.fulfill({ json: account });
   });
-  await page.goto(tenantURL("/projects/desktop-client/releases/new"));
-  await page.locator('textarea[name="notes"]').fill("Keep the exact build goal");
+  await page.goto(tenantURL("/projects/desktop-client/settings/general"));
+  const draft = page.locator('textarea[name="build_context"]');
+  await draft.fill("Keep the exact build goal");
   await page.locator(".account-trigger").click();
   const menu = page.getByRole("menu", { name: "个人菜单", exact: true });
   await expect(menu.getByRole("menuitem")).toHaveText(["个人设置", "退出登录"]);
@@ -366,17 +458,13 @@ test("personal overlay preserves business drafts while profile writes are accoun
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.locator('[data-notify][data-kind="success"]')).toContainText("修改已保存");
   await page.keyboard.press("Escape");
-  await expect(page.locator('textarea[name="notes"]')).toHaveValue(
-    "Keep the exact build goal",
-  );
+  await expect(draft).toHaveValue("Keep the exact build goal");
   await expect(page.locator(".account-trigger")).toContainText("Alex Chen");
   await openPreferences(page);
   await chooseOption(page.getByRole("combobox", { name: "界面语言", exact: true }), "en");
   await chooseOption(page.getByRole("combobox", { name: "Theme", exact: true }), "light");
   await closePreferences(page);
-  await expect(page.locator('textarea[name="notes"]')).toHaveValue(
-    "Keep the exact build goal",
-  );
+  await expect(draft).toHaveValue("Keep the exact build goal");
   expect(headers.every((value) => !value["x-artifactory-tenant"])).toBe(true);
 });
 
@@ -437,7 +525,7 @@ test("wrong current password preserves the security form and business position",
 });
 
 for (const fallback of [false, true]) {
-  test(`unsaved changes protect browser traversal (${fallback ? "history fallback" : "Navigation API"})`, async ({
+  test(`an unsaved release dialog protects browser traversal (${fallback ? "history fallback" : "Navigation API"})`, async ({
     page,
   }) => {
     if (fallback)
@@ -448,26 +536,30 @@ for (const fallback of [false, true]) {
         }),
       );
     await fixtureAPI(page);
-    await page.goto(tenantURL("/projects/desktop-client"));
-    await page.getByRole("link", { name: "新建版本", exact: true }).click();
-    await page.locator('textarea[name="notes"]').fill("Unsaved build goal");
+    const overview = tenantURL("/projects/desktop-client");
+    const list = tenantURL("/projects/desktop-client/releases");
+    await page.goto(overview);
+    await openNavigation(page);
+    await page.locator(".sidebar").getByRole("link", { name: "版本", exact: true }).click();
+    await expect(page).toHaveURL(list);
+    await page.getByRole("button", { name: "新建版本", exact: true }).click();
+    const create = page.getByRole("dialog", { name: "新建版本", exact: true });
+    const notes = create.locator('textarea[name="notes"]');
+    await notes.fill("Unsaved release notes");
     const rejected = page
       .waitForEvent("dialog")
       .then((dialog) => dialog.dismiss());
     await page.evaluate(() => history.back());
     await rejected;
-    await expect(page).toHaveURL(
-      tenantURL("/projects/desktop-client/releases/new"),
-    );
-    await expect(page.locator('textarea[name="notes"]')).toHaveValue(
-      "Unsaved build goal",
-    );
+    await expect(page).toHaveURL(list);
+    await expect(notes).toHaveValue("Unsaved release notes");
     const accepted = page
       .waitForEvent("dialog")
       .then((dialog) => dialog.accept());
     await page.evaluate(() => history.back());
     await accepted;
-    await expect(page).toHaveURL(tenantURL("/projects/desktop-client"));
+    await expect(page).toHaveURL(overview);
+    await expect(create).toHaveCount(0);
   });
 }
 

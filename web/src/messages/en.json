@@ -367,7 +367,7 @@
     "manualPlaceholder": "refs/heads/main / refs/tags/v1.0.0 / commit",
     "goalBuild": "Build and collect artifacts",
     "goalTest": "Build, test and collect artifacts",
-    "goalCustom": "Custom goal",
+    "goalCustom": "Custom",
     "goalBuildText": "Build this project and collect distributable artifacts for the selected platforms.",
     "goalTestText": "Build this project, run relevant tests and collect distributable artifacts for the selected platforms.",
     "goalInputHint": "Describe the application, required tests or expected artifacts. Up to 16000 bytes.",
@@ -380,6 +380,7 @@
     "platformLinuxIntel": "Linux · x64",
     "platformLinuxArm": "Linux · ARM64",
     "platformWindows": "Windows · x64",
+    "platformWindowsArm": "Windows · ARM64",
     "buildOnly": "Build only, without publishing",
     "withRelease": "Also create an internal Release",
     "releaseDescription": "Publish final artifacts only after every target succeeds. No Git tags are created or pushed.",
@@ -712,7 +713,11 @@
     "saved": "Stored securely"
   },
   "dialog": {
-    "close": "Close dialog"
+    "close": "Close dialog",
+    "discardTitle": "Unsaved changes",
+    "discardDescription": "Closing this form will discard your changes.",
+    "keepEditing": "Keep editing",
+    "discardChanges": "Discard changes"
   },
   "notFound": {
     "title": "Page not found",
@@ -1106,6 +1111,11 @@
     "containers": "Containers",
     "initContainer": "Init container",
     "ready": "Ready",
+    "readiness": {
+      "ready": "Ready",
+      "not_ready": "Not ready",
+      "unknown": "Readiness unknown"
+    },
     "restarts": "Restarts",
     "exitCode": "Exit code",
     "requests": "Resource requests",
@@ -1226,7 +1236,15 @@
       "review": "Review"
     },
     "targetsQuestion": "What should this build deliver?",
-    "targetsHint": "Choose an artifact type and platform. Add multiple targets and expand advanced settings when needed.",
+    "targetsHint": "Choose an artifact type and one or more platforms.",
+    "sourcePlaceholder": "Choose a branch or tag, or enter a ref",
+    "refsLoading": "Reading repository refs",
+    "refsLoadingHint": "Fetching branches and tags from Git. You can enter a ref manually while you wait.",
+    "additionalHeading": "Additional requirements",
+    "additionalInstructions": "Additional build requirements",
+    "additionalPlaceholder": "For example, run only unit tests and keep debug symbols.",
+    "additionalHint": "AI planning uses these requirements together with the build goal.",
+    "instructionsTooLong": "The build goal and additional requirements must total at most 16000 bytes.",
     "nativeHint": "Build applications or native files on authorized nodes.",
     "devicesHint": "Native targets require a matching device authorized for this project. Offline or busy devices can wait in the queue.",
     "devicesMissing": "No device with this OS and architecture is authorized for this project.",
@@ -1235,9 +1253,10 @@
     "devicesEmpty": "No native build devices are authorized for this project.",
     "devicesInvalid": "The selected native target has no device authorized for this project. Choose another target.",
     "imageHint": "Build deliverable container images for one or more platforms.",
-    "platform": "Choose a platform",
+    "platform": "Choose one or more platforms",
     "imagePlatforms": "Choose one or more image platforms",
     "targetAdvanced": "Advanced target settings",
+    "applicationHint": "Enter one of {platforms}, or leave blank for a non-application artifact.",
     "confirm": "Confirm and start build",
     "returnToReview": "Save and return to review",
     "editGoal": "Edit build goal",

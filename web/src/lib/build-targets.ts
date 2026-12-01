@@ -14,7 +14,10 @@ export function validBuildTargets(targets: BuildTarget[]) {
     if (target.artifact_key && (target.artifact_key.length > 63 || !safeKey.test(target.artifact_key))) return false;
     if (target.format_suffix && (target.format_suffix.length > 32 || !/^\.[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*$/.test(target.format_suffix))) return false;
     const app = target.application_platform;
-    return !app || ((app === "macos" || app === "ios") ? target.os === "darwin" : app === "android" ? target.os !== "windows" : app === target.os);
+    if (!app) return true;
+    if (app === "macos" || app === "ios") return target.os === "darwin";
+    if (app === "android") return target.os === "darwin" || target.os === "linux";
+    return (app === "linux" || app === "windows") && app === target.os;
   });
 }
 

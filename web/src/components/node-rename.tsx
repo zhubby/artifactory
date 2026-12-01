@@ -10,7 +10,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Pencil } from "lucide-react";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
-import { Modal } from "@/components/ui/dialog";
+import { Modal, ModalClose } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { mutation } from "@/lib/api";
 import { asError } from "@/lib/errors";
@@ -72,7 +72,7 @@ export function NodeRename({ node, reload }: { node: Node; reload: () => Promise
       setInvalid(false);
       setOpen(true);
     }}><Pencil size={14} aria-hidden="true" /></Button>
-    <Modal open={open} onOpenChange={(value) => { if (!busy) setOpen(value); }}
+    <Modal open={open} onOpenChange={setOpen} dismissible={!busy}
       title={t("nodes.rename")} description={t("nodes.renameHint")} initialFocus={input}>
       <form ref={form} onSubmit={save} className="form-stack" data-dirty={draft !== original}>
         <div className="grid gap-2">
@@ -95,10 +95,9 @@ export function NodeRename({ node, reload }: { node: Node; reload: () => Promise
           </p>
         </div>
         <div className="form-footer">
-          <Button type="button" variant="secondary" disabled={busy} onClick={() => {
-            if (draft !== original && !window.confirm(t("workspace.unsaved"))) return;
-            setOpen(false);
-          }}>{t("common.cancel")}</Button>
+          <ModalClose asChild>
+            <Button type="button" variant="secondary" disabled={busy}>{t("common.cancel")}</Button>
+          </ModalClose>
           <Button type="submit" disabled={busy}>{t(busy ? "common.processing" : "common.save")}</Button>
         </div>
       </form>

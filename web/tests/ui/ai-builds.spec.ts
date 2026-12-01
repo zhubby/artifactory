@@ -159,12 +159,11 @@ for (const locale of ["zh-CN", "en"] as const) {
     await page.keyboard.press("Escape");
     await page.goto(tenantURL(`/projects/desktop-client/releases/${build.release_id}`));
     await page.getByRole("button", { name: locale === "zh-CN" ? "发起构建" : "Start build", exact: true }).click();
-    await expect(page.locator('input[name="ref"]')).toHaveValue("refs/heads/main");
-    await page.getByRole("dialog").getByRole("button", {name:locale === "zh-CN" ? "继续" : "Continue",exact:true}).click();
-    await expect(page.locator('textarea[name="goal"]')).toBeVisible();
-    await page
-      .locator('textarea[name="goal"]')
-      .fill("Build a signed desktop release");
+    const guide = page.getByRole("dialog");
+    await guide.locator('input[name="ref"]').fill("refs/heads/main");
+    await guide.getByRole("button", { name: locale === "zh-CN" ? "继续" : "Continue", exact: true }).click();
+    await guide.getByRole("radio", { name: locale === "zh-CN" ? "自定义" : "Custom", exact: true }).check();
+    await guide.locator('textarea[name="goal"]').fill("Build a signed desktop release");
     await expect(page.getByText(/artifactory.yaml/)).toHaveCount(0);
     expect(
       await page.evaluate(

@@ -20,11 +20,6 @@
 .settings-records td { min-width: 0; overflow-wrap: anywhere; }
 .settings-record-caption { margin-top: 6px; color: var(--muted-foreground); font-size: 12px; line-height: 1.6; }
 .settings-scope-list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.settings-state { display: inline-flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; padding: 4px 9px; border-radius: 999px; background: var(--secondary); color: var(--muted-foreground); font-size: 12px; line-height: 1.5; white-space: nowrap; }
-.settings-state::before { content: ''; flex-shrink: 0; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-.settings-state[data-state=valid] { color: var(--success); background: var(--success-bg); }
-.settings-state[data-state=expired] { color: var(--warning); background: var(--warning-bg); }
-.settings-state[data-state=revoked] { color: var(--destructive); background: var(--danger-bg); }
 .settings-identity-detail { min-width: 104px; max-width: 240px; }
 .settings-identity-detail > summary { min-height: 36px; width: fit-content; padding-block: 8px; color: var(--foreground); cursor: pointer; }
 .settings-identity-detail > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 4px; }
@@ -133,6 +128,5 @@
   .settings-member-row .select-trigger { max-width: 100%; }
 }
 @media (forced-colors: active) {
-  .settings-state { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
   .settings-project-choices > label:has(input:checked),.settings-scope-choices > label:has(input:checked),.settings-model-options > label:has(input:checked) { border-color: Highlight; background: Canvas; }
 }

@@ -57,14 +57,15 @@ test("v2 observer sees local preparation without treating a pinned commit as rea
   await page.route(`**/api/v1/builds/${build.id}/activity`, route => route.fulfill({ json: pendingActivity }));
   await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   const process = page.getByRole("region", { name: "构建过程", exact: true });
-  await expect(process.getByRole("heading", { name: "正在准备源码", exact: true })).toBeVisible();
+  await expect(process.getByRole("heading", { name: "源码准备", exact: true })).toBeVisible();
+  await expect(process.getByRole("img", { name: "正在准备源码", exact: true })).toBeVisible();
   const source = page.getByRole("region", { name: "规划 Pod 源码准备", exact: true });
   await expect(source.getByText("planning-1", { exact: true })).toBeVisible();
-  await expect(source.locator("li").filter({ hasText: "下载固定提交" })).toContainText("已完成");
-  await expect(source.locator("li").filter({ hasText: "下载与校验 LFS" })).toContainText("进行中");
-  await expect(source.locator("li").filter({ hasText: "准备嵌套子模块" })).toContainText("暂无记录");
+  await expect(source.locator("li").filter({ hasText: "下载固定提交" }).getByRole("img", { name: "已完成", exact: true })).toBeVisible();
+  await expect(source.locator("li").filter({ hasText: "下载与校验 LFS" }).getByRole("img", { name: "进行中", exact: true })).toBeVisible();
+  await expect(source.locator("li").filter({ hasText: "准备嵌套子模块" }).getByRole("img", { name: "暂无记录", exact: true })).toBeVisible();
   await expect(source.getByText("提交已固定，目录就绪须单独确认。", { exact: true })).toBeVisible();
-  await expect(process.getByRole("button", { name: /AI 规划/ })).toContainText("尚未开始");
+  await expect(process.getByRole("button", { name: /AI 规划/ }).getByRole("img", { name: "尚未开始", exact: true })).toBeVisible();
 });
 
 test("source timeout identifies the failed action and explicitly leaves later stages unstarted", async ({ page }) => {
@@ -74,9 +75,10 @@ test("source timeout identifies the failed action and explicitly leaves later st
   await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   await expect(page.getByRole("tab", { name: "过程", exact: true })).toHaveAttribute("aria-selected", "true");
   const process = page.getByRole("region", { name: "构建过程", exact: true });
-  await expect(process.getByRole("heading", { name: "源码准备失败", exact: true })).toBeVisible();
-  await expect(process.locator(".build-process-downstream").getByText("AI 规划尚未开始", { exact: true })).toBeVisible();
-  await expect(process.getByText("构建设备尚未启动", { exact: true })).toBeVisible();
+  await expect(process.getByRole("heading", { name: "源码准备", exact: true })).toBeVisible();
+  await expect(process.getByRole("img", { name: "源码准备失败", exact: true })).toBeVisible();
+  await expect(process.locator(".build-process-downstream").getByRole("img", { name: "AI 规划尚未开始", exact: true })).toBeVisible();
+  await expect(process.getByRole("img", { name: "构建设备尚未启动", exact: true })).toBeVisible();
   await expect(process.getByText(/检查源码池的出口网络和代理配置/)).toBeVisible();
   await expect(page.locator(".build-detail-meta")).toContainText("未固定提交");
   await process.getByRole("button", { name: /源码准备/ }).click();

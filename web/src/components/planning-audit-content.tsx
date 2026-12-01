@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖审计阅读投影、已保存文本、剪贴板与统一通知。
- * [OUTPUT]: 安全呈现审计正文，提供类型层级与原始记录复制。
+ * [OUTPUT]: 呈现审计正文、动作结果图标与原始记录复制。
  * [POS]: 审计详情阅读层；不执行 HTML，不请求或改写源码。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,6 +8,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { ClipboardList, Copy, FileText, GitPullRequest, Info, MessageSquare, Sparkles, Wrench } from "lucide-react";
 import { useUI } from "@/components/providers";
+import { Status } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/tabs";
 import { auditObject, type AuditEntry } from "@/lib/planning-audit";
@@ -97,6 +98,18 @@ export function auditTitle(entry: AuditEntry, t: ReturnType<typeof useUI>["t"]) 
   return entry.name ? tools.has(entry.name) ? t(`audit.tools.${entry.name}`) : entry.name : t(`audit.kinds.${entry.kind}`);
 }
 
+export function AuditOutcome({ entry, terminal }: { entry: AuditEntry; terminal: boolean }) {
+  const { t } = useUI();
+  if (entry.outcome) {
+    return <Status small value={entry.outcome} label={t(`audit.outcomes.${entry.outcome}`)} />;
+  }
+  if (entry.kind === "partial") return <Status small value="partial" label={t("audit.kinds.partial")} />;
+  if (entry.kind === "tool" || entry.kind === "proposal") {
+    return <Status small value={terminal ? "missing" : "waiting"} label={t(terminal ? "audit.missingResult" : "audit.waitingResult")} />;
+  }
+  return null;
+}
+
 export function AuditInspector({ entry, tab, setTab, terminal }: { entry: AuditEntry; tab: string; setTab: (value: string) => void; terminal: boolean }) {
   const { t, date } = useUI();
   const [copying, setCopying] = useState(false);
@@ -121,7 +134,7 @@ export function AuditInspector({ entry, tab, setTab, terminal }: { entry: AuditE
         <div className="audit-inspector-title"><p className="audit-inspector-eyebrow">{t(`audit.kinds.${entry.kind}`)}</p><h3>{auditTitle(entry, t)}</h3>{entry.name && <code className="audit-tool-name">{entry.name}</code>}</div>
       </div>
       <div className="audit-inspector-actions">
-        <span className={`audit-outcome outcome-${entry.outcome || "missing"}`}>{t(entry.outcome ? `audit.outcomes.${entry.outcome}` : entry.kind === "tool" || entry.kind === "proposal" ? terminal ? "audit.missingResult" : "audit.waitingResult" : `audit.kinds.${entry.kind}`)}</span>
+        <AuditOutcome entry={entry} terminal={terminal} />
         <Button type="button" variant="ghost" size="sm" disabled={copying} aria-busy={copying} title={`${t("common.copy")} · ${t("audit.raw")}`} onClick={() => void copy()}><Copy aria-hidden="true" />{t("common.copy")}</Button>
       </div>
     </header>
@@ -132,7 +145,7 @@ export function AuditInspector({ entry, tab, setTab, terminal }: { entry: AuditE
       {value === "raw" ? <pre className="audit-raw">{JSON.stringify(entry.records, null, 2)}</pre>
         : value === "arguments" ? entry.arguments !== undefined ? <AuditValue value={entry.arguments} /> : <p className="audit-muted">{t("audit.noArguments")}</p>
           : entry.kind === "partial" ? <p className="audit-muted">{t("audit.partialHint")}</p>
-            : entry.result !== undefined ? <>{entry.outcome === "accepted" && <p className="audit-accepted">{t("audit.outcomes.accepted")}</p>}{entry.kind === "context" ? <AuditContext value={entry.result} /> : <AuditValue value={entry.result} />}{entry.kind === "proposal" && entry.arguments !== undefined && <AuditValue value={entry.arguments} />}</>
+            : entry.result !== undefined ? <>{entry.kind === "context" ? <AuditContext value={entry.result} /> : <AuditValue value={entry.result} />}{entry.kind === "proposal" && entry.arguments !== undefined && <AuditValue value={entry.arguments} />}</>
               : entry.text ? <AuditDocument text={entry.text} /> : <p className="audit-muted">{t(entry.kind === "assistant" ? "audit.noPublicText" : "audit.noResult")}</p>}
     </div>}</Tabs>
     <details className="audit-technical"><summary>{t("audit.technical")}</summary><dl><div><dt>{t("audit.recordSequences")}</dt><dd>{entry.records.map(record => record.sequence).join(", ")}</dd></div>{entry.callId && <div><dt>{t("audit.callId")}</dt><dd><code>{entry.callId}</code></dd></div>}</dl></details>

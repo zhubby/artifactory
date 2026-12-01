@@ -61,7 +61,7 @@ async function open(page: Page) {
   await page.goto(tenantURL("/nodes/node-main/terminal"));
   await expect(page.getByRole("heading", { name: "Device terminal", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Open terminal", exact: true }).click();
-  await expect(page.getByTestId("terminal-state")).toHaveText("Connected");
+  await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Connected", exact: true })).toBeVisible();
 }
 
 test("device entry opens an independent terminal and preserves raw keyboard input", async ({ page }) => {
@@ -73,7 +73,7 @@ test("device entry opens an independent terminal and preserves raw keyboard inpu
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(events.creates).toHaveLength(0);
   await page.getByRole("button", { name: "Open terminal", exact: true }).click();
-  await expect(page.getByTestId("terminal-state")).toHaveText("Connected");
+  await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Connected", exact: true })).toBeVisible();
   await expect(page.getByTestId("terminal-canvas")).toContainText("terminal-ready");
   await page.screenshot({ path: test.info().outputPath("terminal-desktop.png"), fullPage: true });
   await expect.poll(() => events.acks.at(-1)).toBe(Buffer.byteLength("terminal-ready\r\n"));
@@ -104,7 +104,7 @@ test("device entry opens an independent terminal and preserves raw keyboard inpu
   expect(events.creates[0]).toMatchObject({ profile: "default", term: "xterm-256color", renderer_id: expect.any(String), idempotency_key: expect.any(String) });
   send("last-output\r\n");
   events.peers.at(-1)!.send(JSON.stringify({ type: "exit", code: 7, signal: null, reason: "shell exited" }));
-  await expect(page.getByTestId("terminal-state")).toHaveText("Session ended");
+  await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Session ended", exact: true })).toBeVisible();
   await expect(page.getByTestId("terminal-canvas")).toContainText("last-output");
   await expect(page.getByText("Exit code 7", { exact: true })).toBeVisible();
 });
@@ -117,11 +117,11 @@ test("network reconnect attaches the same session without replaying keyboard inp
   await expect.poll(() => fixture.events.inputs.join("")).toBe("before");
   fixture.holdAttach();
   fixture.events.peers[0].close({ code: 1012, reason: "entry restarting" });
-  await expect(page.getByTestId("terminal-state")).toHaveText("Reconnecting");
+  await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Reconnecting", exact: true })).toBeVisible();
   await page.keyboard.type("discarded");
   fixture.resume();
   await expect.poll(() => fixture.events.attaches).toBe(2);
-  await expect(page.getByTestId("terminal-state")).toHaveText("Connected");
+  await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Connected", exact: true })).toBeVisible();
   await page.keyboard.type("after");
   await expect.poll(() => fixture.events.inputs.join("")).toBe("beforeafter");
   expect(fixture.events.creates).toHaveLength(1);
@@ -159,7 +159,7 @@ test("revocation clears the screen and accessibility announcements without furth
   await expect(page.getByTestId("terminal-canvas")).toContainText("terminal-ready");
   await expect(page.locator(".xterm .live-region")).toContainText("terminal-ready");
   events.peers[0].send(JSON.stringify({ type: "status", state: "closed", reason: "permission revoked" }));
-  await expect(page.getByTestId("terminal-state")).toHaveText("Session ended");
+  await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Session ended", exact: true })).toBeVisible();
   await expect(page.getByTestId("terminal-canvas")).not.toContainText("terminal-ready");
   await expect(page.locator(".xterm .live-region")).toBeEmpty();
   await page.getByRole("button", { name: "Focus terminal", exact: true }).click();
@@ -190,12 +190,12 @@ test("connecting remains truthful until the device confirms its shell", async ({
   await page.goto(tenantURL("/nodes/node-main/terminal"));
   await page.getByRole("button", { name: "Open terminal", exact: true }).click();
   await expect.poll(() => events.peers.length).toBe(1);
-  await expect(page.getByTestId("terminal-state")).toHaveText("Connecting");
+  await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Connecting", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Focus terminal", exact: true }).click();
   await page.keyboard.type("not-yet");
   expect(events.inputs).toHaveLength(0);
   events.peers[0].send(JSON.stringify({ type: "status", state: "active" }));
-  await expect(page.getByTestId("terminal-state")).toHaveText("Connected");
+  await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Connected", exact: true })).toBeVisible();
 });
 
 test("split UTF-8 output is decoded continuously and acknowledged after consumption", async ({ page }) => {
@@ -213,7 +213,7 @@ test("malformed output ends the session without forwarding more input", async ({
   const { events } = await setup(page);
   await open(page);
   events.peers[0].send(JSON.stringify({ type: "output", offset: 0, data: "%%%invalid%%%" }));
-  await expect(page.getByTestId("terminal-state")).toHaveText("Connection failed");
+  await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Connection failed", exact: true })).toBeVisible();
   await expect.poll(() => events.closes).toBe(1);
   await page.getByRole("button", { name: "Focus terminal", exact: true }).click();
   await page.keyboard.type("ignored");
@@ -245,8 +245,8 @@ test("leaving the page explicitly closes the session and refresh does not restor
   await page.getByRole("link", { name: "Back to devices", exact: true }).click();
   await expect.poll(() => events.closes).toBe(1);
   await page.goto(tenantURL("/nodes/node-main/terminal"));
-  await expect(page.getByTestId("terminal-state")).toHaveText("Not connected");
+  await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Not connected", exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByTestId("terminal-state")).toHaveText("Not connected");
+  await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Not connected", exact: true })).toBeVisible();
   expect(events.creates).toHaveLength(1);
 });

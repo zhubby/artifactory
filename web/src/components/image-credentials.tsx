@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖项目权限、镜像凭据 API、Select 和统一通知。
- * [OUTPUT]: 提供凭据空态、完整引用目录与分区新建表单。
+ * [OUTPUT]: 提供凭据状态图标、完整引用目录与分区新建表单。
  * [POS]: 输入秘密只提交一次；列表首读显示骨架，刷新保留草稿。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 import { useState } from "react";
 import { useUI } from "@/components/providers";
-import { CopyButton, Empty, ErrorBox, Field, Loading, SectionTitle } from "@/components/common";
+import { CopyButton, Empty, ErrorBox, Field, Loading, SectionTitle, Status } from "@/components/common";
 import { SubmitForm } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,7 +24,7 @@ export function ImageCredentials({ projectId, editable }: { projectId: string; e
   return <section className="panel settings-image-credentials"><SectionTitle title={t("images.credentials")} detail={remote.data ? t("common.recordCount", { count: remote.data.length }) : undefined} live /><ErrorBox message={remote.error || error} />
     <div className="settings-image-directory">{!remote.data ? remote.error ? <div className="settings-retry"><Button variant="secondary" onClick={() => void remote.reload()}>{t("common.retry")}</Button></div> : <Loading variant="list" /> : !remote.data.length ? <Empty title={t("images.noCredentials")} detail={t("images.noCredentialsHint")} /> : <ul className="settings-image-list">{remote.data.map(credential => <li key={credential.id} className="settings-image-credential">
       <div className="settings-image-identity"><h3>{credential.name}</h3><p>{credential.kind === "registry" ? t("images.registryCredential") : "BuildKit Secret"}</p></div>
-      <span className="settings-state" data-state={credential.enabled ? "valid" : "disabled"}>{t(credential.enabled ? "images.enabled" : "images.disabled")}</span>
+      <Status value={credential.enabled ? "enabled" : "disabled"} label={t(credential.enabled ? "images.enabled" : "images.disabled")} small />
       <div className="settings-image-reference"><span>{t("images.credentialReference")}</span><code>{credential.id}</code></div>
       <div className="settings-image-actions"><CopyButton value={credential.id} />{editable && credential.enabled && <Button size="sm" variant="secondary" onClick={async () => { setError(undefined); try { await mutation(`/projects/${projectId}/image-credentials/${credential.id}`, {}, "DELETE"); notify.success(t("common.operationSucceeded")); await remote.reload(); } catch (error) { setError(asError(error)); } }}>{t("images.disable")}</Button>}</div>
     </li>)}</ul>}</div>

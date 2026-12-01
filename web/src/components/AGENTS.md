@@ -13,20 +13,20 @@ build-plan-target.tsx: 结构化呈现原生顺序步骤与 OCI 参数，按计�
 planning-conversations.tsx: 搜索已加载审计动作并筛选异常，保留轮次、分页、所选证据与阅读位置，提供手机阅读跳转。
 planning-audit-content.tsx: 安全渲染任务上下文、正文、源码和日志，区分证据类型并复制当前原文。
 build-table.tsx: 以可键盘滚动的表格展示构建归属、源码、目标和状态，提供具名详情入口。
-build-wizard.tsx: 组合四步弹窗、授权设备默认目标、答案草稿和最终确认提交。
-build-target-picker.tsx: 按项目授权设备禁选原生平台，高级设置遵守同一设备约束。
-common.tsx: 提供内容骨架、正文标题动作与名称附件，统一字段、通知、下载反馈和可键盘滚动的制品表。
-command-palette.tsx: 复用当前范围导航，保留项目切换和焦点，不抢占终端输入快捷键。
-projects-workspace.tsx: 基于授权快照呈现项目焦点、搜索、排序、生命周期筛选和双视图。
-console.tsx: 按工作空间与项目隔离状态，组合顶栏、交付筛选工具层、节点池、设备终端、镜像构建器、权限骨架与星标。
+build-wizard.tsx: 在源码步骤显示仓库引用读取状态。确认时将自然语言补充要求写入规划目标。
+build-target-picker.tsx: 展开勾选的原生平台为独立执行目标，按设备授权过滤可选项。高级设置使用文本输入。
+common.tsx: 提供内容骨架、标题动作和共享状态图标。制品表区分验签与公证。
+command-palette.tsx: 搜索当前范围导航。关闭后将焦点交给版本创建弹窗。
+projects-workspace.tsx: 基于授权快照呈现项目焦点和双视图，支持筛选和完整副标题提示。
+console.tsx: 按工作空间与项目隔离状态。版本、构建和制品复用目录筛选栏。
 dashboard.tsx: 读取完整窗口指标和近期活动，范围切换使用共享下拉，后台刷新保留内容。
-dashboard-charts.tsx: 按需加载 Recharts，以等比例圆角渐变柱和柔和曲线呈现构建结果与成功周转，保留断点和孤立样本。
+dashboard-charts.tsx: 用 Recharts 呈现构建结果和成功周转。图例与数据提示共用状态图标。
 emissary-ota.tsx: 通过横向标签呈现节点安装、版本、节点池策略与升级历史，切换保留草稿；节点确认后发起固定目标版本升级。
 node-installation-settings.tsx: 按系统管理员权限与工作空间状态配置全局设备公开地址，首读可重试。
 node-enrollment-dialog.tsx: 按部署指定的 Emissary 版本，展示对应平台安装命令、单用凭证与过期状态。
 forms.tsx: 提供项目、节点、凭据表单，复用下拉并统一提交通知。
 lifecycle.tsx: 分别等待影响与当前操作，使用 HTTP 幂等键提交归档、恢复与删除。
-node-card.tsx: 直接消费列表快照，以 Standard 卡片呈现身份、硬件、槽位和等比例容量。
+node-card.tsx: 呈现列表快照中的身份、硬件和槽位。列表以图标展示状态及详情入口。
 node-detail-dialog.tsx: 组合固定身份标题、五个详情标签和遥测生命周期，保留独立重命名。
 node-overview.tsx: 先展示四项设备摘要，再展示接口与标签，按需展开完整硬件和连接信息。
 node-resources.tsx: 展示当前资源采样，按需加载分钟趋势，按设备 ID 查找图形设备型号。
@@ -38,7 +38,7 @@ node-telemetry-status.tsx: 从心跳缓存解释队列进展、持久清单冲�
 emissary-update-progress.tsx: 按实际启动器能力显示真实字节、阶段和排空计数。
 node-network-addresses.tsx: 在设备摘要后按接口对齐 IPv4/IPv6、采样时间和截断状态。
 node-rename.tsx: 提供具名图标入口，只提交名称，按 Unicode White_Space 裁剪后校验 UTF8 与控制字符，保护草稿和焦点。
-node-detail-parts.tsx: 提供分区、折叠区、对齐字段、时间与重试，零值可见且轮询保留展开状态。
+node-detail-parts.tsx: 提供分区、带状态附件的折叠区、对齐字段、时间与重试。
 node-metadata.tsx: 按需读取元数据，直接展示普通值，复杂值与快照信息折叠，保留刷新快照。
 nodes-workspace.tsx: 按池和平台筛选分页节点，提供列表、卡片、安装与详情。
 node-pools-workspace.tsx: 按名称或 ID 搜索节点池，提供列表、卡片、计数与管理入口。
@@ -49,8 +49,8 @@ prism-interactions.tsx: 连接导航、账户分区、目录视图与标签的�
 prism-capsule.ts: 保留速度的弹簧装饰层，连续改变位置与尺寸，收敛后停止调度。
 providers.tsx: 组合账户、语言、主题、顶部进度和全局通知，动效适配系统偏好。
 release-detail.tsx: 组合版本说明、构建历史与单构建交付；发布弹窗固定候选，候选失效须重选；各状态可编辑说明，已发布镜像分发使用固定版本标签。
-release-form.tsx: 创建版本并编辑多行说明，版本创建后只读；源码与目标归属构建引导。
-release-table.tsx: 以可键盘滚动的表格展示版本和构建次数，按需展开完整版本说明。
+release-form.tsx: 在弹窗创建版本和编辑多行说明。版本号创建后只读。
+release-table.tsx: 以可键盘滚动的表格展示版本和构建次数。说明收起时单行显示，展开时显示全文。
 settings.tsx: 配置令牌、源码凭据和审计，展示权限与有效状态，按需展开完整审计身份，保留首读重试。
 signing-settings.tsx: 在弹窗导入签名凭据或添加版本，按项目身份保留默认签名方案草稿。
 space-switcher.tsx: 切换工作空间和项目，按视口约束菜单并保留键盘导航。
@@ -63,7 +63,7 @@ ui/: 提供统一基础控件。
 
 header-tools.tsx: 工作区、租户大厅与通知页按文档、通知铃铛、账户插槽排列顶栏工具。
 image-builds.tsx: 只读展示镜像候选与增量平台日志，后台轮询和终态补读静默，正式分发从 Release 发起。
-image-catalog.tsx: 按项目查询正式镜像、所属版本与来源构建，提供键盘滚动和摘要拉取引用复制。
+image-catalog.tsx: 按项目展示正式镜像、所属版本与来源构建。拉取引用和复制按钮同行。
 image-credentials.tsx: 分区配置镜像凭据和 BuildKit Secret，展示空态、公开身份与完整引用，保留首读重试和秘密清空。
 
 notification-provider.tsx: 在账户边界维护单 SSE 连接，合并失效并静默补读摘要。

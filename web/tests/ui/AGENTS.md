@@ -4,22 +4,22 @@
 ai-builds.spec.ts: 验证应用与宿主分类、规划、具名消息、澄清和切回审计标签的终态补读。
 accessibility.spec.ts: 验证租户卡片、业务页面与覆盖面板的 WCAG 自动检查。
 browser-audit.spec.ts: 验证侧栏设置草稿保护与退出重试。
-build-source-edge.spec.ts: 验证构建弹窗三视口源码建议等宽对齐、搜索、键盘与光标、默认值、失败重试和迟到响应隔离。
+build-source-edge.spec.ts: 验证引用读取动效、手动输入、失败重试、窄屏建议布局与键盘选择。
 build-history.spec.ts: 验证显式执行标签的终态静态日志、分页锚点、尾部事件与发布状态轮询。
 build-detail-design.spec.ts: 验证当前计划身份、历史选择轮询、执行归属、澄清草稿、日志标签生命周期与双语主题响应式无障碍。
 build-execution-states.spec.ts: 验证无设备尝试的镜像执行、混合目标切换和无任务、无计划的终态说明。
 build-process.spec.ts: 验证本代 ready、started 门槛，旧代隔离、源码失败和双语主题可读性。
-build-guide.spec.ts: 验证四步弹窗、混合目标、草稿与失败重试、最终确认、中英文明暗主题和无障碍。
-build-device-targets.spec.ts: 验证项目授权平台禁选、在线默认、高级约束和失败重试。
-build-wizard.spec.ts: 验证严格 SemVer、版本说明键盘展开、独立源码与目标、单构建交付、候选失效重选、失败重试和权限。
+build-guide.spec.ts: 验证源码引用、构建要求、混合目标、整行目标按钮、放弃草稿和失败重试。
+build-device-targets.spec.ts: 验证授权运行平台多选、高级文本字段和设备读取重试。
+build-wizard.spec.ts: 验证版本弹窗与草稿确认、严格 SemVer、独立构建要求、发布重试和权限。
 console-visual.spec.ts: 验证多语言概览、独立项目目录、侧栏设置与个人设置布局。
 dashboard.spec.ts: 验证聚合、范围、请求隔离、等宽图表、空态、孤立样本及双语主题无障碍。
 emissary-ota.spec.ts: 验证 Emissary 横向标签与键盘切换、目标版本、手动升级提示、历史空态和权限。
 emissary-manual-update.spec.ts: 验证管理员确认发起、条件围栏、状态变化、失败恢复和多视口无障碍。
-errors.spec.ts: 验证错误状态和本地化。
+errors.spec.ts: 验证本地化错误与构建要求超限时的草稿保留。
 dropdown-controls.spec.ts: 验证首读门控、明暗主题与普通表单弹层齐宽对齐、焦点、必填空值、迟到默认值、字段事件、重置及长列表边界。
 select-helpers.ts: 通过可见触发器和选项执行共享下拉选择。
-filter-layout.spec.ts: 验证筛选同行、尺寸断点、长名称与滚动焦点边界。
+filter-layout.spec.ts: 验证目录筛选断点、交付表格行对齐、长名称与下拉焦点。
 fixtures.ts: 提供 Release、构建目标、节点池计数、镜像构建器、节点安装、设备平台与概览 HTTP 夹具。
 image-builders.spec.ts: 验证 ImageBuild 搜索、Pod 详情、错误恢复和窄屏宽度。
 interaction-visual.spec.ts: 验证菜单实底、明暗主题键盘焦点、顶栏焦点顺序和窄屏侧栏。
@@ -53,7 +53,7 @@ signing.spec.ts: 验证新增签名弹窗导入与清空秘密、异步默认选
 skeleton-loading.spec.ts: 验证节点首次读取骨架、失败退出加载和历史日志分页保留输出。
 tenant-chooser.spec.ts: 验证会话确认与登录跳转、租户卡片、创建幂等、搜索和读取失败重试。
 tenancy.spec.ts: 验证租户隔离、项目权限、资源授权及成员和邀请弹窗。
-workspace-hierarchy.spec.ts: 验证侧栏作用域、项目构建与制品入口、设置布局、租户切换和草稿。
+workspace-hierarchy.spec.ts: 验证项目导航、目录副标题截断、构建状态图标、设置布局和弹窗草稿。
 
 navigation-actions.spec.ts: 验证正文动作、账户就绪后的全局工具顺序、320px边界和星标失败恢复。
 navigation-followup.spec.ts: 验证大厅账户菜单层级、跨断点焦点与草稿、星标重试及骨架截图。

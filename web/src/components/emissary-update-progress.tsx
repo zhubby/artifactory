@@ -1,10 +1,11 @@
 /**
- * [INPUT]: 依赖当前OTA状态与实际启动器能力投影。
+ * [INPUT]: 依赖当前 OTA 状态、启动器能力与共享状态图标。
  * [OUTPUT]: 展示真实资产字节、阶段、重试和排空计数。
  * [POS]: 节点OTA旁路观测；不从阶段推算百分比。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
+import { Status } from "@/components/common";
 import { NodeFacts, NodeTimestamp } from "@/components/node-detail-parts";
 import { useUI } from "@/components/providers";
 import type { Node } from "@/lib/types";
@@ -35,7 +36,10 @@ export function EmissaryUpdateProgress({ node }: { node: Node }) {
   const drain = record(observation?.drain);
   return <div className="space-y-3" data-testid="emissary-update-progress">
     {!supported ? <p className="text-muted-foreground">{t("otaProgress.unsupported")}</p> : <>
-      <p role="status">{t(`otaProgress.phases.${phase}`)}{stalled ? ` · ${t("otaProgress.stalled")}` : ""}</p>
+      <div role="status" className="flex items-center gap-2">
+        <Status small value={phase} label={t(`otaProgress.phases.${phase}`)} />
+        {stalled && <Status small value="stalled" label={t("otaProgress.stalled")} />}
+      </div>
       {percentage !== undefined ? <div className="space-y-1">
         <progress className="w-full accent-current" max={100} value={percentage} aria-label={t("otaProgress.download")} />
         <p className="text-muted-foreground">{bytes(done)} / {bytes(total)} · {percentage}%</p>

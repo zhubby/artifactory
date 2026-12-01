@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖当前租户权限、设备终端 API、会话传输和终端渲染器。
+ * [INPUT]: 依赖租户权限、设备终端 API、会话传输、终端渲染器与状态图标。
  * [OUTPUT]: 提供显式创建、结束、原页面重连与粘贴确认的设备终端工作区。
  * [POS]: 独立于设备列表和详情挂载；离开页面即结束会话。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Copy, LogOut, Square, Terminal } from "lucide-react";
-import { ErrorBox, Field, Loading, PageTitle } from "@/components/common";
+import { ErrorBox, Field, Loading, PageTitle, Status } from "@/components/common";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -175,7 +175,9 @@ export function TerminalWorkspace({ nodeId, user, readOnly }: { nodeId: string; 
       <div className="terminal-surface">
         <div className="terminal-toolbar">
           <div className="terminal-target">
-            <span className={`terminal-state terminal-state-${status.phase}`} role="status" data-testid="terminal-state">{t(`terminal.state_${status.phase}`)}</span>
+            <div role="status" data-testid="terminal-state">
+              <Status small value={status.phase === "running" ? "connected" : status.phase} label={t(`terminal.state_${status.phase}`)} />
+            </div>
             <span title={status.account || capabilities.data.account}>{status.account || capabilities.data.account || t("nodes.unknown")}</span>
             {status.cwd && <span title={status.cwd}>{status.cwd}</span>}
             {status.shell && <span title={status.shell}>{status.shell}</span>}

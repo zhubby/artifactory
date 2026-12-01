@@ -367,7 +367,7 @@
     "manualPlaceholder": "refs/heads/main / refs/tags/v1.0.0 / commit",
     "goalBuild": "构建并收集产物",
     "goalTest": "构建、测试并收集产物",
-    "goalCustom": "自定义目标",
+    "goalCustom": "自定义",
     "goalBuildText": "构建本项目，并收集所选平台的可分发产物。",
     "goalTestText": "构建本项目，运行相关测试，并收集所选平台的可分发产物。",
     "goalInputHint": "描述要构建的应用、测试要求或期望产物。最多 16000 字节。",
@@ -380,6 +380,7 @@
     "platformLinuxIntel": "Linux · x64",
     "platformLinuxArm": "Linux · ARM64",
     "platformWindows": "Windows · x64",
+    "platformWindowsArm": "Windows · ARM64",
     "buildOnly": "仅构建，不发布",
     "withRelease": "同时生成内部版本",
     "releaseDescription": "全部目标成功后才发布最终制品，不会创建或推送 Git 标签。",
@@ -712,7 +713,11 @@
     "saved": "已安全保存"
   },
   "dialog": {
-    "close": "关闭对话框"
+    "close": "关闭对话框",
+    "discardTitle": "未保存的修改",
+    "discardDescription": "关闭后，本次填写的内容将丢失。",
+    "keepEditing": "继续编辑",
+    "discardChanges": "放弃修改"
   },
   "notFound": {
     "title": "页面不存在",
@@ -1106,6 +1111,11 @@
     "containers": "容器",
     "initContainer": "Init 容器",
     "ready": "就绪",
+    "readiness": {
+      "ready": "已就绪",
+      "not_ready": "未就绪",
+      "unknown": "就绪状态未知"
+    },
     "restarts": "重启次数",
     "exitCode": "退出码",
     "requests": "资源请求",
@@ -1226,7 +1236,15 @@
       "review": "确认"
     },
     "targetsQuestion": "需要哪些交付目标？",
-    "targetsHint": "选择产物类型和运行平台。可以添加多个目标，精细配置按需展开。",
+    "targetsHint": "选择产物类型和一个或多个运行平台。",
+    "sourcePlaceholder": "选择分支或标签，或输入引用",
+    "refsLoading": "正在读取仓库引用",
+    "refsLoadingHint": "正在从 Git 仓库获取分支和标签。等待期间可以手动输入引用。",
+    "additionalHeading": "补充要求",
+    "additionalInstructions": "补充构建要求",
+    "additionalPlaceholder": "例如，只运行单元测试，并保留调试符号。",
+    "additionalHint": "补充要求将与构建目标一起交给 AI 规划。",
+    "instructionsTooLong": "构建目标与补充要求合计不能超过 16000 字节。",
     "nativeHint": "在授权节点上构建应用或其他原生文件。",
     "devicesHint": "原生目标仅可选择项目已授权设备的平台。离线或忙碌设备可排队等待。",
     "devicesMissing": "该系统与架构没有项目已授权设备",
@@ -1235,9 +1253,10 @@
     "devicesEmpty": "项目尚未授权可用的原生构建设备",
     "devicesInvalid": "所选原生目标没有项目已授权设备，请重新选择",
     "imageHint": "构建可交付的容器镜像，支持多个平台。",
-    "platform": "选择运行平台",
+    "platform": "选择运行平台，可多选",
     "imagePlatforms": "选择镜像平台，可多选",
     "targetAdvanced": "高级目标设置",
+    "applicationHint": "可填写 {platforms}。非应用制品可留空。",
     "confirm": "确认发起构建",
     "returnToReview": "保存并返回确认",
     "editGoal": "修改构建要求",

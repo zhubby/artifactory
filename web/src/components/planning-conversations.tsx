@@ -6,13 +6,13 @@
  */
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronRight, CircleHelp, Clock3, FileText, Info, Layers3, Search, Sparkles, Wrench, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, CircleHelp, Clock3, FileText, Info, Layers3, Search, Sparkles, Wrench } from "lucide-react";
 import { api, useRemote } from "@/lib/api";
 import { asError, sameError } from "@/lib/errors";
 import { auditEntries, auditSubject, type AuditEntry } from "@/lib/planning-audit";
 import { useUI } from "@/components/providers";
 import { ErrorBox, Loading, Status } from "@/components/common";
-import { AuditInspector, auditTitle } from "@/components/planning-audit-content";
+import { AuditInspector, AuditOutcome, auditTitle } from "@/components/planning-audit-content";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import type { PlanningConversation, ConversationMessage, ConversationPage } from "@/lib/types";
@@ -74,8 +74,6 @@ function AuditConversations({ buildId, terminal, active }: { buildId: string; te
 }
 
 function EntryIcon({ entry }: { entry: AuditEntry }) {
-  if (entry.outcome === "failed" || entry.outcome === "rejected") return <X size={14} />;
-  if (entry.outcome) return <Check size={14} />;
   return entry.kind === "tool" || entry.kind === "proposal" ? <Wrench size={14} /> : entry.kind === "system" || entry.kind === "runtime" ? <Info size={14} /> : <FileText size={14} />;
 }
 
@@ -147,9 +145,9 @@ function Conversation({ buildId, session, enabled, title }: { buildId: string; s
   const selected = entries.find(entry => entry.id === choice) || normal.find(entry => entry.outcome === "failed" || entry.outcome === "rejected") || normal[0] || entries[0];
   useEffect(() => { if (!choice && selected) setChoice(selected.id); }, [choice, selected]);
   const choose = (entry: AuditEntry) => { setChoice(entry.id); setTab("result"); };
-  const row = (entry: AuditEntry) => <li key={entry.id}><button className={`audit-action outcome-${entry.outcome || "missing"}`} type="button" aria-pressed={selected?.id === entry.id} onClick={() => choose(entry)}>
+  const row = (entry: AuditEntry) => <li key={entry.id}><button className="audit-action" type="button" aria-pressed={selected?.id === entry.id} onClick={() => choose(entry)}>
     <span className="audit-action-icon" aria-hidden="true"><EntryIcon entry={entry} /></span><span className="audit-action-copy"><strong>{auditTitle(entry, t)}</strong><span>{auditSubject(entry) || entry.name || t(`audit.kinds.${entry.kind}`)}</span></span>
-    <span className="audit-action-state">{entry.outcome ? t(`audit.outcomes.${entry.outcome}`) : entry.kind === "partial" ? t("audit.kinds.partial") : (entry.kind === "tool" || entry.kind === "proposal") && session.status !== "running" ? t("audit.missingResult") : ""}</span><ChevronRight size={12} aria-hidden="true" />
+    <AuditOutcome entry={entry} terminal={session.status !== "running"} /><ChevronRight size={12} aria-hidden="true" />
   </button></li>;
   return <section className="audit-session" aria-label={title}>
     <header className="audit-session-header"><div><span className="audit-session-eyebrow">{t("audit.roundNavigation")}</span><h3>{title}</h3><div className="audit-model"><Sparkles size={14} aria-hidden="true" /><span>{session.model || "—"}</span></div></div><div className="audit-session-time"><span><Clock3 size={14} aria-hidden="true" /><time dateTime={session.started_at}>{date(session.started_at)}</time></span>{session.ended_at && <span>{t("audit.endedAt")} <time dateTime={session.ended_at}>{date(session.ended_at)}</time></span>}</div></header>

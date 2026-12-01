@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Radix Dialog、通知焦点与导航边界、UI 词条及 cn 工具。
- * [OUTPUT]: 提供可固定页脚、禁止关闭的 Modal 弹窗与侧面板。
+ * [OUTPUT]: 提供 Modal、关闭控件和应用内草稿确认，关闭后恢复或转交焦点。
  * [POS]: 统一焦点约束、关闭恢复和入场布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,14 +9,89 @@
 import { useUI } from "@/components/providers";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
-import { createContext, useContext, useRef, type ReactNode, type RefObject } from "react";
+import { TriangleAlert, X } from "lucide-react";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { isNotificationTarget } from "@/lib/notify";
 import { NotificationFocusBranch } from "@/components/notifications";
 
 const modalClosers = new WeakMap<HTMLElement, () => void>();
 const ModalDepth = createContext(0);
+
+export const ModalClose = Dialog.Close;
+
+function closeTopModal(event: KeyboardEvent) {
+  // Radix registers the top layer after the content can receive focus.
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const top = Array.from(document.querySelectorAll<HTMLElement>(
+    '[data-app-modal][data-state="open"]',
+  )).at(-1);
+  if (top) modalClosers.get(top)?.();
+}
+
+function DiscardConfirmation({ open, onKeepEditing, onDiscard, depth }: {
+  open: boolean;
+  onKeepEditing: () => void;
+  onDiscard: () => void;
+  depth: number;
+}) {
+  const { t } = useUI();
+  const keepEditing = useRef<HTMLButtonElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
+  const discarded = useRef(false);
+  return (
+    <Dialog.Root open={open} onOpenChange={next => { if (!next) onKeepEditing(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="modal-overlay" style={{ zIndex: 40 + depth * 20 }} />
+        <Dialog.Content
+          role="alertdialog"
+          aria-modal="true"
+          data-app-modal=""
+          className="modal-panel discard-dialog fixed top-1/2 left-1/2 max-h-[90dvh] w-[calc(100%-2rem)] max-w-[28rem] -translate-x-1/2 -translate-y-1/2 overflow-auto border border-border p-5 sm:p-6"
+          style={{ zIndex: 50 + depth * 20 }}
+          ref={element => { if (element) modalClosers.set(element, onKeepEditing); }}
+          onEscapeKeyDown={closeTopModal}
+          onInteractOutside={event => event.preventDefault()}
+          onOpenAutoFocus={event => {
+            event.preventDefault();
+            previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            discarded.current = false;
+            keepEditing.current?.focus();
+          }}
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            if (!discarded.current && previousFocus.current?.isConnected) previousFocus.current.focus();
+          }}
+        >
+          <div className="flex items-start gap-4">
+            <span className="discard-dialog-icon grid size-10 shrink-0 place-items-center rounded-xl text-destructive">
+              <TriangleAlert size={20} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <Dialog.Title className="text-lg font-semibold">{t("dialog.discardTitle")}</Dialog.Title>
+              <Dialog.Description className="mt-1.5 text-sm leading-6 text-muted-foreground">
+                {t("dialog.discardDescription")}
+              </Dialog.Description>
+            </div>
+          </div>
+          <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+            <Button ref={keepEditing} type="button" variant="secondary" onClick={onKeepEditing}>
+              {t("dialog.keepEditing")}
+            </Button>
+            <Button type="button" variant="destructive" onClick={() => {
+              discarded.current = true;
+              onDiscard();
+            }}>
+              {t("dialog.discardChanges")}
+            </Button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
 
 export function Modal({
   open,
@@ -28,6 +103,7 @@ export function Modal({
   navigation,
   placement = "center",
   initialFocus,
+  onCloseAutoFocus,
   footer,
   dismissible = true,
 }: {
@@ -40,25 +116,31 @@ export function Modal({
   navigation?: ReactNode;
   placement?: "center" | "side";
   initialFocus?: RefObject<HTMLElement | null>;
+  onCloseAutoFocus?: () => void;
   footer?: ReactNode;
   dismissible?: boolean;
 }) {
   const { t } = useUI();
   const depth = useContext(ModalDepth);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const previousFocus = useRef<HTMLElement | null>(null);
-  const content = useRef<HTMLElement | null>(null);
+  const content = useRef<HTMLDivElement | null>(null);
+  const requestClose = useRef<() => void>(null);
+  const setContent = useCallback((element: HTMLDivElement | null) => {
+    content.current = element;
+    if (element) modalClosers.set(element, () => requestClose.current?.());
+  }, []);
   function change(value: boolean) {
     if (!value && !dismissible) return;
-    if (
-      !value &&
-      content.current?.querySelector(
-        'form[data-dirty="true"], [data-unsaved="true"]',
-      ) &&
-      !window.confirm(t("workspace.unsaved"))
-    )
+    if (!value && content.current?.querySelector('form[data-dirty="true"], [data-unsaved="true"]')) {
+      setConfirmDiscard(true);
       return;
+    }
     onOpenChange(value);
   }
+  useLayoutEffect(() => {
+    requestClose.current = () => change(false);
+  });
   return (
     <ModalDepth.Provider value={depth + 1}>
       <Dialog.Root open={open} onOpenChange={change}>
@@ -71,10 +153,7 @@ export function Modal({
             aria-modal="true"
             data-app-modal=""
             style={{ zIndex: 50 + depth * 20 }}
-            ref={(element) => {
-              content.current = element;
-              if (element) modalClosers.set(element, () => change(false));
-            }}
+            ref={setContent}
             className={cn(
               "modal-panel fixed z-50 max-h-[90dvh] w-[calc(100%-2rem)] rounded-xl border border-border bg-card shadow-2xl",
               placement === "side" ? "drawer-panel" : "top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2",
@@ -85,18 +164,7 @@ export function Modal({
             onInteractOutside={(event) => {
               if (isNotificationTarget(event.target)) event.preventDefault();
             }}
-            onEscapeKeyDown={(event) => {
-              // Radix registers its top layer in an effect. A fast Escape can arrive
-              // after a child is visible but before that registration has finished.
-              event.preventDefault();
-              event.stopImmediatePropagation();
-              const top = Array.from(
-                document.querySelectorAll<HTMLElement>(
-                  '[data-app-modal][data-state="open"]',
-                ),
-              ).at(-1);
-              if (top) modalClosers.get(top)?.();
-            }}
+            onEscapeKeyDown={closeTopModal}
             onOpenAutoFocus={(event) => {
               previousFocus.current =
                 document.activeElement instanceof HTMLElement
@@ -111,6 +179,7 @@ export function Modal({
               event.preventDefault();
               if (previousFocus.current?.isConnected)
                 previousFocus.current.focus();
+              onCloseAutoFocus?.();
             }}
           >
             <NotificationFocusBranch />
@@ -148,6 +217,12 @@ export function Modal({
             {footer && <div className="shrink-0 border-t border-border bg-card px-5 py-4 sm:px-6">{footer}</div>}
           </Dialog.Content>
         </Dialog.Portal>
+        <DiscardConfirmation open={open && confirmDiscard} depth={depth + 1}
+          onKeepEditing={() => setConfirmDiscard(false)}
+          onDiscard={() => {
+            setConfirmDiscard(false);
+            onOpenChange(false);
+          }} />
       </Dialog.Root>
     </ModalDepth.Provider>
   );

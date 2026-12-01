@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖工作空间路由、项目目录、节点池、设备终端、镜像构建器和共享顶栏。
- * [OUTPUT]: 提供保留作用域身份的控制台和交付目录工具层。
+ * [INPUT]: 依赖工作空间路由、目录筛选栏、租户业务和共享顶栏。
+ * [OUTPUT]: 提供作用域控制台、交付目录和项目版本创建弹窗。
  * [POS]: 由租户布局持续挂载，按租户与项目隔离状态，非法路径让位于 404。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,7 +23,7 @@ import { useUI } from "@/components/providers";
 import { useAccount } from "@/components/account";
 import { WorkspaceSidebar, WorkspaceBreadcrumb } from "@/components/workspace-navigation";
 import { CommandPalette } from "@/components/command-palette";
-import { ListToolbar } from "@/components/ui/list-toolbar";
+import { DirectoryToolbar } from "@/components/ui/directory-toolbar";
 import { WorkspaceManagement } from "@/components/workspace-management";
 import { NodesWorkspace } from "@/components/nodes-workspace";
 import { NodePoolsWorkspace } from "@/components/node-pools-workspace";
@@ -31,7 +31,7 @@ import { ImageBuildersWorkspace } from "@/components/image-builders-workspace";
 import { TerminalWorkspace } from "@/components/terminal-workspace";
 import { BuildTable } from "@/components/build-table";
 import { BuildDetail } from "@/components/build-detail";
-import { ReleaseCreate } from "@/components/release-form";
+import { ReleaseCreateDialog } from "@/components/release-form";
 import { ReleaseTable } from "@/components/release-table";
 import { ReleaseDetail } from "@/components/release-detail";
 import { ImageCatalog } from "@/components/image-catalog";
@@ -69,6 +69,7 @@ export function Console() {
     return null;
   }
   if (!tenant || !validTenantRoute(path)) return null;
+  if (path[0] === "projects" && path[2] === "releases" && path[3] === "new") return null;
   const project = projectFromPath(pathname);
   return (
     <Workspace
@@ -103,11 +104,13 @@ function Workspace({
     5000,
   );
   const [mobile, setMobile] = useState(false);
+  const [releaseCreatePath, setReleaseCreatePath] = useState<string>();
   const navigationRef = useRef<HTMLElement>(null);
   const space = `${tenant}/${projectSlug || ""}`;
   useEffect(() => () => cancelBusinessRequests(space), [space]);
   useEffect(() => {
     setMobile(false);
+    setReleaseCreatePath(undefined);
   }, [pathname]);
   useLayoutEffect(() => {
     if (!mobile) return;
@@ -173,6 +176,9 @@ function Workspace({
   const project = detail.data;
   const base = projectSlug ? projectPath(projectSlug) : "";
   const readOnly = context.data?.tenant.status !== "active";
+  const canCreateRelease = !!project && !!projects.data && !readOnly &&
+    project.status === "active" && project.effective_role !== "viewer";
+  const openReleaseCreate = canCreateRelease ? () => setReleaseCreatePath(pathname) : undefined;
   const workspaceError = account.error || context.error || projects.error || detail.error;
   const retryWorkspace = () => {
     void account.reload();
@@ -224,7 +230,7 @@ function Workspace({
             relativePath={relative}
           />
           <HeaderTools workspace notification={account.data && <NotificationBell />}>
-            {user && <CommandPalette tenantName={context.data?.tenant.name} projects={projects.data || []} project={project} user={user} readOnly={readOnly || (!!project && project.status !== "active")} />}
+            {user && <CommandPalette tenantName={context.data?.tenant.name} projects={projects.data || []} project={project} user={user} onCreateRelease={openReleaseCreate} />}
           </HeaderTools>
         </header>
         <main className="main" id="workspace-content">
@@ -264,6 +270,7 @@ function Workspace({
                   projects={projects.data || []}
                   pieces={pieces.slice(2)}
                   readOnly={readOnly || project.status !== "active"}
+                  onCreateRelease={openReleaseCreate}
                   reload={() => {
                     void detail.reload();
                     void context.reload();
@@ -307,6 +314,9 @@ function Workspace({
           )}
         </main>
       </div>
+      {project && canCreateRelease && releaseCreatePath === pathname && (
+        <ReleaseCreateDialog project={project} onClose={() => setReleaseCreatePath(undefined)} />
+      )}
     </div>
   );
 }
@@ -319,6 +329,7 @@ function ProjectWorkspace({
   projects,
   pieces,
   readOnly,
+  onCreateRelease,
   reload,
 }: {
   project: Project;
@@ -327,14 +338,14 @@ function ProjectWorkspace({
   projects: Project[];
   pieces: string[];
   readOnly: boolean;
+  onCreateRelease?: () => void;
   reload: () => void;
 }) {
-  const { t } = useUI();
+  const { t, number } = useUI();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [order, setOrder] = useState("newest");
   const column = pieces[0] || "overview";
-  const base = projectPath(project.slug);
   const builds = useRemote<Build[]>(
     column === "builds" && !pieces[1]
       ? `/builds?project_id=${project.id}`
@@ -361,8 +372,6 @@ function ProjectWorkspace({
         reload={reload}
       />
     );
-  if (column === "releases" && pieces[1] === "new")
-    return readOnly || project.effective_role === "viewer" ? <p className="notice">{t(readOnly ? "workspace.readOnly" : "releaseFlow.noPermission")}</p> : <ReleaseCreate project={project} />;
   if (column === "builds" && pieces[1])
     return <BuildDetail key={pieces[1]} projectSlug={project.slug} number={Number(pieces[1])} user={user} readOnly={readOnly} />;
   if (column === "releases" && pieces[1] && pieces[2] === "builds")
@@ -378,6 +387,7 @@ function ProjectWorkspace({
   const visibleArtifacts = artifacts.data?.filter(artifact => matches(artifact.delivery_filename,artifact.path,artifact.target,artifact.release_version)).sort(chronological);
   const visibleReleases = releases.data?.filter(release => (!status || release.status === status) && matches(release.version, release.notes)).sort((a,b) => compareReleaseVersions(b.version,a.version) * (order === "newest" ? 1 : -1));
   const listRequest = column === "builds" ? builds : column === "artifacts" ? artifacts : releases;
+  const resultCount = (column === "builds" ? visibleBuilds : column === "artifacts" ? visibleArtifacts : visibleReleases)?.length;
   return (
     <>
       <PageTitle
@@ -388,16 +398,12 @@ function ProjectWorkspace({
           column === "overview" ? project.repository_url : project.name
         }
       >
-        {!readOnly &&
-          project.effective_role !== "viewer" &&
-          ["overview", "releases"].includes(column) && (
-            <Button asChild>
-              <Link href={`${base}/releases/new`}>
-                <Plus />
-                {t("releaseFlow.create")}
-              </Link>
-            </Button>
-          )}
+        {onCreateRelease && ["overview", "releases"].includes(column) && (
+          <Button aria-haspopup="dialog" onClick={onCreateRelease}>
+            <Plus aria-hidden="true" />
+            {t("releaseFlow.create")}
+          </Button>
+        )}
       </PageTitle>
       {column === "overview" ? (
         <>
@@ -417,16 +423,19 @@ function ProjectWorkspace({
         </>
       ) : (
         <>
-          <div className="prism-delivery-toolbar"><ListToolbar query={query} onQueryChange={setQuery}
-            count={column === "builds" ? visibleBuilds?.length : column === "artifacts" ? visibleArtifacts?.length : visibleReleases?.length}>
-            {["builds","releases"].includes(column) && <Select className="input" aria-label={t("redesign.filterStatus")} value={status} onChange={event => setStatus(event.target.value)}>
+          <DirectoryToolbar query={query} onQueryChange={setQuery}
+            searchLabel={t("search.label")} placeholder={t("search.placeholder")}>
+            {["builds","releases"].includes(column) && <Select aria-label={t("redesign.filterStatus")} value={status} onChange={event => setStatus(event.target.value)}>
               <option value="">{t("redesign.allStatus")}</option>
               {Array.from(new Set((column === "builds" ? builds.data : releases.data)?.map(item => item.status))).map(value => <option key={value} value={value}>{t("status." + value)}</option>)}
             </Select>}
-            <Select className="input" aria-label={t("redesign.order")} value={order} onChange={event => setOrder(event.target.value)}>
+            <Select aria-label={t("redesign.order")} value={order} onChange={event => setOrder(event.target.value)}>
               <option value="newest">{t(column === "releases" ? "releaseFlow.versionDescending" : "redesign.newest")}</option><option value="oldest">{t(column === "releases" ? "releaseFlow.versionAscending" : "redesign.oldest")}</option>
             </Select>
-          </ListToolbar></div>
+          </DirectoryToolbar>
+          <p className="prism-project-count" role="status">
+            {resultCount !== undefined && t("redesign.results", { count: number(resultCount) })}
+          </p>
           <ErrorBox
             message={builds.error || artifacts.error || releases.error}
           />

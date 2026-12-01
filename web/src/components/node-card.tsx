@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 依赖节点快照、身份摘要、状态组件及 UI 词条。
- * [OUTPUT]: 提供 NodeCard 与节点状态格式函数。
+ * [OUTPUT]: 提供节点身份与容量摘要、状态图标和详情入口。
  * [POS]: Standard 设备卡；身份、硬件与容量只消费列表快照。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
-import { Apple, ArrowUpRight, Layers3, Monitor, Terminal } from "lucide-react";
+import { Apple, ArrowUpRight, Eye, Layers3, Monitor, Terminal } from "lucide-react";
 import { Status } from "@/components/common";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
@@ -16,13 +16,18 @@ import { nodeHardware, nodeHostname } from "@/lib/node-identity";
 export const nodePlatform = (os: string) => ({ darwin: "macOS", linux: "Linux", windows: "Windows" })[os] || os;
 export const nodeStatus = (node: Node) => node.revoked ? "revoked" : node.draining || node.ota_draining ? "draining" : node.online ? "online" : "offline";
 
-export function NodeCard({ node, onDetails }: { node: Node; onDetails: () => void }) {
+export function NodeCard({ node, onDetails, iconOnlyDetails }: {
+  node: Node;
+  onDetails: () => void;
+  iconOnlyDetails: boolean;
+}) {
   const { t, number } = useUI();
   const utilization = node.slots > 0 ? Math.min(100, Math.max(0, node.active_jobs / node.slots * 100)) : 0;
   const hostname = nodeHostname(node);
   const identity = [hostname && hostname !== node.name ? hostname : undefined, `${nodePlatform(node.os)} / ${node.arch}`, node.id.slice(0, 8)].filter(Boolean).join(" · ");
   const hardware = nodeHardware(node);
   const PlatformIcon = node.os === "darwin" ? Apple : node.os === "linux" ? Terminal : Monitor;
+  const detailsLabel = t("nodes.viewNamed", { name: node.name });
   return <article className="node-card" aria-label={node.name} data-node-platform={node.os}>
     <div className="node-identity">
       <span className="node-icon"><PlatformIcon size={23} aria-hidden="true" /></span>
@@ -46,8 +51,9 @@ export function NodeCard({ node, onDetails }: { node: Node; onDetails: () => voi
         <div className="node-capacity-fill" style={{ width: utilization + "%" }} />
       </div>
     </div>
-    <Button variant="ghost" size="sm" onClick={onDetails} aria-label={t("nodes.viewNamed", { name: node.name })}>
-      {t("nodes.viewDetails")}<ArrowUpRight size={14} aria-hidden="true" />
+    <Button variant="ghost" size={iconOnlyDetails ? "icon" : "sm"}
+      onClick={onDetails} aria-label={detailsLabel} title={iconOnlyDetails ? detailsLabel : undefined}>
+      {iconOnlyDetails ? <Eye aria-hidden="true" /> : <>{t("nodes.viewDetails")}<ArrowUpRight aria-hidden="true" /></>}
     </Button>
   </article>;
 }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖账户偏好、邮箱验证、项目订阅和统一表单保护。
- * [OUTPUT]: 提供邮件主动订阅、邮箱确认和可重试的项目星标。
+ * [OUTPUT]: 提供邮件订阅、邮箱状态图标和可重试的项目星标。
  * [POS]: 账户配置与项目关注边界；星标读取和写入失败保留既有状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,7 @@
 import { useState, useEffect } from "react";
 import { Star } from "lucide-react";
 import { useUI } from "@/components/providers";
-import { ErrorBox, Field, Loading } from "@/components/common";
+import { ErrorBox, Field, Loading, Status } from "@/components/common";
 import { SubmitForm } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,9 +62,11 @@ export function NotificationSettings() {
               {value.email_address && (
                 <div className="notification-email-status">
                   <span>{value.email_address}</span>
-                  <strong>
-                    {value.email_verified ? c("verified") : c("pending")}
-                  </strong>
+                  <Status
+                    value={value.email_verified ? "verified" : "waiting"}
+                    label={c(value.email_verified ? "verified" : "pending")}
+                    small
+                  />
                 </div>
               )}
               <fieldset disabled={!value.email_available}>
@@ -258,9 +260,10 @@ export function NotificationEmailVerify({
     <main className="notification-verify">
       <p className="eyebrow">ARTIFACTORY ACCOUNT</p>
       <h1>{unsubscribe ? c("unsubscribeTitle") : c("verifyTitle")}</h1>
-      {done ? (
-        <p role="status">{unsubscribe ? c("unsubscribed") : c("verified")}</p>
-      ) : (
+      <div role="status">
+        {done && <Status value={unsubscribe ? "disabled" : "verified"} label={c(unsubscribe ? "unsubscribed" : "verified")} />}
+      </div>
+      {!done && (
         <>
           <p>{unsubscribe ? c("unsubscribeHint") : c("verifyHint")}</p>
           <SubmitForm

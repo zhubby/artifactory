@@ -7,7 +7,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, ChevronRight, Clock3, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, ChevronRight, Clock3 } from "lucide-react";
 import { useUI } from "@/components/providers";
 import { ErrorBox, Loading, Status } from "@/components/common";
 import { Button } from "@/components/ui/button";
@@ -43,9 +43,8 @@ function EventRow({ event }: { event: ActivityEvent }) {
           {details.step && <span className="build-process-event-target">{details.step}</span>}
           <span className="build-process-event-actor">{actor}</span>
         </div>
-        {["running", "queued"].includes(event.status)
-          ? <span className="build-process-event-state">{t(event.status === "running" ? "process.eventStarted" : "process.eventQueued")}</span>
-          : <Status value={event.status === "completed" ? "succeeded" : event.status} small />}
+        <Status small value={event.status === "completed" ? "succeeded" : event.status}
+          label={event.status === "running" ? t("process.eventStarted") : event.status === "queued" ? t("process.eventQueued") : undefined} />
         <time dateTime={event.created_at} title={date(event.created_at)}>{date(event.created_at)}</time>
         <ChevronRight size={14} aria-hidden="true" />
       </summary>
@@ -86,16 +85,19 @@ export function BuildProcess({ build, navigate }: { build: Build; navigate: (tab
   return <section className="build-process" role="region" aria-label={t("process.title")}>
     <ErrorBox message={remote.error} />
     {remote.error && <Button variant="secondary" size="sm" onClick={() => void remote.reload()}>{t("common.retry")}</Button>}
-    <header className={`build-process-summary ${failed ? "has-failure" : ""}`}>
-      <div className="build-process-summary-icon" aria-hidden="true">{failed ? <TriangleAlert size={22} /> : build.status === "succeeded" ? <Check size={22} /> : <Clock3 size={22} />}</div>
-      <div>
-        <p className="build-process-eyebrow">{t("process.current")}{current && <span> / {t(`process.stages.${current.key}`)}</span>}</p>
-        <h2>{t(`process.summary.${summary}`)}</h2>
+    <header className="build-process-summary">
+      <div className="build-process-summary-icon"><Status value={failed ? "failed" : build.status} label={t(`process.summary.${summary}`)} /></div>
+      <div className="build-process-summary-copy">
+        {current && <p className="build-process-eyebrow">{t("process.current")}</p>}
+        <h2>{current ? t(`process.stages.${current.key}`) : t("process.current")}</h2>
         {diagnostic && <p>{t("process.failedAction")}: {t(`process.actions.source_${diagnostic.stage}`)}</p>}
         {diagnostic ? <p>{t(`process.diagnostics.${diagnostic.code}`)}</p>
           : build.status === "succeeded" ? <p>{t("process.outputCount", { count: outputCount })} {t("process.releaseHint")}</p>
           : <p>{t(`process.hints.${summary}`)}</p>}
-        {sourceFailed && <div className="build-process-downstream"><span>{t("process.aiNotStarted")}</span><span>{t("process.deviceNotStarted")}</span></div>}
+        {sourceFailed && <div className="build-process-downstream">
+          <span><Status small value="not_started" label={t("process.aiNotStarted")} />{t("process.stages.planning")}</span>
+          <span><Status small value="not_started" label={t("process.deviceNotStarted")} />{t("nodes.device")}</span>
+        </div>}
         {build.status === "needs_input" && build.clarification && <p>{build.clarification.question}</p>}
         {!!activity?.planning.runs.length && <p className="build-process-counts">{t(run?.runtime_unavailable ? "ai.confirmedCallCount" : "ai.callCount", { count: calls })} · {t("process.planCount", { count: activity.planning.plans.length })}</p>}
         {build.jobs?.filter(job => job.blocked_reason).map(job => <p key={job.id}>{job.target}: {job.blocked_reason}</p>)}
@@ -103,10 +105,10 @@ export function BuildProcess({ build, navigate }: { build: Build; navigate: (tab
       <span className="build-process-duration"><Clock3 size={13} aria-hidden="true" />{elapsed(build.created_at, build.finished_at)}</span>
     </header>
     <nav className="build-process-stages" aria-label={t("process.stageNavigation")}>
-      {stages.map((stage, index) => <button key={stage.key} type="button" aria-pressed={filter === stage.key}
+      {stages.map(stage => <button key={stage.key} type="button" aria-pressed={filter === stage.key}
         className={`build-process-stage stage-${stage.state}`} onClick={() => { setFilter(filter === stage.key ? undefined : stage.key); setLimit(12); }}>
-        <span className="build-process-stage-number" aria-hidden="true">{stage.state === "succeeded" ? <Check size={14} /> : stage.state === "failed" ? <X size={14} /> : <span>{index + 1}</span>}</span>
-        <span><strong>{t(`process.stages.${stage.key}`)}</strong><small>{t(`process.states.${stage.state}`)}</small></span>
+        <Status small value={stage.state} label={t(`process.states.${stage.state}`)} />
+        <span><strong>{t(`process.stages.${stage.key}`)}</strong></span>
         <ChevronRight size={14} aria-hidden="true" />
       </button>)}
     </nav>
@@ -116,8 +118,8 @@ export function BuildProcess({ build, navigate }: { build: Build; navigate: (tab
       </header>
       {build.commit_sha && <p className="build-process-pinned"><span>{t("process.commit")}</span><code>{build.commit_sha}</code><small>{t("process.preparation.pinOnly")}</small></p>}
       <ol>{sourceSteps(build, activity).map(step => <li key={step.key} className={`stage-${step.state}`}>
-        <span className="build-process-stage-number" aria-hidden="true">{step.state === "succeeded" ? <Check size={13} /> : step.state === "failed" ? <X size={13} /> : <Clock3 size={12} />}</span>
-        <span>{t(`process.preparation.steps.${step.key}`)}</span><small>{t(step.state === "not_started" ? "process.preparation.noRecord" : `process.states.${step.state}`)}</small>
+        <Status small value={step.state} label={t(step.state === "not_started" ? "process.preparation.noRecord" : `process.states.${step.state}`)} />
+        <span>{t(`process.preparation.steps.${step.key}`)}</span>
       </li>)}</ol>
       {preparation?.pod_name && <p>{t("process.actor")}: <code>{preparation.pod_name}</code></p>}
       {preparation?.ready_at && <p>{t("process.preparation.readyAt")}: <time dateTime={preparation.ready_at}>{date(preparation.ready_at)}</time></p>}

@@ -110,7 +110,7 @@ for (const theme of ["light", "dark"]) {
     });
     await page.getByRole("tab", { name: "Resources", exact: true }).click();
     await expect(
-      dialog.getByText("Current sample", { exact: true }),
+      dialog.getByRole("img", { name: "Current sample", exact: true }),
     ).toBeVisible();
     await expect(dialog.getByText("48.0 GiB", { exact: true })).toBeVisible();
     await expect(
@@ -133,7 +133,7 @@ for (const theme of ["light", "dark"]) {
     });
     await page.getByRole("tab", { name: "Toolchain", exact: true }).click();
     await expect(
-      dialog.getByText("Unavailable", { exact: true }),
+      dialog.getByRole("img", { name: "Unavailable", exact: true }),
     ).toBeVisible();
     await dialog.locator(".node-tool").filter({ hasText: "xcode" })
       .locator("summary").filter({ hasText: "Path" }).click();
@@ -235,7 +235,7 @@ test("arrow keys switch tabs and the revoke dialog restores focus", async ({
   await expect(
     page.getByRole("tab", { name: "Operations", exact: true }),
   ).toBeFocused();
-  await expect(page.getByRole("dialog")).toContainText("an administrator confirms each update");
+  await expect(page.getByRole("dialog")).toContainText("An administrator confirms each update");
   await expect(page.getByRole("button", { name: "Set / roll back version", exact: true })).toHaveCount(0);
   await expect(
     page.getByRole("tab", { name: "Operations", exact: true }),
@@ -305,7 +305,7 @@ test("missing and expired resource values stay unknown and failed data can be re
   await expect(dialog.getByText("Apple M4 Max", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Resources", exact: true }).click();
   await expect(
-    dialog.getByText("Historical or expired sample", { exact: false }),
+    dialog.getByRole("img", { name: /Historical or expired sample/ }),
   ).toBeVisible();
   await expect(dialog.locator(".node-resource-metric strong")).toHaveText([
     "Unknown",
@@ -412,7 +412,7 @@ test("saving configuration and revoking a node refresh the open detail and card"
   await page
     .getByRole("button", { name: "Confirm revocation", exact: true })
     .click();
-  await expect(dialog.getByText("Revoked", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("img", { name: "Revoked", exact: true })).toBeVisible();
   await expect(
     dialog.getByRole("button", { name: "Configure", exact: true }),
   ).toBeEnabled();
@@ -428,7 +428,7 @@ test("saving configuration and revoking a node refresh the open detail and card"
   expect(writes[1]).toMatchObject({ slots: 3, draining: true, revoked: true });
   await page.keyboard.press("Escape");
   await expect(
-    page.locator(".node-card").getByText("Revoked", { exact: true }),
+    page.locator(".node-card").getByRole("img", { name: "Revoked", exact: true }),
   ).toBeVisible();
 });
 

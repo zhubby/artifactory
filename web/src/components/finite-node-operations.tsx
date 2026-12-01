@@ -1,12 +1,12 @@
 /**
- * [INPUT]: 依赖当前管理员权限、固定操作API与有界探测结果。
+ * [INPUT]: 依赖管理员权限、固定操作 API、有界探测和共享状态图标。
  * [OUTPUT]: 提供诊断、清单刷新、状态分页与请求取消。
  * [POS]: 节点运维的有限操作入口；刷新不改变启动调度快照。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Loading } from "@/components/common";
+import { Loading, Status } from "@/components/common";
 import { NodeDataError, NodeDisclosure, NodeFacts, NodeSection, NodeTimestamp } from "@/components/node-detail-parts";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
@@ -20,23 +20,30 @@ const terminal = new Set(["succeeded", "failed", "canceled", "expired", "interru
 const states = new Set(["requested", "accepted", "running", ...terminal]);
 const reasons = new Set(["busy", "invalid_input", "identity_mismatch", "clock_unsynchronized", "receive_expired", "storage_unavailable", "journal_full", "input_conflict", "execution_budget_exhausted", "canceled", "startup_changed", "result_expired", "inventory_unavailable", "cleanup_failed"]);
 const statuses = new Set(["available", "unsupported", "permission_denied", "timeout", "error", "budget_exhausted", "canceled"]);
+const probeIcons: Record<string, string> = { available: "ready", unsupported: "disabled", permission_denied: "rejected", timeout: "expired", budget_exhausted: "stalled" };
+
 function Result({ operation }: { operation: NodeOperation }) {
   const { t } = useUI();
   const result = operation.result;
   if (!result) return operation.finished_at ? <p className="node-section-note">{t("nodeActions.resultExpired")} <NodeTimestamp value={operation.result_expires_at} /></p> : null;
+  function probeStatus(value: string) {
+    const key = statuses.has(value) ? value : "unknown";
+    return <Status small value={probeIcons[key] ?? key} label={t(`nodeActions.probes.${key}`)} />;
+  }
+  const confirmed = result.inventory?.delivery === "confirmed";
   return <div className="space-y-3">
     {result.inventory && <NodeFacts entries={[
       [t("nodeActions.observed"), <NodeTimestamp key="observed" value={Object.values(result.probes).map(probe => probe.observed_at).sort().at(-1)} />],
       [t("nodeActions.inventoryRevision"), result.inventory.revision],
-      [t("nodeActions.inventoryDelivery"), t(result.inventory.delivery === "confirmed" ? "nodeActions.confirmed" : "nodeActions.pending")],
+      [t("nodeActions.inventoryDelivery"), <Status small value={confirmed ? "succeeded" : "waiting"} label={t(confirmed ? "nodeActions.confirmed" : "nodeActions.pending")} />],
     ]} />}
     {(result.truncated || result.omitted > 0) && <p role="status">{t("nodeActions.partial", { count: result.omitted })}</p>}
     <div className="node-tool-list">
       {Object.entries(result.probes).map(([id, probe]) => <div className="node-tool" key={id}>
-        <div className="node-tool-heading"><h4>{id}</h4><span className="node-tool-version">{probe.version || t("nodes.unknown")}</span><span>{t(`nodeActions.probes.${statuses.has(probe.status) ? probe.status : "unknown"}`)}</span></div>
+        <div className="node-tool-heading"><h4>{id}</h4><span className="node-tool-version">{probe.version || t("nodes.unknown")}</span><span className="node-tool-availability">{probeStatus(probe.status)}</span></div>
         <p className="node-section-note"><NodeTimestamp value={probe.observed_at} /> · {t("telemetryDelivery.milliseconds", { count: probe.duration_ms })}</p>
       </div>)}
-      {Object.entries(result.skipped).map(([id, reason]) => <div className="node-tool" key={id}>{id} · {t(`nodeActions.probes.${statuses.has(reason) ? reason : "unknown"}`)}</div>)}
+      {Object.entries(result.skipped).map(([id, reason]) => <div className="node-tool flex items-center gap-2" key={id}>{id}{probeStatus(reason)}</div>)}
     </div>
   </div>;
 }
@@ -125,18 +132,24 @@ export function FiniteNodeOperations({ node, user }: { node: Node; user: User })
           {pending && <div role="status" className="space-y-2"><p className="text-sm">{t("nodeActions.uncertain")}</p><Button variant="secondary" disabled={!!busy} onClick={() => void recover()}>{t("nodeActions.retrySame")}</Button>{canResend && <Button variant="secondary" disabled={!!busy} onClick={() => void submit()}>{t("nodeActions.resendSame")}</Button>}</div>}
           {!node.online && <p className="node-section-note">{t("nodeActions.offline")}</p>}
           {!remote.data?.items.length && <p className="node-empty">{t("nodeActions.empty")}</p>}
-          {!remote.error && remote.data?.items.map(operation => <NodeDisclosure key={operation.id} title={`${t(operation.kind === "refresh_inventory" ? "nodeActions.refresh" : "nodeActions.collect")} · ${t(`nodeActions.states.${operation.delivery_state === "outcome_unknown" ? "outcome_unknown" : states.has(operation.state) ? operation.state : "unknown"}`)}`}>
-            <div className="space-y-3">
-              <NodeFacts entries={[
-                [t("common.time"), <NodeTimestamp key="created" value={operation.created_at} />],
-                [t("nodeActions.delivery"), t(`nodeActions.deliveryStates.${["confirmed", "awaiting_result", "outcome_unknown"].includes(operation.delivery_state) ? operation.delivery_state : "unknown"}`)],
-                ...(operation.cancel_requested_at && !terminal.has(operation.state) ? [[t("nodeActions.cancel"), t("nodeActions.cancelRequested")] as [string, string]] : []),
-              ]} />
-              {operation.reason && <p role="status" className="node-section-note">{t(`nodeActions.reasons.${reasons.has(operation.reason) ? operation.reason : "unknown"}`)}</p>}
-              <Result operation={operation} />
-              {!terminal.has(operation.state) && operation.delivery_state !== "outcome_unknown" && <Button size="sm" variant="secondary" disabled={!!busy || !!operation.cancel_requested_at} onClick={() => void cancel(operation)}>{t(operation.cancel_requested_at ? "nodeActions.cancelRequested" : "nodeActions.cancel")}</Button>}
-            </div>
-          </NodeDisclosure>)}
+          {!remote.error && remote.data?.items.map(operation => {
+            const delivery = ["confirmed", "awaiting_result", "outcome_unknown"].includes(operation.delivery_state) ? operation.delivery_state : "unknown";
+            const state = delivery === "outcome_unknown" ? delivery : states.has(operation.state) ? operation.state : "unknown";
+            return <NodeDisclosure key={operation.id}
+              title={t(operation.kind === "refresh_inventory" ? "nodeActions.refresh" : "nodeActions.collect")}
+              status={<Status small value={state === "outcome_unknown" ? "unknown" : state} label={t(`nodeActions.states.${state}`)} />}>
+              <div className="space-y-3">
+                <NodeFacts entries={[
+                  [t("common.time"), <NodeTimestamp key="created" value={operation.created_at} />],
+                  [t("nodeActions.delivery"), <Status small value={delivery === "confirmed" ? "succeeded" : delivery === "awaiting_result" ? "waiting" : "unknown"} label={t(`nodeActions.deliveryStates.${delivery}`)} />],
+                  ...(operation.cancel_requested_at && !terminal.has(operation.state) ? [[t("nodeActions.cancel"), <Status small value="canceling" label={t("nodeActions.cancelRequested")} />] as const] : []),
+                ]} />
+                {operation.reason && <p role="status" className="node-section-note">{t(`nodeActions.reasons.${reasons.has(operation.reason) ? operation.reason : "unknown"}`)}</p>}
+                <Result operation={operation} />
+                {!terminal.has(operation.state) && operation.delivery_state !== "outcome_unknown" && <Button size="sm" variant="secondary" disabled={!!busy || !!operation.cancel_requested_at} onClick={() => void cancel(operation)}>{t(operation.cancel_requested_at ? "nodeActions.cancelRequested" : "nodeActions.cancel")}</Button>}
+              </div>
+            </NodeDisclosure>;
+          })}
           <div className="flex gap-2">
             {!remote.error && previous.length > 0 && <Button variant="secondary" onClick={() => { setCursor(previous[previous.length - 1]); setPrevious(previous.slice(0, -1)); }}>{t("nodeActions.newer")}</Button>}
             {!remote.error && remote.data?.next_cursor && <Button variant="secondary" onClick={() => { setPrevious([...previous, cursor]); setCursor(remote.data!.next_cursor); }}>{t("nodeActions.older")}</Button>}

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户下载 API、全局通知和带验签证据的制品类型。
- * [OUTPUT]: 提供内容标题、页面动作、骨架和可键盘滚动的制品验签表。
+ * [OUTPUT]: 提供内容标题、页面动作、具名状态图标、骨架和可键盘滚动的制品验签表。
  * [POS]: 业务页面复用的展示与反馈边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,18 +9,10 @@ import { api } from "@/lib/api";
 
 import { useUI } from "@/components/providers";
 
-import {
-  CheckCircle2,
-  Circle,
-  CircleDashed,
-  Clock3,
-  Copy,
-  Download,
-  LoaderCircle,
-  XCircle,
-} from "lucide-react";
+import { CircleDashed, Copy, Download } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Status } from "@/components/ui/status";
 import { cn } from "@/lib/utils";
 import type { Artifact, ApplicationPlatform, TargetPlatform } from "@/lib/types";
 import { bytes, short } from "@/lib/utils";
@@ -37,66 +29,7 @@ export function TargetPlatformLabel({ target }: { target: TargetPlatform }) {
   return <span>{application} · {t("builds.hostPlatform", { os: target.os, arch: target.arch })}</span>;
 }
 
-export function Status({
-  value,
-  small = false,
-}: {
-  value: string;
-  small?: boolean;
-}) {
-  const { t } = useUI();
-  const labels: Record<string, string> = {
-    active: t("status.active"),
-    draft: t("status.draft"),
-    publishing: t("status.publishing"),
-    published: t("status.published"),
-    archived: t("status.archived"),
-    deleting: t("status.deleting"),
-    waiting: t("status.waiting"),
-    resolving: t("status.resolving"),
-    planning: t("status.planning"),
-    replanning: t("status.replanning"),
-    interrupted: t("status.interrupted"),
-    needs_input: t("status.needs_input"),
-    queued: t("status.queued"),
-    leased: t("status.leased"),
-    running: t("status.running"),
-    preparing: t("status.preparing"),
-    publish_failed: t("status.publish_failed"),
-    succeeded: t("status.succeeded"),
-    failed: t("status.failed"),
-    canceled: t("status.canceled"),
-    canceling: t("status.canceling"),
-    lost: t("status.lost"),
-    pending: t("status.pending"),
-    not_requested: t("status.not_requested"),
-    online: t("status.online"),
-    offline: t("status.offline"),
-    draining: t("status.draining"),
-    revoked: t("status.revoked"),
-  };
-  const Icon = ["running", "resolving", "canceling", "preparing", "publishing"].includes(value)
-    ? LoaderCircle
-    : ["succeeded", "online", "published"].includes(value)
-      ? CheckCircle2
-      : ["failed", "lost", "revoked", "publish_failed"].includes(value)
-        ? XCircle
-        : ["queued", "leased", "pending"].includes(value)
-          ? Clock3
-          : CircleDashed;
-  return (
-    <span className={cn("status", small && "status-small", `status-${value}`)}>
-      <Icon
-        className={cn(
-          "size-3.5",
-          ["running", "resolving"].includes(value) &&
-            "motion-safe:animate-spin",
-        )}
-      />
-      {labels[value] || value}
-    </span>
-  );
-}
+export { Status } from "@/components/ui/status";
 
 export function Empty({
   title,
@@ -284,7 +217,14 @@ export function ArtifactTable({ artifacts }: { artifacts: Artifact[] }) {
                 <td>
                   {artifact.signing ? (
                     <div className="space-y-1 text-xs">
-                      <strong>{t("signing.verified")}</strong>
+                      <div className="flex items-center gap-2">
+                        <Status small value="verified" label={t("signing.verified")} />
+                        <Status
+                          small
+                          value={artifact.signing.notarized ? "notarized" : "not_requested"}
+                          label={t(artifact.signing.notarized ? "signing.notarized" : "signing.notarizationNotRequired")}
+                        />
+                      </div>
                       <p>{artifact.signing.profile}</p>
                       <p
                         className="break-all font-mono"
@@ -292,18 +232,9 @@ export function ArtifactTable({ artifacts }: { artifacts: Artifact[] }) {
                       >
                         {artifact.signing.fingerprint_sha256.slice(0, 16)}…
                       </p>
-                      <p>
-                        {t(
-                          artifact.signing.notarized
-                            ? "signing.notarized"
-                            : "signing.notarizationNotRequired",
-                        )}
-                      </p>
                     </div>
                   ) : (
-                    <span className="text-xs text-muted-foreground">
-                      {t("signing.noEvidence")}
-                    </span>
+                    <Status small value="unverified" label={t("signing.noEvidence")} />
                   )}
                 </td>
                 <td className="text-right">
@@ -336,16 +267,5 @@ export function ArtifactTable({ artifacts }: { artifacts: Artifact[] }) {
         </table>
       </div>
     </div>
-  );
-}
-export function StepIcon({ status }: { status?: string }) {
-  return status === "succeeded" ? (
-    <CheckCircle2 className="size-4 text-success" />
-  ) : status === "failed" ? (
-    <XCircle className="size-4 text-destructive" />
-  ) : status === "running" ? (
-    <LoaderCircle className="size-4 animate-spin text-primary" />
-  ) : (
-    <Circle className="size-4 text-muted-foreground" />
   );
 }

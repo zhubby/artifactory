@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖独立 Release 说明、Build 目标、源码夹具和共享下拉。
- * [OUTPUT]: 验证项目导航、版本说明完整阅读与轮询稳定的单构建交付。
+ * [OUTPUT]: 验证版本创建、构建要求与单构建交付。
  * [POS]: Release 与 Build 职责边界的浏览器回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -27,7 +27,7 @@ test("build target validation rejects duplicate keys and mismatched hosts", () =
   expect(validBuildTargets([{kind:"image",key:"image",platforms:[]}])).toBe(false);
 });
 
-test("project navigation creates a Release using only version and multiline notes", async ({page}) => {
+test("project overview creates a Release in place using version and multiline notes", async ({page}) => {
   const events = await fixtureAPI(page);
   let payload: unknown;
   await page.route(`**/api/v1/projects/${project.id}/releases`, async route => {
@@ -37,15 +37,19 @@ test("project navigation creates a Release using only version and multiline note
   await openNavigation(page);
   await expect(page.locator(".sidebar .nav-item")).toHaveText(["项目概览", "版本", "构建", "制品", "项目设置"]);
   if (page.viewportSize()!.width < 1024) await page.keyboard.press("Escape");
-  await page.getByRole("link",{name:"新建版本",exact:true}).click();
-  await page.locator('input[name="version"]').fill("v1.2.0");
-  await page.locator('textarea[name="notes"]').fill("Changes\nDelivery notes");
   await page.getByRole("button",{name:"新建版本",exact:true}).click();
+  const dialog = page.getByRole("dialog", { name: "新建版本", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}`));
+  await dialog.locator('input[name="version"]').fill("v1.2.0");
+  await dialog.locator('textarea[name="notes"]').fill("Changes\nDelivery notes");
+  await dialog.getByRole("button",{name:"新建版本",exact:true}).click();
   await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("严格 SemVer");
   expect(payload).toBeUndefined();
-  await page.locator('input[name="version"]').fill("1.2.0-rc.1");
-  await page.getByRole("button",{name:"新建版本",exact:true}).click();
+  await dialog.locator('input[name="version"]').fill("1.2.0-rc.1");
+  await dialog.getByRole("button",{name:"新建版本",exact:true}).click();
   await expect(page).toHaveURL(tenantURL(path));
+  await expect(dialog).toHaveCount(0);
   expect(payload).toEqual({version:"1.2.0-rc.1",notes:"Changes\nDelivery notes"});
   expect(events.writes).toEqual([]);
 });
@@ -91,7 +95,7 @@ test("polling preserves unsaved notes and a failed save retains the input",async
   await expect(dialog.locator('textarea[name="notes"]')).toHaveValue("Keep my unsaved notes");
 });
 
-test("a build submits its independent tag, required goal, targets and protected parameters",async({page})=>{
+test("a build submits its own tag, targets and natural-language requirements",async({page})=>{
   const events=await fixtureAPI(page); const writes:unknown[]=[];
   await page.route(`**/api/v1/releases/${release.id}/builds`,async route=>{
     if(route.request().method()==="POST") { writes.push(route.request().postDataJSON()); return route.fulfill({json:build}); }
@@ -104,20 +108,24 @@ test("a build submits its independent tag, required goal, targets and protected 
   await dialog.locator('input[name="ref"]').fill("refs/tags/v1.2.0");
   await page.keyboard.press("Escape");
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
+  await dialog.getByRole("radio",{name:"自定义",exact:true}).check();
   await dialog.locator('textarea[name="goal"]').fill("Build from the selected tag");
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await dialog.getByText("高级目标设置",{exact:true}).click();
   await dialog.getByRole("textbox",{name:"目标键",exact:true}).fill("linux-production");
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await dialog.getByText("高级参数（可选）",{exact:true}).click();
-  await dialog.locator('textarea[name="parameters"]').fill('{"ARTIFACTORY_RELEASE_VERSION":"2.0.0"}');
-  await dialog.getByRole("button",{name:"确认发起构建",exact:true}).click();
-  await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("参数必须为字符串键值 JSON 对象，且不能覆盖平台版本变量。");
-  expect(writes).toEqual([]);
-  await dialog.locator('textarea[name="parameters"]').fill('{"PROFILE":"production"}');
+  const instructions = "使用生产配置构建。\n只收集最终发布文件。";
+  await dialog.getByRole("textbox", { name: "补充构建要求", exact: true }).fill(instructions);
   await dialog.getByRole("button",{name:"确认发起构建",exact:true}).click();
   await expect(page).toHaveURL(tenantURL(`${path}/builds/${build.number}`));
-  expect(writes).toEqual([{ref:"refs/tags/v1.2.0",goal:"Build from the selected tag",targets:["linux-production"],target_requirements:defaultTargets.map(target => ({...target,key:"linux-production"})),parameters:{PROFILE:"production"}}]);
+  expect(writes).toEqual([{
+    ref: "refs/tags/v1.2.0",
+    goal: `Build from the selected tag\n\n补充要求\n${instructions}`,
+    targets: ["linux-production"],
+    target_requirements: defaultTargets.map(target => ({ ...target, key: "linux-production" })),
+    parameters: {},
+  }]);
   expect(events.writes).toEqual([]);
 });
 
@@ -193,16 +201,40 @@ for (const role of ["viewer","archived"] as const) test(`${role} contexts expose
   await page.goto(tenantURL(path));
   for(const name of ["编辑说明","发起构建","正式发布"]) await expect(page.getByRole("button",{name,exact:true})).toHaveCount(0);
   await page.goto(tenantURL(`/projects/${project.slug}/releases/new`));
-  await expect(page.locator('input[name="version"]')).toHaveCount(0);
+  await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}/releases`));
+  await expect(page.getByRole("heading", { name: "版本", level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "新建版本", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "新建版本", exact: true })).toHaveCount(0);
   expect(events.writes).toEqual([]);
 });
-test("Release business fields are version and notes only", async ({ page }) => {
-  await fixtureAPI(page);
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/new`));
-  await expect(page.locator('input[name="version"]')).toBeVisible();
-  await expect(page.locator('textarea[name="notes"]')).toBeVisible();
-  await expect(page.locator('input[name="ref"]')).toHaveCount(0);
-  await expect(page.locator('textarea[name="goal"]')).toHaveCount(0);
+test("versions list opens a focused Release form with version and notes only", async ({ page }) => {
+  const events = await fixtureAPI(page);
+  const list = tenantURL(`/projects/${project.slug}/releases`);
+  await page.goto(list);
+  const trigger = page.locator("main .page-title").getByRole("button", { name: "新建版本", exact: true });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "新建版本", exact: true });
+  await expect(page).toHaveURL(list);
+  await expect(dialog.locator('input[name="version"]')).toBeFocused();
+  await expect(dialog.locator('textarea[name="notes"]')).toBeVisible();
+  await expect(dialog.locator('input[name="ref"]')).toHaveCount(0);
+  await expect(dialog.locator('textarea[name="goal"]')).toHaveCount(0);
+  const notes = dialog.locator('textarea[name="notes"]');
+  await notes.fill("Keep these notes");
+  const confirmation = page.getByRole("alertdialog", { name: "未保存的修改", exact: true });
+  await page.keyboard.press("Escape");
+  await confirmation.getByRole("button", { name: "继续编辑", exact: true }).click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(notes).toHaveValue("Keep these notes");
+  await dialog.getByRole("button", { name: "关闭对话框", exact: true }).click();
+  await confirmation.getByRole("button", { name: "放弃修改", exact: true }).click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(page).toHaveURL(list);
+  await trigger.click();
+  await expect(notes).toHaveValue("");
+  expect(events.writes).toEqual([]);
 });
 
 test("each build chooses its own source and target contract", async ({ page }) => {
@@ -210,8 +242,9 @@ test("each build chooses its own source and target contract", async ({ page }) =
   await page.goto(tenantURL(path));
   await page.getByRole("button", { name: "发起构建", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.locator('input[name="ref"]')).toHaveValue("refs/heads/main");
+  await dialog.locator('input[name="ref"]').fill("refs/heads/main");
   await dialog.getByRole("button", { name: "继续", exact: true }).click();
+  await dialog.getByRole("radio", { name: "自定义", exact: true }).check();
   await expect(dialog.locator('textarea[name="goal"]')).toHaveAttribute("required", "");
   await dialog.getByRole("radio", {name:"构建并收集产物",exact:true}).check();
   await dialog.getByRole("button", { name: "继续", exact: true }).click();

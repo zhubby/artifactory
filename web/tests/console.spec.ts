@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、真实控制面与活跃快照夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证业务链路、通知反馈、节点导航与脱敏焦点证据。
+ * [OUTPUT]: 验证版本弹窗、显式源码选择、交付链路、通知反馈和节点导航。
  * [POS]: 需要可用后端的端到端浏览器入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -186,7 +186,7 @@ test("self-registration requires explicit tenant and project grants before artif
     ),
   ).toBe(true);
   await expect(
-    page.getByRole("link", { name: "新建版本", exact: true }),
+    page.getByRole("button", { name: "新建版本", exact: true }),
   ).toHaveCount(0);
   const denied = await page.request.post(
     `/api/v1/releases/${evidence.release_id}/builds`,
@@ -215,7 +215,7 @@ test("self-registration requires explicit tenant and project grants before artif
   expect((await page.request.get("/api/v1/auth/me")).status()).toBe(401);
   await login(page, registeredUser, registeredPassword);
   await expect(
-    page.getByRole("link", { name: "新建版本", exact: true }),
+    page.getByRole("button", { name: "新建版本", exact: true }),
   ).toHaveCount(0);
 });
 
@@ -355,19 +355,17 @@ test("readonly identity cannot trigger builds or modify nodes", async ({
   await page.getByRole("menuitem", { name: "退出登录", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await login(page, readonlyUser, readonlyPassword);
-  await expect(page.getByRole("link", { name: "新建版本" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "新建版本", exact: true })).toHaveCount(0);
   const denied = await page.request.post(
     `/api/v1/releases/${evidence.release_id}/builds`,
     { headers: tenantHeaders, data: { parameters: {} } },
   );
   expect(denied.status()).toBe(403);
   await page.goto(tenantURL(`/projects/${evidence.project_slug}/releases/new`));
-  await expect(
-    page.getByText("当前账号没有创建版本的权限。", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "继续", exact: true }),
-  ).toHaveCount(0);
+  await expect(page).toHaveURL(tenantURL(`/projects/${evidence.project_slug}/releases`));
+  await expect(page.getByRole("heading", { name: "版本", level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "新建版本", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "新建版本", exact: true })).toHaveCount(0);
   await page.goto(tenantURL("/nodes"));
   await expect(
     page.getByRole("heading", { name: "原生节点", exact: true }),
@@ -464,21 +462,30 @@ test("real repository references and the build wizard preserve model configurati
     .locator(".project-card-title")
     .filter({ hasText: projectName })
     .click();
-  await page.getByRole("link", { name: "新建版本", exact: true }).click();
-  await expect(page).toHaveURL(/\/projects\/[^/]+\/releases\/new$/);
-  await page.locator('input[name="version"]').fill(`0.0.${Date.now()}`);
-  await page.locator('textarea[name="notes"]').fill("Native C release notes");
-  await page.getByRole("button",{name:"新建版本",exact:true}).click();
+  await page.getByRole("button", { name: "新建版本", exact: true }).click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  const create = page.getByRole("dialog", { name: "新建版本", exact: true });
+  await create.locator('input[name="version"]').fill(`0.0.${Date.now()}`);
+  await create.locator('textarea[name="notes"]').fill("Native C release notes");
+  await create.getByRole("button",{name:"新建版本",exact:true}).click();
   await expect(page).toHaveURL(/\/releases\/[0-9a-f-]{36}$/);
   const referenceResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/refs"));
   await page.getByRole("button",{name:"发起构建",exact:true}).click();
   expect((await referenceResponse).status()).toBe(200);
-  await expect(page.locator('input[name="ref"]')).toHaveValue("refs/heads/main");
-  await page.getByRole("dialog").getByRole("button",{name:"继续",exact:true}).click();
-  await page.locator('textarea[name="goal"]').fill("Build the native C application and collect dist/app");
-  await page.getByRole("dialog").getByRole("button",{name:"继续",exact:true}).click();
-  await page.getByRole("dialog").getByRole("button",{name:"继续",exact:true}).click();
-  await page.getByRole("dialog").getByRole("button",{name:"确认发起构建",exact:true}).click();
+  const guide = page.getByRole("dialog");
+  const sourceRef = guide.locator('input[name="ref"]');
+  const next = guide.getByRole("button", { name: "继续", exact: true });
+  await expect(sourceRef).toHaveValue("");
+  await expect(next).toBeDisabled();
+  await sourceRef.click();
+  await page.getByRole("option", { name: /refs\/heads\/main$/ }).click();
+  await expect(sourceRef).toHaveValue("refs/heads/main");
+  await next.click();
+  await guide.getByRole("radio", { name: "自定义", exact: true }).check();
+  await guide.locator('textarea[name="goal"]').fill("Build the native C application and collect dist/app");
+  await next.click();
+  await next.click();
+  await guide.getByRole("button", { name: "确认发起构建", exact: true }).click();
   // This regression server seeds pre-migration builds and has no model key.
   // Real-provider execution is covered by scripts/ai_acceptance.py.
   await expect(page).toHaveURL(/\/builds\/[^/]+$/);

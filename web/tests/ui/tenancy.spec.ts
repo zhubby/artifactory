@@ -391,6 +391,7 @@ test("tenant members stay visible and creation dialogs refresh their lists", asy
   await expect(inviteDialog).toHaveCount(0);
   await expect(inviteButton).toBeFocused();
   await expect(page.locator(".settings-invitation-list").getByRole("listitem")).toHaveCount(1);
+  await expect(page.locator(".settings-invitation-list").getByRole("img", { name: "有效", exact: true })).toBeVisible();
   expect(invitations[0]?.role).toBe("admin");
   await inviteButton.click();
   await expect(inviteDialog.getByRole("combobox", { name: "角色", exact: true })).toHaveAttribute("data-value", "member");

@@ -83,7 +83,8 @@ test("tenant member opens a Kubernetes ImageBuild and inspects its Pod", async (
   const list = page.getByRole("list", { name: "镜像构建器" });
   const trigger = list.getByRole("button", { name: resource.name });
   await expect(trigger).toBeVisible();
-  await expect(list).toContainText("Building");
+  await expect(list.getByRole("img", { name: "Building", exact: true }).locator(".lucide-cog")).toBeVisible();
+  await expect(list.getByText("Building", { exact: true })).toHaveCount(0);
   await expect(list).toContainText("linux/arm64");
   await expect(page.getByText(resource.namespace, { exact: true })).toBeVisible();
   await expect(list.getByRole("link")).toHaveCount(0);
@@ -105,9 +106,12 @@ test("tenant member opens a Kubernetes ImageBuild and inspects its Pod", async (
   await expect(dialog.getByRole("heading", { name: podName })).toBeVisible();
   await expect(dialog.getByText("kube-worker-2", { exact: true })).toBeVisible();
   await expect(dialog.getByText("ImagePullBackOff", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("img", { name: "Pending", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("img", { name: "未就绪", exact: true })).toBeVisible();
   await expect(dialog.getByText("cpu 250m", { exact: true })).toBeVisible();
   await dialog.getByText("Pod 条件", { exact: true }).click();
   await expect(dialog.getByText("PodScheduled", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("img", { name: "True", exact: true })).toBeVisible();
   const body = dialog.locator("[data-modal-scroll]");
   const overflow = await body.evaluate(element => element.scrollWidth - element.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、节点夹具和工作空间路由。
- * [OUTPUT]: 验证设备身份、独立重命名、草稿与边框取整下的溢出。
+ * [OUTPUT]: 验证设备身份、独立重命名、放弃草稿确认与窄屏布局。
  * [POS]: 节点命名的浏览器行为回归；API 拦截只替代远端服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -71,11 +71,14 @@ test("failed rename preserves input and polling cannot reset a draft", async ({ 
   await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("Rename unavailable");
   await expect(input).toHaveValue("Unfinished draft");
   await expect(input).toBeFocused();
-  page.once("dialog", dialog => dialog.dismiss());
   await page.keyboard.press("Escape");
-  await expect(input).toBeVisible();
-  page.once("dialog", dialog => dialog.accept());
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  const confirmation = page.getByRole("alertdialog", { name: "Unsaved changes", exact: true });
+  await confirmation.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(input).toHaveValue("Unfinished draft");
+  await expect(input).toBeFocused();
+  await page.keyboard.press("Escape");
+  await confirmation.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(confirmation).toHaveCount(0);
   await expect(input).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Rename node", exact: true })).toBeFocused();
 });

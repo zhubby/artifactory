@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖节点身份、主机采样、硬件清单和节点详情展示组件。
+ * [INPUT]: 依赖节点身份、主机采样、硬件清单与共享状态图标。
  * [OUTPUT]: 提供资源指标、分钟趋势、图形设备型号与采样诊断。
  * [POS]: 节点详情的资源分区；比例只使用当前采样，保留未知值和诊断。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,7 +8,7 @@
 
 import dynamic from "next/dynamic";
 import { Activity, Cpu, HardDrive } from "lucide-react";
-import { Loading } from "@/components/common";
+import { Loading, Status } from "@/components/common";
 import {
   NodeDisclosure,
   NodeFacts,
@@ -18,7 +18,7 @@ import {
 } from "@/components/node-detail-parts";
 import { useUI } from "@/components/providers";
 import type { Node, NodeTelemetry } from "@/lib/types";
-import { bytes, cn } from "@/lib/utils";
+import { bytes } from "@/lib/utils";
 
 const NodeResourceTrends = dynamic(() => import("@/components/node-resource-trends"), {
   ssr: false,
@@ -84,12 +84,10 @@ export function NodeResources({
   return (
     <div className="node-section-stack">
       <div
-        className={cn("node-resource-freshness", fresh && "is-fresh")}
+        className="node-resource-freshness"
         role="status"
       >
-        <span className="font-medium">
-          {t(fresh ? "nodes.freshSample" : "nodes.staleSample")}
-        </span>
+        <Status small value={fresh ? "ready" : "expired"} label={t(fresh ? "nodes.freshSample" : "nodes.staleSample")} />
         <span>
           {t("nodes.sampledAt")} <NodeTimestamp value={host.sampled_at} />
         </span>

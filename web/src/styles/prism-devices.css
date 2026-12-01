@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Prism 语义材质、设备快照和终端工具区结构。
- * [OUTPUT]: 提供节点和节点池双视图、键盘焦点与终端工具层。
+ * [OUTPUT]: 提供节点与节点池双视图、紧凑任务槽位和终端工具层。
  * [POS]: 设备功能的展示层；不覆盖 xterm 背景、画布尺寸或滚动。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -20,7 +20,6 @@
 .prism-devices-workspace .node-card h2 { font-size: 17px; line-height: 1.5; font-weight: 600; letter-spacing: -.3px; }
 .prism-devices-workspace .node-identity-line { font-size: 12px; line-height: 1.75; }
 .prism-devices-workspace .node-status { grid-column: 2; grid-row: 1; align-self: start; padding-top: 3px; }
-.prism-devices-workspace .node-status .status-small { padding: 4px 8px; font-size: 11px; white-space: nowrap; }
 .prism-devices-workspace .node-pool { display: flex; grid-column: 1/-1; grid-row: 2; gap: 8px; min-height: 28px; font-size: 12px; }
 .prism-devices-workspace .node-pool > svg { color: var(--primary); }
 .prism-devices-workspace .node-capacity { grid-column: 1/-1; grid-row: 3; align-self: end; padding-top: 2px; }
@@ -37,7 +36,7 @@
   gap: 12px;
 }
 .prism-devices-workspace .node-grid.is-list .node-card {
-  grid-template-columns: minmax(0,1.5fr) minmax(100px,1fr) minmax(105px,1fr) auto auto;
+  grid-template-columns: minmax(0,1.5fr) minmax(100px,1fr) minmax(105px,132px) auto auto;
   grid-template-rows: auto;
   align-items: center;
   gap: 12px 16px;
@@ -49,7 +48,10 @@
 .prism-devices-workspace .node-grid.is-list .node-status { grid-column: 4; padding: 0; }
 .prism-devices-workspace .node-grid.is-list .node-card > button {
   grid-column: 5;
+  inline-size: 44px;
+  justify-content: center;
   margin: 0;
+  padding: 0;
   border-top: 0;
   border-radius: var(--radius-control);
 }
@@ -57,7 +59,7 @@
   .prism-devices-workspace .node-grid.is-list .node-card { grid-template-columns: minmax(0,1fr) auto; }
   .prism-devices-workspace .node-grid.is-list .node-status { grid-area: 1 / 2; }
   .prism-devices-workspace .node-grid.is-list .node-pool { grid-area: 2 / 1; }
-  .prism-devices-workspace .node-grid.is-list .node-capacity { grid-area: 3 / 1; }
+  .prism-devices-workspace .node-grid.is-list .node-capacity { grid-area: 3 / 1; max-width: 132px; }
   .prism-devices-workspace .node-grid.is-list .node-card > button { grid-area: 3 / 2; }
 }
 
@@ -99,8 +101,6 @@
 .terminal-workspace > .terminal-surface { border-radius: 24px; box-shadow: var(--content-shadow); }
 .terminal-workspace .terminal-toolbar { padding: 12px 16px; background: var(--card); }
 .terminal-workspace .terminal-target { font-size: 12px; }
-.terminal-workspace .terminal-state { font-size: 12px; }
-.terminal-workspace .terminal-state::before { width: 6px; height: 6px; }
 .terminal-workspace .terminal-toolbar-actions > button, .terminal-workspace .terminal-footer > button { min-height: 44px; }
 .terminal-workspace .terminal-footer { padding: 10px 16px; font-size: 12px; background: var(--card); }
 .terminal-workspace .terminal-unavailable { padding: 16px 20px; border: 1px solid var(--border); border-radius: 18px; background: var(--card); }
@@ -120,7 +120,6 @@
   .prism-devices-workspace .node-icon { width: 42px; height: 42px; border-radius: 14px; }
   .prism-devices-workspace .node-identity { gap: 10px; }
   .prism-devices-workspace .node-card h2 { font-size: 16px; }
-  .prism-devices-workspace .node-status .status-small { padding-inline: 6px; }
   .node-pool-card { padding: 20px; }
   .node-pool-metrics { gap: 12px; margin-top: 22px; }
   .node-pool-metrics dd { font-size: 28px; }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作区导航、授权项目、终端键盘边界与 Modal。
- * [OUTPUT]: 提供 CommandPalette 快捷导航面板。
+ * [OUTPUT]: 提供快捷导航和版本创建动作。
  * [POS]: 按当前作用域搜索业务与设置，保留项目切换。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,14 +10,14 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Search, CornerDownLeft } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useRouter } from "@/lib/tenant";
-import { projectPath, projectSwitchPath } from "@/lib/routes";
+import { projectSwitchPath } from "@/lib/routes";
 import { settingsNavigation, workspaceNavigation } from "@/lib/workspace-navigation";
 import { useUI } from "@/components/providers";
 import { Modal } from "@/components/ui/dialog";
 import type { Project, User } from "@/lib/types";
 
-export function CommandPalette({ projects, project, user, readOnly, tenantName }: {
-  projects: Project[]; project?: Project; user: User; readOnly: boolean; tenantName?: string;
+export function CommandPalette({ projects, project, user, onCreateRelease, tenantName }: {
+  projects: Project[]; project?: Project; user: User; onCreateRelease?: () => void; tenantName?: string;
 }) {
   const { t } = useUI();
   const router = useRouter();
@@ -27,6 +27,7 @@ export function CommandPalette({ projects, project, user, readOnly, tenantName }
   const [active, setActive] = useState(0);
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
+  const createReleaseAfterClose = useRef(false);
   const id = useId();
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -57,8 +58,8 @@ export function CommandPalette({ projects, project, user, readOnly, tenantName }
       path: item.path, label: t(item.label), group: scope,
     })),
     ...projects.map(item => ({ path: projectSwitchPath(pathname, item.slug), label: item.name, group: t("workspace.project") })),
-    ...(project && !readOnly && project.effective_role !== "viewer" ? [{
-      path: projectPath(project.slug) + "/releases/new", label: t("releaseFlow.create"), group: project.name,
+    ...(project && onCreateRelease ? [{
+      path: null, label: t("releaseFlow.create"), group: project.name,
     }] : []),
     ...(project ? [{ path: "/", label: t("workspace.returnTenant"), group: tenantName || t("workspace.tenant") }] : []),
     { path: "/docs", label: t("navigation.docs"), group: "Artifactory" },
@@ -68,14 +69,21 @@ export function CommandPalette({ projects, project, user, readOnly, tenantName }
     const item = items[index];
     if (!item) return;
     setOpen(false);
-    router.push(item.path);
+    if (item.path === null) createReleaseAfterClose.current = true;
+    else router.push(item.path);
   }
   return <>
     <button type="button" className="command-trigger" aria-label={t("redesign.command")} aria-haspopup="dialog"
       onClick={() => { setQuery(""); setActive(0); setOpen(true); }}>
       <Search size={14} aria-hidden="true" /><span>{t("redesign.quickFind")}</span><kbd>⌘ K</kbd>
     </button>
-    <Modal open={open} onOpenChange={setOpen} title={t("redesign.command")} description={t("redesign.commandHint")} initialFocus={searchRef}>
+    <Modal open={open} onOpenChange={setOpen} title={t("redesign.command")}
+      description={t("redesign.commandHint")} initialFocus={searchRef}
+      onCloseAutoFocus={() => {
+        if (!createReleaseAfterClose.current) return;
+        createReleaseAfterClose.current = false;
+        onCreateRelease?.();
+      }}>
       <label className="command-input">
         <Search size={18} aria-hidden="true" />
         <input ref={searchRef} autoComplete="off" role="combobox" aria-label={t("redesign.commandSearch")}
@@ -98,7 +106,7 @@ export function CommandPalette({ projects, project, user, readOnly, tenantName }
       <div id={id + "-results"} className="command-results" role="listbox" aria-label={t("redesign.commandResults")}>
         {items.map((item, index) => <button type="button" role="option" tabIndex={-1} className="command-result"
           ref={element => { optionRefs.current[index] = element; }} id={id + "-option-" + index}
-          aria-selected={selected === index} key={item.group + item.path} onMouseMove={() => setActive(index)}
+          aria-selected={selected === index} key={item.group + (item.path ?? item.label)} onMouseMove={() => setActive(index)}
           onClick={() => navigate(index)}>
           <span className="min-w-0 break-words">{item.label}</span><small>{item.group}</small>
         </button>)}

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖节点事实、全局错误通知与格式化词条。
- * [OUTPUT]: 提供分区、折叠区、对齐字段、时间、重试和原始数据视图。
+ * [OUTPUT]: 提供分区、带状态附件的折叠区、对齐字段与原始数据视图。
  * [POS]: 设备详情的展示基础；字段保留零值，折叠状态与轮询隔离。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,15 +16,15 @@ export function NodeSection({ title, children }: { title: string; children: Reac
   return <section className="node-detail-section"><h3>{title}</h3>{children}</section>;
 }
 
-export function NodeDisclosure({ title, children }: { title: string; children: ReactNode }) {
+export function NodeDisclosure({ title, status, children }: { title: string; status?: ReactNode; children: ReactNode }) {
   return <details className="node-disclosure">
-    <summary><ChevronRight size={14} aria-hidden="true" /><h3>{title}</h3></summary>
+    <summary><ChevronRight size={14} aria-hidden="true" /><h3>{title}</h3>{status}</summary>
     <div className="node-disclosure-content">{children}</div>
   </details>;
 }
 
 export function NodeFacts({ entries, optional = false }: {
-  entries: [string, ReactNode][];
+  entries: readonly (readonly [string, ReactNode])[];
   optional?: boolean;
 }) {
   const { t } = useUI();

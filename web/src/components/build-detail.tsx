@@ -32,7 +32,6 @@ import {
   Loading,
   SectionTitle,
   Status,
-  StepIcon,
   TargetPlatformLabel,
 } from "@/components/common";
 import { Button } from "@/components/ui/button";
@@ -287,7 +286,6 @@ export function BuildDetail({
                     setFilter(undefined);
                   }}
                 >
-                  <StepIcon status={target.status} />
                   <div className="min-w-0 flex-1">
                     <div className="font-mono text-xs">{target.target}</div>
                     <div className="mt-1.5 font-mono text-[10px] text-muted-foreground">
@@ -345,7 +343,7 @@ export function BuildDetail({
                     setFilter(filter === step.name ? undefined : step.name)
                   }
                 >
-                  <StepIcon status={state?.status} />
+                  <Status small value={state?.status || "not_started"} label={state ? undefined : t("process.states.not_started")} />
                   <span className="min-w-0 flex-1 text-xs">{step.name}</span>
                   <span className="tag">{step.phase}</span>
                   <span className="w-16 text-right font-mono text-[10px] text-muted-foreground">

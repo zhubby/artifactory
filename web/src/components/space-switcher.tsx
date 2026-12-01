@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户 API、全局错误通知、项目路由及 UI 词条。
- * [OUTPUT]: 提供顶栏工作空间与侧栏项目切换器，按视口约束菜单。
+ * [OUTPUT]: 提供工作空间与项目切换器，按视口约束菜单并显示状态图标。
  * [POS]: 工作空间进入项目目录；项目切换保留栏目或返回项目概览。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -20,7 +20,7 @@ import { Link } from "@/lib/tenant";
 import { projectSwitchPath } from "@/lib/routes";
 import { useUI } from "@/components/providers";
 import type { Tenant, Project } from "@/lib/types";
-import { ErrorBox } from "@/components/common";
+import { ErrorBox, Status } from "@/components/common";
 
 function fitSelectorMenu(selector: HTMLDetailsElement | null) {
   if (!selector?.open) return;
@@ -186,12 +186,12 @@ export function TenantSwitcher({ tenant }: { tenant: Tenant }) {
                   aria-current={item.id === tenant.id ? "true" : undefined}
                 >
                   <Building2 size={16} />
-                  <span>
-                    {item.name}
-                    <small>
-                      {t(`tenants.${item.role}`)} ·{" "}
-                      {t(`lifecycle.${item.status}`)}
-                    </small>
+                  <span className="flex items-center justify-between gap-2">
+                    <span>
+                      {item.name}
+                      <small>{t(`tenants.${item.role}`)}</small>
+                    </span>
+                    <Status value={item.status} label={t(`lifecycle.${item.status}`)} small />
                   </span>
                   {item.id === tenant.id && <Check size={14} />}
                 </Link>
@@ -239,9 +239,9 @@ export function ProjectSwitcher({
                   aria-current={item.id === project?.id ? "true" : undefined}
                 >
                   <FolderGit2 size={16} />
-                  <span>
-                    {item.name}
-                    <small>{t(`lifecycle.${item.status}`)}</small>
+                  <span className="flex items-center justify-between gap-2">
+                    <span>{item.name}</span>
+                    <Status value={item.status} label={t(`lifecycle.${item.status}`)} small />
                   </span>
                   {item.id === project?.id && <Check size={14} />}
                 </Link>

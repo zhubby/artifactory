@@ -33,6 +33,10 @@ test("overview uses complete server aggregates and leaves all projects in their 
   await expect(page.getByRole("heading", { name: "每日构建结果", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "成功构建周转时长", exact: true })).toBeVisible();
   await expect(page.locator(".dashboard-charts .recharts-wrapper")).toHaveCount(2);
+  const legend = page.locator(".dashboard-chart-legend");
+  await expect(legend.getByRole("img")).toHaveCount(4);
+  await expect(legend.getByRole("img", { name: "已取消", exact: true })).toBeVisible();
+  await expect(legend).toHaveText("");
   await expect(page.locator(".project-card,.tenant-activity")).toHaveCount(0);
   expect(buildListReads).toBe(0);
   const recent = page.locator(".dashboard-activity");

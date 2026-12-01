@@ -33,7 +33,7 @@ test("old device preserves unknown telemetry and does not request unsupported op
   page.on("request", request => { if (request.url().includes("/operations?")) calls.push(request.url()); });
   const dialog=await operations(page);
   const telemetry=dialog.getByTestId("node-telemetry-status");
-  await expect(telemetry.getByRole("status")).toHaveText("Unknown");
+  await expect(telemetry.getByRole("status").getByRole("img", { name: "Unknown", exact: true })).toBeVisible();
   await expect(telemetry.locator(".node-facts > div").filter({hasText:"Historical records"}).locator("dd")).toHaveText("Unknown");
   await expect(telemetry.locator(".node-facts > div").filter({hasText:"Latest host records"}).locator("dd")).toHaveText("Unknown");
   await expect(telemetry.locator(".node-facts > div").filter({hasText:"Local storage errors"}).locator("dd")).toHaveText("Unknown");
@@ -48,8 +48,8 @@ test("reports backlog and actual OTA bytes only for the current frozen update", 
   const node:Node={...nodes[0],diagnostics:{...nodes[0].diagnostics,metrics:{telemetry:{state:"schema_unsupported",inventory_state:"waiting_inventory_receiver",spool_records:9,spool_bytes:8192,inventory_records:1,backoff_seconds:30,dropped_batches:0}}},emissary_ota_status:{update_id:"update-1",generation:3,observability:{schema_version:1,launcher_capabilities:["ota-progress-v1"],last_progress_at:now,stalled:false,progress:{update_id:"update-1",generation:3,subphase:"download",bytes_done:512,bytes_total:1024,download_attempt:2,last_progress_at:now},drain:{active_workers:0,pending_log_records:4,pending_log_bytes:256,terminals:0,operations:1}}}};
   await setup(page,node,baseURL);
   const dialog=await operations(page);
-  await expect(dialog.getByTestId("node-telemetry-status")).toContainText("Waiting for a compatible data schema");
-  await expect(dialog.getByTestId("node-telemetry-status").locator(".node-facts > div").filter({has:page.locator("dt",{hasText:/^Inventory delivery$/})}).locator("dd")).toHaveText("Waiting for a receiver that supports independent inventory");
+  await expect(dialog.getByTestId("node-telemetry-status").getByRole("status").getByRole("img", { name: "Waiting for a compatible data schema", exact: true })).toBeVisible();
+  await expect(dialog.getByTestId("node-telemetry-status").locator(".node-facts > div").filter({has:page.locator("dt",{hasText:/^Inventory delivery$/})}).getByRole("img", { name: "Waiting for a receiver that supports independent inventory", exact: true })).toBeVisible();
   await expect(dialog.getByRole("progressbar")).toHaveAttribute("value","50");
   await expect(dialog.getByTestId("emissary-update-progress")).toContainText("512 B / 1.0 KiB · 50%");
   await expect(dialog.getByTestId("emissary-update-progress").locator(".node-facts > div").filter({hasText:"Active workers"}).locator("dd")).toHaveText("0");
@@ -80,8 +80,8 @@ test("uncertain inventory submission recovers its request without a second POST"
   await dialog.getByRole("button",{name:"Find this request",exact:true}).click();
   await expect(dialog.getByText("The submit response is unknown.",{exact:false})).toHaveCount(0);
   expect(posts).toBe(1);expect(requestId).toMatch(/^[a-f0-9-]{36}$/);
-  await dialog.locator("summary").filter({hasText:"Refresh inventory · Succeeded"}).click();
-  await expect(dialog.getByText("Saved locally; awaiting Telemetry confirmation")).toBeVisible();
+  await dialog.locator("summary").filter({ has: page.getByRole("img", { name: "Succeeded", exact: true }) }).click();
+  await expect(dialog.getByRole("img", { name: "Saved locally; awaiting Telemetry confirmation", exact: true })).toBeVisible();
   await expect(dialog.getByText("Scheduling continues to use the immutable startup snapshot.",{exact:false})).toBeVisible();
   expect(await dialog.evaluate(element=>element.scrollWidth<=element.clientWidth+1)).toBe(true);
 });
@@ -93,10 +93,11 @@ test("cancellation remains requested until device terminal and members cannot re
   await page.route(`**/api/v1/nodes/${node.id}/operations**`,route=>route.fulfill({json:{items:[current],next_cursor:null}}));
   await page.route("**/api/v1/node-operations/operation-1/cancel",route=>{cancels++;current={...current,cancel_requested_at:new Date().toISOString()};return route.fulfill({json:current});});
   const dialog=await operations(page);
-  await dialog.locator("summary").filter({hasText:"Refresh inventory · Running"}).click();
+  const runningSummary = dialog.locator("summary").filter({ has: page.getByRole("img", { name: "Running", exact: true }) });
+  await runningSummary.click();
   await dialog.getByRole("button",{name:"Request cancellation",exact:true}).click();
   await expect(dialog.getByRole("button",{name:"Cancellation requested",exact:true})).toBeDisabled();
-  await expect(dialog.locator("summary").filter({hasText:"Refresh inventory · Running"})).toBeVisible();
+  await expect(runningSummary).toBeVisible();
   expect(cancels).toBe(1);
   await setup(page,node,baseURL,"viewer");
   await page.reload();
@@ -128,8 +129,8 @@ for (const locale of ["en", "zh-CN"]) {
       return page.getByTestId("node-telemetry-status");
     };
     const telemetry = await open();
-    await expect(telemetry.getByRole("status")).toHaveText(locale === "en" ? "Delivery is progressing" : "正在正常交付");
-    await expect(telemetry.getByText(locale === "en" ? "Record identity and content conflict" : "记录身份与内容冲突", { exact: true })).toBeVisible();
+    await expect(telemetry.getByRole("status").getByRole("img", { name: locale === "en" ? "Delivery is progressing" : "正在正常交付", exact: true })).toBeVisible();
+    await expect(telemetry.getByRole("img", { name: locale === "en" ? "Record identity and content conflict" : "记录身份与内容冲突", exact: true })).toBeVisible();
     await expect(telemetry.getByText(locale === "en" ? "Retrying negotiation with the established format" : "沿用安全格式并重试协商", { exact: true })).toBeVisible();
     for (const [label, count] of locale === "en" ? [["Quarantined inventories", "1"], ["Inventory conflicts recorded", "2"]] : [["已隔离的冲突清单", "1"], ["清单冲突累计次数", "2"]]) {
       await expect(telemetry.locator(".node-facts > div").filter({has: page.locator("dt", {hasText: new RegExp(`^${label}$`)})}).locator("dd")).toHaveText(count);
@@ -169,7 +170,7 @@ for (const locale of ["en", "zh-CN"]) {
     const failed = await open();
     const failedDisk = failed.getByTestId("telemetry-disk-observation");
     await failedDisk.locator("summary").click();
-    await expect(failedDisk).toContainText(locale === "en" ? "Unsafe filesystem entry; totals are incomplete" : "存在不安全文件项，合计不完整");
+    await expect(failedDisk.getByRole("img", { name: locale === "en" ? "Unsafe filesystem entry; totals are incomplete" : "存在不安全文件项，合计不完整", exact: true })).toBeVisible();
     await expect(failedDisk.locator(".node-facts > div").filter({ has: page.locator("dt", { hasText: locale === "en" ? /^File contents$/ : /^文件内容占用$/ }) }).locator("dd")).toHaveText(locale === "en" ? "Unknown" : "未知");
     const zeroLosses = failed.getByTestId("telemetry-permanent-losses");
     await zeroLosses.locator("summary").click();
@@ -193,27 +194,28 @@ for (const locale of ["en", "zh-CN"]) {
       return page.getByTestId("node-telemetry-status");
     };
     let telemetry=await open();
-    await expect(telemetry.getByRole("status")).toHaveText(locale==="en"?"Queued records await a receiver that supports their schema or size":"队列记录等待接收端支持其格式或大小");
+    await expect(telemetry.getByRole("status").getByRole("img", { name: locale==="en"?"Queued records await a receiver that supports their schema or size":"队列记录等待接收端支持其格式或大小", exact: true })).toBeVisible();
     const facts: [string,string][] = locale==="en" ? [
       ["Samples awaiting compatible receiver","2"],["Latest host records","1"],["Oldest host snapshot age","7s"],
       ["Oldest inventory age","11s"],["Inventories awaiting compatible receiver","1"],["Samples evicted by quota","0"],
-      ["Expired samples discarded","4"],["Malformed samples discarded","5"],["Local storage errors","6"],["Collector status","Collection unavailable"],
+      ["Expired samples discarded","4"],["Malformed samples discarded","5"],["Local storage errors","6"],
     ] : [
       ["等待接收端兼容的采样","2"],["最新主机记录数","1"],["最旧主机快照年龄","7秒"],
       ["最旧清单年龄","11秒"],["等待接收端兼容的清单","1"],["容量不足淘汰的采样","0"],
-      ["过期丢弃的采样","4"],["格式错误丢弃的采样","5"],["本地存储错误次数","6"],["采集器状态","采集不可用"],
+      ["过期丢弃的采样","4"],["格式错误丢弃的采样","5"],["本地存储错误次数","6"],
     ];
     for(const [label,value] of facts) {
       await expect(telemetry.locator(".node-facts > div").filter({has:page.locator("dt",{hasText:new RegExp(`^${label}$`)})}).locator("dd")).toHaveText(value);
     }
+    await expect(telemetry.getByRole("img", { name: locale === "en" ? "Collection unavailable" : "采集不可用", exact: true })).toBeVisible();
     const dialog=page.getByRole("dialog");
     expect(await dialog.evaluate(element=>element.scrollWidth<=element.clientWidth+1)).toBe(true);
     await telemetry.scrollIntoViewIfNeeded();
     await page.screenshot({path:`test-results/ui/node-telemetry-scalars-${locale}-${info.project.name}.png`,fullPage:true});
     node={...node,online:false,diagnostics:{...node.diagnostics,metrics:{telemetry:{state:"ready",spool_records:1,schema_wait_records:null,inventory_records:null,inventory_bytes:null,inventory_schema_wait_records:null,inventory_superseded:null,inventory_conflict_records:null,inventory_conflicts_total:null,inventory_last_conflict_at:null,fresh_records:null,fresh_bytes:null,fresh_oldest_age_seconds:null,inventory_oldest_age_seconds:-1}}}};
     await page.reload();telemetry=await open();
-    await expect(telemetry.getByRole("status")).toHaveText(locale==="en"?"Device is offline with pending delivery":"设备离线，仍有待交付数据");
-    for(const label of locale==="en"?["Oldest host snapshot age","Oldest inventory age","Collector status","Samples awaiting compatible receiver","Latest host records","Latest host data","Pending inventory","Pending inventory bytes","Inventories awaiting compatible receiver","Superseded inventories","Quarantined inventories","Inventory conflicts recorded","Last inventory conflict"]:["最旧主机快照年龄","最旧清单年龄","采集器状态","等待接收端兼容的采样","最新主机记录数","最新主机数据","待确认清单","待确认清单字节","等待接收端兼容的清单","已替代清单","已隔离的冲突清单","清单冲突累计次数","最近清单冲突时间"]) {
+    await expect(telemetry.getByRole("status").getByRole("img", { name: locale==="en"?"Device is offline with pending delivery":"设备离线，仍有待交付数据", exact: true })).toBeVisible();
+    for(const label of locale==="en"?["Oldest host snapshot age","Oldest inventory age","Samples awaiting compatible receiver","Latest host records","Latest host data","Pending inventory","Pending inventory bytes","Inventories awaiting compatible receiver","Superseded inventories","Quarantined inventories","Inventory conflicts recorded","Last inventory conflict"]:["最旧主机快照年龄","最旧清单年龄","等待接收端兼容的采样","最新主机记录数","最新主机数据","待确认清单","待确认清单字节","等待接收端兼容的清单","已替代清单","已隔离的冲突清单","清单冲突累计次数","最近清单冲突时间"]) {
       await expect(telemetry.locator(".node-facts > div").filter({has:page.locator("dt",{hasText:new RegExp(`^${label}$`)})}).locator("dd")).toHaveText(locale==="en"?"Unknown":"未知");
     }
   });
@@ -233,7 +235,7 @@ for (const locale of ["en", "zh-CN"]) {
     const summaries=list.locator("summary");
     await expect(summaries).toHaveCount(2);
     await summaries.nth(0).click();await summaries.nth(1).click();
-    await expect(summaries.nth(0)).toContainText(locale==="en"?"Outcome unknown":"结果未知");
+    await expect(summaries.nth(0).getByRole("img", { name: locale === "en" ? "Outcome unknown" : "结果未知", exact: true })).toBeVisible();
     await expect(list.getByText(locale==="en"?"Result body is no longer available.":"结果正文已不可用。",{exact:false})).toBeVisible();
     await expect(list.getByText(locale==="en"?"A probe process could not be stopped; OTA drain remains blocked":"探测进程未能停止；升级排空仍被阻止",{exact:true})).toBeVisible();
     await expect(list.getByRole("button",{name:locale==="en"?"Request cancellation":"请求取消",exact:true})).toHaveCount(0);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖当前界面语言与通知中心中英文文案。
- * [OUTPUT]: 提供按语言选择的通知与项目星标操作文案。
+ * [OUTPUT]: 提供通知、投递状态与项目星标的中英文文案。
  * [POS]: 收件箱与投递设置共享的语言边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -89,6 +89,14 @@ export const notificationCopy = {
   eventTypes: ["事件类型（逗号分隔）", "Event types (comma separated)"],
   disabled: ["已停用", "Disabled"],
   enabled: ["启用投递", "Enable delivery"],
+  deliveryEnabled: ["投递已启用", "Delivery enabled"],
+  deliveryQueued: ["等待投递", "Queued for delivery"],
+  deliverySending: ["正在投递", "Sending"],
+  deliverySucceeded: ["投递成功", "Delivered"],
+  deliveryFailed: ["投递失败", "Delivery failed"],
+  deliveryPaused: ["投递已暂停", "Delivery paused"],
+  deliveryCanceled: ["投递已取消", "Delivery canceled"],
+  deliveryUnknown: ["投递状态未知", "Unknown delivery status"],
   create: ["添加 Webhook", "Add webhook"],
   test: ["发送测试", "Send test"],
   rotate: ["轮换签名密钥", "Rotate signing secret"],

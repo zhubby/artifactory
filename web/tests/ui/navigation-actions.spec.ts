@@ -11,8 +11,8 @@ test("creation actions stay in main page titles and never enter the global topba
   await fixtureAPI(page);
   for (const [path, name, role] of [
     ["/projects", "接入项目", "button"],
-    ["/projects/desktop-client", "新建版本", "link"],
-    ["/projects/desktop-client/releases", "新建版本", "link"],
+    ["/projects/desktop-client", "新建版本", "button"],
+    ["/projects/desktop-client/releases", "新建版本", "button"],
     ["/nodes", "注册新节点", "button"],
   ] as const) {
     await page.goto(tenantURL(path));

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖服务端日期桶、Recharts 与共享语言和主题变量。
- * [OUTPUT]: 提供圆角渐变构建柱、柔和周转曲线与对应空态。
+ * [INPUT]: 依赖服务端日期桶、Recharts、共享状态图标及主题变量。
+ * [OUTPUT]: 提供圆角渐变构建柱、状态图例和成功周转曲线。
  * [POS]: 两层概览的图表入口；保留真实比例、日期断点与孤立样本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,6 +13,7 @@ import {
   type BarShapeProps,
 } from "recharts";
 import { useUI } from "@/components/providers";
+import { Status } from "@/components/ui/status";
 import type { DashboardData } from "@/lib/dashboard-types";
 
 const chartMargin = { top: 12, right: 12, left: 0, bottom: 0 };
@@ -92,7 +93,11 @@ export default function DashboardCharts({ data }: { data: DashboardData }) {
             <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 5" vertical={false} />
             <XAxis {...dateAxis} />
             <YAxis {...axis} width="auto" tickCount={5} allowDecimals={false} tickFormatter={number} />
-            <Tooltip {...tooltip} cursor={{ fill: "var(--row-hover)", radius: 8 }} formatter={value => typeof value === "number" ? number(value) : "—"} />
+            <Tooltip {...tooltip} cursor={{ fill: "var(--row-hover)", radius: 8 }} separator=" "
+              formatter={(value, name, entry) => [
+                typeof value === "number" ? number(value) : "—",
+                <Status small value={entry.dataKey === "ongoing" ? "running" : String(entry.dataKey)} label={String(name)} />,
+              ]} />
             {series.map(item => <Bar key={item.key} dataKey={item.key} name={item.label} stackId="results"
               fill={`url(#${gradientId}-${item.key})`} shape={RoundedResultBar} activeBar={RoundedResultBar}
               isAnimationActive={false} maxBarSize={30} />)}
@@ -104,7 +109,8 @@ export default function DashboardCharts({ data }: { data: DashboardData }) {
       </div>
       {hasBuilds && <footer className="dashboard-chart-footer">
         <ul className="dashboard-chart-legend" aria-label={t("dashboard.resultLegend")}>{series.map(item => <li key={item.key}>
-          <span style={{ background: item.color }} aria-hidden="true" />{item.label}
+          <span className="dashboard-chart-swatch" style={{ background: item.color }} aria-hidden="true" />
+          <Status small value={item.key === "ongoing" ? "running" : item.key} label={item.label} />
         </li>)}</ul>
         <p>{t("dashboard.resultsNote")}</p>
       </footer>}

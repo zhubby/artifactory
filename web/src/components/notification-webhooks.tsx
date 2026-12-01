@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖租户或项目 Webhook API、统一表单与弹窗。
- * [OUTPUT]: 提供端点创建弹窗、端点配置、密钥轮换、测试和失败重试。
+ * [OUTPUT]: 提供端点配置、投递状态图标、密钥轮换、测试和失败重试。
  * [POS]: 设置内的外部通知边界。创建弹窗仅显示一次签名密钥。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 import { useEffect, useRef, useState, type Ref } from "react";
 import { useUI } from "@/components/providers";
-import { CopyButton, ErrorBox, Field, Loading } from "@/components/common";
+import { CopyButton, ErrorBox, Field, Loading, Status } from "@/components/common";
 import { SubmitForm } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
@@ -208,6 +208,23 @@ function WebhookFields({
     </>
   );
 }
+const deliveryLabels = {
+  queued: "deliveryQueued",
+  sending: "deliverySending",
+  succeeded: "deliverySucceeded",
+  failed: "deliveryFailed",
+  paused: "deliveryPaused",
+  canceled: "deliveryCanceled",
+} as const;
+
+function DeliveryStatus({ value }: { value: string }) {
+  const c = useNotificationCopy();
+  const normalized = value === "dead" || value === "exhausted" ? "failed" : value;
+  if (!Object.hasOwn(deliveryLabels, normalized))
+    return <Status value="unknown" label={c("deliveryUnknown")} small />;
+  return <Status value={normalized} label={c(deliveryLabels[normalized as keyof typeof deliveryLabels])} small />;
+}
+
 function WebhookRow({
   endpoint,
   path,
@@ -254,9 +271,10 @@ function WebhookRow({
         <div>
           <h3>{endpoint.name}</h3>
           <p>{endpoint.url_display}</p>
-          <small>
-            {endpoint.enabled ? c("enabled") : c("disabled")} ·{" "}
-            {endpoint.last_status || "—"} · v{endpoint.generation}
+          <small className="flex flex-wrap items-center gap-2">
+            <Status value={endpoint.enabled ? "enabled" : "disabled"} label={c(endpoint.enabled ? "deliveryEnabled" : "disabled")} small />
+            {endpoint.last_status && <DeliveryStatus value={endpoint.last_status} />}
+            <span>v{endpoint.generation}</span>
           </small>
         </div>
         <Button
@@ -326,9 +344,9 @@ function WebhookRow({
               <li key={delivery.id}>
                 <div>
                   <strong>{delivery.event_type}</strong>
-                  <p>
-                    {delivery.status} · {delivery.attempts} ·{" "}
-                    {date(delivery.created_at)}
+                  <p className="flex flex-wrap items-center gap-2">
+                    <DeliveryStatus value={delivery.status} />
+                    <span>{delivery.attempts} · {date(delivery.created_at)}</span>
                   </p>
                   {delivery.last_error && <p>{delivery.last_error}</p>}
                   {delivery.next_attempt_at && (

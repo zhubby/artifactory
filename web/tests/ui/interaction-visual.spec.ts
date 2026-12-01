@@ -194,8 +194,12 @@ test("long project names leave quick navigation labels readable and clickable", 
   expect(size.content).toBeLessThanOrEqual(size.width + 1);
   expect(size.labelWidth).toBeGreaterThanOrEqual(48);
   await option.click();
-  await expect(page).toHaveURL(tenantURL("/projects/desktop-client/releases/new"));
-  await expect(page.locator('input[name="version"]')).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "新建版本", exact: true });
+  await expect(dialog.locator('input[name="version"]')).toBeFocused();
+  await expect(page).toHaveURL(tenantURL("/projects/desktop-client"));
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "快捷导航", exact: true })).toBeFocused();
   expect(events.writes).toEqual([]);
 });
 

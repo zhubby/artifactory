@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖主题变量、四步构建弹窗和目标卡片类名。
- * [OUTPUT]: 提供固定导航与操作、平台禁选反馈和可编辑确认摘要。
+ * [OUTPUT]: 提供固定导航、仓库读取反馈、平台禁选和确认摘要。
  * [POS]: 构建引导的响应式布局；滚动限定在共享弹窗正文。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,9 +12,20 @@
 [aria-current="step"] > .wizard-step-dot { color: var(--primary-foreground); background: var(--primary); border-color: var(--primary); }
 .wizard-question { font-size: 18px; font-weight: 550; letter-spacing: -.3px; outline: 0; }
 .wizard-question:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.guide-options, .guide-goals, .guide-platforms { display: grid; gap: 8px; min-width: 0; padding: 0; border: 0; }
+.guide-refs-loading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--quiet);
+  font-size: 13px;
+}
+:root[data-motion="off"] .guide-refs-loading .status-spin { animation: none; }
+.guide-options, .guide-platforms { display: grid; gap: 8px; min-width: 0; padding: 0; border: 0; }
 .guide-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.guide-goals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .guide-platforms { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .wizard-choice { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 48px; padding: 12px; border: 1px solid var(--border); border-radius: 5px; font-size: 13px; line-height: 1.6; cursor: pointer; overflow-wrap: anywhere; }
 .wizard-choice input { flex-shrink: 0; }
@@ -36,7 +47,7 @@
   .guide-navigation { padding-inline: 20px; }
   .wizard-steps { gap: 6px; }
   .wizard-steps li { gap: 5px; font-size: 11px; }
-  .guide-goals, .guide-options { grid-template-columns: minmax(0, 1fr); }
+  .guide-options { grid-template-columns: minmax(0, 1fr); }
   .guide-platforms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .guide-target { padding: 14px; }
   .wizard-review > div { grid-template-columns: minmax(0, 1fr); gap: 6px 12px; }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖成员与邀请 API、共享弹窗、表单、Select 和全局通知。
- * [OUTPUT]: 提供工作空间与项目成员列表、邀请历史和创建弹窗。
+ * [OUTPUT]: 提供成员列表、带状态图标的邀请历史和创建弹窗。
  * [POS]: 设置页呈现完整成员列表，邀请链接在创建弹窗内复制。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -14,6 +14,7 @@ import {
   Field,
   Loading,
   SectionTitle,
+  Status,
 } from "@/components/common";
 import { SubmitForm } from "@/components/forms";
 import { useUI } from "@/components/providers";
@@ -145,26 +146,17 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
         {!invites.data ? (
           !invites.error && <Loading variant="list" />
         ) : !invites.data.length ? <Empty title={t("security.empty")} detail={t("tenants.inviteDetail")} /> : <ul className="settings-member-list settings-invitation-list">
-          {invites.data.map((invite) => (
-            <li
-              key={invite.id}
-              className="settings-member-row"
-            >
-              <span className="settings-member-name">
-                {t(`tenants.${invite.role}`)} · {date(invite.expires_at)}
-              </span>
-              <span className="settings-state" data-state={invite.accepted_at ? "used" : invite.revoked_at ? "revoked" : Date.parse(invite.expires_at) <= Date.now() ? "expired" : "valid"}>
-                {invite.accepted_at
-                  ? t("tenants.used")
-                  : invite.revoked_at
-                    ? t("status.revoked")
-                    : Date.parse(invite.expires_at) <= Date.now()
-                      ? t("status.expired")
-                      : t("status.valid")}
-              </span>
-              {!invite.accepted_at &&
-                !invite.revoked_at &&
-                Date.parse(invite.expires_at) > Date.now() && (
+          {invites.data.map((invite) => {
+            const status = invite.accepted_at ? "used"
+              : invite.revoked_at ? "revoked"
+              : Date.parse(invite.expires_at) <= Date.now() ? "expired" : "valid";
+            return (
+              <li key={invite.id} className="settings-member-row">
+                <span className="settings-member-name">
+                  {t(`tenants.${invite.role}`)} · {date(invite.expires_at)}
+                </span>
+                <Status value={status} label={t(status === "used" ? "tenants.used" : `status.${status}`)} small />
+                {status === "valid" && (
                   <Button
                     variant="ghost"
                     onClick={() =>
@@ -174,8 +166,9 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
                     {t("tenants.revoke")}
                   </Button>
                 )}
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>}
       </section>
       {!readOnly && dialog && (

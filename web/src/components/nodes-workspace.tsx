@@ -122,6 +122,7 @@ export function NodesWorkspace({
             <NodeCard
               key={node.id}
               node={node}
+              iconOnlyDetails={view === "list"}
               onDetails={() => {
                 setSelection(node.id);
               }}

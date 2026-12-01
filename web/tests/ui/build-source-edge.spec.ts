@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖源码引用查询和 构建自定义建议列表。
- * [OUTPUT]: 验证建议等宽对齐、搜索、键盘、任意引用与迟到响应隔离。
+ * [INPUT]: 依赖源码引用查询和构建自定义建议列表。
+ * [OUTPUT]: 验证引用读取反馈、空值门控、显式选择、建议布局和键盘交互。
  * [POS]: 构建独立源码入口的交互回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,12 +23,16 @@ test("all repository refs remain available in a searchable custom suggestion lis
   }));
   await openWizard(page);
   const source = sourceInput(page);
-  await expect(source).toHaveValue("refs/heads/topic/124");
+  const next = page.getByRole("button", { name: "继续", exact: true });
+  await expect(source).toHaveValue("");
+  await expect(next).toBeDisabled();
   await expect(page.locator("datalist")).toHaveCount(0);
   await expect(source).toHaveAttribute("role", "combobox");
-  await source.clear();
+  await source.click();
   const list = page.getByRole("listbox");
   await expect(list.getByRole("option")).toHaveCount(125);
+  await expect(source).toHaveValue("");
+  await expect(next).toBeDisabled();
   await source.fill("TOPIC/12");
   await expect(list.getByRole("option")).toHaveCount(6);
   await expect(list).toBeVisible();
@@ -46,6 +50,7 @@ test("all repository refs remain available in a searchable custom suggestion lis
   await page.screenshot({ path: testInfo.outputPath("source-suggestions.png"), fullPage: true });
   await list.getByRole("option", { name: "topic/123 refs/heads/topic/123", exact: true }).click();
   await expect(source).toHaveValue("refs/heads/topic/123");
+  await expect(next).toBeEnabled();
   await expect(source).toBeFocused();
   await expect(list).toHaveCount(0);
   expect(events.writes).toEqual([]);
@@ -55,8 +60,9 @@ test("source keyboard navigation selects explicitly and preserves ordinary text 
   const events = await fixtureAPI(page);
   await openWizard(page);
   const source = sourceInput(page);
-  await expect(source).toHaveValue(repositoryRefs.default_ref);
-  await source.clear();
+  await expect(source).toHaveValue("");
+  await source.click();
+  await expect(page.getByRole("option")).toHaveCount(3);
   await source.press("ArrowDown");
   await source.press("End");
   const active = await source.getAttribute("aria-activedescendant");
@@ -98,6 +104,7 @@ test("source keyboard navigation selects explicitly and preserves ordinary text 
 
 test("a late source lookup never replaces an explicit source selection", async ({ page }) => {
   const events = await fixtureAPI(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   let finish!: () => void;
   const pending = new Promise<void>(resolve => { finish = resolve; });
   await page.route("**/api/v1/projects/project-main/refs", async route => {
@@ -107,11 +114,27 @@ test("a late source lookup never replaces an explicit source selection", async (
   await openWizard(page);
   await requested;
   const source = sourceInput(page);
-  await source.fill("refs/tags/custom");
-  await expect(page.getByRole("listbox")).toHaveAttribute("aria-busy", "true");
-  await expect(page.getByRole("listbox").locator("..").getByRole("status")).toBeVisible();
-  const completed = page.waitForResponse("**/api/v1/projects/project-main/refs");
-  finish(); await completed;
+  const loading = page.getByRole("dialog").locator(".guide-refs-loading");
+  const animation = loading.locator(".status-spin");
+  try {
+    await expect(loading).toBeVisible();
+    await expect(page.getByRole("dialog").getByRole("status").filter({
+      hasText: "正在读取仓库引用",
+    })).toBeVisible();
+    await expect(loading).toContainText("正在读取仓库引用");
+    await expect(loading).toContainText(/分支.*标签/);
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await expect(animation).not.toHaveCSS("animation-name", "none");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(animation).toHaveCSS("animation-name", "none");
+    await expect(loading).toBeVisible();
+    await source.fill("refs/tags/custom");
+    await expect(page.getByRole("listbox")).toHaveAttribute("aria-busy", "true");
+    await expect(page.getByRole("listbox").locator("..").getByRole("status")).toBeVisible();
+  } finally {
+    finish();
+  }
+  await expect(loading).toHaveCount(0);
   await expect(page.getByRole("listbox")).toHaveAttribute("aria-busy", "false");
   await expect(source).toHaveValue("refs/tags/custom");
   await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(0);
@@ -122,12 +145,17 @@ test("a late source lookup never replaces an explicit source selection", async (
 
 test("failed suggestions retain arbitrary input and explicit retry restores the list", async ({ page }) => {
   const events = await fixtureAPI(page);
+  let finishRetry!: () => void;
+  const retry = new Promise<void>(resolve => { finishRetry = resolve; });
   let attempts = 0;
-  await page.route("**/api/v1/projects/project-main/refs", route => {
+  await page.route("**/api/v1/projects/project-main/refs", async route => {
     attempts += 1;
-    return route.fulfill(attempts === 1
-      ? { status: 502, json: { error: "Source lookup unavailable" } }
-      : { json: repositoryRefs });
+    if (attempts === 1) {
+      await route.fulfill({ status: 502, json: { error: "Source lookup unavailable" } });
+      return;
+    }
+    await retry;
+    await route.fulfill({ json: repositoryRefs });
   });
   await openWizard(page);
   const source = sourceInput(page);
@@ -137,7 +165,16 @@ test("failed suggestions retain arbitrary input and explicit retry restores the 
   await source.press("Enter");
   await expect(source).toHaveValue("unlisted/ref");
   expect(events.writes).toEqual([]);
-  await page.getByRole("button", { name: "重试", exact: true }).click();
+  const loading = page.getByRole("dialog").locator(".guide-refs-loading");
+  await expect(loading).toHaveCount(0);
+  try {
+    await page.getByRole("button", { name: "重试", exact: true }).click();
+    await expect(loading).toContainText("正在读取仓库引用");
+    await expect(source).toHaveValue("unlisted/ref");
+  } finally {
+    finishRetry();
+  }
+  await expect(loading).toHaveCount(0);
   await source.click();
   await expect(source).toHaveValue("unlisted/ref");
   await source.clear();

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖租户 Kubernetes ImageBuild 与 Pod 观测接口。
+ * [INPUT]: 依赖租户 Kubernetes ImageBuild、Pod 观测接口与状态图标。
  * [OUTPUT]: 提供命名空间资源列表、名称搜索与只读实例详情。
  * [POS]: 镜像构建器显示当前集群资源与对应 Pod。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,7 +8,7 @@
 
 import { useState, type ReactNode } from "react";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
-import { Empty, ErrorBox, Loading, PageTitle } from "@/components/common";
+import { Empty, ErrorBox, Loading, PageTitle, Status } from "@/components/common";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
@@ -37,17 +37,13 @@ function ResourceQuantities({ values }: { values: Record<string, string> }) {
 
 function Phase({ value }: { value: string | null }) {
   const { t } = useUI();
-  const tone: Record<string, string> = {
-    building: "text-warning",
-    publishing: "text-warning",
-    running: "text-warning",
-    pending: "text-warning",
-    succeeded: "text-success",
-    failed: "text-destructive",
-  };
-  return <span className={`font-mono text-xs ${tone[value?.toLowerCase() ?? ""] ?? "text-muted-foreground"}`}>
-    {value || t("imageBuilders.awaitingStatus")}
-  </span>;
+  return <Status small value={value?.toLowerCase() || "unknown"} label={value || t("imageBuilders.awaitingStatus")} />;
+}
+
+function Ready({ value }: { value: boolean | null }) {
+  const { t } = useUI();
+  const status = value === null ? "unknown" : value ? "ready" : "not_ready";
+  return <Status small value={status} label={t(`imageBuilders.readiness.${status}`)} />;
 }
 
 function BuilderRow({ item, onOpen }: { item: ImageBuilder; onOpen: () => void }) {
@@ -58,10 +54,10 @@ function BuilderRow({ item, onOpen }: { item: ImageBuilder; onOpen: () => void }
         <span className="wrap-anywhere font-mono">{item.name}</span>
         <ArrowUpRight aria-hidden="true" />
       </Button>
-      <p className="text-xs text-muted-foreground">{item.deletion_timestamp ? t("imageBuilders.deleting") : t("imageBuilders.imageBuild")}</p>
+      <p className="text-xs text-muted-foreground">{t("imageBuilders.imageBuild")}</p>
     </div>
     <dl className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-4">
-      <Fact label={t("imageBuilders.phase")}><Phase value={item.phase} /></Fact>
+      <Fact label={t("imageBuilders.phase")}>{item.deletion_timestamp ? <Status small value="deleting" /> : <Phase value={item.phase} />}</Fact>
       <Fact label={t("imageBuilders.pool")}>{item.pool || "—"}</Fact>
       <Fact label={t("imageBuilders.platforms")}>{item.platforms.join(" · ") || "—"}</Fact>
       <Fact label={t("common.createdAt")}><Timestamp value={item.created_at} /></Fact>
@@ -90,7 +86,7 @@ function PodDetails({ pod }: { pod: ImageBuilderPod }) {
       <ul className="mt-2 divide-y divide-border">
         {pod.conditions.map(condition => <li key={condition.type} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2 font-mono text-xs leading-relaxed">
           <span className="break-all text-foreground">{condition.type}</span>
-          <span>{condition.status}</span>
+          <Status small value={condition.status === "True" ? "ready" : condition.status === "False" ? "not_ready" : "unknown"} label={condition.status} />
           {condition.reason && <span className="break-all text-muted-foreground">{condition.reason}</span>}
           <span className="text-muted-foreground"><Timestamp value={condition.last_transition_time} /></span>
         </li>)}
@@ -105,8 +101,8 @@ function PodDetails({ pod }: { pod: ImageBuilderPod }) {
           </h6>
           {container.image && <p className="mt-1 wrap-anywhere font-mono text-xs text-muted-foreground">{container.image}</p>}
           <dl className="mt-3 grid grid-cols-2 gap-3">
-            <Fact label={t("common.status")}>{container.state}</Fact>
-            <Fact label={t("imageBuilders.ready")}>{container.ready === null ? null : String(container.ready)}</Fact>
+            <Fact label={t("common.status")}><Phase value={container.state} /></Fact>
+            <Fact label={t("imageBuilders.ready")}><Ready value={container.ready} /></Fact>
             <Fact label={t("imageBuilders.restarts")}>{container.restart_count}</Fact>
             <Fact label={t("imageBuilders.exitCode")}>{container.exit_code}</Fact>
             {container.reason && <Fact label={t("imageBuilders.reason")}>{container.reason}</Fact>}
@@ -142,7 +138,7 @@ function BuilderDetails({ item, onClose }: { item: ImageBuilder; onClose: () => 
           <Fact label={t("imageBuilders.timeoutSeconds")}>{data.resource.timeout_seconds}</Fact>
           <Fact label={t("imageBuilders.publishOnly")}>{String(data.resource.publish_only)}</Fact>
           <Fact label={t("imageBuilders.allowEmulation")}>{String(data.resource.allow_emulation)}</Fact>
-          <Fact label={t("imageBuilders.cancelRequested")}>{String(data.resource.cancel_requested)}</Fact>
+          <Fact label={t("imageBuilders.cancelRequested")}><Status small value={data.resource.cancel_requested ? "canceling" : "not_requested"} /></Fact>
           <Fact label={t("common.createdAt")}><Timestamp value={data.resource.created_at} /></Fact>
           {data.resource.deletion_timestamp && <Fact label={t("imageBuilders.deletionTime")}><Timestamp value={data.resource.deletion_timestamp} /></Fact>}
           <Fact label="UID">{data.resource.uid}</Fact>

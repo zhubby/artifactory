@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖项目镜像目录 API 和构建路由。
- * [OUTPUT]: 展示可键盘滚动的正式镜像目录与不可变拉取引用。
+ * [OUTPUT]: 展示正式镜像目录和行内可复制的不可变拉取引用。
  * [POS]: 与原生制品共享项目制品仓库页面。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -25,7 +25,13 @@ export function ImageCatalog({ projectId, query, order }: { projectId: string; q
       <tbody>{images.map(image => {
         const ref = `${image.registry ? image.registry.replace(/^https?:\/\//, "").replace(/\/$/, "") + "/" : ""}${image.repository}@${image.digest}`;
         return <tr key={image.id}>
-          <td>{image.name}<p className="mt-1 text-xs"><Link href={releasePath(image.project_slug,image.release_id)}>{image.release_version}</Link></p></td><td><code className="break-all text-xs">{ref}</code> <CopyButton value={ref} /></td>
+          <td>{image.name}<p className="mt-1 text-xs"><Link href={releasePath(image.project_slug,image.release_id)}>{image.release_version}</Link></p></td>
+          <td>
+            <div className="flex items-center gap-2">
+              <code className="min-w-0 break-all text-xs">{ref}</code>
+              <CopyButton value={ref} />
+            </div>
+          </td>
           <td>{image.platforms.map(item => item.platform).join(" · ")}</td>
           <td><Link href={buildPath(image.project_slug, image.build_number,image.release_id)}>#{image.build_number}</Link></td><td>{date(image.created_at)}</td>
         </tr>;

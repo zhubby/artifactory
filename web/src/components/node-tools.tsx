@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖节点诊断、库存工具快照和节点详情展示组件。
+ * [INPUT]: 依赖节点诊断、库存工具快照和共享状态图标。
  * [OUTPUT]: 提供 NodeTools 的能力、工具列表与签名授权信息。
  * [POS]: 节点详情的环境分区；库存字段覆盖同名诊断字段。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,9 +11,9 @@ import {
   NodeFacts,
   NodeSection,
 } from "@/components/node-detail-parts";
+import { Status } from "@/components/common";
 import { useUI } from "@/components/providers";
 import type { Node, NodeInventory } from "@/lib/types";
-import { cn } from "@/lib/utils";
 
 function Tags({ values }: { values: string[] }) {
   const { t } = useUI();
@@ -67,21 +67,14 @@ export function NodeTools({
                     <span className="node-tool-version">
                       {tool.version || t("nodes.unknown")}
                     </span>
-                    <span
-                      className={cn(
-                        "node-tool-availability",
-                        tool.available === true
-                          ? "text-success"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      {t(
+                    <span className="node-tool-availability">
+                      <Status small value={tool.available === true ? "ready" : tool.available === false ? "not_ready" : "unknown"} label={t(
                         tool.available === true
                           ? "nodes.toolAvailable"
                           : tool.available === false
                             ? "nodes.toolUnavailable"
                             : "nodes.unknown",
-                      )}
+                      )} />
                     </span>
                   </div>
                   {tool.path && <NodeDisclosure title={t("nodes.toolPath")}>

@@ -179,8 +179,8 @@ test("artifact evidence separates certificate verification and notarization", as
     }),
   );
   await page.goto(tenantURL(`/projects/${project.slug}/artifacts`));
-  await expect(page.getByText("签名已验证", { exact: true })).toBeVisible();
-  await expect(page.getByText("未要求公证", { exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "签名已验证", exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "未要求公证", exact: true })).toBeVisible();
 });
 
 test("existing defaults survive an asynchronously loaded profile list", async ({

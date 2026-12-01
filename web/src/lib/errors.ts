@@ -18,7 +18,7 @@ type LocalErrorKey =
   | "wizard.invalidGoal"
   | "wizard.invalidPlatforms"
   | "wizard.invalidVersion"
-  | "wizard.invalidParameters"
+  | "buildGuide.instructionsTooLong"
   | "releaseFlow.invalidVersion"
   | "releaseFlow.invalidTargets"
   | "releaseFlow.invalidSource"

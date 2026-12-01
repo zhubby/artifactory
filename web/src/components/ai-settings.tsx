@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享 Select、租户模型配置、统一通知和表单。
- * [OUTPUT]: 提供模型目录、分组预算表单与显式接口兼容配置。
+ * [OUTPUT]: 提供带状态图标的模型目录、预算表单与接口兼容配置。
  * [POS]: 兼容字段独立于模型名称；Worker 由 Operator 调度。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { useUI } from "@/components/providers";
-import { Empty, ErrorBox, Field, Loading, SectionTitle } from "@/components/common";
+import { Empty, ErrorBox, Field, Loading, SectionTitle, Status } from "@/components/common";
 import { SubmitForm } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,7 +42,7 @@ export function AISettings() {
           <td><button className="settings-model-name" onClick={() => setEditing(profile)}>{profile.name}</button><p className="settings-record-caption settings-endpoint">{profile.base_url}</p></td>
           <td><span className="settings-model-id">{profile.model}</span><p className="settings-record-caption">{profile.api}</p></td>
           <td className="settings-model-budget">{t("ai.budgetValue", {calls: profile.max_calls, seconds: profile.timeout_seconds})}</td>
-          <td><div className="settings-scope-list"><span className="settings-state" data-state={profile.enabled ? "valid" : "disabled"}>{profile.enabled ? t("ai.enabled") : t("ai.disabled")}</span>{profile.is_default && <span className="tag">{t("ai.default")}</span>}</div></td>
+          <td><div className="settings-scope-list"><Status value={profile.enabled ? "enabled" : "disabled"} label={t(profile.enabled ? "ai.enabled" : "ai.disabled")} small />{profile.is_default && <Status value="default" label={t("ai.default")} small />}</div></td>
           <td><Button variant="ghost" size="icon" aria-label={t("ai.deleteModel", {name: profile.name})} onClick={() => void action(`/model-profiles/${profile.id}`, {}, "DELETE")}><Trash2 /></Button></td>
         </tr>)}</tbody>
       </table></div>}
