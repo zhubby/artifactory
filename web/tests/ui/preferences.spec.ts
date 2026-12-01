@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright 和共享 Select 交互助手。
- * [OUTPUT]: 验证语言、主题持久化与登录草稿保留。
+ * [OUTPUT]: 验证偏好持久化、登录草稿与笔记本布局。
  * [POS]: 认证页偏好字段的浏览器回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,6 +13,25 @@ async function openPreferences(page: Page) {
   });
   if (await mobileTrigger.isVisible()) await mobileTrigger.click();
 }
+
+test("login preferences keep icons clear of text on a compact laptop", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Uses desktop pointer and viewport");
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await page.goto("/login");
+  await page.evaluate(() => document.fonts.ready);
+  for (const name of ["界面语言", "主题"]) {
+    const control = page.getByRole("combobox", { name, exact: true });
+    const icon = control.locator(".select-leading-icon");
+    const value = control.locator(".select-value");
+    await expect(icon).toBeVisible();
+    const [iconBox, valueBox] = await Promise.all([icon.boundingBox(), value.boundingBox()]);
+    expect(valueBox!.x - (iconBox!.x + iconBox!.width)).toBeGreaterThanOrEqual(6);
+    expect(Math.abs(iconBox!.y + iconBox!.height / 2 - valueBox!.y - valueBox!.height / 2)).toBeLessThanOrEqual(1);
+    expect(await value.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await expect(page.locator(".prism-auth-submit")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".prism-auth-footer")).toBeInViewport({ ratio: 1 });
+});
 
 test("language preference preserves a login draft and renders the saved locale on the server", async ({
   page,

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖语义颜色、Radix 浮层尺寸和共享 input 样式。
- * [OUTPUT]: 提供触发器、等宽对齐浮层和隐藏表单字段样式。
+ * [OUTPUT]: 对齐触发器图标、选中值和箭头，浮层与触发器等宽。
  * [POS]: 由 globals.css 加载；统一页面和弹窗的单选交互。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,9 +11,9 @@
 .select-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .select-trigger:disabled { cursor: default; background: var(--quiet); color: var(--muted-foreground); }
 .select-trigger[aria-invalid="true"] { border-color: var(--destructive); }
-.select-trigger > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.select-value { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.select-chevron { display: flex; flex-shrink: 0; align-items: center; color: var(--muted-foreground); transition: rotate .15s ease; }
+.select-value { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-leading-icon, .select-chevron { display: flex; flex-shrink: 0; align-items: center; color: var(--muted-foreground); }
+.select-chevron { margin-inline-start: auto; transition: rotate .15s ease; }
 .select-trigger[data-state="open"] .select-chevron { rotate: 180deg; }
 .select-content { z-index: 200; width: var(--radix-select-trigger-width); min-width: 0; max-width: calc(100vw - 24px); max-height: min(340px, var(--radix-select-content-available-height)); overflow: hidden; border: 1px solid var(--border); border-radius: 7px; background: var(--card); color: var(--foreground); box-shadow: 0 10px 32px #00000020; transform-origin: var(--radix-select-content-transform-origin); animation: select-appear .12s ease-out; }
 .select-viewport { padding: 4px; }

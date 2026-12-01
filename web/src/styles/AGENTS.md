@@ -3,18 +3,18 @@
 
 成员列表
 AGENTS.md: 本目录职责、成员和依赖入口。
-components.css: 统一筛选、行内状态图标、表格行高和单行截断，保留窄屏滚动焦点。
+components.css: 统一筛选、状态、表格行高和截断。短桌面视口增加宽弹窗正文空间。
 build-detail.css: 定义构建详情的合同表、固定高度的目标导航与可展开步骤命令。
 build-process.css: 定义源码子步骤、只读阶段和窄屏耗时布局。
 planning-audit.css: 定义规划轮次、固定高度的动作列表与手机证据阅读布局。
 prism-audit.css: 轮次概览、玻璃筛选工具、动作轨迹和稳定证据阅读面。
 dashboard.css: 提供珠光指标、等宽圆角图表与等高活动行，按容器宽度重排并适配强制颜色。
 node-detail.css: 以珠光分区呈现设备档案、圆角渐变资源趋势与折叠信息。
-dropdown.css: 统一单选触发器与等宽浮层，超长选项单行截断。
+dropdown.css: 对齐触发器图标与选中值，约束等宽浮层和单行选项。
 notifications.css: 顶部居中浮层，不占页面空间，适配长文案并避开手机导航。
 progress.css: 顶部固定细线的缓进和完成淡出，不占布局并适配减少动态效果。
 tokens.css: 定义明暗主题、中性焦点、玻璃材质、语义颜色与动效变量。
-prism-auth.css: 认证品牌雕塑、Standard 表单与密码显隐，适配系统辅助偏好。
+prism-auth.css: 认证表单、玻璃控件与品牌雕塑，短笔记本视口收紧垂直间距。
 prism-tenants.css: 定义工作空间珠光目录、紧凑卡片、顶栏浮层与交付雕塑。
 prism-material.css: 定义 Standard 与 Regular 层、账户与切换菜单实底、草稿确认和辅助偏好降级。
 prism-motion.css: 指针折光、弹簧胶囊、卡片浮起轻摇和浮层开合，减少动态时保留静态选择。
@@ -26,7 +26,7 @@ prism-delivery.css: 定义交付表格列宽、版本说明独立展开行及构
 prism-notifications.css: 通知功能玻璃、消息列表与账户订阅的 Prism 外观。
 prism-projects.css: 项目双视图、仓库副标题截断与资源和交付目录共用的筛选栏。
 prism-settings.css: 定义设置与账户的阅读面、模型和升级历史列宽、成员与凭据行布局。
-prism-workspace.css: 悬浮侧栏、顶栏面包屑焦点、手机44px工具与账户布局。
+prism-workspace.css: 悬浮侧栏、笔记本紧凑布局、顶栏面包屑焦点与手机工具。
 wizard.css: 定义构建和项目接入的步骤导航、固定操作、平台图标网格与确认摘要。
 workspace.css: 定义共享顶栏、侧栏骨架、设置正文宽度与个人设置弹窗高度。
 

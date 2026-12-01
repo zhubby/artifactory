@@ -36,9 +36,8 @@ export function PreferenceFields({ expanded = false }: { expanded?: boolean }) {
       className={expanded ? "preference-fields expanded" : "preference-fields"}
     >
       <label className="preference-select">
-        <Globe2 size={15} />
-        <span className="sr-only">{t("preferences.language")}</span>
         <Select
+          leadingIcon={<Globe2 size={15} />}
           aria-label={t("preferences.language")}
           value={locale}
           onChange={(event) => {
@@ -50,9 +49,8 @@ export function PreferenceFields({ expanded = false }: { expanded?: boolean }) {
         </Select>
       </label>
       <label className="preference-select">
-        <ThemeIcon size={15} />
-        <span className="sr-only">{t("preferences.theme")}</span>
         <Select
+          leadingIcon={<ThemeIcon size={15} />}
           aria-label={t("preferences.theme")}
           value={ready ? theme : "system"}
           onChange={(event) => setTheme(event.target.value)}

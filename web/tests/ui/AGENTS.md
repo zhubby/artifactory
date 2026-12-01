@@ -13,7 +13,7 @@ build-guide.spec.ts: 验证三步构建、原生与 OCI 并选、确认页输入
 build-device-targets.spec.ts: 验证授权平台多选、制品格式、Android APK ABI 和读取重试。
 build-wizard.spec.ts: 验证版本草稿、严格 SemVer、构建目标与确认页要求提交、发布重试和权限。
 console-visual.spec.ts: 验证多语言概览、独立项目目录、侧栏设置与个人设置布局。
-dashboard.spec.ts: 验证聚合、范围、请求隔离、等宽图表、空态、孤立样本及双语主题无障碍。
+dashboard.spec.ts: 验证聚合、范围、请求隔离、图表文字状态、空态和双语主题无障碍。
 emissary-ota.spec.ts: 验证 Emissary 横向标签与键盘切换、目标版本、手动升级提示、历史空态和权限。
 emissary-manual-update.spec.ts: 验证管理员确认发起、条件围栏、状态变化、失败恢复和多视口无障碍。
 errors.spec.ts: 验证本地化错误与构建要求超限时的草稿保留。
@@ -46,7 +46,7 @@ node-installation-commands.spec.ts: 隔离执行 Shell 与 PowerShell，验证�
 peripheral-visual.spec.ts: 验证认证顶栏账户不遮挡说明、邀请页、项目目录空态和错误页的视觉边界。
 prism-system.spec.ts: 验证授权项目双视图、查找排序、小屏阅读、独立材质降级和反光收敛。
 prism-optics.spec.ts: 采样顶栏直属高光、跨路由弹簧、稳定按压范围和辅助偏好中断。
-preferences.spec.ts: 验证用户视觉和语言偏好。
+preferences.spec.ts: 验证语言与主题持久化、登录草稿、笔记本控件对齐。
 readable-routes.spec.ts: 验证项目目录、概览构建深链接、slug 导航和作用域切换。
 registration.spec.ts: 验证注册交互。
 signing.spec.ts: 验证新增签名弹窗导入与清空秘密、异步默认选择、不可用方案和验签状态。

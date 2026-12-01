@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 tokens.css 的语义变量。
- * [OUTPUT]: 提供内容标题、筛选、固定表格行与单行文本截断。
+ * [OUTPUT]: 提供内容标题、筛选、表格行与短视口弹窗。
  * [POS]: 业务组件共享的视觉基础。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -130,6 +130,17 @@ td a:not([data-slot="button"]):hover { text-decoration: underline; text-underlin
 .modal-panel[data-state="open"], .account-panel[data-state="open"] { animation: panel-enter .15s ease-out; }
 .modal-panel.drawer-panel { top: 0; bottom: 0; right: 0; left: auto; width: min(760px, 100%); height: 100dvh; max-height: 100dvh; max-width: none; transform: none; border-radius: 0; border-width: 0 0 0 1px; }
 .modal-panel.drawer-panel[data-state="open"] { animation-name: drawer-enter; }
+@media (min-width: 768px) {
+  .modal-panel-wide:not(.drawer-panel) {
+    height: min(760px, calc(100dvh - 32px));
+    max-height: calc(100dvh - 32px);
+  }
+}
+@media (min-width: 768px) and (max-height: 800px) {
+  .modal-panel-wide:not(.drawer-panel) > .modal-wide-heading { padding-block: 16px 12px; }
+  .modal-panel-wide:not(.drawer-panel) > [data-modal-scroll] { padding-block: 16px; }
+  .modal-panel-wide:not(.drawer-panel) > .modal-footer { padding-block: 10px; }
+}
 /* Positioning owns translate; animate transform so centering never changes. */
 @keyframes panel-enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes drawer-enter { from { opacity: 0; translate: 16px 0; } to { opacity: 1; translate: 0 0; } }

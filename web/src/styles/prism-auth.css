@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖语义主题变量与 AuthShell、PasswordInput 的认证结构。
- * [OUTPUT]: 提供珠光表单、交付雕塑、玻璃工具与响应式认证布局。
+ * [OUTPUT]: 提供珠光表单、玻璃工具和适应笔记本视口高度的认证布局。
  * [POS]: 只约束 .prism-auth；单次入场与透明度偏好各自独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -154,8 +154,8 @@
 .prism-auth .prism-auth-form { display: flex; flex-direction: column; gap: 21px; }
 .prism-auth-form > label, .prism-auth-field { display: grid; gap: 9px; min-width: 0; font-size: 13px; }
 .prism-auth-field > label { font-weight: 550; }
-.prism-auth .input { min-height: 52px; padding: 13px 15px; border-color: var(--border); border-radius: 14px; background: var(--background); font-size: 15px; line-height: 1.5; transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease; }
-.prism-auth .input:focus { border-color: var(--ring); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ring) 10%, transparent); }
+.prism-auth .login-form .input { min-height: 52px; padding: 13px 15px; border-color: var(--border); border-radius: 14px; background: var(--background); font-size: 15px; line-height: 1.5; transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease; }
+.prism-auth .login-form .input:focus { border-color: var(--ring); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ring) 10%, transparent); }
 .prism-auth-input-wrap { position: relative; min-width: 0; }
 .prism-auth-input-wrap > svg { position: absolute; left: 15px; top: 17px; color: var(--muted-foreground); pointer-events: none; }
 .prism-auth .prism-auth-input-wrap .input, .prism-auth .password-input .input { padding-left: 43px; }
@@ -268,9 +268,30 @@
   .prism-auth-form-heading p { font-size: 8px; letter-spacing: 1.5px; }
   .prism-auth-form-intro { margin-top: 16px; margin-bottom: 23px; font-size: 13px; }
   .prism-auth .prism-auth-form { gap: 19px; }
-  .prism-auth .input { font-size: 16px; }
+  .prism-auth .login-form .input { font-size: 16px; }
   .prism-auth-account-note { margin-top: 16px; font-size: 12px; }
   .prism-auth-footer { align-items: flex-start; padding-top: 12px; gap: 4px 12px; font-size: 10px; }
+}
+
+/* --- 紧凑笔记本优先为认证表单保留首屏空间 --- */
+@media (min-width: 821px) and (max-height: 820px) {
+  .prism-auth { padding-block: 16px; }
+  .prism-auth-layout { padding-block: 16px; }
+  .prism-auth .login-story { padding-block: 12px; }
+  .prism-auth .login-story h2 { font-size: clamp(35px, 6dvh, 48px); letter-spacing: -1.8px; }
+  .prism-auth-kicker { margin-bottom: 14px; }
+  .prism-auth-intro { margin-top: 14px; }
+  .prism-auth-sculpture { height: clamp(200px, 34dvh, 260px); }
+  .prism-auth-platform-mac { top: 12%; }
+  .prism-auth-platform-windows { top: 36%; }
+  .prism-auth-platform-linux { bottom: 16%; }
+  .prism-auth-source { bottom: 10%; }
+  .prism-auth .login-form-content { padding-block: 24px 16px; }
+  .prism-auth-form-intro { margin-block: 14px 18px; }
+  .prism-auth .prism-auth-form { gap: 16px; }
+  .prism-auth .prism-auth-switch { margin-top: 10px; }
+  .prism-auth-account-note { margin-top: 12px; }
+  .prism-auth-footer { padding-top: 12px; }
 }
 
 /* --- 透明度、对比度与动态偏好独立生效 --- */

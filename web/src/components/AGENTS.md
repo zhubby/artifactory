@@ -20,7 +20,7 @@ command-palette.tsx: 搜索当前范围导航。关闭后将焦点交给版本�
 projects-workspace.tsx: 展示可筛选的项目双视图，并从页面标题打开项目接入向导。
 console.tsx: 按工作空间与项目隔离状态。版本、构建和制品复用目录筛选栏。
 dashboard.tsx: 读取完整窗口指标与近期构建活动。活动行单行显示项目和源码标识。
-dashboard-charts.tsx: 用 Recharts 呈现构建结果和成功周转。图例与数据提示共用状态图标。
+dashboard-charts.tsx: 用 Recharts 呈现构建结果和成功周转。图例与提示共用文字状态和顺序。
 emissary-ota.tsx: 通过横向标签呈现节点安装、版本、节点池策略与升级历史，切换保留草稿；节点确认后发起固定目标版本升级。
 node-installation-settings.tsx: 按权限配置全局设备公开地址。表单与卡片标题对齐，首读可重试。
 node-enrollment-dialog.tsx: 按部署指定的 Emissary 版本，展示对应平台安装命令、单用凭证与过期状态。
@@ -44,7 +44,7 @@ nodes-workspace.tsx: 按池和平台筛选分页节点，提供列表、卡片�
 node-pools-workspace.tsx: 按名称或 ID 搜索节点池，提供列表、卡片、计数与管理入口。
 image-builders-workspace.tsx: 搜索当前集群的 ImageBuild，按 UID 查询资源和关联 Pod 详情。
 notifications.tsx: 顶部居中显示通知，避开手机顶栏与抽屉导航，桥接校验和弹窗焦点。
-preferences-controls.tsx: 为登录页和个人设置提供自定义语言、主题下拉。
+preferences-controls.tsx: 为认证页与个人设置提供带行内图标的语言和主题下拉。
 prism-interactions.tsx: 连接导航、账户分区、目录视图与标签的弹簧背板和按压，响应辅助偏好。
 prism-capsule.ts: 保留速度的弹簧装饰层，连续改变位置与尺寸，收敛后停止调度。
 providers.tsx: 组合账户、语言、主题、顶部进度和全局通知，动效适配系统偏好。

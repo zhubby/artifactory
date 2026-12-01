@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 Radix Dialog、通知焦点与导航边界、UI 词条及 cn 工具。
  * [OUTPUT]: 提供 Modal、关闭控件和应用内草稿确认，关闭后恢复或转交焦点。
- * [POS]: 统一焦点约束、关闭恢复和入场布局。
+ * [POS]: 统一焦点恢复与弹窗布局。宽弹窗提供独立滚动正文。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -158,7 +158,7 @@ export function Modal({
               "modal-panel fixed z-50 max-h-[90dvh] w-[calc(100%-2rem)] rounded-xl border border-border bg-card shadow-2xl",
               placement === "side" ? "drawer-panel" : "top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2",
               size === "wide"
-                ? "flex h-[90dvh] max-w-[960px] flex-col overflow-hidden sm:h-[min(760px,90dvh)]"
+                ? "modal-panel-wide flex h-[90dvh] max-w-[960px] flex-col overflow-hidden sm:h-[min(760px,90dvh)]"
                 : "max-w-xl overflow-auto p-6",
             )}
             onInteractOutside={(event) => {
@@ -186,7 +186,7 @@ export function Modal({
             <div
               data-notification-heading={placement === "side" ? "" : undefined}
               className={cn(
-                size === "wide" && "shrink-0 px-5 pt-5 pb-4 sm:px-6",
+                size === "wide" && "modal-wide-heading shrink-0 px-5 pt-5 pb-4 sm:px-6",
               )}
             >
               <Dialog.Title className="pr-7 text-lg font-medium">
@@ -214,7 +214,7 @@ export function Modal({
             >
               {children}
             </div>
-            {footer && <div className="shrink-0 border-t border-border bg-card px-5 py-4 sm:px-6">{footer}</div>}
+            {footer && <div className="modal-footer shrink-0 border-t border-border bg-card px-5 py-4 sm:px-6">{footer}</div>}
           </Dialog.Content>
         </Dialog.Portal>
         <DiscardConfirmation open={open && confirmDiscard} depth={depth + 1}

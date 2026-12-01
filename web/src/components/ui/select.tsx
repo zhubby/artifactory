@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Radix Select、原生选项声明和语义控件样式。
- * [OUTPUT]: 提供等宽对齐浮层，保留表单、异步默认值和分层关闭。
+ * [OUTPUT]: 提供带可选图标的触发器与等宽浮层，保留表单和分层关闭。
  * [POS]: 业务选项的统一入口；浮层负责交互，隐藏字段负责表单。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -80,11 +80,11 @@ function OptionEntries({ entries }: { entries: Entry[] }) {
 }
 
 export function Select({
-  children, value, defaultValue, onChange, onInvalid, onFocus, className, style, id,
+  children, value, defaultValue, onChange, onInvalid, onFocus, className, style, id, leadingIcon,
   name, form, disabled, required, autoFocus, ref, "aria-label": label,
   "aria-labelledby": labelledBy, "aria-describedby": describedBy,
   "aria-invalid": ariaInvalid, ...props
-}: ComponentPropsWithRef<"select">) {
+}: ComponentPropsWithRef<"select"> & { leadingIcon?: ReactNode }) {
   const generatedId = useId();
   const native = useRef<HTMLSelectElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -186,7 +186,8 @@ export function Select({
           autoFocus={autoFocus} data-value={selectedValue} data-name={name}
           onKeyDownCapture={guardComposition}
         >
-          <SelectPrimitive.Value><span className="select-value">{selected?.label || "\u00a0"}</span></SelectPrimitive.Value>
+          {leadingIcon && <span className="select-leading-icon" aria-hidden="true">{leadingIcon}</span>}
+          <SelectPrimitive.Value asChild><span className="select-value">{selected?.label || "\u00a0"}</span></SelectPrimitive.Value>
           <SelectPrimitive.Icon className="select-chevron"><ChevronDown size={14} /></SelectPrimitive.Icon>
         </SelectPrimitive.Trigger>
         <SelectPrimitive.Portal>

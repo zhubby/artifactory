@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖完整窗口概览夹具、真实导航、共享下拉和无障碍扫描。
- * [OUTPUT]: 验证双层概览、统计权威、范围切换、请求隔离及响应式图表。
+ * [OUTPUT]: 验证双层概览、统计权威、范围切换、请求隔离与文字状态图表。
  * [POS]: 概览聚合与项目目录拆分的浏览器验收，不从构建列表计算统计。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -34,9 +34,7 @@ test("overview uses complete server aggregates and leaves all projects in their 
   await expect(page.getByRole("heading", { name: "成功构建周转时长", exact: true })).toBeVisible();
   await expect(page.locator(".dashboard-charts .recharts-wrapper")).toHaveCount(2);
   const legend = page.locator(".dashboard-chart-legend");
-  await expect(legend.getByRole("img")).toHaveCount(4);
-  await expect(legend.getByRole("img", { name: "已取消", exact: true })).toBeVisible();
-  await expect(legend).toHaveText("");
+  await expect(legend.getByRole("listitem")).toHaveText(["成功", "失败", "已取消", "进行中"]);
   await expect(page.locator(".project-card,.tenant-activity")).toHaveCount(0);
   expect(buildListReads).toBe(0);
   const recent = page.locator(".dashboard-activity");
@@ -50,6 +48,23 @@ test("overview uses complete server aggregates and leaves all projects in their 
   await expect(page.locator(".project-card")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "接入项目", exact: true })).toBeVisible();
   expect(buildListReads).toBe(0);
+});
+
+test("daily result tooltip identifies every count, including zero", async ({ page }) => {
+  await fixtureAPI(page);
+  const response = dashboardFixture({ days: 2 });
+  Object.assign(response.daily[0], { total: 0, succeeded: 0, failed: 0, canceled: 0, ongoing: 0 });
+  Object.assign(response.daily[1], { total: 10, succeeded: 4, failed: 3, canceled: 2, ongoing: 1 });
+  await page.route("**/api/v1/dashboard?**", route => route.fulfill({ json: response }));
+  await page.goto(tenantURL("/"));
+  const results = page.getByRole("region", { name: "每日构建结果", exact: true });
+  const chart = results.getByRole("application");
+  const tooltip = results.locator(".recharts-tooltip-wrapper");
+  await chart.focus();
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip.getByRole("listitem")).toHaveText(["成功 0", "失败 0", "已取消 0", "进行中 0"]);
+  await chart.press("ArrowRight");
+  await expect(tooltip.getByRole("listitem")).toHaveText(["成功 4", "失败 3", "已取消 2", "进行中 1"]);
 });
 
 test("reporting period sends browser timezone and discards a late earlier range", async ({ page }) => {
