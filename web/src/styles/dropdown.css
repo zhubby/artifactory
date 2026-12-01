@@ -18,7 +18,7 @@
 .select-content { z-index: 200; width: var(--radix-select-trigger-width); min-width: 0; max-width: calc(100vw - 24px); max-height: min(340px, var(--radix-select-content-available-height)); overflow: hidden; border: 1px solid var(--border); border-radius: 7px; background: var(--card); color: var(--foreground); box-shadow: 0 10px 32px #00000020; transform-origin: var(--radix-select-content-transform-origin); animation: select-appear .12s ease-out; }
 .select-viewport { padding: 4px; }
 .select-option { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 34px; padding: 7px 9px; border-radius: 4px; font-size: 13px; line-height: 1.5; cursor: pointer; outline: none; user-select: none; }
-.select-option > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.select-option > span:first-child, .select-group-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select-option[data-state="checked"] { font-weight: 500; }
 .select-option[data-highlighted] { background: var(--accent); }
 .select-option[data-disabled] { opacity: .4; cursor: default; }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享 Select、租户模型配置、统一通知和表单。
- * [OUTPUT]: 提供带状态图标的模型目录、预算表单与接口兼容配置。
+ * [OUTPUT]: 提供等高的模型目录、预算表单与接口兼容配置。
  * [POS]: 兼容字段独立于模型名称；Worker 由 Operator 调度。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -36,11 +36,11 @@ export function AISettings() {
     <p className="settings-description">{t("ai.settingsDescription")}</p>
     <section className="panel">
       <SectionTitle title={t("ai.models")} detail={models.data ? t("common.recordCount", { count: models.data.length }) : undefined} live><Button size="sm" onClick={() => setEditing("new")}><Plus />{t("ai.addModel")}</Button></SectionTitle>
-      {!models.data ? models.error ? <div className="settings-retry"><Button variant="secondary" onClick={() => void models.reload()}>{t("common.retry")}</Button></div> : <Loading variant="table" /> : models.data.length === 0 ? <Empty title={t("ai.noModels")} detail={t("ai.noModelsHint")} /> : <div className="table-scroll settings-model-table" tabIndex={0} role="region" aria-label={t("ai.models")}><table>
+      {!models.data ? models.error ? <div className="settings-retry"><Button variant="secondary" onClick={() => void models.reload()}>{t("common.retry")}</Button></div> : <Loading variant="table" /> : models.data.length === 0 ? <Empty title={t("ai.noModels")} detail={t("ai.noModelsHint")} /> : <div className="table-scroll record-table settings-model-table" tabIndex={0} role="region" aria-label={t("ai.models")}><table>
         <thead><tr><th>{t("common.name")}</th><th>{t("ai.model")}</th><th>{t("ai.budget")}</th><th>{t("common.status")}</th><th /></tr></thead>
         <tbody>{models.data.map((profile) => <tr key={profile.id}>
-          <td><button className="settings-model-name" onClick={() => setEditing(profile)}>{profile.name}</button><p className="settings-record-caption settings-endpoint">{profile.base_url}</p></td>
-          <td><span className="settings-model-id">{profile.model}</span><p className="settings-record-caption">{profile.api}</p></td>
+          <td><button className="settings-model-name record-line" title={profile.name} onClick={() => setEditing(profile)}>{profile.name}</button><p className="settings-record-caption record-line" title={profile.base_url}>{profile.base_url}</p></td>
+          <td><span className="settings-model-id record-line" title={profile.model}>{profile.model}</span><p className="settings-record-caption record-line" title={profile.api}>{profile.api}</p></td>
           <td className="settings-model-budget">{t("ai.budgetValue", {calls: profile.max_calls, seconds: profile.timeout_seconds})}</td>
           <td><div className="settings-scope-list"><Status value={profile.enabled ? "enabled" : "disabled"} label={t(profile.enabled ? "ai.enabled" : "ai.disabled")} small />{profile.is_default && <Status value="default" label={t("ai.default")} small />}</div></td>
           <td><Button variant="ghost" size="icon" aria-label={t("ai.deleteModel", {name: profile.name})} onClick={() => void action(`/model-profiles/${profile.id}`, {}, "DELETE")}><Trash2 /></Button></td>

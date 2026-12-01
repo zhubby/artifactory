@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖节点快照、身份摘要、状态组件及 UI 词条。
- * [OUTPUT]: 提供节点身份与容量摘要、状态图标和详情入口。
+ * [OUTPUT]: 提供单行节点名称和身份摘要、容量、状态与详情入口。
  * [POS]: Standard 设备卡；身份、硬件与容量只消费列表快照。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -25,7 +25,8 @@ export function NodeCard({ node, onDetails, iconOnlyDetails }: {
   const utilization = node.slots > 0 ? Math.min(100, Math.max(0, node.active_jobs / node.slots * 100)) : 0;
   const hostname = nodeHostname(node);
   const identity = [hostname && hostname !== node.name ? hostname : undefined, `${nodePlatform(node.os)} / ${node.arch}`, node.id.slice(0, 8)].filter(Boolean).join(" · ");
-  const hardware = nodeHardware(node);
+  const hardware = nodeHardware(node).join(" · ");
+  const subtitle = [identity, hardware].filter(Boolean).join(" · ");
   const PlatformIcon = node.os === "darwin" ? Apple : node.os === "linux" ? Terminal : Monitor;
   const detailsLabel = t("nodes.viewNamed", { name: node.name });
   return <article className="node-card" aria-label={node.name} data-node-platform={node.os}>
@@ -33,8 +34,9 @@ export function NodeCard({ node, onDetails, iconOnlyDetails }: {
       <span className="node-icon"><PlatformIcon size={23} aria-hidden="true" /></span>
       <div className="min-w-0">
         <h2 className="truncate text-sm font-medium" title={node.name}>{node.name}</h2>
-        <p className="node-identity-line mt-1 font-mono text-[11px] text-muted-foreground" title={identity}>{identity}</p>
-        {!!hardware.length && <p className="node-identity-line mt-1 text-[11px] text-muted-foreground" title={hardware.join(" · ")}>{hardware.join(" · ")}</p>}
+        <p className="node-identity-line mt-1 font-mono text-[11px] text-muted-foreground" title={subtitle}>
+          {identity}{hardware && <> · <span>{hardware}</span></>}
+        </p>
       </div>
     </div>
     <div className="node-status"><Status small value={nodeStatus(node)} /></div>
@@ -43,7 +45,7 @@ export function NodeCard({ node, onDetails, iconOnlyDetails }: {
     </div>
     <div className="node-capacity">
       <div className="mb-2 flex justify-between gap-2 text-[11px] text-muted-foreground">
-        <span>{t("nodes.capacity")}</span><span className="font-mono tabular-nums">{number(node.active_jobs)} / {number(node.slots)}</span>
+        <span className="truncate">{t("nodes.capacity")}</span><span className="shrink-0 whitespace-nowrap font-mono tabular-nums">{number(node.active_jobs)} / {number(node.slots)}</span>
       </div>
       <div className="node-capacity-track" data-empty={node.active_jobs === 0 || undefined} role="meter" aria-label={t("nodes.capacity")}
         aria-valuemin={0} aria-valuemax={Math.max(node.slots, node.active_jobs, 1)} aria-valuenow={node.active_jobs}

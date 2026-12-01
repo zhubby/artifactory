@@ -3,14 +3,14 @@
 
 成员列表
 AGENTS.md: 本目录职责、成员和依赖入口。
-components.css: 共享筛选、标题附件、行内状态图标、滚动焦点和骨架。
-build-detail.css: 构建详情的紧凑标题、折叠合同、计划目标导航、步骤命令和 OCI 参数布局。
-build-process.css: 源码子步骤、窄屏有界耗时、阶段导航和可展开事件时间线。
-planning-audit.css: 独立审计标签的规划轮次、关联动作与详情双栏及手机布局。
+components.css: 统一筛选、行内状态图标、表格行高和单行截断，保留窄屏滚动焦点。
+build-detail.css: 定义构建详情的合同表、固定高度的目标导航与可展开步骤命令。
+build-process.css: 定义源码子步骤、阶段导航与事件时间线，固定事件摘要高度。
+planning-audit.css: 定义规划轮次、固定高度的动作列表与手机证据阅读布局。
 prism-audit.css: 轮次概览、玻璃筛选工具、动作轨迹和稳定证据阅读面。
-dashboard.css: 提供珠光指标、等宽圆角图表与近期活动，按容器宽度重排并适配强制颜色。
+dashboard.css: 提供珠光指标、等宽圆角图表与等高活动行，按容器宽度重排并适配强制颜色。
 node-detail.css: 以珠光分区呈现设备档案、圆角渐变资源趋势与折叠信息。
-dropdown.css: 统一单选触发器、等宽对齐浮层和隐藏字段，适配主题与手机触控。
+dropdown.css: 统一单选触发器与等宽浮层，超长选项单行截断。
 notifications.css: 顶部居中浮层，不占页面空间，适配长文案并避开手机导航。
 progress.css: 顶部固定细线的缓进和完成淡出，不占布局并适配减少动态效果。
 tokens.css: 定义明暗主题、中性焦点、玻璃材质、语义颜色与动效变量。
@@ -22,12 +22,12 @@ prism-cards.css: 目录和已选卡片的半透明外壳、弧光、色散薄边
 prism-inputs.css: 输入与搜索的玻璃焦点、单层组合外壳和实体焦点降级。
 prism-selection.css: 分段与菜单的玻璃选择、勾选回弹和辅助偏好实体降级。
 prism-devices.css: 原生节点与节点池双视图、紧凑列表槽位和终端外围材质。
-prism-delivery.css: 交付表格垂直对齐、说明折叠预览及构建流程的 Standard 层级。
+prism-delivery.css: 定义交付表格列宽、版本说明独立展开行及构建流程的 Standard 层级。
 prism-notifications.css: 通知功能玻璃、消息列表与账户订阅的 Prism 外观。
 prism-projects.css: 项目双视图、仓库副标题截断与资源和交付目录共用的筛选栏。
-prism-settings.css: 设置与账户的稳定阅读面、浮动选项余量、模型分组、成员对齐与完整身份展开。
-prism-workspace.css: 悬浮侧栏、连续顶栏、手机44px工具、账户和设置的响应式布局。
-wizard.css: 定义四步弹窗、仓库读取提示、平台卡片与固定操作的响应式布局。
+prism-settings.css: 定义设置与账户的阅读面、模型和升级历史列宽、成员与凭据行布局。
+prism-workspace.css: 悬浮侧栏、顶栏面包屑焦点、手机44px工具与账户布局。
+wizard.css: 定义构建和项目接入的步骤导航、固定操作与确认摘要。
 workspace.css: 定义共享顶栏、侧栏骨架、设置正文宽度与个人设置弹窗高度。
 
 notification-center.css: 定义顶栏未读数、名称旁星标、单行筛选和通知抽屉。

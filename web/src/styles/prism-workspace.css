@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作台结构、Prism 材质和响应式导航。
- * [OUTPUT]: 提供悬浮导航、连续顶栏、手机44px工具与抽屉。
+ * [OUTPUT]: 提供悬浮导航、固定高度的切换选项、面包屑焦点与手机工具。
  * [POS]: 覆盖旧工作台布局；保留账户单实例和内容本地滚动。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -22,7 +22,26 @@
 .workspace-topbar { top: 16px; min-height: 64px; margin: 16px 24px 0 0; padding: 10px 20px; border-radius: var(--radius-glass); }
 .workspace-topbar .workspace-breadcrumb { font-size: 13px; gap: 10px; }
 .workspace-topbar .workspace-breadcrumb > svg { width: 14px; }
-.workspace-topbar .workspace-breadcrumb > a { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-topbar .workspace-breadcrumb > a {
+  display: block;
+  max-width: 220px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  line-height: 24px;
+}
+.workspace-topbar .workspace-breadcrumb > a:hover { background: var(--secondary); }
+.workspace-topbar .workspace-breadcrumb > a:focus-visible {
+  background: var(--accent);
+  color: var(--foreground);
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+@media (forced-colors: active) {
+  .workspace-topbar .workspace-breadcrumb > a:focus-visible {
+    outline-width: 2px;
+    outline-offset: -2px;
+  }
+}
 .main { max-width: 1600px; padding: 36px 32px 64px 8px; }
 .workspace-topbar .header-docs,.command-trigger { min-height: 36px; padding-inline: 10px; border-radius: 999px; }
 .command-trigger { background: var(--glass-reflection); }
@@ -43,10 +62,15 @@
 .management-description,.management-section-heading p { font-size: 14px; }
 .lifecycle-counts > div { padding: 16px; border-radius: 16px; }
 .space-selector summary { border-radius: 999px; }
-.space-option { border-radius: 12px; }
+.space-option { block-size: 44px; border-radius: 12px; }
+.space-selector.tenant .space-option { block-size: 56px; }
+.space-option > .space-option-copy,
+.space-option > .space-option-name { flex: 1; min-width: 0; }
+.space-option-copy > .space-option-name { display: block; }
+.space-option > .status { flex: none; }
 .space-selector-menu { padding: 8px; max-height: var(--space-menu-height,calc(100dvh - 224px)); }
 .workspace-breadcrumb .space-selector-menu { max-height: var(--space-menu-height,calc(100dvh - 112px)); }
-.command-result { min-height: 44px; border-radius: 12px; font-size: 14px; }
+.command-result { block-size: 44px; border-radius: 12px; font-size: 14px; }
 .command-input input { font-size: 16px; }
 .project-identity-strip { font-size: 12px; padding: 16px 20px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; }
 .project-shortcuts a { min-height: 44px; font-size: 14px; }
@@ -63,6 +87,7 @@
   .workspace-topbar { gap: 4px; margin: 8px 12px 0; top: 8px; border-radius: 24px; }
   .workspace-topbar .header-docs,.command-trigger { min-height: 44px; }
   .workspace-topbar .workspace-breadcrumb { flex-basis: 100%; gap: 0 5px; font-size: 12px; padding-inline: 6px; }
+  .workspace-topbar .workspace-breadcrumb > a { padding-block: 10px; }
   .main { padding: 28px 16px 48px; }
   .account-panel { border-radius: 24px; }
   .account-panel > header { padding: 20px; }

@@ -2,29 +2,29 @@
 > L2 | Parent: ../AGENTS.md
 
 account.tsx: 保持单实例账户菜单、设置草稿和焦点，退出后发出活动会话清理信号。
-ai-settings.tsx: 分组配置模型连接、调用预算与接口兼容字段，目录提供首读重试和键盘滚动。
+ai-settings.tsx: 分组配置模型连接、调用预算与接口兼容字段，模型目录单行显示名称和地址。
 auth-shell.tsx: 组合品牌玻璃雕塑、Standard 认证表单和顶栏账户插槽，避免账户浮层遮挡品牌说明。
 brand-mark.tsx: 渲染 Artifactory 品牌标记。
 build-detail.tsx: 组合过程、执行、计划、独立 AI 审计与制品；首次展示过程，轮询保留用户标签。
-build-process.tsx: 展示当前 Pod 的源码子步骤、真实阶段和失败分类；保留事件展开状态。
+build-process.tsx: 展示当前 Pod 的源码子步骤、真实阶段与等高事件摘要，保留事件展开状态。
 build-log-history.tsx: 首读显示日志骨架，按 attempt 和步骤分页，追加旧日志时保留输出与阅读锚点。
 build-planning.tsx: 组合当前计划、稳定历史选择与澄清草稿，保留实时统计回退。
 build-plan-target.tsx: 结构化呈现原生顺序步骤与 OCI 参数，按计划身份对齐执行并标明沿用成功来源。
-planning-conversations.tsx: 搜索已加载审计动作并筛选异常，保留轮次、分页、所选证据与阅读位置，提供手机阅读跳转。
+planning-conversations.tsx: 搜索已加载审计动作并筛选异常。单行动作名称与摘要关联完整证据。
 planning-audit-content.tsx: 安全渲染任务上下文、正文、源码和日志，区分证据类型并复制当前原文。
 build-table.tsx: 以可键盘滚动的表格展示构建归属、源码、目标和状态，提供具名详情入口。
 build-wizard.tsx: 在源码步骤显示仓库引用读取状态。确认时将自然语言补充要求写入规划目标。
 build-target-picker.tsx: 展开勾选的原生平台为独立执行目标，按设备授权过滤可选项。高级设置使用文本输入。
 common.tsx: 提供内容骨架、标题动作和共享状态图标。制品表区分验签与公证。
 command-palette.tsx: 搜索当前范围导航。关闭后将焦点交给版本创建弹窗。
-projects-workspace.tsx: 基于授权快照呈现项目焦点和双视图，支持筛选和完整副标题提示。
+projects-workspace.tsx: 展示可筛选的项目双视图，并从页面标题打开项目接入向导。
 console.tsx: 按工作空间与项目隔离状态。版本、构建和制品复用目录筛选栏。
-dashboard.tsx: 读取完整窗口指标和近期活动，范围切换使用共享下拉，后台刷新保留内容。
+dashboard.tsx: 读取完整窗口指标与近期构建活动。活动行单行显示项目和源码标识。
 dashboard-charts.tsx: 用 Recharts 呈现构建结果和成功周转。图例与数据提示共用状态图标。
 emissary-ota.tsx: 通过横向标签呈现节点安装、版本、节点池策略与升级历史，切换保留草稿；节点确认后发起固定目标版本升级。
 node-installation-settings.tsx: 按系统管理员权限与工作空间状态配置全局设备公开地址，首读可重试。
 node-enrollment-dialog.tsx: 按部署指定的 Emissary 版本，展示对应平台安装命令、单用凭证与过期状态。
-forms.tsx: 提供项目、节点、凭据表单，复用下拉并统一提交通知。
+forms.tsx: 项目接入向导复用项目设置字段。节点和凭据表单使用统一提交通知。
 lifecycle.tsx: 分别等待影响与当前操作，使用 HTTP 幂等键提交归档、恢复与删除。
 node-card.tsx: 呈现列表快照中的身份、硬件和槽位。列表以图标展示状态及详情入口。
 node-detail-dialog.tsx: 组合固定身份标题、五个详情标签和遥测生命周期，保留独立重命名。
@@ -50,10 +50,10 @@ prism-capsule.ts: 保留速度的弹簧装饰层，连续改变位置与尺寸�
 providers.tsx: 组合账户、语言、主题、顶部进度和全局通知，动效适配系统偏好。
 release-detail.tsx: 组合版本说明、构建历史与单构建交付；发布弹窗固定候选，候选失效须重选；各状态可编辑说明，已发布镜像分发使用固定版本标签。
 release-form.tsx: 在弹窗创建版本和编辑多行说明。版本号创建后只读。
-release-table.tsx: 以可键盘滚动的表格展示版本和构建次数。说明收起时单行显示，展开时显示全文。
-settings.tsx: 配置令牌、源码凭据和审计，展示权限与有效状态，按需展开完整审计身份，保留首读重试。
+release-table.tsx: 以等高表格行展示版本和构建次数，在独立展开行显示完整说明。
+settings.tsx: 配置令牌与源码凭据，展示审计记录并在弹窗中显示完整身份。
 signing-settings.tsx: 在弹窗导入签名凭据或添加版本，按项目身份保留默认签名方案草稿。
-space-switcher.tsx: 切换工作空间和项目，按视口约束菜单并保留键盘导航。
+space-switcher.tsx: 提供可搜索的工作空间与项目切换菜单。项目选项显示名称并标记当前项目。
 tenant-chooser.tsx: 会话确认后展示 Prism 工作空间目录，保留骨架、重试、幂等创建与邀请；进入后显示项目。
 top-progress.tsx: 根据并发前台计数延迟显示顶部细进度条，最后请求结束后淡出。
 tenant-members.tsx: 直接呈现完整成员列表和邀请历史，在弹窗添加成员或生成邀请链接。

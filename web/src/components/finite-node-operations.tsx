@@ -40,10 +40,10 @@ function Result({ operation }: { operation: NodeOperation }) {
     {(result.truncated || result.omitted > 0) && <p role="status">{t("nodeActions.partial", { count: result.omitted })}</p>}
     <div className="node-tool-list">
       {Object.entries(result.probes).map(([id, probe]) => <div className="node-tool" key={id}>
-        <div className="node-tool-heading"><h4>{id}</h4><span className="node-tool-version">{probe.version || t("nodes.unknown")}</span><span className="node-tool-availability">{probeStatus(probe.status)}</span></div>
+        <div className="node-tool-heading"><h4 className="record-line" title={id}>{id}</h4><span className="node-tool-version record-line" title={probe.version || undefined}>{probe.version || t("nodes.unknown")}</span><span className="node-tool-availability">{probeStatus(probe.status)}</span></div>
         <p className="node-section-note"><NodeTimestamp value={probe.observed_at} /> · {t("telemetryDelivery.milliseconds", { count: probe.duration_ms })}</p>
       </div>)}
-      {Object.entries(result.skipped).map(([id, reason]) => <div className="node-tool flex items-center gap-2" key={id}>{id}{probeStatus(reason)}</div>)}
+      {Object.entries(result.skipped).map(([id, reason]) => <div className="node-tool flex items-center gap-2" key={id}><span className="record-line" title={id}>{id}</span>{probeStatus(reason)}</div>)}
     </div>
   </div>;
 }

@@ -54,8 +54,8 @@ function PlanContents({ plan, build, plans, currentView, selectedTarget, selectT
         <h3 className="build-plan-nav-label">{t("buildDetail.targets", { count: targets.length })}</h3>
         {targets.map(([name, target]) => <button type="button" className="build-plan-nav-item" aria-pressed={active === name} key={name} onClick={() => selectTarget(name)}><div>
           <span className="build-plan-nav-kind">{t(target.executor === "buildkit" ? "buildDetail.imageTarget" : "buildDetail.nativeTarget")}</span>
-          <span className="build-plan-nav-name">{name}</span>
-          <span className="build-plan-nav-meta">{target.executor === "buildkit" ? target.image?.platforms.join(" · ") : <TargetPlatformLabel target={target} />}</span>
+          <span className="record-line build-plan-nav-name" title={name}>{name}</span>
+          <span className="record-line build-plan-nav-meta">{target.executor === "buildkit" ? target.image?.platforms.join(" · ") : <TargetPlatformLabel target={target} />}</span>
         </div></button>)}
       </nav>
       <div className="build-plan-mobile-target">

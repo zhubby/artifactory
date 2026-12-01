@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户与项目权限、路由类型、账户插槽和统一导航。
- * [OUTPUT]: 提供首读骨架、重试与共享侧栏及面包屑。
+ * [OUTPUT]: 提供首读骨架、重试、单行侧栏链接及面包屑。
  * [POS]: 权限就绪后展示导航，后台失败保留链接；账户位于侧栏底部。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -49,11 +49,12 @@ function navigationState({ project, tenantAdmin, relativePath }: WorkspaceContex
 
 function NavigationLink({ item, active }: { item: NavigationItem; active: boolean }) {
   const { t } = useUI();
+  const label = t(item.label);
   return (
     <Link href={item.path} className={cn("nav-item", active && "active")}
       aria-current={active ? "page" : undefined}>
       <item.icon aria-hidden="true" />
-      {t(item.label)}
+      <span className="truncate" title={label}>{label}</span>
     </Link>
   );
 }
@@ -74,6 +75,7 @@ export function WorkspaceSidebar({
   const projectScope = /^\/projects\/[^/]+(?:\/|$)/.test(relativePath);
   const settingsScope = /^\/(?:projects\/[^/]+\/)?settings(?:\/|$)/.test(relativePath);
   const skeletonType = settingsScope ? "settings" : projectScope ? "project" : "tenant";
+  const backLabel = t(state.settings && project ? "workspace.returnProject" : "workspace.returnTenant");
   return (
     <aside ref={navigationRef} id="workspace-navigation"
       role={mobile ? "dialog" : undefined} aria-modal={mobile ? true : undefined}
@@ -88,7 +90,7 @@ export function WorkspaceSidebar({
           {(project || state.settings) && (
             <Link href={state.settings && project ? state.base : "/projects"} className="sidebar-back">
               <ArrowLeft size={14} aria-hidden="true" />
-              {t(state.settings && project ? "workspace.returnProject" : "workspace.returnTenant")}
+              <span className="truncate" title={backLabel}>{backLabel}</span>
             </Link>
           )}
           {project ? <ProjectSwitcher project={project} projects={projects} /> : (

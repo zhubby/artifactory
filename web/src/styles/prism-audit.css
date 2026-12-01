@@ -49,7 +49,6 @@
 .audit-action-icon { display: grid; place-items: center; width: 28px; height: 28px; margin-top: 0; border-radius: 9px; background: var(--secondary); }
 .audit-action-copy strong { font-size: 13px; }
 .audit-action-copy > span { margin-top: 3px; font-size: 12px; }
-.audit-action > svg { margin-top: 6px; }
 .audit-hints { border-top: 1px solid var(--border); margin: 8px 4px 16px; }
 .audit-hints > summary { min-height: 44px; padding: 14px 0; font-size: 12px; }
 .audit-inspector-anchor { min-width: 0; scroll-margin-top: 104px; border-radius: 24px; }

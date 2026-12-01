@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖受权过程事件、构建快照与共享状态。
- * [OUTPUT]: 展示本代源码子步骤、五阶段状态和真实动作记录。
+ * [OUTPUT]: 展示本代源码子步骤、五阶段状态和等高动作摘要。
  * [POS]: 构建详情的默认观察页；保留筛选、展开和终态补读。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -38,10 +38,13 @@ function EventRow({ event }: { event: ActivityEvent }) {
     <span className={`build-process-event-dot event-${event.status}`} aria-hidden="true" />
     <details>
       <summary>
-        <div><span className="build-process-event-action">{t(`process.actions.${event.action}`)}</span>
-          {details.target && <span className="build-process-event-target">{details.target}</span>}
-          {details.step && <span className="build-process-event-target">{details.step}</span>}
-          <span className="build-process-event-actor">{actor}</span>
+        <div>
+          <div className="record-line" title={[t(`process.actions.${event.action}`), details.target, details.step].filter(Boolean).join(" · ")}>
+            <span className="build-process-event-action">{t(`process.actions.${event.action}`)}</span>
+            {details.target && <span className="build-process-event-target">{details.target}</span>}
+            {details.step && <span className="build-process-event-target">{details.step}</span>}
+          </div>
+          <span className="record-line build-process-event-actor" title={actor ?? undefined}>{actor}</span>
         </div>
         <Status small value={event.status === "completed" ? "succeeded" : event.status}
           label={event.status === "running" ? t("process.eventStarted") : event.status === "queued" ? t("process.eventQueued") : undefined} />

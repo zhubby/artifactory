@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖账户通知 API、单行筛选、共享下拉和失效上下文。
- * [OUTPUT]: 提供顶栏铃铛、带状态图标的实时列表与记录。
+ * [OUTPUT]: 提供顶栏铃铛、固定高度的通知摘要行与完整详情。
  * [POS]: 账户通知页面复用共享顶栏；铃铛共用抽屉与授权地址。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -349,14 +349,13 @@ export function NotificationInbox({ full = false }: { full?: boolean }) {
                 ].filter(Boolean).join(" · ") || undefined}
               >
                 <span className="inbox-dot" aria-hidden="true" />
-                <span>
-                  <strong>{item.title[locale === "en" ? "en" : "zh"]}</strong>
-                  <p>{item.summary[locale === "en" ? "en" : "zh"]}</p>
+                <span className="inbox-item-copy">
+                  <strong title={item.title[locale === "en" ? "en" : "zh"]}>{item.title[locale === "en" ? "en" : "zh"]}</strong>
+                  <span className="inbox-item-summary" title={item.summary[locale === "en" ? "en" : "zh"]}>{item.summary[locale === "en" ? "en" : "zh"]}</span>
                   <small>
-                    {[item.tenant_name, item.project_name]
-                      .filter(Boolean)
-                      .join(" / ")}{" "}
-                    · {date(item.updated_at)}
+                    <span title={[item.tenant_name, item.project_name].filter(Boolean).join(" / ")}>
+                      {[item.tenant_name, item.project_name].filter(Boolean).join(" / ")} · {date(item.updated_at)}
+                    </span>
                     {item.needs_action && <Status value="needs_input" label={c("action")} small />}
                   </small>
                 </span>

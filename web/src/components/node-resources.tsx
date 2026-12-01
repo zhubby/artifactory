@@ -121,7 +121,7 @@ export function NodeResources({
       </NodeSection>
       <NodeSection title={t("nodes.disks")}>
         {sample.disks?.length ? (
-          <div className="node-detail-table">
+          <div className="node-detail-table record-table" tabIndex={0} role="region" aria-label={t("nodes.disks")}>
             <table>
               <thead>
                 <tr>
@@ -140,8 +140,8 @@ export function NodeResources({
               <tbody>
                 {sample.disks.map((disk, index) => (
                   <tr key={`${disk.device}:${disk.mount}:${index}`}>
-                    <td>{disk.device}</td>
-                    <td>{disk.mount}</td>
+                    <td title={disk.device}>{disk.device}</td>
+                    <td title={disk.mount}>{disk.mount}</td>
                     <td>{formatBytes(disk.total_bytes)}</td>
                     <td>{formatBytes(disk.available_bytes)}</td>
                     <td>{formatBytes(disk.read_bytes)}</td>
@@ -160,7 +160,7 @@ export function NodeResources({
           {t("nodes.cumulativeCounters")}
         </p>
         {sample.networks?.length ? (
-          <div className="node-detail-table">
+          <div className="node-detail-table record-table" tabIndex={0} role="region" aria-label={t("nodes.networks")}>
             <table>
               <thead>
                 <tr>
@@ -178,7 +178,7 @@ export function NodeResources({
               <tbody>
                 {sample.networks.map((network) => (
                   <tr key={network.interface}>
-                    <td>{network.interface}</td>
+                    <td title={network.interface}>{network.interface}</td>
                     <td>{formatBytes(network.received_bytes)}</td>
                     <td>{formatBytes(network.transmitted_bytes)}</td>
                     <td>{numeric(network.receive_errors)}</td>
@@ -194,7 +194,7 @@ export function NodeResources({
       </NodeSection>
       <NodeSection title={t("nodes.accelerators")}>
         {sample.accelerators?.length ? (
-          <div className="node-detail-table">
+          <div className="node-detail-table record-table" tabIndex={0} role="region" aria-label={t("nodes.accelerators")}>
             <table>
               <thead>
                 <tr>
@@ -215,8 +215,8 @@ export function NodeResources({
                   return (
                     <tr key={accelerator.id}>
                       <td>
-                        <span>{model && model !== "unknown" ? model : t("nodes.unknown")}</span>
-                        <span className="block text-[11px] text-muted-foreground">
+                        <span className="record-line" title={model}>{model && model !== "unknown" ? model : t("nodes.unknown")}</span>
+                        <span className="record-line text-[11px] text-muted-foreground" title={accelerator.id}>
                           {t("nodes.deviceId")} · {accelerator.id}
                         </span>
                       </td>

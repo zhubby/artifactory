@@ -71,15 +71,15 @@
 .node-resource-facts > .node-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
 .node-resource-facts .node-facts > div { grid-template-columns: 124px minmax(0, 1fr); }
 .node-resource-facts dd { font-variant-numeric: tabular-nums; }
-.node-detail-table { max-width: 100%; overflow: auto; border: 1px solid var(--border); border-radius: 16px; }
+.node-detail-table { --record-row-height: 56px; max-width: 100%; overflow: auto; border: 1px solid var(--border); border-radius: 16px; }
 .node-detail-table th, .node-detail-table td { padding: 10px 12px; }
 .node-detail-table th { font-size: 12px; }
-.node-detail-table td { height: auto; font-size: 12px; overflow-wrap: anywhere; }
+.node-detail-table td { font-size: 12px; }
 .node-detail-table td:first-child { min-width: 110px; }
 .node-tool-list { display: grid; grid-template-columns: minmax(0, 1fr); }
 .node-tool { min-width: 0; padding: 16px 0; border-bottom: 1px solid var(--border); }
 .node-tool:first-child { padding-top: 0; }
-.node-tool-heading { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: baseline; gap: 12px; }
+.node-tool-heading { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 32px; }
 .node-tool-heading h4 { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
 .node-tool-version, .node-tool-availability { font-size: 12px; overflow-wrap: anywhere; }
 .node-tool-version { color: var(--muted-foreground); }
@@ -114,7 +114,7 @@
   .node-trend-controls .select-trigger { min-height: 44px; }
   .node-resource-facts > .node-facts { grid-template-columns: minmax(0, 1fr); }
   .node-resource-facts .node-facts > div { grid-template-columns: 96px minmax(0, 1fr); }
-  .node-tool-heading { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
+  .node-tool-heading { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 24px 20px; gap: 2px 12px; }
   .node-tool-version { grid-column: 1; grid-row: 2; }
   .node-tool-availability { grid-column: 2; grid-row: 1; }
   .node-metadata-list > div { grid-template-columns: minmax(0, 1fr); gap: 8px; }

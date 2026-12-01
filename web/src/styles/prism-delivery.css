@@ -1,35 +1,39 @@
 /**
  * [INPUT]: 依赖交付表格、真实构建阶段、计划和四步引导类名。
- * [OUTPUT]: 提供交付表格对齐、构建阶段导航和审计层级。
+ * [OUTPUT]: 提供交付表格列宽、版本说明展开行与构建阶段布局。
  * [POS]: 只改变已持久数据的呈现，不增加阶段或改变执行状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 /* --- 构建身份与稳定阅读面 --- */
-:is(.delivery-release-table, .delivery-build-table, .delivery-artifact-table, .delivery-image-table) td {
-  vertical-align: middle;
-}
-.delivery-release-table td:first-child a { display: flex; align-items: center; width: fit-content; }
+.delivery-release-table { --record-table-width: 640px; }
+.delivery-build-table { --record-table-width: 900px; }
+.delivery-artifact-table { --record-table-width: 730px; }
+.delivery-image-table { --record-table-width: 740px; }
 .delivery-release-table td > .status,
 .delivery-build-table td > .status { display: grid; margin-inline: auto; }
 .delivery-artifact-table td > .status { display: grid; }
 .delivery-artifact-table td:last-child a { display: flex; margin-inline-start: auto; }
-.release-notes-disclosure { min-width: 180px; max-width: 56ch; }
-.release-notes-disclosure > summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; }
-.release-notes-disclosure > summary::-webkit-details-marker { display: none; }
-.release-notes-toggle { display: flex; flex-shrink: 0; align-items: center; gap: 5px; min-height: 28px; color: var(--primary); font-size: 12px; white-space: nowrap; }
-.release-notes-collapse { display: none; }
-.release-notes-disclosure[open] .release-notes-expand,.release-notes-disclosure[open] .release-notes-preview { display: none; }
-.release-notes-disclosure[open] .release-notes-collapse { display: inline; }
-.release-notes-disclosure[open] .release-notes-toggle svg { rotate: 180deg; }
+.release-notes-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; border-radius: 8px; text-align: start; }
+.release-notes-preview { flex: 1; }
+.release-notes-action { display: flex; flex-shrink: 0; align-items: center; gap: 5px; color: var(--primary); font-size: 12px; }
+.release-notes-toggle[aria-expanded=true] svg { rotate: 180deg; }
 .release-notes-body { line-height: 1.8; overflow-wrap: anywhere; }
-.release-notes-disclosure:has(summary:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 10px; }
-.delivery-build-table td:first-child { min-width: 190px; }
-.delivery-build-table td:nth-child(2) { min-width: 140px; }
+.delivery-release-table th:first-child { width: 25%; }
+.delivery-release-table th:last-child { width: 104px; }
+.delivery-build-table th:nth-child(5) { width: 94px; }
+.delivery-build-table th:nth-child(6) { width: 146px; }
+.delivery-build-table th:last-child,.delivery-artifact-table th:last-child { width: 72px; }
+.delivery-artifact-table th:nth-child(2) { width: 90px; }
+.delivery-artifact-table th:nth-child(3) { width: 154px; }
+.delivery-image-table th:nth-child(2) { width: 34%; }
+.delivery-image-table th:nth-child(4) { width: 94px; }
 .delivery-build-table td:last-child a { display: grid; place-items: center; width: 44px; min-height: 44px; border-radius: 14px; }
 .delivery-build-table td:last-child a:hover { background: var(--primary-soft); }
 .delivery-build-table :is(th, td):nth-child(3),
-.delivery-release-table :is(th, td):nth-child(2) { width: 1%; text-align: center; white-space: nowrap; }
-@media(max-width:767px) { .release-notes-toggle { min-height: 44px; } }
+.delivery-release-table :is(th, td):nth-child(2) { width: 76px; text-align: center; }
+@media (max-width: 767px) {
+  :is(.delivery-build-table, .delivery-image-table) { --record-row-height: 84px; }
+}
 .build-detail-header { margin-bottom: 16px; gap: 20px; }
 .build-detail-heading h1 { font-size: 30px; line-height: 1.3; letter-spacing: -.025em; }
 .build-detail-back { min-height: 40px; font-size: 13px; }
@@ -62,8 +66,8 @@
 .build-process-event-action { font-size: 14px; }
 .build-process-event-target { font-size: 12px; }
 .build-process-event-actor,.build-process-events time { font-size: 11px; }
-.build-process-events summary { min-height: 68px; }
-.build-process-event-dot { margin-top: 29px; }
+.build-process-event-dot { margin-top: 30.5px; }
+@media (max-width: 767px) { .build-process-event-dot { margin-top: 28px; } }
 .build-process-events dl > div { font-size: 12px; }
 /* --- 计划、目标和命令使用一致圆角与分组 --- */
 .build-plan-header { padding: 20px 24px; }
@@ -72,7 +76,7 @@
 .build-plan-body { padding: 24px; gap: 24px; }
 .build-plan-clarification { padding: 20px; border-radius: 18px; background: var(--warning-bg); }
 .build-plan-summary-text { font-size: 14px; }
-.build-plan-nav-item { min-height: 64px; padding: 12px; border-radius: 16px; }
+.build-plan-nav-item { padding: 12px; border-radius: 16px; }
 .build-plan-nav-item[aria-pressed=true] { background: var(--primary-soft); border-color: var(--border); }
 .build-plan-nav-name,.build-plan-target-header h3 { font-size: 14px; }
 .build-plan-nav-meta,.build-plan-nav-kind { font-size: 12px; }

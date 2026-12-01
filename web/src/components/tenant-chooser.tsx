@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖账户、租户 API、共享幂等键、表单与通知。
- * [OUTPUT]: 提供 Prism 工作空间目录、创建与邀请入口。
+ * [OUTPUT]: 提供单行工作空间名称和地址、创建与邀请入口。
  * [POS]: 账户入口展示真实工作空间；进入空间后直接显示项目。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -224,10 +224,10 @@ export function TenantChooser() {
                     </span>
                     <span className="ph-space-role">{t(`tenants.${tenant.role}`)}</span>
                   </div>
-                  <h3><Link className="ph-workspace-name" href={`/tenants/${tenant.slug}/projects`}>{tenant.name}</Link></h3>
+                  <h3><Link className="ph-workspace-name" href={`/tenants/${tenant.slug}/projects`} title={tenant.name}><span>{tenant.name}</span></Link></h3>
                   <div className="ph-space-address">
                     <Building2 size={14} aria-hidden="true" />
-                    <code>{tenant.slug}</code>
+                    <code title={tenant.slug}>{tenant.slug}</code>
                   </div>
                   <div className="ph-card-footer">
                     <Status small value={tenant.status} />

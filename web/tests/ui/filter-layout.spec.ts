@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 依赖真实控件、业务夹具和三种视口的 Playwright 配置。
- * [OUTPUT]: 验证目录筛选断点、交付表格行对齐和下拉焦点边界。
+ * [OUTPUT]: 验证目录筛选断点、交付表格行高与对齐、下拉焦点边界。
  * [POS]: 跨列表、概览和通知页面的筛选布局回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { fixtureAPI, project, release, tenantId, tenantURL } from "./fixtures";
+import type { ImageArtifact } from "../../src/lib/types";
+import { artifact, build, fixtureAPI, project, release, tenantId, tenantURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
 
 async function expectSingleRow(group: Locator, count: number) {
@@ -54,35 +55,62 @@ async function expectDeliveryFilters(toolbar: Locator, count: number) {
 
 test("delivery lists share directory filters and center their row contents", async ({ page }, info) => {
   await fixtureAPI(page);
+  const longText = "Production delivery descriptor ".repeat(12).trim();
+  const longFilename = `${"artifactory-release-".repeat(12)}.zip`;
+  const image: ImageArtifact = {
+    id: "image-main", name: "Desktop Client Runtime", target: "container",
+    repository: "desktop-client/runtime", digest: `sha256:${"a".repeat(64)}`,
+    platforms: [{ platform: "linux/amd64", digest: `sha256:${"b".repeat(64)}` }],
+    release_id: release.id, release_version: release.version, project_id: project.id,
+    project_slug: project.slug, build_number: build.number, created_at: artifact.created_at,
+  };
   await page.route("**/api/v1/releases?*", route => route.fulfill({ json: [
-    release,
+    { ...release, notes: longText },
     { ...release, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", version: "1.1.0", notes: "" },
   ] }));
-  for (const [path, count, table] of [
-    ["/releases", 3, ".delivery-release-table"],
-    ["/builds", 3, ".delivery-build-table"],
-    ["/artifacts", 2, ".delivery-artifact-table"],
+  await page.route("**/api/v1/builds?*", route => route.fulfill({ json: [
+    build,
+    { ...build, id: "build-long", number: 129, project_name: longText, requested_ref: `refs/heads/${"feature-release-".repeat(16)}` },
+  ] }));
+  await page.route("**/api/v1/artifacts?*", route => route.fulfill({ json: [
+    artifact,
+    {
+      ...artifact, id: "artifact-long", delivery_filename: longFilename,
+      signing: { path: artifact.path, sha256: artifact.sha256, profile: longText, version_id: "signing-version", fingerprint_sha256: "c".repeat(64), notarized: true },
+    },
+  ] }));
+  await page.route("**/api/v1/images?*", route => route.fulfill({ json: [
+    image,
+    { ...image, id: "image-long", name: longText, repository: `registry.example.com/${"production-delivery/".repeat(9)}runtime` },
+  ] }));
+  for (const [path, count, tables] of [
+    ["/releases", 3, [".delivery-release-table"]],
+    ["/builds", 3, [".delivery-build-table"]],
+    ["/artifacts", 2, [".delivery-artifact-table", ".delivery-image-table"]],
   ] as const) {
     await page.goto(tenantURL(`/projects/${project.slug}${path}`));
     const toolbar = page.locator(".prism-project-toolbar");
     await expect(toolbar.locator("+ .prism-project-count")).toHaveText(/\d/);
     await expectDeliveryFilters(toolbar, count);
-    const rows = page.locator(`${table} tbody tr`);
-    await expect(rows.first()).toBeVisible();
-    for (const row of await rows.all()) {
-      const offsets = await row.evaluate(element => {
+    for (const table of tables) {
+      const rows = page.locator(`${table} tbody tr:not(.record-detail)`);
+      await expect(rows).toHaveCount(2);
+      const geometry = await rows.evaluateAll(elements => elements.map(element => {
         const rowBox = element.getBoundingClientRect();
         const rowCenter = rowBox.y + rowBox.height / 2;
-        return Array.from(element.children, cell => {
-          const summary = cell.querySelector("details:not([open]) > summary");
+        const offsets = Array.from(element.children, cell => {
           const content = document.createRange();
-          content.selectNodeContents(summary ?? cell);
-          const box = summary?.getBoundingClientRect() ?? content.getBoundingClientRect();
+          content.selectNodeContents(cell);
+          const box = content.getBoundingClientRect();
           return Math.abs(box.y + box.height / 2 - rowCenter);
         });
-      });
-      for (const [column, offset] of offsets.entries()) {
-        expect(offset, `${path} column ${column + 1}`).toBeLessThanOrEqual(4);
+        return { height: rowBox.height, offsets };
+      }));
+      expect(Math.abs(geometry[0].height - geometry[1].height), `${table} row height`).toBeLessThanOrEqual(1);
+      for (const row of geometry) {
+        for (const [column, offset] of row.offsets.entries()) {
+          expect(offset, `${table} column ${column + 1}`).toBeLessThanOrEqual(4);
+        }
       }
     }
     if (path === "/releases") {

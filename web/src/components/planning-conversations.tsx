@@ -145,10 +145,15 @@ function Conversation({ buildId, session, enabled, title }: { buildId: string; s
   const selected = entries.find(entry => entry.id === choice) || normal.find(entry => entry.outcome === "failed" || entry.outcome === "rejected") || normal[0] || entries[0];
   useEffect(() => { if (!choice && selected) setChoice(selected.id); }, [choice, selected]);
   const choose = (entry: AuditEntry) => { setChoice(entry.id); setTab("result"); };
-  const row = (entry: AuditEntry) => <li key={entry.id}><button className="audit-action" type="button" aria-pressed={selected?.id === entry.id} onClick={() => choose(entry)}>
-    <span className="audit-action-icon" aria-hidden="true"><EntryIcon entry={entry} /></span><span className="audit-action-copy"><strong>{auditTitle(entry, t)}</strong><span>{auditSubject(entry) || entry.name || t(`audit.kinds.${entry.kind}`)}</span></span>
-    <AuditOutcome entry={entry} terminal={session.status !== "running"} /><ChevronRight size={12} aria-hidden="true" />
-  </button></li>;
+  const row = (entry: AuditEntry) => {
+    const title = auditTitle(entry, t);
+    const subject = auditSubject(entry) || entry.name || t(`audit.kinds.${entry.kind}`);
+    return <li key={entry.id}><button className="audit-action" type="button" aria-pressed={selected?.id === entry.id} onClick={() => choose(entry)}>
+      <span className="audit-action-icon" aria-hidden="true"><EntryIcon entry={entry} /></span>
+      <span className="audit-action-copy"><strong className="record-line" title={title}>{title}</strong><span className="record-line" title={subject}>{subject}</span></span>
+      <AuditOutcome entry={entry} terminal={session.status !== "running"} /><ChevronRight size={12} aria-hidden="true" />
+    </button></li>;
+  };
   return <section className="audit-session" aria-label={title}>
     <header className="audit-session-header"><div><span className="audit-session-eyebrow">{t("audit.roundNavigation")}</span><h3>{title}</h3><div className="audit-model"><Sparkles size={14} aria-hidden="true" /><span>{session.model || "—"}</span></div></div><div className="audit-session-time"><span><Clock3 size={14} aria-hidden="true" /><time dateTime={session.started_at}>{date(session.started_at)}</time></span>{session.ended_at && <span>{t("audit.endedAt")} <time dateTime={session.ended_at}>{date(session.ended_at)}</time></span>}</div></header>
     {session.status === "interrupted" && <p className="audit-interrupted" role="status">{t("audit.interrupted")}</p>}

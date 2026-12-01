@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、真实控制面与活跃快照夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证版本弹窗、显式源码选择、交付链路、通知反馈和节点导航。
+ * [OUTPUT]: 验证项目接入、版本弹窗、显式源码选择、交付链路和节点导航。
  * [POS]: 需要可用后端的端到端浏览器入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -280,15 +280,16 @@ test("dialogs are keyboard accessible and mobile navigation works", async ({
   page,
 }, testInfo) => {
   await login(page);
-  await page.goto(tenantURL("/"));
+  await page.goto(tenantURL("/projects"));
   await expect(page.locator(".project-grid")).toBeVisible();
   const trigger = page.getByRole("button", { name: "接入项目" });
   await trigger.click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByRole("button", { name: "关闭对话框" })).toBeFocused();
-  await expect(page.locator('input[name="name"]')).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "接入 Git 项目", exact: true });
+  const repository = dialog.locator('input[name="repository_url"]');
+  await expect(repository).toBeVisible();
+  await dialog.getByRole("button", { name: "关闭对话框" }).focus();
   await page.keyboard.press("Tab");
-  await expect(page.locator('input[name="name"]')).toBeFocused();
+  await expect(repository).toBeFocused();
   await page.screenshot({
     path: testInfo.outputPath("project-dialog.png"),
     fullPage: true,
@@ -443,20 +444,17 @@ test("real repository references and the build wizard preserve model configurati
     signing_profiles: string[];
   };
   const projectName = `Browser native ${testInfo.project.name} ${Date.now()}`;
-  await page.goto(tenantURL("/"));
+  await page.goto(tenantURL("/projects"));
   await page.getByRole("button", { name: "接入项目" }).click();
-  await page.locator('input[name="name"]').fill(projectName);
-  await page
-    .locator('input[name="repository_url"]')
-    .fill(source.repository_url);
-  await chooseOption(page.locator('[role="combobox"][data-name="credential_id"]'), source.credential_id);
-  await page
-    .locator('input[name="signing_profiles"]')
-    .fill(source.signing_profiles.join(","));
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "保存", exact: true })
-    .click();
+  const projectDialog = page.getByRole("dialog", { name: "接入 Git 项目", exact: true });
+  const continueProject = projectDialog.getByRole("button", { name: "继续", exact: true });
+  await projectDialog.locator('input[name="repository_url"]').fill(source.repository_url);
+  await chooseOption(projectDialog.locator('[role="combobox"][data-name="credential_id"]'), source.credential_id);
+  await continueProject.click();
+  await projectDialog.locator('input[name="name"]').fill(projectName);
+  await projectDialog.locator('input[name="signing_profiles"]').fill(source.signing_profiles.join(","));
+  await continueProject.click();
+  await projectDialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page
     .locator(".project-card-title")

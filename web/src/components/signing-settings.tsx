@@ -1,7 +1,7 @@
 "use client";
 /**
  * [INPUT]: 依赖租户会话、签名公开 API、通知、统一表单、Modal 和 Select。
- * [OUTPUT]: 提供凭据导入、版本停用、方案与公证要求图标。
+ * [OUTPUT]: 提供凭据导入、签名与版本摘要行、公证要求图标。
  * [POS]: 新增和轮换凭据共用弹窗；项目预览首读显示骨架，刷新保留草稿。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -39,29 +39,27 @@ export function SigningSummary({ bindings }: { bindings: SigningBinding[] }) {
   return (
     <ul className="space-y-3">
       {bindings.map((binding) => (
-        <li key={binding.platform}>
-          <strong>
-            {binding.platform} · {binding.profile}
-          </strong>
-          <p className="text-sm text-muted-foreground">
-            {binding.metadata.identity} ·{" "}
-            {new Date(binding.metadata.not_after * 1000).toLocaleDateString(
-              locale,
-            )}
-          </p>
-          <p className="break-all font-mono text-xs">
-            {t("signing.version")}: {binding.version_id}
-          </p>
-          <p className="break-all font-mono text-xs">
-            SHA-256: {binding.metadata.fingerprint_sha256}
-          </p>
+        <li key={binding.platform} className="settings-signing-row settings-signing-summary">
+          <div className="min-w-0 flex-1">
+            <strong className="block truncate" title={`${binding.platform} · ${binding.profile}`}>
+              {binding.platform} · {binding.profile}
+            </strong>
+            <p className="truncate text-sm text-muted-foreground" title={binding.metadata.identity}>
+              {binding.metadata.identity} ·{" "}
+              {new Date(binding.metadata.not_after * 1000).toLocaleDateString(locale)}
+            </p>
+            <p className="truncate font-mono text-xs" title={binding.version_id}>
+              {t("signing.version")}: {binding.version_id}
+            </p>
+            <p className="truncate font-mono text-xs" title={binding.metadata.fingerprint_sha256}>
+              SHA-256: {binding.metadata.fingerprint_sha256}
+            </p>
+          </div>
           {binding.notarize && (
             <Status value="notary_required" label={t("signing.notarizeRequired")} small />
           )}
           {binding.available === false && (
-            <p role="status" className="text-sm text-destructive">
-              {t("signing.unavailable")}
-            </p>
+            <Status value="degraded" label={t("signing.unavailable")} small />
           )}
         </li>
       ))}
@@ -312,9 +310,9 @@ export function SigningSettings({ readOnly }: { readOnly: boolean }) {
           !credentials.error && <Loading />
         ) : (
           credentials.data.credentials.map((credential) => (
-            <div className="border-b py-4" key={credential.id}>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <strong>
+            <div className="border-b pb-2" key={credential.id}>
+              <div className="settings-signing-row">
+                <strong className="truncate" title={`${credential.name} · ${credential.platform}`}>
                   {credential.name} · {credential.platform}
                 </strong>
                 <Button
@@ -332,17 +330,17 @@ export function SigningSettings({ readOnly }: { readOnly: boolean }) {
                 </Button>
               </div>
               {credential.versions.map((version, index) => (
-                <div className="mt-3 space-y-1" key={version.id}>
-                  <p className="text-sm">
-                    {index === 0 ? t("signing.latest") : t("signing.version")} ·{" "}
-                    {version.metadata.identity} · {t("signing.expires")}{" "}
-                    {new Date(
-                      version.metadata.not_after * 1000,
-                    ).toLocaleDateString(locale)}
-                  </p>
-                  <p className="break-all font-mono text-xs">
-                    {version.id} · {version.metadata.fingerprint_sha256}
-                  </p>
+                <div className="settings-signing-row" key={version.id}>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm" title={version.metadata.identity}>
+                      {index === 0 ? t("signing.latest") : t("signing.version")} ·{" "}
+                      {version.metadata.identity} · {t("signing.expires")}{" "}
+                      {new Date(version.metadata.not_after * 1000).toLocaleDateString(locale)}
+                    </p>
+                    <p className="truncate font-mono text-xs" title={`${version.id} · ${version.metadata.fingerprint_sha256}`}>
+                      {version.id} · {version.metadata.fingerprint_sha256}
+                    </p>
+                  </div>
                   <Button
                     size="sm"
                     variant="ghost"
@@ -410,11 +408,11 @@ export function SigningSettings({ readOnly }: { readOnly: boolean }) {
         </fieldset>}
         {!profiles.data ? !profiles.error && <Loading variant="list" /> : profiles.data.map((profile) => (
           <div
-            className="flex flex-wrap items-center justify-between gap-3 border-b py-3"
+            className="settings-signing-row border-b"
             key={profile.profile}
           >
-            <span className="flex flex-wrap items-center gap-2">
-              <span>{profile.profile} · {profile.platform}</span>
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="truncate" title={`${profile.profile} · ${profile.platform}`}>{profile.profile} · {profile.platform}</span>
               {profile.notarize && <Status value="notary_required" label={t("signing.notarizeRequired")} small />}
             </span>
             <Button

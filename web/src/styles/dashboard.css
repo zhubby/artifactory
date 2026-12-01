@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Prism 主题、概览语义结构和 Recharts 图形类名。
- * [OUTPUT]: 提供珠光指标、圆角渐变图表、活动与响应式布局。
+ * [OUTPUT]: 提供珠光指标、圆角渐变图表与等高活动行。
  * [POS]: Standard 内容层不读取背景；沿用真实筛选、状态与操作控件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -65,13 +65,13 @@
 .dashboard-section-heading > a { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted-foreground); background: var(--card); font-size: 12px; }
 .dashboard-section-heading > a:hover { color: var(--primary); border-color: var(--primary); }
 .dashboard-activity-list { padding: 0; margin: 0; list-style: none; border-top: 1px solid var(--border); }
-.dashboard-activity-list > li { display: flex; align-items: center; gap: 16px; min-width: 0; padding: 18px 0; border-bottom: 1px solid var(--border); }
-.dashboard-activity-list > li:last-child { border-bottom: 0; }
+.dashboard-activity-list > li { display: flex; align-items: center; gap: 16px; min-width: 0; block-size: 84px; border-bottom: 1px solid var(--border); }
+.dashboard-activity-list > li:last-child { border-color: transparent; }
 .dashboard-activity-icon { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border: 1px solid color-mix(in srgb, var(--primary) 12%, transparent); border-radius: 14px; color: var(--primary); background: var(--primary-soft); }
 .dashboard-activity-identity { flex: 1; min-width: 0; }
 .dashboard-activity-identity > a:first-child { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 28px; font-size: 14px; font-weight: 550; overflow-wrap: anywhere; }
 .dashboard-activity-identity > a:first-child svg { flex-shrink: 0; color: var(--muted-foreground); }
-.dashboard-activity-identity > p, .dashboard-activity-build { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 5px; color: var(--muted-foreground); font-size: 11px; overflow-wrap: anywhere; }
+.dashboard-activity-identity > p, .dashboard-activity-build { display: flex; align-items: center; gap: 8px; margin-top: 5px; color: var(--muted-foreground); font-size: 11px; white-space: nowrap; }
 .dashboard-activity-identity a:hover { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 .dashboard-activity-list > li > .status { flex-shrink: 0; margin-left: 12px; }
 .dashboard-activity-list time { width: 126px; flex-shrink: 0; color: var(--muted-foreground); text-align: right; font-size: 11px; line-height: 1.8; }
@@ -113,10 +113,10 @@
   .dashboard-activity { padding: 22px 18px 8px; }
   .dashboard-section-heading { align-items: flex-start; gap: 12px; }
   .dashboard-section-heading > a { padding-inline: 10px; font-size: 11px; }
-  .dashboard-activity-list > li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 6px 10px; }
+  .dashboard-activity-list > li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-rows: 72px 20px; align-content: center; gap: 0 10px; block-size: 104px; }
   .dashboard-activity-icon { grid-row: span 2; width: 34px; height: 34px; border-radius: 12px; }
   .dashboard-activity-identity > a:first-child { font-size: 13px; }
-  .dashboard-activity-list > li > .status { align-self: start; margin: 5px 0 0; }
+  .dashboard-activity-list > li > .status { margin: 0; }
   .dashboard-activity-list time { grid-column: 2 / -1; width: auto; text-align: left; font-size: 10px; }
 }
 @media (prefers-contrast: more) {

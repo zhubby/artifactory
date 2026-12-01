@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设置 API、统一通知、表单及 UI 词条。
- * [OUTPUT]: 提供设置分区、令牌状态图标与完整审计身份。
+ * [OUTPUT]: 提供设置目录、令牌状态图标与完整审计身份弹窗。
  * [POS]: 在独立分区实例内编辑设置；首读失败提供重试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -41,6 +41,7 @@ export function Settings({
   const tab = section;
   const [adding, setAdding] = useState(false);
   const [secret, setSecret] = useState<string>();
+  const [identity, setIdentity] = useState<{ label: string; value: string }>();
   const [error, setError] = useState<Error>();
   const [tokenProjects, setTokenProjects] = useState<string[]>([]);
   useEffect(() => {
@@ -127,7 +128,7 @@ export function Settings({
                 }
               />
             ) : (
-              <div className="table-scroll" tabIndex={0} role="region"
+              <div className="table-scroll record-table settings-record-table" tabIndex={0} role="region"
                 aria-label={tabs.find((entry) => entry.id === tab)?.label || t("security.tokens")}>
                 <table>
                   <thead>
@@ -163,7 +164,7 @@ export function Settings({
                       ? (entries as Token[]).map((token) => (
                           <tr key={token.id}>
                             <td>
-                              {token.name}
+                              <span className="record-line" title={token.name}>{token.name}</span>
                               <div className="settings-record-caption">
                                 {t("common.projectCount", {
                                   count: token.project_ids.length,
@@ -171,13 +172,7 @@ export function Settings({
                               </div>
                             </td>
                             <td>
-                              <div className="settings-scope-list">
-                                {token.scopes.map((scope) => (
-                                  <span key={scope} className="tag">
-                                    {scope}
-                                  </span>
-                                ))}
-                              </div>
+                              <span className="record-line" title={token.scopes.join(", ")}>{token.scopes.join(", ")}</span>
                             </td>
                             <td className="font-mono text-xs text-muted-foreground">
                               {date(token.expires_at)}
@@ -215,7 +210,7 @@ export function Settings({
                       : tab === "credentials"
                         ? (entries as Credential[]).map((credential) => (
                             <tr key={credential.id}>
-                              <td className="font-medium">{credential.name}</td>
+                              <td className="font-medium" title={credential.name}>{credential.name}</td>
                               <td>
                                 <span className="tag">{credential.kind}</span>
                               </td>
@@ -232,14 +227,14 @@ export function Settings({
                               <td className="font-mono text-xs text-muted-foreground">
                                 {date(entry.created_at)}
                               </td>
-                              <td className="font-mono text-xs">
+                              <td className="font-mono text-xs" title={entry.action}>
                                 {entry.action}
                               </td>
                               <td className="font-mono text-xs text-muted-foreground">
-                                <details className="settings-identity-detail"><summary>{short(entry.actor)}</summary><code>{entry.actor}</code></details>
+                                <Button variant="ghost" size="sm" title={entry.actor} onClick={() => setIdentity({ label: t("common.actor"), value: entry.actor })}>{short(entry.actor)}</Button>
                               </td>
                               <td className="font-mono text-xs text-muted-foreground">
-                                <details className="settings-identity-detail"><summary>{short(entry.resource_id)}</summary><code>{entry.resource_id}</code></details>
+                                <Button variant="ghost" size="sm" title={entry.resource_id} onClick={() => setIdentity({ label: t("common.resource"), value: entry.resource_id })}>{short(entry.resource_id)}</Button>
                               </td>
                             </tr>
                           ))}
@@ -250,6 +245,10 @@ export function Settings({
           </section>
         }
       </div>
+      <Modal open={!!identity} onOpenChange={(open) => { if (!open) setIdentity(undefined); }}
+        title={identity?.label} description={t("security.audit")}>
+        <code className="block break-all select-all">{identity?.value}</code>
+      </Modal>
       <Modal
         open={adding}
         onOpenChange={setAdding}

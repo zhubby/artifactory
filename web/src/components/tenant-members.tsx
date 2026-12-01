@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 依赖成员与邀请 API、共享弹窗、表单、Select 和全局通知。
- * [OUTPUT]: 提供成员列表、带状态图标的邀请历史和创建弹窗。
+ * [OUTPUT]: 提供等高成员与邀请列表、角色操作和创建弹窗。
  * [POS]: 设置页呈现完整成员列表，邀请链接在创建弹窗内复制。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { UserMinus, UserRoundCog } from "lucide-react";
 import {
   CopyButton,
   Empty,
@@ -89,7 +90,7 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
                 key={member.id}
                 className="settings-member-row"
               >
-                <span className="settings-member-name">
+                <span className="settings-member-name" title={member.username}>
                   {member.username}
                 </span>
                 {member.role === "owner" ? (
@@ -116,16 +117,24 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
                     </Select>
                     <Button
                       variant="ghost"
+                      className="settings-member-action"
+                      aria-label={t("tenants.remove")}
+                      title={t("tenants.remove")}
                       onClick={() => setConfirm({ kind: "remove", member })}
                     >
-                      {t("tenants.remove")}
+                      <UserMinus aria-hidden="true" />
+                      <span>{t("tenants.remove")}</span>
                     </Button>
                     {user.tenant_role === "owner" && (
                       <Button
                         variant="secondary"
+                        className="settings-member-action"
+                        aria-label={t("tenants.transfer")}
+                        title={t("tenants.transfer")}
                         onClick={() => setConfirm({ kind: "transfer", member })}
                       >
-                        {t("tenants.transfer")}
+                        <UserRoundCog aria-hidden="true" />
+                        <span>{t("tenants.transfer")}</span>
                       </Button>
                     )}
                   </>
@@ -152,7 +161,7 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
               : Date.parse(invite.expires_at) <= Date.now() ? "expired" : "valid";
             return (
               <li key={invite.id} className="settings-member-row">
-                <span className="settings-member-name">
+                <span className="settings-member-name" title={`${t(`tenants.${invite.role}`)} · ${date(invite.expires_at)}`}>
                   {t(`tenants.${invite.role}`)} · {date(invite.expires_at)}
                 </span>
                 <Status value={status} label={t(status === "used" ? "tenants.used" : `status.${status}`)} small />
@@ -309,7 +318,7 @@ export function ProjectMembers({ project, readOnly = false }: { project: Project
               className="settings-member-row"
               key={member.user_id}
             >
-              <span className="settings-member-name">
+              <span className="settings-member-name" title={member.username}>
                 {member.username}
               </span>
               <span className="tag">{t(`security.${member.role}`)}</span>

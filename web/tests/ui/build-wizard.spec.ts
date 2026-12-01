@@ -170,29 +170,38 @@ test("Release list searches notes and sorts SemVer",async({page})=>{
   await fixtureAPI(page);
   await page.route("**/api/v1/releases?*",route=>route.fulfill({json:[{...release,id:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",version:"1.2.0-rc.10",notes:"older candidate"},{...release,id:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",version:"1.2.0",notes:"needle notes"},{...release,version:"1.2.0-rc.2"}]}));
   await page.goto(tenantURL(`/projects/${project.slug}/releases`));
-  await expect(page.locator("tbody tr td:first-child")).toHaveText(["1.2.0","1.2.0-rc.10","1.2.0-rc.2"]);
+  const versions = page.getByRole("region", { name: "版本", exact: true }).locator("tbody a");
+  await expect(versions).toHaveText(["1.2.0","1.2.0-rc.10","1.2.0-rc.2"]);
   await page.locator('.workspace-filter input').fill("needle");
-  await expect(page.locator("tbody tr td:first-child")).toHaveText(["1.2.0"]);
+  await expect(versions).toHaveText(["1.2.0"]);
 });
 
-test("Release notes expand with the keyboard and retain complete long content in the local table", async ({ page }, info) => {
+test("Release notes expand with the keyboard without resizing the version row", async ({ page }, info) => {
   await fixtureAPI(page);
   const notes = "Release summary\n" + "Delivery detail with full evidence. ".repeat(70) + "\nFinal retained note.";
   await page.route("**/api/v1/releases?*", route => route.fulfill({ json: [{ ...release, notes }] }));
   await page.goto(tenantURL(`/projects/${project.slug}/releases`));
   const table = page.getByRole("region", { name: "版本", exact: true });
   await expect(table).toHaveAttribute("tabindex", "0");
-  const disclosure = table.locator(".release-notes-disclosure");
-  await expect(disclosure).not.toHaveAttribute("open", "");
-  await disclosure.locator("summary").focus();
+  const row = table.locator("tbody tr:not(.record-detail)");
+  const disclosure = row.getByRole("button", { name: /展开完整摘要/ });
+  const detail = table.locator(".record-detail");
+  await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+  await expect(detail).toBeHidden();
+  const initialHeight = (await row.boundingBox())!.height;
+  await disclosure.focus();
   await page.keyboard.press("Enter");
-  await expect(disclosure).toHaveAttribute("open", "");
-  await expect(disclosure.locator(".release-notes-body")).toHaveText(notes);
+  const collapse = row.getByRole("button", { name: /收起摘要/ });
+  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  await expect(collapse).toBeFocused();
+  await expect(detail).toBeVisible();
+  await expect(detail.locator(".release-notes-body")).toHaveText(notes);
+  expect((await row.boundingBox())!.height).toBe(initialHeight);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.screenshot({ path: info.outputPath("release-notes-expanded.png"), fullPage: true });
-  await disclosure.locator("summary").focus();
   await page.keyboard.press("Enter");
-  await expect(disclosure).not.toHaveAttribute("open", "");
+  await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+  await expect(detail).toBeHidden();
 });
 
 for (const role of ["viewer","archived"] as const) test(`${role} contexts expose no release mutation`,async({page})=>{

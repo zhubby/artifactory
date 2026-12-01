@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证工作空间隔离、项目权限、成员管理与侧栏切换。
+ * [OUTPUT]: 验证工作空间隔离、项目授权、接入向导与成员管理。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -473,8 +473,11 @@ test("new projects wait for the tenant default pool before initializing grants",
   await page.goto(tenantURL("/projects"));
   await page.getByRole("button", { name: "接入项目", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.locator('input[name="name"]')).toHaveCount(0);
+  const repository = dialog.locator('input[name="repository_url"]');
+  await expect(repository).toHaveCount(0);
   release!();
+  await repository.fill(project.repository_url);
+  await dialog.getByRole("button", { name: "继续", exact: true }).click();
   await expect(
     dialog.getByRole("checkbox", { name: "default", exact: true }),
   ).toBeChecked();

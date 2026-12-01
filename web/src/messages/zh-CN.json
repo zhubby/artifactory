@@ -96,6 +96,7 @@
   },
   "common": {
     "save": "保存",
+    "none": "无",
     "cancel": "取消",
     "processing": "正在处理…",
     "operationFailed": "操作失败",
@@ -317,7 +318,15 @@
     "signing": "授权签名引用",
     "signingHint": "仅填写引用名称，逗号分隔。私钥保存在节点；还需在节点侧绑定相同引用。",
     "dialogTitle": "接入 Git 项目",
-    "dialogDetail": "授权仓库、节点池和签名引用。构建说明与执行计划均保存在平台。",
+    "dialogDetail": "填写仓库和项目配置，核对后接入当前工作空间。",
+    "connection": {
+      "steps": "项目接入步骤",
+      "repository": "仓库连接",
+      "configuration": "项目配置",
+      "review": "确认接入",
+      "advanced": "高级设置（可选）",
+      "invalidRepository": "请输入有效的 Git 仓库地址。请通过凭据选项授权访问。"
+    },
     "eyebrow": "项目空间",
     "poolCount": "{count} 个授权节点池",
     "signingCount": "{count} 个签名引用",

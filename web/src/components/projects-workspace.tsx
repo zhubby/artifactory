@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖工作空间授权项目快照、共享表单、下拉和反馈。
- * [OUTPUT]: 提供可搜索、排序、筛选和切换视图的项目目录。副标题保留完整悬停文本。
+ * [INPUT]: 依赖工作空间授权项目快照、项目接入向导和共享下拉。
+ * [OUTPUT]: 提供项目双视图与单行标题和副标题。列表对齐身份、构建状态和操作。
  * [POS]: Console 的工作空间入口；只展示真实快照，不为装饰追加请求。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,12 +13,10 @@ import { ProjectForm } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { DirectoryToolbar, type DirectoryView } from "@/components/ui/directory-toolbar";
-import { Modal } from "@/components/ui/dialog";
-import { Empty, ErrorBox, Loading, PageTitle, Status } from "@/components/common";
-import { useRemote } from "@/lib/api";
+import { Empty, Loading, PageTitle, Status } from "@/components/common";
 import { Link } from "@/lib/tenant";
 import { projectPath } from "@/lib/routes";
-import type { Credential, Pool, Project, TenantContext, User } from "@/lib/types";
+import type { Project, TenantContext, User } from "@/lib/types";
 
 export function ProjectsWorkspace({ context, user, projects, reload }: {
   context: TenantContext; user: User; projects?: Project[]; reload: () => Promise<void>;
@@ -29,8 +27,6 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
   const [sort, setSort] = useState("recent");
   const [view, setView] = useState<DirectoryView>("list");
   const [creating, setCreating] = useState(false);
-  const pools = useRemote<Pool[]>(creating ? "/pools" : null);
-  const credentials = useRemote<Credential[]>(creating ? "/credentials" : null);
   const canCreate = user.role === "admin" && context.tenant.status === "active";
   const needle = query.trim().toLowerCase();
   const filtered = projects?.filter(project =>
@@ -42,7 +38,7 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
     Date.parse(b.last_build!.created_at) - Date.parse(a.last_build!.created_at))[0];
   return <div className="prism-projects">
     <PageTitle eyebrow={context.tenant.name} title={t("navigation.projects")} description={t("prismProjects.description")}>
-      {canCreate && <Button onClick={() => setCreating(true)}><Plus aria-hidden="true" />{t("projects.add")}</Button>}
+      {canCreate && <Button aria-haspopup="dialog" onClick={() => setCreating(true)}><Plus aria-hidden="true" />{t("projects.add")}</Button>}
     </PageTitle>
     <div className="prism-project-summary">
       <span><strong>{projects ? number(projects.length) : "—"}</strong>{t("prismProjects.projectCount")}</span>
@@ -51,7 +47,7 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
     </div>
     {recent && <section className="prism-project-feature panel" aria-label={t("prismProjects.latestActivity")}>
       <div className="prism-project-feature-copy"><p className="eyebrow">{t("prismProjects.latestActivity")}</p>
-        <h2><Link href={projectPath(recent.slug)}>{recent.name}</Link></h2>
+        <h2 className="truncate"><Link href={projectPath(recent.slug)} title={recent.name}>{recent.name}</Link></h2>
         <p className="prism-feature-repo" title={recent.repository_url}>
           <GitBranch size={16} aria-hidden="true" /><span>{recent.repository_url}</span>
         </p>
@@ -71,19 +67,17 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
       <div className={`project-grid prism-project-grid ${view === "list" ? "is-list" : ""}`}>{filtered.map(project => <article className="project-card prism-project-card" key={project.id}>
         <div className="project-card-identity">
           <span className="project-glyph"><FolderGit2 size={24} aria-hidden="true" /></span>
-          <div className="min-w-0">
+          <div className="project-card-copy">
             <span className="prism-project-slug" title={project.slug}>{project.slug}</span>
-            <h2><Link className="project-card-title" href={projectPath(project.slug)}>{project.name}<ArrowUpRight aria-hidden="true" /></Link></h2>
+            <h2><Link className="project-card-title" href={projectPath(project.slug)} title={project.name}><span className="truncate">{project.name}</span><ArrowUpRight aria-hidden="true" /></Link></h2>
+            <p className="project-card-repository" title={project.repository_url}><GitBranch size={15} aria-hidden="true" /><span>{project.repository_url}</span></p>
           </div>
         </div>
-        <p className="project-card-repository" title={project.repository_url}><GitBranch size={15} aria-hidden="true" /><span>{project.repository_url}</span></p>
-        <div className="project-card-latest"><Status value={project.last_build?.status || project.status} /><span>{project.last_build ? `#${project.last_build.number} · ${date(project.last_build.created_at)}` : t("projects.noBuilds")}</span></div>
+        <div className="project-card-latest"><Status value={project.last_build?.status || project.status} /><span className="truncate">{project.last_build ? `#${project.last_build.number} · ${date(project.last_build.created_at)}` : t("projects.noBuilds")}</span></div>
         <footer><span className="project-card-count"><span>{t("prismProjects.buildCount")}</span><strong>{number(project.build_count)}</strong></span>
           <div>{project.effective_role === "admin" && <Link href={projectPath(project.slug) + "/settings"} className="prism-project-settings" aria-label={t("projects.settingsNamed", { name: project.name })}><Settings2 size={18} aria-hidden="true" /></Link>}<Link href={projectPath(project.slug)} className="prism-project-enter" aria-label={t("prismProjects.enter", { name: project.name })}><ArrowRight size={19} aria-hidden="true" /></Link></div></footer>
       </article>)}</div>}
     <div className="prism-project-foot"><span><ShieldCheck size={16} aria-hidden="true" />{t("prismProjects.permission")}</span><Link href="/tenants">{t("workspace.switchTenant")}<ArrowRight size={16} aria-hidden="true" /></Link></div>
-    <Modal open={creating} onOpenChange={setCreating} title={t("projects.dialogTitle")} description={t("projects.dialogDetail")}><ErrorBox message={pools.error || credentials.error} />
-      {!pools.data || !credentials.data ? pools.error || credentials.error ? <Button variant="secondary" onClick={() => { void pools.reload(); void credentials.reload(); }}>{t("common.retry")}</Button> : <Loading variant="form" /> : <ProjectForm pools={pools.data} credentials={credentials.data} done={() => { setCreating(false); void reload(); }} />}
-    </Modal>
+    {creating && <ProjectForm onCancel={() => setCreating(false)} done={() => { setCreating(false); void reload(); }} />}
   </div>;
 }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖语义主题变量、系统辅助偏好与工作空间大厅结构。
- * [OUTPUT]: 提供 Prism 大厅、珠光目录和液态玻璃交付雕塑。
+ * [OUTPUT]: 提供 Prism 大厅、单行工作空间名称和地址与交付雕塑。
  * [POS]: 只约束 prism-hall；顶栏浮层位于大厅内容和装饰上方。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -411,29 +411,29 @@
   font-weight: 610;
   line-height: 1.5;
   letter-spacing: -.7px;
-  overflow-wrap: anywhere;
 }
+.prism-hall .ph-workspace-name { display: block; }
+.prism-hall .ph-workspace-name span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prism-hall .ph-space-address {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
   margin-top: 10px;
   color: var(--muted-foreground);
 }
-.prism-hall .ph-space-address > svg { flex-shrink: 0; margin-top: 3px; }
-.prism-hall .ph-space-address code { min-width: 0; font: 12px/1.8 var(--font-mono); overflow-wrap: anywhere; }
+.prism-hall .ph-space-address > svg { flex-shrink: 0; }
+.prism-hall .ph-space-address code { min-width: 0; font: 12px/1.8 var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prism-hall .ph-card-footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
   gap: 12px;
   margin-top: 26px;
   padding-top: 15px;
   border-top: 1px solid var(--ph-line);
 }
 .prism-hall .ph-card-footer > .status { flex-shrink: 0; font-size: 11px; }
-.prism-hall .ph-card-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.prism-hall .ph-card-actions { display: flex; align-items: center; gap: 8px; min-width: 0; margin-left: auto; }
 .prism-hall .ph-space-settings,
 .prism-hall .ph-enter-space { display: inline-flex; justify-content: center; align-items: center; min-height: 44px; border-radius: 999px; }
 .prism-hall .ph-space-settings { width: 44px; color: var(--muted-foreground); }
@@ -445,6 +445,7 @@
   background: var(--ph-blue-soft);
   font-size: 12px;
   font-weight: 550;
+  white-space: nowrap;
   transition: background 200ms ease, transform 220ms var(--ph-ease);
 }
 .prism-hall .ph-enter-space > svg { transition: transform 220ms var(--ph-ease); }
@@ -513,7 +514,6 @@
   .prism-hall .ph-search { width: 100%; }
   .prism-hall .ph-search input { font-size: 16px; }
   .prism-hall .ph-workspace-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-  .prism-hall .ph-card-footer { flex-wrap: nowrap; }
 }
 @media (max-width: 480px) {
   .tenant-hall.prism-hall { padding-inline: 20px; }

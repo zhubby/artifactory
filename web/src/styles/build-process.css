@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖中性主题和过程组件的语义类名。
- * [OUTPUT]: 提供源码子步骤、窄屏有界耗时和响应式事件时间线。
+ * [OUTPUT]: 提供源码子步骤、窄屏耗时和固定高度的事件摘要。
  * [POS]: 构建过程专属样式；轮询不触发布局动画。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -48,13 +48,12 @@
 .build-process-event-dot.event-failed,.build-process-event-dot.event-lost { border-color: var(--destructive); background: var(--destructive); }
 .build-process-event-dot.event-succeeded { border-color: var(--success); background: var(--success); }
 .build-process-events details { flex: 1; min-width: 0; border-bottom: 1px solid var(--border); }
-.build-process-events summary { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 54px; padding: 10px 0; list-style: none; }
+.build-process-events summary { display: flex; align-items: center; gap: 12px; min-width: 0; block-size: 68px; list-style: none; }
 .build-process-events summary::-webkit-details-marker { display: none; }
 .build-process-events summary > div { flex: 1; min-width: 0; }
 .build-process-event-action { font-size: 12px; font-weight: 500; }
 .build-process-event-target { margin-left: 10px; font: 11px/1.8 var(--font-mono); }
 .build-process-event-actor { display: block; margin-top: 3px; color: var(--muted-foreground); font-size: 10px; }
-.build-process-events summary > div > span { overflow-wrap: anywhere; }
 .build-process-events time { flex-shrink: 0; color: var(--muted-foreground); font-size: 10px; font-variant-numeric: tabular-nums; }
 .build-process-events summary > svg { flex-shrink: 0; color: var(--muted-foreground); transition: transform .15s; }
 .build-process-events details[open] > summary > svg { transform: rotate(90deg); }
@@ -82,8 +81,7 @@
   .build-process-detail-links { gap: 8px 20px; margin-bottom: 20px; }
   .build-process-detail-links > button { min-height: 44px; }
   .build-process-events > li { gap: 12px; }
-  .build-process-events summary { flex-wrap: wrap; gap: 4px 10px; padding: 12px 0; }
-  .build-process-events summary > div { flex-basis: calc(100% - 75px); }
-  .build-process-events time { order: 4; width: 100%; }
+  .build-process-events summary { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: 40px 16px; align-content: center; gap: 2px 8px; block-size: 76px; }
+  .build-process-events time { grid-area: 2 / 1 / 3 / -1; }
   .build-process-events dl > div { grid-template-columns: 88px minmax(0,1fr); }
 }

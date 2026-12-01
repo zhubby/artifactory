@@ -108,7 +108,7 @@ export function CommandPalette({ projects, project, user, onCreateRelease, tenan
           ref={element => { optionRefs.current[index] = element; }} id={id + "-option-" + index}
           aria-selected={selected === index} key={item.group + (item.path ?? item.label)} onMouseMove={() => setActive(index)}
           onClick={() => navigate(index)}>
-          <span className="min-w-0 break-words">{item.label}</span><small>{item.group}</small>
+          <span className="record-line" title={item.label}>{item.label}</span><small title={item.group}>{item.group}</small>
         </button>)}
         {!items.length && <p className="py-8 text-center text-sm text-muted-foreground">{t("workspace.noResults")}</p>}
       </div>

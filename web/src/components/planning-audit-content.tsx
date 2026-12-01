@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖审计阅读投影、已保存文本、剪贴板与统一通知。
- * [OUTPUT]: 呈现审计正文、动作结果图标与原始记录复制。
+ * [OUTPUT]: 呈现审计正文、文件路径表、动作结果与原始记录复制。
  * [POS]: 审计详情阅读层；不执行 HTML，不请求或改写源码。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -67,9 +67,10 @@ export function AuditValue({ value, depth = 0 }: { value: unknown; depth?: numbe
     const markdown = /\.(?:md|markdown)$/i.test(object.path);
     return <div className="audit-file"><div className="audit-file-bar"><code>{object.path}</code>{typeof object.offset === "number" && <span>{t("audit.lineFrom", { line: object.offset + 1 })}</span>}</div><AuditDocument text={object.content} code={!markdown} offset={typeof object.offset === "number" ? object.offset : 0} />{object.truncated === true && <p className="audit-muted">{t("audit.sourceTruncated")}</p>}</div>;
   }
-  if (Array.isArray(object.files)) return <><div className="audit-table-wrap"><table><caption>{t("audit.fileList")}</caption><thead><tr><th>{t("audit.fields.path")}</th><th>{t("audit.size")}</th></tr></thead><tbody>{object.files.slice(0, 200).map((file, index) => {
+  if (Array.isArray(object.files)) return <><div className="audit-table-wrap record-table" tabIndex={0} role="region" aria-label={t("audit.fileList")}><table><caption>{t("audit.fileList")}</caption><thead><tr><th>{t("audit.fields.path")}</th><th>{t("audit.size")}</th></tr></thead><tbody>{object.files.slice(0, 200).map((file, index) => {
     const row = auditObject(file);
-    return <tr key={index}><td><code>{String(row?.path ?? "")}</code></td><td>{typeof row?.size === "number" ? bytes(row.size) : "—"}</td></tr>;
+    const path = String(row?.path ?? "");
+    return <tr key={index}><td title={path}><code>{path}</code></td><td>{typeof row?.size === "number" ? bytes(row.size) : "—"}</td></tr>;
   })}</tbody></table></div>{object.files.length > 200 && <p className="audit-muted">{t("audit.largeValue")}</p>}{object.next_offset != null && <p className="audit-muted">{t("audit.sourceTruncated")}</p>}</>;
   if (Array.isArray(object.matches)) return <><ul className="audit-search-results">{object.matches.slice(0, 200).map((match, index) => {
     const row = auditObject(match);

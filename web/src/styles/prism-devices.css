@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Prism 语义材质、设备快照和终端工具区结构。
- * [OUTPUT]: 提供节点与节点池双视图、紧凑任务槽位和终端工具层。
+ * [OUTPUT]: 提供节点与节点池双视图、固定且居中的列表行与终端工具层。
  * [POS]: 设备功能的展示层；不覆盖 xterm 背景、画布尺寸或滚动。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -14,12 +14,12 @@
 .prism-devices-workspace .node-card:last-child { border-bottom: 1px solid var(--border); }
 .prism-devices-workspace .node-card:hover { background: linear-gradient(150deg,var(--pearl-top),var(--card) 48%); }
 .prism-devices-workspace .node-card:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; box-shadow: var(--content-shadow); }
-.prism-devices-workspace .node-identity { grid-column: 1; grid-row: 1; align-items: flex-start; gap: 12px; }
+.prism-devices-workspace .node-identity { grid-column: 1; grid-row: 1; align-items: center; gap: 12px; }
 .prism-devices-workspace .node-icon { width: 48px; height: 48px; border: 1px solid color-mix(in srgb,var(--primary) 13%,var(--border)); border-radius: 16px; background: var(--primary-soft); color: var(--primary); }
 .prism-devices-workspace [data-node-platform=linux] .node-icon { background: color-mix(in srgb,var(--success) 7%,var(--card)); color: var(--success); }
 .prism-devices-workspace .node-card h2 { font-size: 17px; line-height: 1.5; font-weight: 600; letter-spacing: -.3px; }
 .prism-devices-workspace .node-identity-line { font-size: 12px; line-height: 1.75; }
-.prism-devices-workspace .node-status { grid-column: 2; grid-row: 1; align-self: start; padding-top: 3px; }
+.prism-devices-workspace .node-status { display: grid; place-items: center; grid-column: 2; grid-row: 1; align-self: center; }
 .prism-devices-workspace .node-pool { display: flex; grid-column: 1/-1; grid-row: 2; gap: 8px; min-height: 28px; font-size: 12px; }
 .prism-devices-workspace .node-pool > svg { color: var(--primary); }
 .prism-devices-workspace .node-capacity { grid-column: 1/-1; grid-row: 3; align-self: end; padding-top: 2px; }
@@ -37,15 +37,16 @@
 }
 .prism-devices-workspace .node-grid.is-list .node-card {
   grid-template-columns: minmax(0,1.5fr) minmax(100px,1fr) minmax(105px,132px) auto auto;
-  grid-template-rows: auto;
+  grid-template-rows: minmax(0,1fr);
+  block-size: 84px;
   align-items: center;
-  gap: 12px 16px;
+  gap: 16px;
   padding: 14px 18px;
 }
 .prism-devices-workspace .node-grid.is-list .node-card > * { grid-column: auto; grid-row: 1; align-self: center; }
 .prism-devices-workspace .node-grid.is-list .node-pool { grid-column: 2; }
 .prism-devices-workspace .node-grid.is-list .node-capacity { grid-column: 3; }
-.prism-devices-workspace .node-grid.is-list .node-status { grid-column: 4; padding: 0; }
+.prism-devices-workspace .node-grid.is-list .node-status { grid-column: 4; }
 .prism-devices-workspace .node-grid.is-list .node-card > button {
   grid-column: 5;
   inline-size: 44px;
@@ -56,11 +57,18 @@
   border-radius: var(--radius-control);
 }
 @media (max-width: 767px) {
-  .prism-devices-workspace .node-grid.is-list .node-card { grid-template-columns: minmax(0,1fr) auto; }
-  .prism-devices-workspace .node-grid.is-list .node-status { grid-area: 1 / 2; }
+  .prism-devices-workspace .node-grid.is-list .node-card {
+    grid-template-columns: minmax(0,1fr) minmax(96px,132px) 44px;
+    grid-template-rows: 52px 44px;
+    block-size: 130px;
+    gap: 8px;
+    padding: 12px 14px;
+  }
+  .prism-devices-workspace .node-grid.is-list .node-identity { grid-column: 1 / 3; }
+  .prism-devices-workspace .node-grid.is-list .node-status { grid-area: 1 / 3; }
   .prism-devices-workspace .node-grid.is-list .node-pool { grid-area: 2 / 1; }
-  .prism-devices-workspace .node-grid.is-list .node-capacity { grid-area: 3 / 1; max-width: 132px; }
-  .prism-devices-workspace .node-grid.is-list .node-card > button { grid-area: 3 / 2; }
+  .prism-devices-workspace .node-grid.is-list .node-capacity { grid-area: 2 / 2; }
+  .prism-devices-workspace .node-grid.is-list .node-card > button { grid-area: 2 / 3; }
 }
 
 /* --- 节点池计数来自服务端，未知与零值分别呈现 --- */
@@ -73,23 +81,44 @@
 .node-pool-metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; margin-top: 26px; padding: 20px 0; border-top: 1px solid var(--border); }
 .node-pool-metrics > div { min-width: 0; }
 .node-pool-metrics dt { display: flex; align-items: center; gap: 7px; color: var(--muted-foreground); font-size: 12px; }
-.node-pool-metrics dd { margin: 10px 0 0; color: var(--foreground); font-size: 30px; font-weight: 550; line-height: 1.2; letter-spacing: -1px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.node-pool-metrics dt svg { flex-shrink: 0; }
+.node-pool-metrics dd { margin: 10px 0 0; color: var(--foreground); font-size: 30px; font-weight: 550; line-height: 1.2; letter-spacing: -1px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node-pool-metrics > div:last-child[data-known=true] dd { color: var(--success); }
 .node-pool-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 20px; border-top: 1px solid var(--border); }
 .node-pool-actions [data-slot=button] { min-height: 44px; }
 .node-pool-actions > a:first-child { margin-right: auto; }
 .node-pool-grid.is-list { grid-template-columns: minmax(0,1fr); gap: 12px; }
-.node-pool-grid.is-list .node-pool-card { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: center; gap: 12px 20px; padding-block: 16px; }
+.node-pool-grid.is-list .node-pool-card {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(160px,.7fr) auto;
+  grid-template-rows: minmax(0,1fr);
+  align-items: center;
+  block-size: 84px;
+  gap: 16px;
+  padding: 12px 18px;
+}
 .node-pool-grid.is-list .node-pool-metrics { margin: 0; padding: 0; border: 0; }
 .node-pool-grid.is-list .node-pool-metrics dd { margin-top: 4px; font-size: 22px; }
-.node-pool-grid.is-list :is(.node-section-note,.node-pool-actions) { grid-column: 1/-1; }
-.node-pool-grid.is-list .node-pool-actions { padding-top: 10px; }
-@media (min-width: 1340px) {
-  .node-pool-grid.is-list .node-pool-card { grid-template-columns: minmax(0,1fr) minmax(200px,.7fr) auto; }
-  .node-pool-grid.is-list .node-pool-actions { grid-column: 3; grid-row: 1; margin: 0; padding: 0; border: 0; }
+.node-pool-grid.is-list .node-pool-actions { flex-wrap: nowrap; margin: 0; padding: 0; border: 0; }
+.node-pool-grid.is-list .node-pool-actions > a:first-child { margin-right: 0; }
+@media (max-width: 1199px) {
+  .node-pool-grid.is-list .node-pool-card {
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    grid-template-rows: 52px 44px;
+    block-size: 138px;
+  }
+  .node-pool-grid.is-list .node-pool-actions { grid-column: 1/-1; justify-content: flex-end; }
 }
 @media (max-width: 639px) {
-  .node-pool-grid.is-list .node-pool-card { grid-template-columns: minmax(0,1fr); }
+  .node-pool-grid.is-list .node-pool-card {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: 52px 48px 44px;
+    block-size: 186px;
+    gap: 8px;
+    padding-inline: 14px;
+  }
+  .node-pool-grid.is-list .node-pool-actions { justify-content: space-between; gap: 4px; }
+  .node-pool-grid.is-list .node-pool-actions [data-slot=button] { padding-inline: 8px; }
 }
 
 /* --- 运维保留真实权限，终端只调整外围工具层 --- */

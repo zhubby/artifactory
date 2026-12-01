@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户下载 API、全局通知和带验签证据的制品类型。
- * [OUTPUT]: 提供内容标题、页面动作、具名状态图标、骨架和可键盘滚动的制品验签表。
+ * [OUTPUT]: 提供内容标题、骨架、具名状态图标和固定行高的制品验签表。
  * [POS]: 业务页面复用的展示与反馈边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -184,7 +184,7 @@ export function ArtifactTable({ artifacts }: { artifacts: Artifact[] }) {
   return (
     <div>
       <ErrorBox message={error} />
-      <div className="table-scroll delivery-artifact-table" tabIndex={0} role="region" aria-label={t("artifacts.files")}>
+      <div className="table-scroll record-table delivery-artifact-table" tabIndex={0} role="region" aria-label={t("artifacts.files")}>
         <table>
           <thead>
             <tr>
@@ -198,12 +198,11 @@ export function ArtifactTable({ artifacts }: { artifacts: Artifact[] }) {
           <tbody>
             {artifacts.map((artifact) => {
               const filename = (artifact.delivery_filename || artifact.path).split(/[\\/]/).pop() || "—";
+              const target = artifact.target + (artifact.release_version ? ` · ${artifact.release_version}` : "");
               return <tr key={artifact.id}>
                 <td>
-                  <div className="font-medium break-all">{filename}</div>
-                  <div className="mt-1 font-mono text-xs text-muted-foreground">
-                    {artifact.target}{artifact.release_version ? ` · ${artifact.release_version}` : ""}
-                  </div>
+                  <div className="record-line font-medium" title={filename}>{filename}</div>
+                  <div className="record-line mt-1 font-mono text-xs text-muted-foreground" title={target}>{target}</div>
                 </td>
                 <td className="font-mono text-xs">{bytes(artifact.size)}</td>
                 <td>
@@ -216,22 +215,19 @@ export function ArtifactTable({ artifacts }: { artifacts: Artifact[] }) {
                 </td>
                 <td>
                   {artifact.signing ? (
-                    <div className="space-y-1 text-xs">
-                      <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 text-xs">
                         <Status small value="verified" label={t("signing.verified")} />
                         <Status
                           small
                           value={artifact.signing.notarized ? "notarized" : "not_requested"}
                           label={t(artifact.signing.notarized ? "signing.notarized" : "signing.notarizationNotRequired")}
                         />
+                      <div className="min-w-0">
+                        <p className="record-line" title={artifact.signing.profile}>{artifact.signing.profile}</p>
+                        <p className="record-line font-mono" title={artifact.signing.fingerprint_sha256}>
+                          {artifact.signing.fingerprint_sha256.slice(0, 16)}…
+                        </p>
                       </div>
-                      <p>{artifact.signing.profile}</p>
-                      <p
-                        className="break-all font-mono"
-                        title={artifact.signing.fingerprint_sha256}
-                      >
-                        {artifact.signing.fingerprint_sha256.slice(0, 16)}…
-                      </p>
                     </div>
                   ) : (
                     <Status small value="unverified" label={t("signing.noEvidence")} />

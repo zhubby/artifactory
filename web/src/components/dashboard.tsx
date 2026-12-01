@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖完整窗口统计 API、项目身份、共享下拉与租户路由。
- * [OUTPUT]: 提供两层概览的指标定义列表、趋势和近期构建活动。
+ * [OUTPUT]: 提供两层概览的指标、趋势与等高的近期构建活动。
  * [POS]: 只读取服务端聚合；图表延迟加载，页面标题和创建操作由工作区提供。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -91,16 +91,16 @@ function DashboardActivity({ data, project }: { data: DashboardData; project?: P
             <Link href={buildPath(build.project_slug, build.number, build.release_id)}>
               {t("buildDetail.title", { number: build.number })}<ArrowUpRight size={13} aria-hidden="true" />
             </Link>
-            <p className="font-mono">{build.release_version}</p>
+            <p className="font-mono"><span className="record-line" title={build.release_version || undefined}>{build.release_version}</span></p>
           </div>
           <Status small value={build.status} />
           <time dateTime={build.activity_at}>{date(build.activity_at)}</time>
         </li>) : data.recent_projects.map(item => <li key={item.id}>
           <span className="dashboard-activity-icon"><FolderGit2 size={17} aria-hidden="true" /></span>
           <div className="dashboard-activity-identity">
-            <Link href={projectPath(item.slug)}>{item.name}<ArrowUpRight size={13} aria-hidden="true" /></Link>
+            <Link href={projectPath(item.slug)}><span className="record-line" title={item.name}>{item.name}</span><ArrowUpRight size={13} aria-hidden="true" /></Link>
             <Link className="dashboard-activity-build" href={buildPath(item.slug, item.last_build.number, item.last_build.release_id)}>
-              #{item.last_build.number}<span className="font-mono">{item.last_build.release_version}</span>
+              #{item.last_build.number}<span className="record-line font-mono" title={item.last_build.release_version || undefined}>{item.last_build.release_version}</span>
             </Link>
           </div>
           <Status small value={item.last_build.status} />

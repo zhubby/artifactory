@@ -172,8 +172,8 @@ export function EmissarySettings({ user, readOnly }: { user: User; readOnly: boo
         </div>
         <div hidden={selected !== "history"}>
           <section className="panel"><SectionTitle title={t("ota.history")} />
-            {!updates.data ? !updates.error && <Loading variant="table" /> : !updates.data.length ? <Empty title={t("ota.noUpdates")} detail={t("ota.noUpdatesHint")} /> : <div className="table-scroll" role="region" tabIndex={0} aria-label={t("ota.history")}><table><thead><tr>{[t("common.name"),t("ota.target"),t("ota.phase"),t("common.time"),t("ota.reason"),""].map((s,i)=><th key={i}>{s}</th>)}</tr></thead><tbody>
-              {updates.data.map(u => <tr key={u.id}><td>{u.node_name}</td><td className="font-mono">{u.previous_version} → {u.version}</td><td><Status small value={u.status} label={t(`ota.stages.${u.status}`)} /></td><td className="text-xs">{date(u.updated_at)}</td><td className="max-w-sm break-words text-xs">{u.error || "—"}</td><td>{admin && <UpdateActions update={u} version={version.data} reload={reload} />}</td></tr>)}
+            {!updates.data ? !updates.error && <Loading variant="table" /> : !updates.data.length ? <Empty title={t("ota.noUpdates")} detail={t("ota.noUpdatesHint")} /> : <div className="table-scroll record-table ota-history-table" role="region" tabIndex={0} aria-label={t("ota.history")}><table><thead><tr>{[t("common.name"),t("ota.target"),t("ota.phase"),t("common.time"),t("ota.reason"),""].map((s,i)=><th key={i}>{s}</th>)}</tr></thead><tbody>
+              {updates.data.map(u => <tr key={u.id}><td title={u.node_name}>{u.node_name}</td><td className="font-mono" title={`${u.previous_version} → ${u.version}`}>{u.previous_version} → {u.version}</td><td><Status small value={u.status} label={t(`ota.stages.${u.status}`)} /></td><td className="text-xs">{date(u.updated_at)}</td><td className="text-xs" title={u.error || undefined}>{u.error || "—"}</td><td>{admin && <UpdateActions update={u} version={version.data} reload={reload} />}</td></tr>)}
             </tbody></table></div>}
           </section>
         </div>

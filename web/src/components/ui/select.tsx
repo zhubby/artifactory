@@ -73,7 +73,7 @@ function OptionEntries({ entries }: { entries: Entry[] }) {
     </SelectPrimitive.Group>
   ) : !entry.hidden && (
     <SelectPrimitive.Item className="select-option" key={entry.key} value={entry.key} textValue={entry.label} disabled={entry.disabled} data-value={entry.value}>
-      <SelectPrimitive.ItemText>{entry.label}</SelectPrimitive.ItemText>
+      <SelectPrimitive.ItemText title={entry.label}>{entry.label}</SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator className="select-option-indicator"><Check size={14} /></SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
   ));

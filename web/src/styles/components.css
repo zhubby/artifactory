@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 tokens.css 的语义变量。
- * [OUTPUT]: 提供内容标题、标题星标、筛选、表格滚动焦点与骨架样式。
+ * [OUTPUT]: 提供内容标题、筛选、固定表格行与单行文本截断。
  * [POS]: 业务组件共享的视觉基础。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -36,6 +36,20 @@ td { height: 52px; padding: 10px 16px; border-top: 1px solid var(--table-border)
 tr:hover td { background: var(--row-hover); }
 td:first-child { min-width: 160px; }
 td a:not([data-slot="button"]):hover { text-decoration: underline; text-underline-offset: 3px; }
+.record-table > table { table-layout: fixed; min-width: var(--record-table-width, 520px); }
+.record-table :is(th, td) { padding-inline: 14px; }
+.record-table th { overflow: hidden; text-overflow: ellipsis; }
+.record-table tbody > tr > td {
+  height: var(--record-row-height, 64px);
+  padding-block: 6px;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.record-table tbody > tr.record-detail > td { height: auto; padding-block: 12px; white-space: normal; }
+.record-line { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.record-table .record-link { display: flex; align-items: center; }
 .status {
   display: inline-grid;
   place-items: center;

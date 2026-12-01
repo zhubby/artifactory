@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户 Kubernetes ImageBuild、Pod 观测接口与状态图标。
- * [OUTPUT]: 提供命名空间资源列表、名称搜索与只读实例详情。
+ * [OUTPUT]: 提供等高资源摘要行、名称搜索与只读实例详情。
  * [POS]: 镜像构建器显示当前集群资源与对应 Pod。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -48,18 +48,18 @@ function Ready({ value }: { value: boolean | null }) {
 
 function BuilderRow({ item, onOpen }: { item: ImageBuilder; onOpen: () => void }) {
   const { t } = useUI();
-  return <li className="grid min-w-0 gap-4 px-4 py-5 sm:px-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  return <li className="grid h-44 min-w-0 content-center items-center gap-3 px-4 sm:h-32 sm:px-5 lg:h-20 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <div className="min-w-0">
-      <Button variant="ghost" onClick={onOpen} className="h-auto min-h-9 max-w-full justify-start px-0 text-left whitespace-normal hover:bg-transparent hover:text-primary">
-        <span className="wrap-anywhere font-mono">{item.name}</span>
-        <ArrowUpRight aria-hidden="true" />
+      <Button variant="ghost" onClick={onOpen} title={item.name} className="max-w-full justify-start px-0 text-left hover:bg-transparent hover:text-primary">
+        <span className="min-w-0 truncate font-mono">{item.name}</span>
+        <ArrowUpRight className="shrink-0" aria-hidden="true" />
       </Button>
-      <p className="text-xs text-muted-foreground">{t("imageBuilders.imageBuild")}</p>
+      <p className="truncate text-xs text-muted-foreground">{t("imageBuilders.imageBuild")}</p>
     </div>
-    <dl className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-4">
+    <dl className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-4 [&_dt]:truncate [&_dd]:flex [&_dd]:h-6 [&_dd]:items-center [&_dd>span]:min-w-0 [&_dd>span:not(.status)]:truncate [&_time]:truncate">
       <Fact label={t("imageBuilders.phase")}>{item.deletion_timestamp ? <Status small value="deleting" /> : <Phase value={item.phase} />}</Fact>
-      <Fact label={t("imageBuilders.pool")}>{item.pool || "—"}</Fact>
-      <Fact label={t("imageBuilders.platforms")}>{item.platforms.join(" · ") || "—"}</Fact>
+      <Fact label={t("imageBuilders.pool")}><span title={item.pool || undefined}>{item.pool || "—"}</span></Fact>
+      <Fact label={t("imageBuilders.platforms")}><span title={item.platforms.join(" · ")}>{item.platforms.join(" · ") || "—"}</span></Fact>
       <Fact label={t("common.createdAt")}><Timestamp value={item.created_at} /></Fact>
     </dl>
   </li>;

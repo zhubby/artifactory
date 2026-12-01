@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 依赖主题变量、四步构建弹窗和目标卡片类名。
  * [OUTPUT]: 提供固定导航、仓库读取反馈、平台禁选和确认摘要。
- * [POS]: 构建引导的响应式布局；滚动限定在共享弹窗正文。
+ * [POS]: 构建和项目接入向导的响应式布局，正文在弹窗内滚动。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .guide-navigation { padding: 0 24px; }
 .wizard-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 0 0 16px; border-bottom: 1px solid var(--border); list-style: none; }
+.project-connection-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .wizard-steps li { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 12px; }
 .wizard-steps li[aria-current="step"] { color: var(--foreground); font-weight: 500; }
 .wizard-step-dot { display: grid; place-items: center; flex-shrink: 0; width: 22px; height: 22px; border: 1px solid var(--border); border-radius: 50%; font-size: 10px; }
@@ -41,6 +42,7 @@
 .wizard-review > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--border); }
 .wizard-review dt { font-size: 12px; color: var(--muted-foreground); }
 .wizard-review dd { display: grid; grid-template-columns: minmax(0, 1fr) 36px; gap: 12px; min-width: 0; font-size: 13px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.project-connection-review dd { display: block; }
 .wizard-advanced { padding: 14px 0; border-block: 1px solid var(--border); }
 .wizard-advanced > summary { cursor: pointer; font-size: 12px; font-weight: 500; }
 @media (max-width: 639px) {

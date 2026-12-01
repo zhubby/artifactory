@@ -96,6 +96,7 @@
   },
   "common": {
     "save": "Save",
+    "none": "None",
     "cancel": "Cancel",
     "processing": "Processing…",
     "operationFailed": "The operation failed",
@@ -317,7 +318,15 @@
     "signing": "Authorized signing references",
     "signingHint": "Enter comma-separated reference names. Private keys stay on nodes, which must bind the same references.",
     "dialogTitle": "Connect a Git project",
-    "dialogDetail": "Authorize the repository, node pools and signing references. Instructions and execution plans stay on the platform.",
+    "dialogDetail": "Enter the repository and project settings, then review them to connect the project to this workspace.",
+    "connection": {
+      "steps": "Project connection steps",
+      "repository": "Repository",
+      "configuration": "Project settings",
+      "review": "Review",
+      "advanced": "Advanced settings (optional)",
+      "invalidRepository": "Enter a valid Git repository address. Select a credential to authorize access."
+    },
     "eyebrow": "Project spaces",
     "poolCount": "{count, plural, one {# authorized node pool} other {# authorized node pools}}",
     "signingCount": "{count, plural, one {# signing reference} other {# signing references}}",

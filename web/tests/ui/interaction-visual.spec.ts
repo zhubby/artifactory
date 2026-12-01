@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具。
- * [OUTPUT]: 验证切换器实底、键盘焦点轮廓、顶栏焦点顺序与窄屏布局。
+ * [OUTPUT]: 验证切换器、顶栏焦点、窄屏布局与接入项目向导的校验。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 import { fixtureAPI, project, tenantId, tenantSlug, tenantURL, openPreferences, openNavigation } from "./fixtures";
+import { chooseOption } from "./select-helpers";
 
 test("keyboard focus stays inside controls in both themes", async ({ page }, info) => {
   await fixtureAPI(page);
@@ -27,6 +28,18 @@ test("keyboard focus stays inside controls in both themes", async ({ page }, inf
     await page.screenshot({ path: info.outputPath(`sidebar-focus-${theme}.png`), animations: "disabled" });
 
     if (page.viewportSize()!.width < 1024) await page.keyboard.press("Escape");
+    const breadcrumb = page.locator(".workspace-breadcrumb");
+    const projectLink = breadcrumb.getByRole("link", { name: project.name, exact: true });
+    const linkBounds = await projectLink.boundingBox();
+    await breadcrumb.locator(".space-selector.tenant summary").focus();
+    await page.keyboard.press("Tab");
+    await expect(projectLink).toBeFocused();
+    await expect(projectLink).toHaveCSS("border-radius", "999px");
+    await expect(projectLink).toHaveCSS("outline", `${color} solid 1px`);
+    await expect(projectLink).toHaveCSS("outline-offset", "-1px");
+    expect(await projectLink.boundingBox()).toEqual(linkBounds);
+    await breadcrumb.screenshot({ path: info.outputPath(`breadcrumb-focus-${theme}.png`), animations: "disabled" });
+
     await openPreferences(page);
     const panel = page.getByRole("dialog", { name: "个人设置", exact: true });
     await page.keyboard.press("Tab");
@@ -35,7 +48,18 @@ test("keyboard focus stays inside controls in both themes", async ({ page }, inf
     await expect(close).toHaveCSS("outline-color", color);
     await expect(close).toHaveCSS("outline-offset", "-2px");
     await expect(close).toHaveCSS("box-shadow", "none");
+    await close.click();
+    await expect(panel).toBeHidden();
   }
+
+  await page.emulateMedia({ forcedColors: "active" });
+  const breadcrumb = page.locator(".workspace-breadcrumb");
+  await breadcrumb.locator(".space-selector.tenant summary").focus();
+  await page.keyboard.press("Tab");
+  const projectLink = breadcrumb.getByRole("link", { name: project.name, exact: true });
+  await expect(projectLink).toBeFocused();
+  await expect(projectLink).toHaveCSS("outline-width", "2px");
+  await expect(projectLink).toHaveCSS("outline-style", "solid");
 });
 
 test("both space menus cover underlying text in light and dark themes", async ({ page }, info) => {
@@ -236,6 +260,14 @@ test("320px settings topbars keep long scope names and navigation controls usabl
       && tenantBounds!.y + tenantBounds!.height > toggleBounds!.y;
     expect(overlap).toBe(false);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    if (path.startsWith("/projects/")) {
+      const projectLink = page.locator(".workspace-breadcrumb").getByRole("link", { name: longProject.name, exact: true });
+      await expect(projectLink).toHaveCSS("text-overflow", "ellipsis");
+      await expect(projectLink).toBeInViewport({ ratio: 1 });
+      const linkSize = await projectLink.evaluate(link => ({ height: link.getBoundingClientRect().height, truncated: link.scrollWidth > link.clientWidth }));
+      expect(linkSize.height).toBeGreaterThanOrEqual(44);
+      expect(linkSize.truncated).toBe(true);
+    }
     await summary.click();
     await expect(selector.getByRole("textbox", { name: "搜索工作空间", exact: true })).toBeFocused();
     await page.keyboard.press("Escape");
@@ -251,20 +283,42 @@ test("320px settings topbars keep long scope names and navigation controls usabl
 });
 
 for (const locale of ["zh-CN", "en"]) {
-  test(`${locale}: project names report the UTF-8 limit locally and retain an editable draft`, async ({ page }, info) => {
+  test(`${locale}: project connection validates each step and retains an editable draft`, async ({ page }, info) => {
     const events = await fixtureAPI(page);
+    const english = locale === "en";
     await page.context().addCookies([{
       name: "artifactory-locale", value: locale,
       url: String(info.project.use.baseURL),
     }]);
     await page.goto(tenantURL("/projects"));
-    await page.getByRole("button", { name: locale === "en" ? "Connect project" : "接入项目", exact: true }).click();
-    const dialog = page.getByRole("dialog");
+    const trigger = page.getByRole("button", { name: english ? "Connect project" : "接入项目", exact: true });
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: english ? "Connect a Git project" : "接入 Git 项目", exact: true });
+    const next = dialog.getByRole("button", { name: english ? "Continue" : "继续", exact: true });
+    const back = dialog.getByRole("button", { name: english ? "Back" : "上一步", exact: true });
+    const save = dialog.getByRole("button", { name: english ? "Save" : "保存", exact: true });
+    const repository = dialog.locator('input[name="repository_url"]');
+    const repositoryUrl = english ? "git@git.example.com:team/app.git" : "https://git.example.com/team/app.git";
+    const credential = dialog.locator('[role="combobox"][data-name="credential_id"]');
     const name = dialog.locator('input[name="name"]');
+    const context = dialog.locator('textarea[name="build_context"]');
+    await expect(repository).toBeVisible();
+    await expect(name).toBeHidden();
+    await expect(save).toBeHidden();
+    await expect(next).toBeDisabled();
+    await repository.fill("invalid-repository");
+    await next.click();
+    await expect(repository).toBeFocused();
+    await expect(name).toBeHidden();
+    await chooseOption(credential, "credential-main");
+    await repository.fill(repositoryUrl);
+    await next.click();
+    await expect(name).toBeVisible();
+    await expect(repository).toBeHidden();
+    await expect(next).toBeDisabled();
     await name.fill("项".repeat(34)); // 34 characters, 102 UTF-8 bytes.
-    await dialog.locator('input[name="repository_url"]').fill("https://git.example.com/team/app.git");
-    await dialog.getByRole("button", { name: locale === "en" ? "Save" : "保存", exact: true }).click();
-    await expect(page.locator('[data-notify][data-kind="error"]')).toContainText(locale === "en"
+    await next.click();
+    await expect(page.locator('[data-notify][data-kind="error"]')).toContainText(english
       ? "Project name is too long. Shorten it and try again."
       : "项目名称过长，请缩短后重试。");
     expect(events.writes).toEqual([]);
@@ -277,10 +331,33 @@ for (const locale of ["zh-CN", "en"]) {
       requests.push(body);
       return route.fulfill({ json: { ...project, name: body.name } });
     });
-    await name.fill("项".repeat(33) + "A"); // Exactly 100 UTF-8 bytes.
-    await dialog.getByRole("button", { name: locale === "en" ? "Save" : "保存", exact: true }).click();
+    const projectName = "项".repeat(33) + "A"; // Exactly 100 UTF-8 bytes.
+    await name.fill(projectName);
+    await expect(context).toBeHidden();
+    await dialog.getByText(english ? "Advanced settings (optional)" : "高级设置（可选）", { exact: true }).click();
+    await context.fill("Use Node.js 22 for builds.");
+    await next.click();
+    await expect(dialog.getByText(repositoryUrl, { exact: true })).toBeVisible();
+    await expect(dialog.getByText(projectName, { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Read-only deploy", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Use Node.js 22 for builds.", { exact: true })).toBeVisible();
+    expect(requests).toEqual([]);
+    await back.click();
+    await expect(name).toHaveValue(projectName);
+    await back.click();
+    await expect(repository).toHaveValue(repositoryUrl);
+    await next.click();
+    await next.click();
+    await save.click();
     await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
     expect(requests).toHaveLength(1);
-    expect(requests[0]).toMatchObject({ name: "项".repeat(33) + "A" });
+    expect(requests[0]).toMatchObject({
+      name: projectName,
+      repository_url: repositoryUrl,
+      credential_id: "credential-main",
+      node_access: { mode: "pools", ids: ["pool-main"] },
+      build_context: "Use Node.js 22 for builds.",
+    });
   });
 }

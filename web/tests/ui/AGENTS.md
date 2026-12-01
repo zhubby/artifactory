@@ -19,10 +19,10 @@ emissary-manual-update.spec.ts: 验证管理员确认发起、条件围栏、状
 errors.spec.ts: 验证本地化错误与构建要求超限时的草稿保留。
 dropdown-controls.spec.ts: 验证首读门控、明暗主题与普通表单弹层齐宽对齐、焦点、必填空值、迟到默认值、字段事件、重置及长列表边界。
 select-helpers.ts: 通过可见触发器和选项执行共享下拉选择。
-filter-layout.spec.ts: 验证目录筛选断点、交付表格行对齐、长名称与下拉焦点。
+filter-layout.spec.ts: 验证目录筛选断点、长文本下的交付表格行高与对齐、下拉焦点。
 fixtures.ts: 提供 Release、构建目标、节点池计数、镜像构建器、节点安装、设备平台与概览 HTTP 夹具。
 image-builders.spec.ts: 验证 ImageBuild 搜索、Pod 详情、错误恢复和窄屏宽度。
-interaction-visual.spec.ts: 验证菜单实底、明暗主题键盘焦点、顶栏焦点顺序和窄屏侧栏。
+interaction-visual.spec.ts: 验证菜单、面包屑焦点、窄屏布局及接入项目向导的校验与草稿。
 lifecycle-controls.spec.ts: 验证 HTTP 操作入口、幂等键、隐藏操作历史、范围恢复与终态停止轮询。
 loading-progress.spec.ts: 验证前台并发结束、失败释放、租户解析取消、轮询静默与未保存导航保护。
 loading-motion.spec.ts: 采样骨架与进度条动画帧，验证系统减少动态效果、快速请求防闪及 SSE 静默。
@@ -52,8 +52,8 @@ registration.spec.ts: 验证注册交互。
 signing.spec.ts: 验证新增签名弹窗导入与清空秘密、异步默认选择、不可用方案和验签状态。
 skeleton-loading.spec.ts: 验证节点首次读取骨架、失败退出加载和历史日志分页保留输出。
 tenant-chooser.spec.ts: 验证会话确认与登录跳转、租户卡片、创建幂等、搜索和读取失败重试。
-tenancy.spec.ts: 验证租户隔离、项目权限、资源授权及成员和邀请弹窗。
-workspace-hierarchy.spec.ts: 验证项目导航、目录副标题截断、构建状态图标、设置布局和弹窗草稿。
+tenancy.spec.ts: 验证租户隔离、项目权限、接入向导的默认节点池及成员和邀请弹窗。
+workspace-hierarchy.spec.ts: 验证项目导航、目录行高和文本截断、构建状态图标、设置布局与弹窗草稿。
 
 navigation-actions.spec.ts: 验证正文动作、账户就绪后的全局工具顺序、320px边界和星标失败恢复。
 navigation-followup.spec.ts: 验证大厅账户菜单层级、跨断点焦点与草稿、星标重试及骨架截图。

@@ -12,6 +12,7 @@ type LocalErrorKey =
   | "common.operationFailed"
   | "common.requestFailed"
   | "projects.nameTooLong"
+  | "projects.connection.invalidRepository"
   | "nodePools.invalidName"
   | "wizard.invalidProject"
   | "wizard.invalidRef"

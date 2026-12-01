@@ -30,7 +30,7 @@ function PlanStep({ step, index, record }: { step: RecipeStep; index: number; re
     <details open={open} onToggle={event => setOpen(event.currentTarget.open)}>
       <summary className="build-plan-step-heading">
         <span className="build-plan-step-number">{index + 1}</span>
-        <span className="build-plan-step-title">{step.name}</span>
+        <span className="record-line build-plan-step-title" title={step.name}>{step.name}</span>
         <span className="tag">{t(`buildDetail.phases.${step.phase}`)}</span>
         {record && <Status value={record.status} small />}
         <ChevronRight className="build-plan-step-chevron" size={16} aria-hidden="true" />

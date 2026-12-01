@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证目录布局、项目导航、构建状态图标及草稿保护。
+ * [OUTPUT]: 验证目录行高与截断、项目导航、构建状态图标及草稿保护。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { chooseOption } from "./select-helpers";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { ImageArtifact } from "../../src/lib/types";
 import {
   artifact,
@@ -41,15 +41,22 @@ const betaTenant = {
   created_at: "2026-11-15T00:00:00Z",
 };
 
-test("project and node directories truncate long subtitles in both views", async ({ page }) => {
+test("directories keep row heights stable and truncate long titles and subtitles", async ({ page }) => {
   await fixtureAPI(page);
   const repository = `https://git.example.com/${"production-workspace/".repeat(10)}desktop.git`;
   const hostname = `${"production-runner-".repeat(10)}mac`;
+  const projectName = "Production Delivery".repeat(5);
+  const nodeName = "Production Runner".repeat(6);
+  const pool = { id: "pool-main", name: "Default pool", is_default: true, node_count: 2, online_count: 1 };
+  const longPool = { ...pool, id: "production-native-node-pool-".repeat(6), name: "Production build pool".repeat(6), is_default: false };
   await page.route("**/api/v1/projects", route => route.fulfill({
-    json: [{ ...project, repository_url: repository }],
+    json: [{ ...project, name: projectName, repository_url: repository }, other],
   }));
   await page.route("**/api/v1/nodes?*", route => route.fulfill({
-    json: [{ ...nodes[0], diagnostics: { ...nodes[0].diagnostics, hostname } }, nodes[1]],
+    json: [{ ...nodes[0], name: nodeName, diagnostics: { ...nodes[0].diagnostics, hostname } }, nodes[1]],
+  }));
+  await page.route("**/api/v1/pools", route => route.fulfill({
+    json: [pool, longPool],
   }));
 
   async function expectTruncated(selector: string, value: string) {
@@ -59,22 +66,33 @@ test("project and node directories truncate long subtitles in both views", async
     expect(await text.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
   }
 
+  async function expectEqualRowHeights(rows: Locator) {
+    await expect(rows).toHaveCount(2);
+    const heights = await rows.evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
+    expect(Math.abs(heights[0] - heights[1])).toBeLessThanOrEqual(1);
+  }
+
   await page.goto(tenantURL("/projects"));
   const projectGrid = page.locator(".prism-project-grid");
   await expect(projectGrid).toHaveClass(/is-list/);
+  await expectEqualRowHeights(projectGrid.getByRole("article"));
+  await expectTruncated(".project-card-title > span", projectName);
   await expectTruncated(".project-card-repository > span", repository);
   await expectTruncated(".prism-feature-repo > span", repository);
-  await expect(projectGrid.locator(".project-card-repository")).toHaveAttribute("title", repository);
+  await expect(projectGrid.locator(".project-card-repository").filter({ hasText: repository })).toHaveAttribute("title", repository);
   await page.getByRole("button", { name: "卡片视图", exact: true }).click();
   await expect(projectGrid).not.toHaveClass(/is-list/);
+  await expectTruncated(".project-card-title > span", projectName);
   await expectTruncated(".project-card-repository > span", repository);
 
   await page.goto(tenantURL("/nodes"));
   const nodeGrid = page.locator(".node-grid");
-  const online = nodeGrid.getByRole("article", { name: nodes[0].name });
+  const online = nodeGrid.getByRole("article", { name: nodeName });
   const offline = nodeGrid.getByRole("article", { name: nodes[1].name });
-  const details = online.getByRole("button", { name: `查看 ${nodes[0].name} 的详情`, exact: true });
+  const details = online.getByRole("button", { name: `查看 ${nodeName} 的详情`, exact: true });
   await expect(nodeGrid).toHaveClass(/is-list/);
+  await expectEqualRowHeights(nodeGrid.getByRole("article"));
+  await expectTruncated(".node-identity h2", nodeName);
   await expectTruncated(".node-identity-line", hostname);
   await expect(online.getByRole("img", { name: "在线", exact: true }).locator(".lucide-wifi")).toBeVisible();
   await expect(offline.getByRole("img", { name: "离线", exact: true }).locator(".lucide-wifi-off")).toBeVisible();
@@ -84,11 +102,19 @@ test("project and node directories truncate long subtitles in both views", async
   await expect(details.locator(".lucide-eye")).toBeVisible();
   expect((await online.getByRole("meter").boundingBox())?.width).toBeLessThanOrEqual(132);
   await details.click();
-  await expect(page.getByRole("dialog", { name: nodes[0].name })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: nodeName })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "卡片视图", exact: true }).click();
   await expect(nodeGrid).not.toHaveClass(/is-list/);
   await expectTruncated(".node-identity-line", hostname);
+
+  await page.goto(tenantURL("/pools"));
+  const poolGrid = page.locator(".node-pool-grid");
+  await expect(poolGrid).toHaveClass(/is-list/);
+  await expectEqualRowHeights(poolGrid.getByRole("article"));
+  await expectTruncated(".node-pool-card h2", longPool.name);
+  await expectTruncated(".node-pool-card p", longPool.id);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
 
 async function otherTenantAPI(page: Page) {
@@ -392,16 +418,16 @@ test("searchable project switch preserves lists and handles legacy creation link
       await page.getByRole("button", { name: "打开导航", exact: true }).click();
     }
     await page.locator(".space-selector.project summary").click();
+    const options = page.locator(".space-selector.project .space-option");
+    await expect(options).toHaveCount(2);
+    await expect(options.getByRole("img")).toHaveCount(0);
+    await expect(options.filter({ hasText: project.name })).toHaveAttribute("aria-current", "true");
     const search = page.getByRole("textbox", { name: "搜索项目", exact: true });
     await expect(search).toBeFocused();
     await search.fill("Server");
-    await expect(
-      page.locator(".space-selector.project .space-option"),
-    ).toHaveCount(1);
+    await expect(options).toHaveCount(1);
     await page.keyboard.press("ArrowDown");
-    await expect(
-      page.locator(".space-selector.project .space-option"),
-    ).toBeFocused();
+    await expect(options).toBeFocused();
     await page.keyboard.press("Enter");
     const target = section === "releases/new" ? "/releases" : ["builds", "artifacts", "releases"].includes(section)
       ? `/${section}`

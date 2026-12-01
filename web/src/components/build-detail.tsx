@@ -249,7 +249,21 @@ export function BuildDetail({
         <span className="meta-item" title={t("buildDetail.created")}>{date(build.created_at)}</span>
       </div>
       <details className="build-detail-contract"><summary>{t("buildDetail.targetContract")}<span>{t("common.targetCount", {count:build.target_requirements.length})}</span></summary>
-        <div className="table-scroll"><table><thead><tr><th>{t("releaseFlow.targetKey")}</th><th>{t("releaseFlow.targetKind")}</th><th>{t("releaseFlow.platforms")}</th><th>{t("releaseFlow.deliveryName")}</th></tr></thead><tbody>{build.target_requirements.map(target => <tr key={target.key}><td className="font-mono">{target.key}</td><td>{t(target.kind === "native" ? "releaseFlow.native" : "releaseFlow.image")}</td><td>{target.kind === "image" ? target.platforms.join(" · ") : `${target.application_platform || t("builds.nonApplication")} · ${target.os}/${target.arch}`}</td><td>{target.kind === "image" ? build.release_version : `${target.artifact_key || target.key} · ${target.format_suffix || t("releaseFlow.detectSuffix")}`}</td></tr>)}</tbody></table></div>
+        <div className="table-scroll record-table" tabIndex={0} role="region" aria-label={t("buildDetail.targetContract")}>
+          <table>
+            <thead><tr><th>{t("releaseFlow.targetKey")}</th><th>{t("releaseFlow.targetKind")}</th><th>{t("releaseFlow.platforms")}</th><th>{t("releaseFlow.deliveryName")}</th></tr></thead>
+            <tbody>{build.target_requirements.map(target => {
+              const platforms = target.kind === "image" ? target.platforms.join(" · ") : `${target.application_platform || t("builds.nonApplication")} · ${target.os}/${target.arch}`;
+              const deliveryName = target.kind === "image" ? build.release_version : `${target.artifact_key || target.key} · ${target.format_suffix || t("releaseFlow.detectSuffix")}`;
+              return <tr key={target.key}>
+                <td className="font-mono" title={target.key}>{target.key}</td>
+                <td>{t(target.kind === "native" ? "releaseFlow.native" : "releaseFlow.image")}</td>
+                <td title={platforms}>{platforms}</td>
+                <td title={deliveryName || undefined}>{deliveryName}</td>
+              </tr>;
+            })}</tbody>
+          </table>
+        </div>
       </details>
       {build.status === "needs_input" && <div className="notice build-attention" role="status">
         <span>{t("redesign.needsInput")}</span><Button size="sm" variant="secondary" onClick={() => setTab("plan")}>{t("redesign.viewPlan")}</Button>
@@ -287,8 +301,8 @@ export function BuildDetail({
                   }}
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="font-mono text-xs">{target.target}</div>
-                    <div className="mt-1.5 font-mono text-[10px] text-muted-foreground">
+                    <div className="record-line font-mono text-xs" title={target.target}>{target.target}</div>
+                    <div className="record-line mt-1 font-mono text-[10px] text-muted-foreground">
                       <TargetPlatformLabel target={target.target_config} />
                     </div>
                   </div>

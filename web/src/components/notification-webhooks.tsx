@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户或项目 Webhook API、统一表单与弹窗。
- * [OUTPUT]: 提供端点配置、投递状态图标、密钥轮换、测试和失败重试。
+ * [OUTPUT]: 提供端点与投递摘要行、配置展开、密钥轮换、测试和失败重试。
  * [POS]: 设置内的外部通知边界。创建弹窗仅显示一次签名密钥。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -269,9 +269,9 @@ function WebhookRow({
     <article className="notification-webhook-row">
       <header>
         <div>
-          <h3>{endpoint.name}</h3>
-          <p>{endpoint.url_display}</p>
-          <small className="flex flex-wrap items-center gap-2">
+          <h3 title={endpoint.name}>{endpoint.name}</h3>
+          <p title={endpoint.url_display}>{endpoint.url_display}</p>
+          <small className="flex items-center gap-2">
             <Status value={endpoint.enabled ? "enabled" : "disabled"} label={c(endpoint.enabled ? "deliveryEnabled" : "disabled")} small />
             {endpoint.last_status && <DeliveryStatus value={endpoint.last_status} />}
             <span>v{endpoint.generation}</span>
@@ -343,12 +343,12 @@ function WebhookRow({
             {deliveries.data?.map((delivery) => (
               <li key={delivery.id}>
                 <div>
-                  <strong>{delivery.event_type}</strong>
-                  <p className="flex flex-wrap items-center gap-2">
+                  <strong title={delivery.event_type}>{delivery.event_type}</strong>
+                  <p className="flex items-center gap-2 whitespace-nowrap">
                     <DeliveryStatus value={delivery.status} />
-                    <span>{delivery.attempts} · {date(delivery.created_at)}</span>
+                    <span className="min-w-0 truncate" title={date(delivery.created_at)}>{delivery.attempts} · {date(delivery.created_at)}</span>
                   </p>
-                  {delivery.last_error && <p>{delivery.last_error}</p>}
+                  {delivery.last_error && <p className="notification-delivery-error" title={delivery.last_error}>{delivery.last_error}</p>}
                   {delivery.next_attempt_at && (
                     <small>{date(delivery.next_attempt_at)}</small>
                   )}

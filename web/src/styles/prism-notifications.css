@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享通知、账户抽屉与语义变量。
- * [OUTPUT]: 提供通知玻璃外壳、Standard 消息和账户订阅层级。
+ * [OUTPUT]: 提供通知玻璃外壳、Standard 摘要行和账户订阅层级。
  * [POS]: 保留原账户聚合、修订和读取行为，只统一 Prism 外观。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,9 +16,9 @@
 .inbox-tabs button { border-radius: 999px; min-height: 36px; padding: 8px 14px; font-size: 13px; }
 .inbox-tabs button[aria-pressed=true] { background: var(--primary-soft); color: var(--primary); }
 .inbox-filters { padding-inline: 24px; }
-.inbox-item { padding: 20px 12px 20px 24px; gap: 12px; }
+.inbox-item { padding-inline: 24px 12px; gap: 12px; }
 .inbox-item strong { font-size: 14px; }
-.inbox-item p { font-size: 13px; line-height:1.7; }
+.inbox-item-summary { font-size: 13px; line-height:1.7; }
 .inbox-item small { font-size: 11px; }
 .is-unread .inbox-dot { background: var(--primary); }
 .inbox-footer a { min-height: 40px; font-size:14px; color:var(--primary); }
@@ -26,9 +26,9 @@
 .notification-page-title h1 { font-size:32px; letter-spacing:-.025em; }
 .notification-page .inbox-list { border:1px solid var(--border); border-radius:24px; overflow:clip; background:var(--card); box-shadow:var(--content-shadow); }
 .notification-page .inbox-item { padding-left:24px; }
-.notification-page .inbox-list > li:last-child { border-bottom:0; }
+.notification-page .inbox-list > li:last-child { border-color:transparent; }
 .notification-settings h2,.notification-webhooks > h2 { font-size:18px; }
-.notification-preference-row { font-size:14px; padding-block:16px; }
+.notification-preference-row { font-size:14px; }
 .notification-webhook-row h3 { font-size:16px; }
 .notification-webhook-row p { font-size:13px; }
 .notification-secret { border-radius:16px; padding:20px; }

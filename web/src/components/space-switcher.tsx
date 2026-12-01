@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户 API、全局错误通知、项目路由及 UI 词条。
- * [OUTPUT]: 提供工作空间与项目切换器，按视口约束菜单并显示状态图标。
+ * [OUTPUT]: 提供单行名称的工作空间与项目切换选项。
  * [POS]: 工作空间进入项目目录；项目切换保留栏目或返回项目概览。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -186,13 +186,11 @@ export function TenantSwitcher({ tenant }: { tenant: Tenant }) {
                   aria-current={item.id === tenant.id ? "true" : undefined}
                 >
                   <Building2 size={16} />
-                  <span className="flex items-center justify-between gap-2">
-                    <span>
-                      {item.name}
-                      <small>{t(`tenants.${item.role}`)}</small>
-                    </span>
-                    <Status value={item.status} label={t(`lifecycle.${item.status}`)} small />
+                  <span className="space-option-copy">
+                    <span className="space-option-name truncate" title={item.name}>{item.name}</span>
+                    <small className="truncate">{t(`tenants.${item.role}`)}</small>
                   </span>
+                  <Status value={item.status} label={t(`lifecycle.${item.status}`)} small />
                   {item.id === tenant.id && <Check size={14} />}
                 </Link>
               ))}
@@ -239,10 +237,7 @@ export function ProjectSwitcher({
                   aria-current={item.id === project?.id ? "true" : undefined}
                 >
                   <FolderGit2 size={16} />
-                  <span className="flex items-center justify-between gap-2">
-                    <span>{item.name}</span>
-                    <Status value={item.status} label={t(`lifecycle.${item.status}`)} small />
-                  </span>
+                  <span className="space-option-name truncate" title={item.name}>{item.name}</span>
                   {item.id === project?.id && <Check size={14} />}
                 </Link>
               ))}

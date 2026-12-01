@@ -63,8 +63,8 @@ export function NodeTools({
               return (
                 <div key={name} className="node-tool">
                   <div className="node-tool-heading">
-                    <h4>{name}</h4>
-                    <span className="node-tool-version">
+                    <h4 className="record-line" title={name}>{name}</h4>
+                    <span className="node-tool-version record-line" title={tool.version ?? undefined}>
                       {tool.version || t("nodes.unknown")}
                     </span>
                     <span className="node-tool-availability">
