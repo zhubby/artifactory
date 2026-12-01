@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖租户鉴权、共享名称校验与凭据加密。
-//! [OUTPUT]: 提供节点池增改删、节点平台筛选、设备改名及凭据接口。
+//! [OUTPUT]: 提供节点池增改删、节点平台筛选、设备改名及 Git 凭据增删查询。
 //! [POS]: 管理写入先验证权限，再进入业务存储。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::auth::TenantState;
@@ -315,6 +315,16 @@ pub async fn create_credential(
         .audit(actor.user_id, "credential_created", id, json!({}))
         .await?;
     Ok(Json(json!({"id":id})))
+}
+
+pub async fn delete_credential(
+    TenantState(state): TenantState,
+    auth: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Value>> {
+    auth.session_role("admin")?;
+    state.store.delete_credential(id, auth.user_id).await?;
+    Ok(Json(json!({"ok":true})))
 }
 
 pub async fn audit(

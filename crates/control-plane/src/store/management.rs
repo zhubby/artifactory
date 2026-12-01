@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖租户作用域、节点状态与数据库事务。
-//! [OUTPUT]: 提供节点池审计、删除围栏、授权计数和精确设备筛选。
+//! [OUTPUT]: 提供节点池与凭据删除审计、授权计数和精确设备筛选。
 //! [POS]: 管理接口的持久化边界；不返回完整节点元数据。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -310,6 +310,48 @@ impl ControlStore {
             params![id, self.tenant()?, name, kind, ciphertext],
         )
         .await?;
+        Ok(())
+    }
+
+    pub async fn delete_credential(&self, id: Uuid, actor: Uuid) -> Result<()> {
+        let tenant = self.tenant()?;
+        let mut db = self.pool.clone();
+        let mut tx = db.transaction().await?;
+        // 租户锁与项目保存及源码快照写入使用同一锁边界。
+        self.lock_admin(&mut tx).await?;
+        let name: String = sql::scalar(
+            &mut tx,
+            "SELECT name FROM credentials WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
+            params![tenant, id],
+        )
+        .await?;
+        let binding = json!([{"credential_id": id}]);
+        let in_use: bool = sql::scalar(
+            &mut tx,
+            "SELECT EXISTS(SELECT 1 FROM projects WHERE tenant_id=$1 AND (credential_id=$2 OR source_credentials @> $3))
+                 OR EXISTS(SELECT 1 FROM builds WHERE tenant_id=$1 AND (source_credential_id=$2 OR planning_context->'source_credentials' @> $3))
+                 OR EXISTS(SELECT 1 FROM source_tasks WHERE tenant_id=$1 AND (credential_id=$2 OR bindings @> $3))",
+            params![tenant, id, binding],
+        )
+        .await?;
+        if in_use {
+            return Err(ApiError::Conflict(
+                "Git credential is still referenced by projects, builds or source tasks".into(),
+            ));
+        }
+        sql::execute(
+            &mut tx,
+            "DELETE FROM credentials WHERE tenant_id=$1 AND id=$2",
+            params![tenant, id],
+        )
+        .await?;
+        sql::execute(
+            &mut tx,
+            "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,'credential_deleted',$3,$4)",
+            params![tenant, actor.to_string(), id.to_string(), json!({"name":name})],
+        )
+        .await?;
+        tx.commit().await?;
         Ok(())
     }
 

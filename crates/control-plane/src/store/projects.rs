@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 Toasty 项目模型、节点授权与源码凭据绑定。
-//! [OUTPUT]: 提供项目输入、配置持久化与源码路由投影。
+//! [OUTPUT]: 提供项目输入、租户锁内的配置校验与源码路由投影。
 //! [POS]: 项目存储边界；保留未提交的节点授权和签名默认方案。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::dto;
@@ -174,6 +174,12 @@ impl ControlStore {
         let access = self.project_access(input, None).await?;
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
+        sql::execute(
+            &mut tx,
+            "SELECT require_active_tenant($1)",
+            params![self.tenant()?],
+        )
+        .await?;
         self.validate_project_resources(&mut tx, input, &access)
             .await?;
         let (pools, nodes) = if access.mode == NodeAccessMode::Pools {

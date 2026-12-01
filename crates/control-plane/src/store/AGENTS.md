@@ -10,10 +10,10 @@ dashboard.sql: 以窄投影和统一读取时刻计算自然日、状态摘要�
 dashboard_tests.rs: 验证全量构建、状态分母、归档活动、空范围与夏令时边界。
 errors.rs: 转换数据库约束为业务错误。
 models.rs: 定义 Toasty 私有 CRUD 投影。
-management.rs: 事务改名和删除节点池并审计，投影授权计数，在分页前按节点池和平台筛选节点。
+management.rs: 管理节点池与 Git 凭据。删除时复核引用并在同一事务写入审计。
 node_operations.rs: 锁后复核管理员与设备会话，持久化有限操作和摘要结果。
 node_installation.rs: 保存系统设备地址，按真实账户角色授权，原子签发安装凭证和审计。
-projects.rs: 写入项目配置和源码授权。
+projects.rs: 在租户锁内校验并写入项目配置和源码授权。
 signing.rs: 写入凭据版本、默认方案并投影方案当前可用性。
 signing_execution.rs: 锁定当前授权并执行材料领取及最终证据登记。
 tenancy.rs: 锁定租户权限并校验资源范围。
@@ -23,14 +23,14 @@ builds.rs: 查询构建与制品，锁定构建后记录取消时刻并重试失
 executions.rs: 以兼容取消外键的写锁维护节点 session、事件与不可变制品登记。
 scheduling.rs: 分配任务、汇总构建并对两类执行失败发起有限修订。
 failures.rs: 统一最新失败诊断；镜像按构建源码和目标计划排除旧执行。
-releases.rs: 创建版本元数据、更新说明，复核原生设备授权并冻结镜像默认池和构建输入。
-release_publication.rs: 冻结交付清单、正式文件名和 OCI 摘要白名单。
+releases.rs: 创建版本元数据、更新说明，在项目锁内复核设备授权并固定构建输入、APK ABI 和 OCI 平台。
+release_publication.rs: 冻结交付清单、含 APK ABI 的正式文件名和 OCI 摘要白名单。
 planning.rs: 读取固定规划上下文与执行日志，按锁后时钟保存计划终态。
 planning_management.rs: 写入模型方案、澄清及对话查询上下文。
 placements.rs: 保存节点候选并校验分配条件。
 replication.rs: 协调副本归属、已接受升级候选和持久化唤醒。
 planning_bridge.rs: 围栏 generation 与终态，保存调用、用量和诊断，以锁后时钟记录完成。
-sources.rs: 以构建为归属固定 CR UID 与根提交，接纳轻量解析并授权准备材料。
+sources.rs: 固定 CR UID 与根提交，在项目锁内创建引用查询任务并授权准备材料。
 source_preparation.rs: 原子绑定清单，单调保存 Pod 摘要，补齐乱序和迟到历史。
 source_preparation_tests.rs: 验证清单接纳、乱序重放、迟到历史与锁等待取消围栏。
 sources_tests.rs: 验证 CR UID、执行围栏、事务幂等和独立构建源码取消。
@@ -38,7 +38,7 @@ source_progress_tests.rs: 验证阶段重放、执行围栏、安全诊断和独
 source_progress.rs: 在现有源码锁与执行围栏内幂等追加有界阶段记录。
 build_activity.rs: 按当前租户读取有界构建过程，不读取秘密数据。
 build_activity.sql: 合并真实源码与规划动作；独立投影准备摘要，避免时间线截断丢失 ready 证据。
-releases_tests.rs: 验证版本元数据、设备授权准入、源码隔离与交付封存围栏。
+releases_tests.rs: 验证版本元数据、设备授权、源码隔离、交付围栏和 APK 命名。
 lookups.rs: 读取调度、构建和授权对象。
 node_metadata.rs: 记录启动元数据和能力摘要。
 terminals.rs: 原子登记设备终端、Session 票据和实例租约，审计真实账户与字节计数。

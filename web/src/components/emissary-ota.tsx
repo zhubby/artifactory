@@ -145,10 +145,10 @@ export function EmissarySettings({ user, readOnly }: { user: User; readOnly: boo
         </div>
         <div hidden={selected !== "versions"} className="space-y-6">
           <section className="panel"><SectionTitle title={t("ota.productVersion")} detail={t("ota.followsProduct")} />
-            <div className="space-y-3 p-6 pt-0">{!version.data ? !version.error && <Loading /> : <><p className="font-mono text-sm" data-testid="product-version">{version.data.product_version}</p><ReleaseStatus version={version.data} /></>}</div>
+            <div className="space-y-3 p-5 md:p-6">{!version.data ? !version.error && <Loading /> : <><p className="font-mono text-sm" data-testid="product-version">{version.data.product_version}</p><ReleaseStatus version={version.data} /></>}</div>
           </section>
           <section className="panel"><SectionTitle title={t("ota.releases")} detail={t("ota.importHint")} />
-            <div className="space-y-4 p-6 pt-0">
+            <div className="space-y-4 p-5 md:p-6">
               {admin && <SubmitForm label={t("ota.import")} onSubmit={async form => { await mutation("/emissary-releases", { tag: form.get("tag") }); await reload(); }}>
                 <Field label={t("ota.tag")}><Input name="tag" required maxLength={100} placeholder={version.data ? `emissary-v${version.data.product_version}` : "emissary-v0.2.0"} /></Field>
               </SubmitForm>}
@@ -158,7 +158,7 @@ export function EmissarySettings({ user, readOnly }: { user: User; readOnly: boo
         </div>
         <div hidden={selected !== "pools"}>
           <section className="panel"><SectionTitle title={t("ota.pools")} detail={t("ota.poolHint")} />
-            {!pools.data || !version.data ? !(pools.error || version.error) && <Loading variant="form" /> : <div className="grid gap-6 p-6 pt-0 md:grid-cols-2">{pools.data.map(pool => <div className="space-y-3 rounded-lg border border-border p-4" key={pool.id}>
+            {!pools.data || !version.data ? !(pools.error || version.error) && <Loading variant="form" /> : <div className="grid gap-6 p-5 md:grid-cols-2 md:p-6">{pools.data.map(pool => <div className="space-y-3 rounded-lg border border-border p-4" key={pool.id}>
               <h3 className="text-sm font-medium">{pool.name}</h3>
               <p className="text-xs">{t("ota.productVersion")} <span className="font-mono">{version.data?.product_version}</span></p>
               {admin ? <SubmitForm onSubmit={async form => {

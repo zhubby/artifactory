@@ -1,9 +1,10 @@
-//! [INPUT]: 依赖 Kubernetes 绑定身份、临时源码任务和业务存储。
+//! [INPUT]: 依赖 Kubernetes 绑定身份、共享 OCI 平台、源码任务和业务存储。
 //! [OUTPUT]: 固定 CR UID，授权源码材料、进度和结果写入。
 //! [POS]: TokenReview、Pod UID 与不可变任务契约的凭据边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{state::AppState, store::sources::SourceTaskExecution};
 use anyhow::{Context, Result, ensure};
+use artifactory_image_protocol::ImagePlatform;
 use artifactory_source_checkout::{PrepareResponse, SourceProgress};
 use axum::{
     Json, Router,
@@ -470,10 +471,7 @@ async fn authorize_image(
     let platform = request["identity"]["platform"]
         .as_str()
         .context("platform missing")?;
-    ensure!(
-        ["linux/amd64", "linux/arm64"].contains(&platform),
-        "unsupported source platform"
-    );
+    let suffix = ImagePlatform::parse(platform)?.suffix();
     let identity = pod_identity(
         request,
         "artifactory-image-worker",
@@ -482,13 +480,7 @@ async fn authorize_image(
     .await?;
     let name = format!("image-{}", execution.simple());
     ensure!(
-        identity.pod.name_any()
-            == format!(
-                "{name}-{}",
-                platform
-                    .strip_prefix("linux/")
-                    .context("platform missing")?
-            ),
+        identity.pod.name_any() == format!("{name}-{suffix}"),
         "wrong platform Pod"
     );
     let owner = direct_owner(
@@ -562,11 +554,12 @@ fn validate_image_contract(
         build.data["status"]["observedGeneration"].as_i64() == build.metadata.generation,
         "image observation is stale"
     );
+    let suffix = ImagePlatform::parse(platform)?.suffix();
     ensure!(
         pod.labels()
             .get("artifactory.dev/platform")
             .map(String::as_str)
-            == platform.strip_prefix("linux/"),
+            == Some(suffix.as_str()),
         "image platform label changed"
     );
     validate_source_identity(

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖源码清单、任务身份和项目凭据引用。
-//! [OUTPUT]: 固定解析身份、pin、清单及不含秘密的失败诊断。
+//! [OUTPUT]: 锁定项目后创建引用查询任务，固定解析身份、pin 和清单。
 //! [POS]: 源码任务以 Build 归属；按版本、构建、任务顺序加锁，隔离解析结果。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -82,8 +82,17 @@ impl ControlStore {
 
     pub(crate) async fn create_refs_task(&self, project: Uuid) -> Result<Uuid> {
         let id = Uuid::new_v4();
-        let count=sql::execute(&mut self.pool.clone(), "INSERT INTO source_tasks(id,tenant_id,project_id,purpose,repository_url,reference,credential_id,bindings,deadline_at) SELECT $1,tenant_id,id,'refs',repository_url,'HEAD',credential_id,source_credentials,now()+interval '30 seconds' FROM projects WHERE id=$2 AND tenant_id=$3 AND status='active'", params![id,project,self.tenant()?]).await?;
+        let mut db = self.pool.clone();
+        let mut tx = db.transaction().await?;
+        sql::execute(
+            &mut tx,
+            "SELECT require_active_project($1)",
+            params![project],
+        )
+        .await?;
+        let count=sql::execute(&mut tx, "INSERT INTO source_tasks(id,tenant_id,project_id,purpose,repository_url,reference,credential_id,bindings,deadline_at) SELECT $1,tenant_id,id,'refs',repository_url,'HEAD',credential_id,source_credentials,now()+interval '30 seconds' FROM projects WHERE id=$2 AND tenant_id=$3 AND status='active'", params![id,project,self.tenant()?]).await?;
         ensure!(count == 1, "project unavailable");
+        tx.commit().await?;
         Ok(id)
     }
 

@@ -54,21 +54,12 @@
 .build-process-eyebrow { font-size: 12px; }
 .build-process-duration { font-size: 12px; }
 .build-process-stages { gap: 4px; padding: 8px; border: 1px solid var(--border); border-radius: 22px; background: var(--card); }
-.build-process-stage,.build-process-stage:first-child { min-height: 88px; padding: 12px; border-radius: 16px; }
-.build-process-stage[aria-pressed=true] { background: var(--primary-soft); }
+.build-process-stage,.build-process-stage:first-child { min-height: 88px; padding: 12px; }
 .build-process-stage strong { font-size: 13px; font-weight: 550; }
 .build-process-preparation { padding: 24px; border-radius: 20px; background: var(--card); }
-.build-process-preparation h3,.build-process-timeline h3 { font-size: 16px; }
+.build-process-preparation h3 { font-size: 16px; }
 .build-process-preparation p,.build-process-preparation header > span,.build-process-preparation li { font-size: 12px; }
 .build-process-preparation code { font-size: 12px; }
-.build-process-timeline { padding: 24px; border: 1px solid var(--border); border-radius: 24px; background: var(--card); }
-.build-process-timeline > header p { font-size: 13px; }
-.build-process-event-action { font-size: 14px; }
-.build-process-event-target { font-size: 12px; }
-.build-process-event-actor,.build-process-events time { font-size: 11px; }
-.build-process-event-dot { margin-top: 30.5px; }
-@media (max-width: 767px) { .build-process-event-dot { margin-top: 28px; } }
-.build-process-events dl > div { font-size: 12px; }
 /* --- 计划、目标和命令使用一致圆角与分组 --- */
 .build-plan-header { padding: 20px 24px; }
 .build-plan-heading h2 { font-size: 18px; }
@@ -116,14 +107,14 @@
 .guide-target { padding: 24px; border-radius: 20px; background: var(--card); }
 .wizard-review > div { padding-block: 18px; }
 .wizard-review dt,.wizard-review dd { font-size: 14px; }
-@media(max-width:1199px) { .build-process-stages { grid-template-columns: minmax(0,1fr); } .build-process-stage,.build-process-stage:first-child { min-height: 56px; } .build-process-stage > span:nth-child(2) { display:flex; justify-content:space-between; align-items:baseline; gap:12px; } }
+@media(max-width:1199px) { .build-process-stages { grid-template-columns: minmax(0,1fr); } .build-process-stage,.build-process-stage:first-child { min-height: 56px; } }
 @media(max-width:767px) {
  .build-detail-heading h1 { font-size: 26px; }
  .build-detail-meta { padding: 16px; }
  .build-process-summary { padding: 20px; }
  .build-process-summary h2 { font-size: 22px; }
  .build-process-duration { width: auto; margin-left: 64px; }
- .build-process-preparation,.build-process-timeline { padding: 20px; }
+ .build-process-preparation { padding: 20px; }
  .build-plan-header,.build-plan-body { padding: 20px; }
  .build-plan-step-body { padding-left: 0; }
  .build-plan-fields > div { grid-template-columns: 90px minmax(0,1fr); }

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖所选构建的固定源码、目标合同与不可变制品摘要。
-//! [OUTPUT]: 冻结版本交付清单，保存正式名称并封存发布失败。
+//! [OUTPUT]: 冻结版本交付清单与正式名称，使用明确的 Android APK ABI 命名。
 //! [POS]: Release 发布事务边界；Scheduler 在冻结后验证 Pod 并推广镜像。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -163,9 +163,7 @@ impl ControlStore {
                             .as_str()
                             .or_else(|| requirement["os"].as_str())
                             .context("native platform missing")?,
-                        requirement["arch"]
-                            .as_str()
-                            .context("native arch missing")?,
+                        crate::build::delivery_arch(requirement).context("native arch missing")?,
                         &suffix,
                     )
                     .map_err(|e| anyhow::anyhow!(e.to_string()))?;

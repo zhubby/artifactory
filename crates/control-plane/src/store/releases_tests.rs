@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离 PostgreSQL 和真实 Release 聚合事务。
-//! [OUTPUT]: 验证版本元数据、授权设备准入、构建源码隔离与封存交付围栏。
+//! [OUTPUT]: 验证版本元数据、授权设备准入、构建源码隔离与 APK 交付命名。
 //! [POS]: Release 领域的数据库回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{ControlStore, ReleaseBuildInput, ReleaseInput, ReleaseUpdate};
@@ -26,6 +26,33 @@ fn build_requests_require_their_own_source_and_targets() {
     let request = json!({"ref":"refs/tags/v1.2.3","goal":"构建命令行程序","target_requirements":[{"kind":"native","key":"cli","os":"linux","arch":"amd64"}],"targets":["cli"]});
     assert!(serde_json::from_value::<ReleaseBuildInput>(request).is_ok());
     assert!(serde_json::from_value::<ReleaseBuildInput>(json!({"parameters":{}})).is_err());
+}
+
+#[test]
+fn android_abi_is_optional_and_only_allowed_for_native_apks() {
+    let targets = vec!["app".into()];
+    let mut requirements = json!([{
+        "kind": "native", "key": "app", "os": "linux", "arch": "amd64",
+        "application_platform": "android", "format_suffix": ".apk"
+    }]);
+    let validate = |requirements: &Value| {
+        super::releases::validate_build_contract("Build Android", requirements, &targets)
+    };
+    assert!(validate(&requirements).is_ok());
+    for abi in ["arm64-v8a", "x86_64"] {
+        requirements[0]["android_abi"] = json!(abi);
+        assert!(validate(&requirements).is_ok());
+    }
+    for abi in [json!("amd64"), json!(true)] {
+        requirements[0]["android_abi"] = abi;
+        assert!(validate(&requirements).is_err());
+    }
+    requirements[0]["android_abi"] = json!("x86_64");
+    requirements[0]["format_suffix"] = json!(".aab");
+    assert!(validate(&requirements).is_err());
+    requirements[0]["format_suffix"] = json!(".apk");
+    requirements[0]["application_platform"] = json!("linux");
+    assert!(validate(&requirements).is_err());
 }
 struct Database {
     admin: toasty::Db,
@@ -178,6 +205,15 @@ impl Database {
         Ok(manifest)
     }
     async fn artifact(&self, build: Uuid) -> Result<(Uuid, Uuid)> {
+        let target: String = sql::scalar(
+            &mut self.pool.clone(),
+            "SELECT selected_targets[1] FROM builds WHERE id=$1",
+            params![build],
+        )
+        .await?;
+        self.target_artifact(build, &target, "cli.tar.gz").await
+    }
+    async fn target_artifact(&self, build: Uuid, target: &str, path: &str) -> Result<(Uuid, Uuid)> {
         let source: Uuid = sql::scalar(
             &mut self.pool.clone(),
             "SELECT source_manifest_id FROM builds WHERE id=$1",
@@ -189,10 +225,10 @@ impl Database {
         let attempt = Uuid::new_v4();
         let artifact = Uuid::new_v4();
         sql::execute(&mut self.pool.clone(),"INSERT INTO nodes(id,name,os,arch,pool_id,certificate_hash,certificate_expires_at) VALUES($1,'test','linux','amd64','00000000-0000-0000-0000-000000000001',$2,now()+interval '1 day')",params![node,node.to_string()]).await?;
-        sql::execute(&mut self.pool.clone(),"INSERT INTO jobs(id,build_id,target,target_config,status) SELECT $1,id,selected_targets[1],'{}','succeeded' FROM builds WHERE id=$2",params![job,build]).await?;
+        sql::execute(&mut self.pool.clone(),"INSERT INTO jobs(id,build_id,target,target_config,status) VALUES($1,$2,$3,'{}','succeeded')",params![job,build,target]).await?;
         sql::execute(&mut self.pool.clone(),"INSERT INTO attempts(id,job_id,node_id,lease_token,lease_expires_at,status,command_id,source_manifest_id) VALUES($1,$2,$3,'test',now(),'succeeded',$4,$5)",params![attempt,job,node,Uuid::new_v4(),source]).await?;
-        sql::execute(&mut self.pool.clone(),"INSERT INTO uploads(id,attempt_id,path,object_key,expected_size,expected_sha256,expires_at) VALUES($1,$2,'cli.tar.gz',$3,4,$4,now())",params![artifact,attempt,artifact.to_string(),"b".repeat(64)]).await?;
-        sql::execute(&mut self.pool.clone(),"INSERT INTO artifacts(id,attempt_id,path,object_key,size,sha256) VALUES($1,$2,'cli.tar.gz',$3,4,$4)",params![artifact,attempt,artifact.to_string(),"b".repeat(64)]).await?;
+        sql::execute(&mut self.pool.clone(),"INSERT INTO uploads(id,attempt_id,path,object_key,expected_size,expected_sha256,expires_at) VALUES($1,$2,$3,$4,4,$5,now())",params![artifact,attempt,path,artifact.to_string(),"b".repeat(64)]).await?;
+        sql::execute(&mut self.pool.clone(),"INSERT INTO artifacts(id,attempt_id,path,object_key,size,sha256) VALUES($1,$2,$3,$4,4,$5)",params![artifact,attempt,path,artifact.to_string(),"b".repeat(64)]).await?;
         sql::execute(
             &mut self.pool.clone(),
             "UPDATE builds SET status='succeeded' WHERE id=$1",
@@ -210,6 +246,35 @@ impl Database {
         .await?;
         Ok(())
     }
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL"]
+async fn android_release_names_apks_by_abi_on_the_same_host_platform() -> Result<()> {
+    let db = Database::new().await?;
+    let result = async {
+        let release = db.release("1.2.3").await?;
+        let build = db.store.create_release_build(release, db.actor, &ReleaseBuildInput {
+            reference: "main".into(),
+            goal: "Build Android APKs".into(),
+            target_requirements: json!([
+                {"kind":"native","key":"android-arm64","os":"linux","arch":"amd64","application_platform":"android","artifact_key":"app","format_suffix":".apk","android_abi":"arm64-v8a"},
+                {"kind":"native","key":"android-x64","os":"linux","arch":"amd64","application_platform":"android","artifact_key":"app","format_suffix":".apk","android_abi":"x86_64"}
+            ]),
+            targets: vec!["android-arm64".into(), "android-x64".into()],
+            parameters: json!({}),
+        }).await?;
+        db.resolve(build, &"a".repeat(40)).await?;
+        db.target_artifact(build, "android-arm64", "app.apk").await?;
+        db.target_artifact(build, "android-x64", "app.apk").await?;
+        db.store.publish_transaction(build).await?;
+        let manifest = db.store.release(release).await?.delivery_manifest.unwrap();
+        assert_eq!(manifest["files"][0]["delivery_filename"], "release-test-app-1.2.3-android-arm64-v8a.apk");
+        assert_eq!(manifest["files"][1]["delivery_filename"], "release-test-app-1.2.3-android-x86_64.apk");
+        Ok(())
+    }.await;
+    db.close().await?;
+    result
 }
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL"]

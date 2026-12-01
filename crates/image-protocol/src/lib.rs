@@ -1,17 +1,70 @@
 //! [INPUT]: 依赖固定清单身份、Serde 和 SHA-256。
-//! [OUTPUT]: 提供镜像目标、默认池名、缺池诊断、固定执行身份与 OCI Index 契约。
+//! [OUTPUT]: 提供 OCI 平台与变体、镜像目标、固定执行身份和 Index 契约。
 //! [POS]: 控制平面与 Image Operator 共用的执行边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const INDEX_MEDIA_TYPE: &str = "application/vnd.oci.image.index.v1+json";
 pub const MANIFEST_MEDIA_TYPE: &str = "application/vnd.oci.image.manifest.v1+json";
-pub const SUPPORTED_PLATFORMS: [&str; 2] = ["linux/amd64", "linux/arm64"];
+const DEFAULT_PLATFORMS: [&str; 2] = ["linux/amd64", "linux/arm64"];
+pub const SUPPORTED_PLATFORMS: [&str; 5] = [
+    DEFAULT_PLATFORMS[0],
+    DEFAULT_PLATFORMS[1],
+    "linux/riscv64",
+    "linux/arm/v7",
+    "linux/arm/v6",
+];
+pub const MAX_IMAGE_PODS: usize = SUPPORTED_PLATFORMS.len() + 1;
 pub const DEFAULT_BUILDER_POOL: &str = "default";
 pub const BUILDER_POOL_NOT_FOUND: &str = "Image failure: reason=BuilderPoolNotFound";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct ImagePlatform<'a> {
+    pub os: &'a str,
+    pub architecture: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant: Option<&'a str>,
+}
+
+impl<'a> ImagePlatform<'a> {
+    /// 解析支持的平台并保留 OCI 架构变体。
+    pub fn parse(value: &'a str) -> Result<Self> {
+        ensure!(
+            SUPPORTED_PLATFORMS.contains(&value),
+            "unsupported OCI platform"
+        );
+        let (os, architecture) = value.split_once('/').context("platform OS missing")?;
+        let (architecture, variant) = match architecture.split_once('/') {
+            Some((architecture, variant)) => (architecture, Some(variant)),
+            None => (architecture, None),
+        };
+        Ok(Self {
+            os,
+            architecture,
+            variant,
+        })
+    }
+
+    /// 将平台映射到 Kubernetes Pod 名称、标签和镜像候选标签。
+    pub fn suffix(self) -> String {
+        match self.variant {
+            Some(variant) => format!("{}-{variant}", self.architecture),
+            None => self.architecture.into(),
+        }
+    }
+
+    /// 匹配 OCI 描述符或镜像配置中的平台字段。
+    pub fn matches(self, value: &serde_json::Value) -> bool {
+        value["os"] == self.os
+            && value["architecture"] == self.architecture
+            && self
+                .variant
+                .is_none_or(|variant| value["variant"] == variant)
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -46,7 +99,7 @@ fn pool() -> String {
     DEFAULT_BUILDER_POOL.into()
 }
 fn platforms() -> Vec<String> {
-    SUPPORTED_PLATFORMS.iter().map(|s| (*s).into()).collect()
+    DEFAULT_PLATFORMS.iter().map(|s| (*s).into()).collect()
 }
 
 impl ImageSpec {
@@ -66,7 +119,7 @@ impl ImageSpec {
                 && unique
                     .iter()
                     .all(|s| SUPPORTED_PLATFORMS.contains(&s.as_str())),
-            "expected unique Linux amd64/arm64 platforms"
+            "expected unique supported OCI platforms"
         );
         ensure!(dns_label(&self.pool), "invalid builder pool");
         ensure!(
@@ -223,17 +276,14 @@ pub fn index(expected: &[String], results: &[PlatformResult]) -> Result<Vec<u8>>
     let mut seen = BTreeSet::new();
     let mut manifests = Vec::new();
     for p in expected {
-        ensure!(
-            seen.insert(p) && SUPPORTED_PLATFORMS.contains(&p.as_str()),
-            "duplicate or invalid platform"
-        );
+        ensure!(seen.insert(p), "duplicate platform");
+        let platform = ImagePlatform::parse(p)?;
         let r = results
             .iter()
             .find(|r| &r.platform == p)
             .ok_or_else(|| anyhow::anyhow!("missing platform manifest"))?;
         r.validate()?;
-        let (os, arch) = p.split_once('/').unwrap();
-        manifests.push(serde_json::json!({"mediaType":r.media_type,"digest":r.digest,"size":r.size,"platform":{"os":os,"architecture":arch}}));
+        manifests.push(serde_json::json!({"mediaType":r.media_type,"digest":r.digest,"size":r.size,"platform":platform}));
     }
     Ok(serde_json::to_vec(
         &serde_json::json!({"schemaVersion":2,"mediaType":INDEX_MEDIA_TYPE,"manifests":manifests}),
@@ -337,7 +387,7 @@ mod tests {
     }
     #[test]
     fn index_requires_every_requested_platform_and_exact_digests() {
-        let expected = platforms();
+        let expected = SUPPORTED_PLATFORMS.map(str::to_owned);
         let mut results: Vec<_> = expected
             .iter()
             .map(|p| PlatformResult {
@@ -351,6 +401,19 @@ mod tests {
         let value: serde_json::Value =
             serde_json::from_slice(&index(&expected, &results).unwrap()).unwrap();
         assert_eq!(value["manifests"][1]["platform"]["architecture"], "arm64");
+        assert_eq!(value["manifests"][2]["platform"]["architecture"], "riscv64");
+        assert_eq!(
+            value["manifests"][3]["platform"],
+            serde_json::json!({
+                "os": "linux", "architecture": "arm", "variant": "v7"
+            })
+        );
+        assert_eq!(
+            value["manifests"][4]["platform"],
+            serde_json::json!({
+                "os": "linux", "architecture": "arm", "variant": "v6"
+            })
+        );
         results[1].digest = "sha256:truncated".into();
         assert!(index(&expected, &results).is_err());
     }

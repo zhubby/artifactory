@@ -14,5 +14,6 @@
 0009_node_installation.sql: 保存系统管理员配置的设备公开连接地址。
 
 0010_node_operations.sql: 保存有限操作、单节点准入锁、结果摘要与有界保留。
+0011_image_platforms.sql: 扩展镜像任务约束，保留 RISC-V 和两种 ARM 变体。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

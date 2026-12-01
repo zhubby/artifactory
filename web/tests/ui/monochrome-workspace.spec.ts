@@ -87,19 +87,20 @@ test("native platform selection preserves the target instructions", async ({page
  await source.fill("refs/heads/main");
  await source.press("Enter");
  await dialog.getByRole("button",{name:"继续",exact:true}).click();
- await dialog.getByRole("radio",{name:"构建并收集产物",exact:true}).check();
- await dialog.getByRole("button",{name:"继续",exact:true}).click();
- const target=dialog.getByRole("region",{name:"目标 1",exact:true});
+ const target=dialog.getByRole("region",{name:"构建目标",exact:true});
  const macArm = target.getByRole("checkbox", { name: "macOS · ARM64", exact: true });
  const macIntel = target.getByRole("checkbox", { name: "macOS · Intel x64", exact: true });
  await macArm.check();
  await target.getByRole("checkbox", { name: "Linux · x64", exact: true }).uncheck();
- const advanced = target.getByRole("textbox", { name: "高级目标设置", exact: true });
  const instructions = "保留原生调试符号。";
+ await dialog.getByRole("button",{name:"继续",exact:true}).click();
+ const advanced = dialog.getByRole("textbox", { name: "补充构建要求", exact: true });
  await advanced.fill(instructions);
+ await dialog.getByRole("button",{name:"修改交付目标",exact:true}).click();
  await macIntel.check();
  await expect(macArm).toBeChecked();
  await expect(macIntel).toBeChecked();
+ await dialog.getByRole("button",{name:"保存并返回确认",exact:true}).click();
  await expect(advanced).toHaveValue(instructions);
 });
 

@@ -9,7 +9,7 @@ releases.rs: 提供版本元数据、说明编辑、独立构建创建和交付�
 build_logs.rs: 提供日志静态分页与终态排空后结束的 SSE。
 emissary_updates.rs: 提供独立 Emissary 目标、手动升级、签名目录与升级策略接口。
 lifecycle.rs: 提供工作区生命周期任务接口。
-management.rs: 提供节点池增改删、节点池与节点平台筛选、设备改名和凭据接口。
+management.rs: 提供节点池增改删、节点平台筛选、设备改名和 Git 凭据增删查询。
 node_operations.rs: 只向当前租户管理员提供有限操作创建、分页、读取和取消。
 node_installation.rs: 配置系统设备地址，固定目标版本的可信发行，生成有界安装材料与脚本。
 projects.rs: 提供项目配置、授权原生平台与源码引用查询接口。

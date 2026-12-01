@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖声明式资源生成器和模拟节点能力。
-//! [OUTPUT]: 验证 1.28 双容器、池代理、公开 CA 投影、预算与归属 CRD。
+//! [OUTPUT]: 验证 1.28 资源、ARM 变体放置、池代理和 Pod 归属。
 //! [POS]: 不连接集群的工作负载契约回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -109,6 +109,70 @@ fn native_architecture_precedes_explicit_emulation() {
     .unwrap();
     assert_eq!(native["kubernetes.io/arch"], "arm64");
     assert!(!native.contains_key("build.example.com/binfmt"));
+}
+
+#[test]
+fn arm_variants_have_distinct_pods_and_require_a_matching_native_or_emulation_pool() {
+    let mut build = build();
+    let mut pool = pool();
+    let mut arm_v6 = node("arm");
+    arm_v6
+        .metadata
+        .labels
+        .as_mut()
+        .unwrap()
+        .insert("images.artifactory.dev/arm-variant".into(), "v6".into());
+    let nodes = [arm_v6, node("arm"), node("amd64")];
+    let placement = resources::placement(&build, &pool, "linux/arm/v6", &nodes)
+        .unwrap()
+        .unwrap();
+    assert_eq!(placement["images.artifactory.dev/arm-variant"], "v6");
+    assert!(
+        resources::placement(&build, &pool, "linux/arm/v7", &nodes)
+            .unwrap()
+            .is_none()
+    );
+
+    pool.spec.emulation_platforms.push("linux/arm/v7".into());
+    assert!(
+        resources::placement(&build, &pool, "linux/arm/v7", &nodes)
+            .unwrap()
+            .is_none()
+    );
+    build.spec.allow_emulation = true;
+    let placement = resources::placement(&build, &pool, "linux/arm/v7", &nodes[2..])
+        .unwrap()
+        .unwrap();
+    assert_eq!(placement["build.example.com/binfmt"], "ready");
+    assert!(
+        resources::placement(&build, &pool, "linux/arm/v6", &nodes[2..])
+            .unwrap()
+            .is_none()
+    );
+
+    for (platform, suffix) in [
+        ("linux/arm/v6", "arm-v6"),
+        ("linux/arm/v7", "arm-v7"),
+        ("linux/riscv64", "riscv64"),
+    ] {
+        let pod = resources::pod(&build, &pool, Some(platform), Default::default()).unwrap();
+        assert!(pod.metadata.name.unwrap().ends_with(&format!("-{suffix}")));
+        assert_eq!(
+            pod.metadata.labels.unwrap()["artifactory.dev/platform"],
+            suffix
+        );
+        assert!(
+            pod.spec.unwrap().containers[0]
+                .env
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|env| {
+                    env.name == "ARTIFACTORY_IMAGE_PLATFORM"
+                        && env.value.as_deref() == Some(platform)
+                })
+        );
+    }
 }
 #[test]
 fn kubernetes_128_workers_use_two_regular_containers_and_a_single_source_init() {
@@ -440,7 +504,7 @@ fn image_status_owns_a_bounded_pod_uid_ledger() {
     let ledger = &crd["spec"]["versions"][0]["schema"]["openAPIV3Schema"]["properties"]["status"]["properties"]
         ["podOwnership"];
     assert_eq!(ledger["properties"]["imageBuildUid"]["type"], "string");
-    assert_eq!(ledger["properties"]["pods"]["maxItems"], 3);
+    assert_eq!(ledger["properties"]["pods"]["maxItems"], 6);
     for field in ["name", "uid", "platform", "stopped"] {
         assert!(
             ledger["properties"]["pods"]["items"]["properties"]

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实构建引导、Release 轮询与构建接口夹具。
- * [OUTPUT]: 验证四步草稿、放弃确认、多目标自然语言要求和最终提交。
+ * [OUTPUT]: 验证三步草稿、原生与 OCI 组合、确认页输入和最终提交。
  * [POS]: Release 内分步弹窗的行为验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { build, fixtureAPI, project, release, tenantURL } from "./fixtures";
 
-test("four guided steps preserve answers and create a build only after confirmation", async ({page}) => {
+test("three guided steps preserve answers and create a build only after confirmation", async ({page}) => {
   await fixtureAPI(page);
   const writes:unknown[]=[];
   await page.route(`**/api/v1/releases/${release.id}/builds`,async route=>{
@@ -19,22 +19,20 @@ test("four guided steps preserve answers and create a build only after confirmat
   await page.getByRole("button",{name:"发起构建",exact:true}).click();
   const dialog=page.getByRole("dialog");
   await expect(dialog.getByRole("heading",{name:"要构建哪份源码？",exact:true})).toBeFocused();
-  await expect(dialog.locator('textarea[name="goal"]')).toHaveCount(0);
+  await expect(dialog.getByRole("textbox",{name:"补充构建要求"})).toHaveCount(0);
+  await expect(dialog.locator(".wizard-steps li")).toHaveCount(3);
   await expect(dialog.locator('input[name="ref"]')).toHaveValue("");
   await expect(dialog.getByRole("button",{name:"继续",exact:true})).toBeDisabled();
   await dialog.locator('input[name="ref"]').fill("refs/tags/v1.2.0");
   await dialog.locator('input[name="ref"]').press("Enter");
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
-  await expect(dialog.getByRole("heading",{name:"这次构建要完成什么？",exact:true})).toBeFocused();
-  await expect(dialog.getByRole("radio")).toHaveCount(2);
-  await dialog.getByRole("radio",{name:"构建并收集产物",exact:true}).check();
-  await expect(dialog.locator('textarea[name="goal"]')).toHaveCount(0);
-  await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await expect(dialog.getByRole("heading",{name:"需要哪些交付目标？",exact:true})).toBeFocused();
+  await expect(dialog.getByRole("textbox",{name:"补充构建要求"})).toHaveCount(0);
   await dialog.getByRole("checkbox",{name:"macOS · ARM64",exact:true}).check();
   await dialog.getByRole("checkbox",{name:"Linux · x64",exact:true}).uncheck();
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await expect(dialog.getByRole("heading",{name:"确认后即可发起构建",exact:true})).toBeFocused();
+  await expect(dialog.getByRole("textbox",{name:"补充构建要求"})).toBeVisible();
   await expect(dialog.getByText("refs/tags/v1.2.0",{exact:true})).toBeVisible();
   expect(writes).toEqual([]);
   await dialog.getByRole("button",{name:"修改源码",exact:true}).click();
@@ -60,14 +58,12 @@ async function review(page:Page){
   await page.getByRole("option", { name: /^main/ }).click();
   await expect(dialog.locator('input[name="ref"]')).toHaveValue("refs/heads/main");
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
-  await dialog.getByRole("radio",{name:"构建并收集产物",exact:true}).check();
-  await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
   return dialog;
 }
 
-test("validation stays on the current question and checks UTF8 byte limits",async({page})=>{
-  const events=await fixtureAPI(page);
+test("invalid refs keep the guide on source selection",async({page})=>{
+  await fixtureAPI(page);
   const dialog=await openGuide(page);
   const source=dialog.locator('input[name="ref"]');
   await source.fill("   ");
@@ -77,17 +73,9 @@ test("validation stays on the current question and checks UTF8 byte limits",asyn
   await expect(source).toHaveAttribute("aria-invalid","true");
   await expect(source).toHaveAccessibleDescription(/源码引用/);
   await expect(dialog.getByRole("heading",{name:"要构建哪份源码？",exact:true})).toBeVisible();
-  await source.fill("refs/heads/main");await source.press("Enter");
-  await dialog.getByRole("button",{name:"继续",exact:true}).click();
-  await dialog.getByRole("radio",{name:"自定义",exact:true}).check();
-  await dialog.locator('textarea[name="goal"]').fill("汉".repeat(5400));
-  await dialog.getByRole("button",{name:"继续",exact:true}).click();
-  await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("16000 字节");
-  await expect(dialog.locator('textarea[name="goal"]')).toHaveValue("汉".repeat(5400));
-  expect(events.writes).toEqual([]);
 });
 
-test("mixed target cards preserve their own instructions through review and submit",async({page})=>{
+test("native and OCI targets can be selected together and submit with the final instructions",async({page})=>{
   await fixtureAPI(page);const writes:unknown[]=[];
   await page.route(`**/api/v1/releases/${release.id}/builds`,async route=>{
     if(route.request().method()==="POST"){writes.push(route.request().postDataJSON());return route.fulfill({json:build});}
@@ -95,36 +83,47 @@ test("mixed target cards preserve their own instructions through review and subm
   });
   const dialog=await review(page);
   await dialog.getByRole("button",{name:"修改交付目标",exact:true}).click();
-  const first=dialog.getByRole("region",{name:"目标 1",exact:true});
-  const nativeInstructions = "保留调试符号。\n归档文档和许可证。";
-  const nativeInput = first.getByRole("textbox", { name: "高级目标设置", exact: true });
-  await nativeInput.fill(nativeInstructions);
-  await first.getByRole("checkbox",{name:"macOS · ARM64",exact:true}).check();
-  await expect(nativeInput).toHaveValue(nativeInstructions);
-  await dialog.getByRole("button",{name:"添加目标",exact:true}).click();
-  const second=dialog.getByRole("region",{name:"目标 2",exact:true});
-  await second.getByRole("radio",{name:/^OCI 镜像/}).check();
-  await second.getByRole("checkbox",{name:"linux/arm64",exact:true}).uncheck();
-  const imageInstructions = "镜像内仅保留运行时依赖。";
-  const imageInput = second.getByRole("textbox", { name: "高级目标设置", exact: true });
-  await imageInput.fill(imageInstructions);
+  const target=dialog.getByRole("region",{name:"构建目标",exact:true});
+  const native=target.getByRole("checkbox",{name:"原生制品",exact:true});
+  const image=target.getByRole("checkbox",{name:"OCI 镜像",exact:true});
+  const mac=target.getByRole("checkbox",{name:"macOS · ARM64",exact:true});
+  const platforms=["linux/amd64","linux/arm64","linux/riscv64","linux/arm/v7","linux/arm/v6"];
+  const platform=(name:string)=>target.getByRole("checkbox",{name,exact:true});
+  await expect(native).toBeChecked();
+  await expect(dialog.getByRole("button",{name:/^(添加|移除)目标$/})).toHaveCount(0);
+  await mac.check();
+  await image.check();
+  await expect(native).toBeChecked();
+  await expect(mac).toBeChecked();
+  for(const value of platforms)await platform(value).uncheck();
   await dialog.getByRole("button",{name:"保存并返回确认",exact:true}).click();
-  await expect(dialog.getByText("保留调试符号。 归档文档和许可证。", { exact: true })).toBeVisible();
-  await expect(dialog.getByText(imageInstructions, { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("heading",{name:"需要哪些交付目标？",exact:true})).toBeVisible();
+  expect(writes).toEqual([]);
+  for(const value of platforms)await platform(value).check();
+  await native.uncheck();
+  await expect(mac).toHaveCount(0);
+  await native.check();
+  await expect(mac).toBeChecked();
+  for(const value of platforms)await expect(platform(value)).toBeChecked();
+  await dialog.getByRole("button",{name:"保存并返回确认",exact:true}).click();
+  await expect(dialog.getByText(`linux-amd64 (linux/amd64) · darwin-arm64 (darwin/arm64) · image (${platforms.join(", ")})`,{exact:true})).toBeVisible();
+  const instructions="原生制品保留调试符号。\n镜像内仅保留运行时依赖。";
+  const input=dialog.getByRole("textbox",{name:"补充构建要求",exact:true});
+  await input.fill(instructions);
   await dialog.getByRole("button",{name:"修改交付目标",exact:true}).click();
-  await expect(nativeInput).toHaveValue(nativeInstructions);
-  await expect(imageInput).toHaveValue(imageInstructions);
+  await expect(input).toHaveCount(0);
   await dialog.getByRole("button",{name:"保存并返回确认",exact:true}).click();
+  await expect(input).toHaveValue(instructions);
   await dialog.getByRole("button",{name:"确认发起构建",exact:true}).click();
   await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({
-    goal: `构建本项目，并收集所选平台的可分发产物。\n\n高级目标要求\nlinux-amd64, darwin-arm64\n${nativeInstructions}\n\nimage\n${imageInstructions}`,
+    goal: `构建本项目，并收集所选平台的可分发产物。\n\n补充要求\n${instructions}`,
     targets: ["linux-amd64", "darwin-arm64", "image"],
     target_requirements: [
-      { kind: "native", key: "linux-amd64", os: "linux", arch: "amd64" },
-      { kind: "native", key: "darwin-arm64", os: "darwin", arch: "arm64" },
-      { kind: "image", key: "image", platforms: ["linux/amd64"] },
+      { kind: "native", key: "linux-amd64" },
+      { kind: "native", key: "darwin-arm64" },
+      { kind: "image", key: "image", platforms },
     ],
   });
 });
@@ -139,7 +138,6 @@ test("pending confirmation blocks dismissal and failed requests preserve the dra
     return route.fulfill({json:build});
   });
   const dialog=await review(page);
-  await dialog.getByText("高级参数（可选）",{exact:true}).click();
   const instructions = "只运行单元测试。\n保留调试符号。";
   await dialog.getByRole("textbox", { name: "补充构建要求", exact: true }).fill(instructions);
   await dialog.getByRole("button",{name:"确认发起构建",exact:true}).click();
@@ -198,13 +196,10 @@ test("discard protection retains answers and restores the launch button focus",a
 test("step navigation and confirmation actions stay visible while target content scrolls",async({page},testInfo)=>{
   await fixtureAPI(page);const dialog=await review(page);
   await dialog.getByRole("button",{name:"修改交付目标",exact:true}).click();
-  const addTarget = dialog.getByRole("button",{name:"添加目标",exact:true});
-  const firstTarget = dialog.getByRole("region",{name:"目标 1",exact:true});
-  const [buttonBounds, targetBounds] = await Promise.all([addTarget.boundingBox(), firstTarget.boundingBox()]);
-  expect(buttonBounds!.x).toBeCloseTo(targetBounds!.x, 0);
-  expect(buttonBounds!.width).toBeCloseTo(targetBounds!.width, 0);
-  await expect(addTarget).toHaveCSS("justify-content", "center");
-  for(let index=0;index<4;index++)await addTarget.click();
+  const target=dialog.getByRole("region",{name:"构建目标",exact:true});
+  await expect(target.getByRole("checkbox",{name:"Linux · x64",exact:true})).toBeChecked();
+  await expect(target.locator(".guide-platform-icon")).toHaveCount(9);
+  await page.screenshot({path:testInfo.outputPath("guided-build-platforms.png"),fullPage:true});
   await dialog.locator('[data-modal-scroll]').evaluate(element=>element.scrollTop=element.scrollHeight);
   await expect(dialog.getByRole("list",{name:"创建构建步骤",exact:true})).toBeInViewport();
   await expect(dialog.getByRole("button",{name:"保存并返回确认",exact:true})).toBeInViewport();
@@ -224,12 +219,12 @@ for(const theme of ["light","dark"]){
     const dialog=page.getByRole("dialog");
     await dialog.locator('input[name="ref"]').click();
     await page.getByRole("option", { name: /^main/ }).click();
-    for(let step=0;step<4;step++){
-      if(step===1)await dialog.getByRole("radio",{name:"Build and collect artifacts",exact:true}).check();
+    for(let step=0;step<3;step++){
+      if(step===1)await dialog.getByRole("checkbox",{name:"OCI image",exact:true}).check();
       const result=await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze();
       expect(result.violations.map(item=>({id:item.id,nodes:item.nodes.map(node=>node.target)}))).toEqual([]);
       expect(await dialog.evaluate(element=>element.scrollWidth<=element.clientWidth+1)).toBe(true);
-      if(step<3)await dialog.getByRole("button",{name:"Continue",exact:true}).click();
+      if(step<2)await dialog.getByRole("button",{name:"Continue",exact:true}).click();
     }
     await expect(dialog.getByRole("button",{name:"Confirm and start build",exact:true})).toBeVisible();
     expect(events.writes).toEqual([]);

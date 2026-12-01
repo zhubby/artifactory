@@ -87,9 +87,7 @@ test("image-only confirmation describes validated planning without requiring nat
   await source.fill("refs/heads/main");
   await source.press("Enter");
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
-  await dialog.getByRole("radio",{name:"构建并收集产物",exact:true}).check();
-  await dialog.getByRole("button",{name:"继续",exact:true}).click();
-  await expect(dialog.getByRole("radio",{name:/^OCI 镜像/})).toBeChecked();
+  await expect(dialog.getByRole("checkbox",{name:"OCI 镜像",exact:true})).toBeChecked();
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await expect(dialog.getByText(/计划通过校验后开始构建/)).toBeVisible();
   await expect(dialog.getByText(/分配给授权节点执行/)).toHaveCount(0);

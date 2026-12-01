@@ -4,6 +4,7 @@
 成员列表
 AGENTS.md: 本目录职责、成员和依赖入口。
 button.tsx: 统一胶囊操作尺寸、语义变体与按下反馈。
+build-platform-icon.tsx: 使用本地系统标志渲染原生平台选项，由调用方提供可访问名称。
 password-input.tsx: 保留密码字段语义，提供具名显隐按钮和键盘状态。
 combobox.tsx: 按类别和匹配度搜索引用，仅渲染视口附近的候选，区分输入草稿与确认值。
 combobox.module.css: 定义引用筛选、固定行高、浮层边界和加载骨架。

@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖租户项目读权限与部署命名空间内的 ImageBuild 和 Pod。
+//! [INPUT]: 依赖租户项目读权限、OCI 平台和部署命名空间内的 ImageBuild 与 Pod。
 //! [OUTPUT]: 提供实时资源列表、UID 绑定详情和 Pod 状态投影。
 //! [POS]: 镜像构建器的只读 Kubernetes API 边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -321,12 +321,17 @@ fn project_pod(pod: Pod, resource: &ImageBuilder) -> Option<BuilderPod> {
         name: metadata.name?,
         uid: metadata.uid?,
         platform: metadata.labels.as_ref().and_then(|labels| {
-            match labels.get("artifactory.dev/platform").map(String::as_str) {
-                Some("amd64") => Some("linux/amd64".into()),
-                Some("arm64") => Some("linux/arm64".into()),
-                Some("publish") => Some("publish".into()),
-                _ => None,
+            let suffix = labels.get("artifactory.dev/platform")?;
+            if suffix == "publish" {
+                return Some("publish".into());
             }
+            artifactory_image_protocol::SUPPORTED_PLATFORMS
+                .into_iter()
+                .find(|platform| {
+                    artifactory_image_protocol::ImagePlatform::parse(platform)
+                        .is_ok_and(|p| p.suffix() == *suffix)
+                })
+                .map(str::to_owned)
         }),
         phase: status_code(status.phase),
         reason: status_code(status.reason),

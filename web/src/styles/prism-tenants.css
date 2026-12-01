@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖语义主题变量、系统辅助偏好与工作空间大厅结构。
- * [OUTPUT]: 提供 Prism 大厅、单行工作空间名称和地址与交付雕塑。
+ * [OUTPUT]: 提供 Prism 大厅及右上角带项目入口的紧凑工作空间卡片。
  * [POS]: 只约束 prism-hall；顶栏浮层位于大厅内容和装饰上方。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -374,7 +374,7 @@
 .prism-hall .ph-workspace-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
 .prism-hall .ph-workspace-card {
   min-width: 0;
-  padding: 27px 28px 20px;
+  padding: 20px 24px;
   border: 1px solid var(--ph-line);
   border-radius: var(--radius-content);
   background: linear-gradient(145deg, var(--ph-content-top), var(--ph-content-bottom));
@@ -396,16 +396,8 @@
   font-size: 24px;
   font-weight: 550;
 }
-.prism-hall .ph-space-role {
-  padding: 6px 10px;
-  border: 1px solid var(--ph-line);
-  border-radius: 999px;
-  color: var(--muted-foreground);
-  font-size: 11px;
-  line-height: 1.4;
-}
 .prism-hall .ph-workspace-card h3 {
-  margin-top: 24px;
+  margin-top: 14px;
   color: var(--foreground);
   font-size: 23px;
   font-weight: 610;
@@ -418,26 +410,17 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 4px;
   color: var(--muted-foreground);
 }
 .prism-hall .ph-space-address > svg { flex-shrink: 0; }
 .prism-hall .ph-space-address code { min-width: 0; font: 12px/1.8 var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.prism-hall .ph-card-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-top: 26px;
-  padding-top: 15px;
-  border-top: 1px solid var(--ph-line);
-}
-.prism-hall .ph-card-footer > .status { flex-shrink: 0; font-size: 11px; }
-.prism-hall .ph-card-actions { display: flex; align-items: center; gap: 8px; min-width: 0; margin-left: auto; }
-.prism-hall .ph-space-settings,
-.prism-hall .ph-enter-space { display: inline-flex; justify-content: center; align-items: center; min-height: 44px; border-radius: 999px; }
-.prism-hall .ph-space-settings { width: 44px; color: var(--muted-foreground); }
 .prism-hall .ph-enter-space {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 999px;
   gap: 12px;
   padding: 9px 16px;
   border: 1px solid var(--ph-line);
@@ -450,7 +433,7 @@
 }
 .prism-hall .ph-enter-space > svg { transition: transform 220ms var(--ph-ease); }
 .prism-hall .ph-enter-space:active { transform: scale(.97); }
-.prism-hall :is(.ph-clear, .ph-enter-space, .ph-space-settings):focus-visible {
+.prism-hall :is(.ph-clear, .ph-enter-space):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
@@ -471,13 +454,12 @@
 .prism-hall .ph-empty button { min-height: 44px; margin-top: 6px; border-radius: 999px; padding-inline: 18px; }
 .prism-hall .ph-retry { padding-block: 36px; }
 .prism-hall .ph-retry button { min-height: 44px; border-radius: 999px; }
-.prism-hall .skeleton-cards .skeleton-row { min-height: 240px; border-radius: var(--radius-content); border-color: var(--ph-line); background: var(--ph-content-bottom); }
+.prism-hall .skeleton-cards .skeleton-row { min-height: 160px; border-radius: var(--radius-content); border-color: var(--ph-line); background: var(--ph-content-bottom); }
 .prism-hall .ph-footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 40px; padding: 27px 0 32px; border-top: 1px solid var(--ph-line); color: var(--muted-foreground); font-size: 12px; line-height: 1.8; }
 .prism-hall .ph-footer > span:last-child { font: 9px var(--font-mono); letter-spacing: 1.5px; }
 
 @media (hover: hover) {
   .prism-hall .ph-workspace-card:hover { border-color: color-mix(in srgb, var(--ph-blue) 30%, var(--ph-line)); box-shadow: var(--ph-content-shadow), 0 16px 38px -31px var(--ph-blue); }
-  .prism-hall .ph-space-settings:hover { color: var(--ph-blue); background: var(--ph-blue-soft); }
   .prism-hall .ph-enter-space:hover { background: color-mix(in srgb, var(--ph-blue) 13%, transparent); }
   .prism-hall .ph-enter-space:hover > svg { transform: translateX(3px); }
   .prism-hall .ph-create-button:hover { transform: translateY(-2px); box-shadow: inset 0 1px 1px #ffffff80, 0 12px 26px -14px var(--ph-blue); }
@@ -499,7 +481,6 @@
   .prism-hall .ph-node-box { left: 0; }
   .prism-hall .ph-node-layers { right: 0; }
   .prism-hall .ph-scene-caption { letter-spacing: .8px; gap: 8px; }
-  .prism-hall .ph-workspace-card { padding-inline: 24px; }
 }
 @media (max-width: 760px) {
   .prism-hall .hall-header { min-height: 92px; padding-block: 19px; }
@@ -537,12 +518,9 @@
   .prism-hall .ph-scene-caption { bottom: 0; }
   .prism-hall .ph-hero { margin-bottom: 35px; }
   .prism-hall .ph-directory-title h2 { font-size: 19px; }
-  .prism-hall .ph-workspace-card { padding: 24px 23px 18px; }
+  .prism-hall .ph-workspace-card { padding: 16px 20px; }
   .prism-hall .ph-workspace-card h3 { font-size: 22px; }
-  .prism-hall .ph-card-footer { gap: 8px; }
-  .prism-hall .ph-card-actions { gap: 4px; }
   .prism-hall .ph-enter-space { gap: 7px; padding-inline: 13px; font-size: 11px; }
-  .prism-hall .ph-space-settings { width: 44px; }
   .prism-hall .ph-footer { align-items: flex-start; flex-direction: column; gap: 9px; margin-top: 30px; padding-block: 23px 28px; font-size: 11px; }
 }
 
@@ -562,27 +540,27 @@
 }
 :is([data-transparency="reduce"], [data-contrast="more"]) .prism-hall .ph-glass::before,
 :is([data-transparency="reduce"], [data-contrast="more"]) .prism-hall .ph-glass::after { display: none; }
-[data-contrast="more"] .prism-hall :is(.ph-glass, .header-tools, .ph-workspace-card, .ph-enter-space, .ph-space-role, .ph-directory-count) { border-color: var(--foreground); }
+[data-contrast="more"] .prism-hall :is(.ph-glass, .header-tools, .ph-workspace-card, .ph-enter-space, .ph-directory-count) { border-color: var(--foreground); }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .prism-hall :is(.ph-glass, .header-tools) { background: var(--ph-content-top); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
   .prism-hall .ph-glass::before, .prism-hall .ph-glass::after { display: none; }
 }
 @media (prefers-contrast: more) {
-  .prism-hall :is(.ph-glass, .header-tools, .ph-workspace-card, .ph-enter-space, .ph-space-role, .ph-directory-count) { border-color: var(--foreground); }
+  .prism-hall :is(.ph-glass, .header-tools, .ph-workspace-card, .ph-enter-space, .ph-directory-count) { border-color: var(--foreground); }
 }
 @media (forced-colors: active) {
   .tenant-hall.prism-hall { color: CanvasText; background: Canvas; }
   .prism-hall .ph-scene { display: none; }
-  .prism-hall :is(.ph-glass, .header-tools, .ph-workspace-card, .ph-empty, .ph-space-avatar, .ph-directory-count, .ph-space-role) { border-color: CanvasText; color: CanvasText; background: Canvas; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .prism-hall :is(.ph-glass, .header-tools, .ph-workspace-card, .ph-empty, .ph-space-avatar, .ph-directory-count) { border-color: CanvasText; color: CanvasText; background: Canvas; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .prism-hall .ph-glass::before, .prism-hall .ph-glass::after { display: none; }
-  .prism-hall :is(.ph-create-button, .ph-enter-space, .ph-space-settings) { color: ButtonText; background: ButtonFace; border: 1px solid ButtonText; box-shadow: none; }
+  .prism-hall :is(.ph-create-button, .ph-enter-space) { color: ButtonText; background: ButtonFace; border: 1px solid ButtonText; box-shadow: none; }
   .prism-hall .ph-hero h1 > span, .prism-hall .ph-search, .prism-hall .ph-search input { color: CanvasText; }
-  .prism-hall :is(.ph-clear, .ph-create-button, .ph-enter-space, .ph-space-settings, .ph-search):focus-visible, .prism-hall .ph-search:focus-within { outline-color: Highlight; }
+  .prism-hall :is(.ph-clear, .ph-create-button, .ph-enter-space, .ph-search):focus-visible, .prism-hall .ph-search:focus-within { outline-color: Highlight; }
 }
 
-/* --- 名称覆盖卡面；设置和明确入口保留独立焦点 --- */
+/* --- 名称覆盖卡面，项目入口独立接收焦点 --- */
 .ph-workspace-card { position: relative; }
 .ph-workspace-name::after { content: ''; position: absolute; inset: 0; border-radius: 24px; }
 .ph-workspace-name:focus-visible { outline: none; }
 .ph-workspace-card:has(.ph-workspace-name:focus-visible) { outline: 3px solid var(--ring); outline-offset: -3px; }
-.ph-card-actions { position: relative; z-index: 1; }
+.ph-card-top .ph-enter-space { position: relative; z-index: 1; }

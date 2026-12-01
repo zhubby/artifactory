@@ -76,10 +76,7 @@ test("oversized build instructions show a localized error and retain the draft",
   await source.fill("refs/heads/main");
   await source.press("Enter");
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
-  await dialog.getByRole("radio",{name:"构建并收集产物",exact:true}).check();
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
-  await dialog.getByRole("button",{name:"继续",exact:true}).click();
-  await dialog.getByText("高级参数（可选）",{exact:true}).click();
   const instructions = dialog.getByRole("textbox", { name: "补充构建要求", exact: true });
   const draft = "汉".repeat(5400);
   await instructions.fill(draft);

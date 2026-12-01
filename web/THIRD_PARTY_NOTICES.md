@@ -16,6 +16,9 @@ Dashboard charts use Recharts 3.11.1 (MIT) and react-is (MIT).
 Package versions and dependency licenses are recorded by npm in
 `package-lock.json` and the installed packages.
 
+Build platform logos are bundled from [Simple Icons 11.15.0](https://github.com/simple-icons/simple-icons/tree/11.15.0)
+under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
 Device terminals use xterm.js 6.0.0 and its Fit addon 0.11.0 under the MIT License.
 
 Copyright (c) 2017-2019, The xterm.js authors (https://github.com/xtermjs/xterm.js)

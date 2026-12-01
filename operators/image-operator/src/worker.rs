@@ -275,9 +275,7 @@ async fn build(
             true,
         )?;
         let metadata = root.join("metadata.json");
-        let arch = platform
-            .strip_prefix("linux/")
-            .context("invalid platform")?;
+        let candidate_tag = artifactory_image_protocol::ImagePlatform::parse(platform)?.suffix();
         let ca = std::env::var_os("ARTIFACTORY_SERVICE_CA").map(std::path::PathBuf::from);
         let mut command = buildctl(&docker, registry.host(), ca.as_deref());
         command
@@ -305,7 +303,7 @@ async fn build(
             .arg(&metadata)
             .arg("--output")
             .arg(format!(
-                "type=image,name={}/{}:{arch},push=true,oci-mediatypes=true{}",
+                "type=image,name={}/{}:{candidate_tag},push=true,oci-mediatypes=true{}",
                 registry.host(),
                 task.repository,
                 if task.insecure {

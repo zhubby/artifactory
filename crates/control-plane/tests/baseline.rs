@@ -11,7 +11,7 @@ fn new_baseline_has_a_distinct_identity() {
         versions,
         vec![
             2026112101, 2026112201, 2026112301, 2026112302, 2026112303, 2026112401, 2026112402,
-            2026112403, 2026112501, 2026112502, 2026112503
+            2026112403, 2026112501, 2026112502, 2026112503, 2026120101
         ]
     );
 }
@@ -55,6 +55,10 @@ async fn image_failure_migration_preserves_existing_rows_and_unknown_failures() 
         migrate(&db,&MIGRATIONS).await?;
         validate(&db,&MIGRATIONS).await?;
         migrate(&db,&MIGRATIONS).await?;
+        for platform in ["linux/riscv64", "linux/arm/v7", "linux/arm/v6"] {
+            sql::execute(&mut db,"INSERT INTO image_platforms(execution_id,platform,pod_uid) VALUES($1,$2,$3)",params![execution,platform,Uuid::new_v4()]).await?;
+        }
+        assert!(sql::execute(&mut db,"INSERT INTO image_platforms(execution_id,platform,pod_uid) VALUES($1,'linux/arm',$2)",params![execution,Uuid::new_v4()]).await.is_err());
         let indexes:i64=sql::scalar(&mut db,"SELECT count(*) FROM pg_indexes WHERE schemaname=current_schema() AND indexname IN ('builds_project_created_at','builds_project_finished_at')",params![]).await?;
         assert_eq!(indexes,2);
         let preserved_builds:i64=sql::scalar(&mut db,"SELECT count(*) FROM builds WHERE id=$1",params![build]).await?;

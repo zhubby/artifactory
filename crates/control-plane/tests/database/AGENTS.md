@@ -33,7 +33,7 @@ terminal_load.rs: 四线程量化十会话credit、RTT、心跳与资源；超�
 transport_certificates.rs: 为设备和终端传输验收签发独立 CA、服务与客户端证书。
 tenancy_isolation.rs: 验证 ImageBuild 列表与 Pod 归属、跨租户历史、制品流及源码引用隔离。
 tenancy_locks.rs: 验证权限撤销复验与设备授权外键锁顺序。
-tenancy_regressions.rs: 验证租户隔离和管理权限回归。
+tenancy_regressions.rs: 验证租户隔离、凭据删除保护和管理事务连接预算。
 transport.rs: 组合真实 Tonic/mTLS、设备负载与制品传输回归。
 workspace_lifecycle.rs: 以显式授权设备验证构建排空、归档、删除和恢复。
 

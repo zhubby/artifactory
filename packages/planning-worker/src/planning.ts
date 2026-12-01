@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖显式协议能力、Pi Agent、节点 MCP 与平台 RPC。
- * [OUTPUT]: 提供预算引导、显式应用分类与脱敏审计。
+ * [OUTPUT]: 固定执行宿主、应用平台、Android APK ABI 与 OCI 平台集合，提供预算引导与脱敏审计。
  * [POS]: Kubernetes Planning coordinator 的单任务规划核心。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -28,6 +28,11 @@ If a native entry specifies format_suffix, build and collect deliverables in
 that format. Match the suffix on final artifact paths. Use the project's actual
 packaging configuration and never rename or rewrap a different format to
 satisfy the suffix. Without a suffix, collect the project's native output.
+When an Android APK entry specifies android_abi, copy it into the recipe target.
+Use the project's packaging configuration to produce an APK for that ABI.
+If the APK contains native libraries, package only the requested ABI and verify
+the final APK's lib/<abi>/ entries. An APK without native libraries supports
+both ABIs. Keep host os and arch from the entry. Omit android_abi when absent.
 For iOS, a requested .ipa requires a device archive and Xcode export with an
 authorized signing identity. A requested .zip wraps the Simulator .app bundle.
 Image entries fix the component key (image.name) and the complete platforms set.
@@ -101,7 +106,9 @@ and signing authorization are immutable.
 For initial/revision tasks, finish by calling submit_plan with summary, evidence,
 scripts, recipe and placements. For placement tasks, finish with submit_placements.
 For OCI images, use executor:buildkit and os:linux with image:{name,context,
-dockerfile,platforms:["linux/amd64","linux/arm64"],pool}. Omit native steps,
+dockerfile,platforms,pool}. Copy image.platforms exactly from the requirement.
+Supported platforms are linux/amd64, linux/arm64, linux/riscv64, linux/arm/v7 and
+linux/arm/v6. Preserve the ARM variants. Omit native steps,
 artifacts, signing and device placements for image targets. Use only supplied
 credential UUID references for image secrets and registry logins.
 Put version:1 inside recipe (recipe.version), never at the outer plan level.
@@ -113,8 +120,23 @@ large generated/vendor trees. No artifactory.yaml or .pi files are required.`;
 const text = { type: "string" };
 const object = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });
 const step = object({ name: text, phase: { type: "string", enum: ["build", "sign", "verify"] }, shell: { type: "string", enum: ["bash", "sh", "powershell", "pwsh"] }, run: text, timeout_seconds: { type: "integer", minimum: 1 } }, ["name", "run"]);
-const image = object({name:text,context:text,dockerfile:text,platforms:{type:"array",minItems:1,maxItems:2,uniqueItems:true,items:{type:"string",enum:["linux/amd64","linux/arm64"]}},pool:text,allow_emulation:{type:"boolean"},build_args:{type:"object",additionalProperties:text},secrets:{type:"object",additionalProperties:{type:"string",format:"uuid"}},pull_credentials:{type:"array",items:{type:"string",format:"uuid"}},tags:{type:"array",items:text}},["name"]);
-const target = object({ os: { type: "string", enum: ["linux", "darwin", "windows"] }, arch: { type: "string", enum: ["amd64", "arm64"] }, executor: { type: "string", enum: ["native", "buildkit"] }, image, labels: { type: "object", additionalProperties: text }, capabilities: { type: "array", items: text }, signing_profiles: { type: "array", items: text }, application_platform: { type: ["string", "null"], enum: ["macos", "ios", "android", "linux", "windows", null], description: "Application platform; null for CLI, library, server or OCI image. Independent from the host OS and artifact extension." }, signing_outputs: { type: "array", items: object({ path: text, bundle: text }, ["path"]) }, timeout_seconds: { type: "integer", minimum: 1 }, steps: { type: "array", items: step }, artifacts: { type: "array", items: text } }, ["os", "arch", "application_platform"]);
+const imagePlatforms = ["linux/amd64", "linux/arm64", "linux/riscv64", "linux/arm/v7", "linux/arm/v6"];
+const image = object({name:text,context:text,dockerfile:text,platforms:{type:"array",minItems:1,maxItems:imagePlatforms.length,uniqueItems:true,items:{type:"string",enum:imagePlatforms}},pool:text,allow_emulation:{type:"boolean"},build_args:{type:"object",additionalProperties:text},secrets:{type:"object",additionalProperties:{type:"string",format:"uuid"}},pull_credentials:{type:"array",items:{type:"string",format:"uuid"}},tags:{type:"array",items:text}},["name"]);
+const target = object({
+  os: { type: "string", enum: ["linux", "darwin", "windows"] },
+  arch: { type: "string", enum: ["amd64", "arm64"] },
+  executor: { type: "string", enum: ["native", "buildkit"] },
+  image,
+  labels: { type: "object", additionalProperties: text },
+  capabilities: { type: "array", items: text },
+  signing_profiles: { type: "array", items: text },
+  application_platform: { type: ["string", "null"], enum: ["macos", "ios", "android", "linux", "windows", null], description: "Application platform; null for CLI, library, server or OCI image. Independent from the host OS and artifact extension." },
+  android_abi: { type: "string", enum: ["arm64-v8a", "x86_64"], description: "Copy the requested APK ABI from the target contract. Host arch stays independent." },
+  signing_outputs: { type: "array", items: object({ path: text, bundle: text }, ["path"]) },
+  timeout_seconds: { type: "integer", minimum: 1 },
+  steps: { type: "array", items: step },
+  artifacts: { type: "array", items: text },
+}, ["os", "arch", "application_platform"]);
 const placement = object({ candidates: { type: "array", minItems: 1, maxItems: 8, items: object({ node_id: {type:"string",format:"uuid"}, metadata_digest: {type:"string",pattern:"^[a-f0-9]{64}$"}, reason: text }, ["node_id","metadata_digest","reason"]) }, resources: object({ min_available_memory_bytes:{type:"integer",minimum:0}, min_build_disk_available_bytes:{type:"integer",minimum:0}, max_cpu_percent:{type:"number",minimum:0,maximum:100} }) }, ["candidates"]);
 const placements = {type:"object",additionalProperties:placement};
 const plan = object({

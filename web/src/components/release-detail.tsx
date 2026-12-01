@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖构建候选摘要、共享 Select、Release、外仓分发与统一通知。
- * [OUTPUT]: 提供版本工作台、四步构建入口与说明编辑，轮询保留草稿和发布候选。
+ * [OUTPUT]: 提供版本工作台、三步构建入口与说明编辑，轮询保留草稿和发布候选。
  * [POS]: 项目版本工作台；正式发布选择单个完整成功构建并冻结交付。错误桥跨加载分支保持挂载。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */

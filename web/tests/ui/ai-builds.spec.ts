@@ -164,8 +164,8 @@ for (const locale of ["zh-CN", "en"] as const) {
     await source.fill("refs/heads/main");
     await source.press("Enter");
     await guide.getByRole("button", { name: locale === "zh-CN" ? "继续" : "Continue", exact: true }).click();
-    await guide.getByRole("radio", { name: locale === "zh-CN" ? "自定义" : "Custom", exact: true }).check();
-    await guide.locator('textarea[name="goal"]').fill("Build a signed desktop release");
+    await guide.getByRole("button", { name: locale === "zh-CN" ? "继续" : "Continue", exact: true }).click();
+    await guide.locator('textarea[name="additionalInstructions"]').fill("Build a signed desktop release");
     await expect(page.getByText(/artifactory.yaml/)).toHaveCount(0);
     expect(
       await page.evaluate(

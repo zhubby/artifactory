@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖模型设置、真实自定义下拉与模型接口夹具。
- * [OUTPUT]: 验证独立兼容字段、任意模型名和协议切换的请求合同。
+ * [OUTPUT]: 验证模型列表列定义、兼容字段与协议切换的请求合同。
  * [POS]: 模型配置的浏览器行为回归；不请求外部模型。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -59,7 +59,11 @@ test("editing compatibility preserves existing sampling and rate limits without 
   await page.route("**/api/v1/model-profiles", route => route.fulfill({ json: [profile] }));
   await page.route("**/api/v1/model-profiles/existing-profile", async route => { written = route.request().postDataJSON(); return route.fulfill({ json: { id: profile.id } }); });
   await page.goto(tenantURL("/settings/ai"));
-  await page.getByRole("button", { name: profile.name, exact: true }).click();
+  const list = page.getByRole("region", { name: "模型配置", exact: true });
+  await expect(list.getByRole("columnheader")).toHaveText(["名称", "模型标识", "模型 API 类型", ""]);
+  await expect(list.getByRole("cell")).toHaveText([profile.name, profile.model, profile.api, ""]);
+  await expect(list.getByRole("img")).toHaveCount(0);
+  await list.getByRole("button", { name: profile.name, exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByText("接口兼容性", { exact: true }).click();
   await expect(dialog.getByRole("combobox", { name: "思考参数格式", exact: true })).toHaveAttribute("data-value", "thinking");

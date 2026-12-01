@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖固定源码、冻结镜像默认池、节点能力和执行计划。
-//! [OUTPUT]: 补全缺省镜像池，校验完整目标合同并读取构建日志。
+//! [OUTPUT]: 补全缺省镜像池，校验宿主、应用平台与 APK ABI，读取构建日志。
 //! [POS]: Coordinator 提案进入业务调度的校验边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{execution_plan::ExecutionPlan, recipe::Recipe, state::AppState};
@@ -88,6 +88,11 @@ fn target_requirements(recipe: &Recipe, requirements: &Value) -> Result<()> {
                         && requirement["application_platform"].as_str()
                             == target.application_platform.as_deref(),
                     "native platform differs from build target"
+                );
+                ensure!(
+                    requirement["android_abi"].as_str()
+                        == target.android_abi.map(crate::recipe::AndroidAbi::as_str),
+                    "Android ABI differs from build target"
                 );
             }
             _ => anyhow::bail!("invalid build target kind"),
@@ -210,6 +215,7 @@ pub(crate) async fn prepare_plan(
                 target.os == old.os
                     && target.arch == old.arch
                     && target.application_platform == old.application_platform
+                    && target.android_abi == old.android_abi
                     && target
                         .signing_profiles
                         .iter()
@@ -318,5 +324,33 @@ mod tests {
             .is_err()
         );
         assert!(target_requirements(&recipe, &json!([])).is_err());
+    }
+
+    #[test]
+    fn android_plan_must_preserve_the_apk_abi_independently_of_the_host() {
+        let target = json!({
+            "os":"linux", "arch":"amd64", "application_platform":"android",
+            "android_abi":"arm64-v8a", "artifacts":["dist/app.apk"],
+            "steps":[{"name":"build","run":"./gradlew assembleRelease"}]
+        });
+        let mut value = json!({
+            "summary":"Android APK", "evidence":[{"path":"build.gradle","reason":"APK packaging"}],
+            "recipe":{"version":1,"targets":{"android":target}}
+        });
+        let requirements = json!([{
+            "kind":"native", "key":"android", "os":"linux", "arch":"amd64",
+            "application_platform":"android", "format_suffix":".apk", "android_abi":"arm64-v8a"
+        }]);
+        let plan = ExecutionPlan::parse(value.clone()).unwrap();
+        let persisted = serde_json::to_value(plan).unwrap();
+        let recipe = ExecutionPlan::parse(persisted).unwrap().recipe;
+        assert!(target_requirements(&recipe, &requirements).is_ok());
+
+        value["recipe"]["targets"]["android"]["android_abi"] = json!("x86_64");
+        let recipe = ExecutionPlan::parse(value.clone()).unwrap().recipe;
+        assert!(target_requirements(&recipe, &requirements).is_err());
+
+        value["recipe"]["targets"]["android"]["artifacts"] = json!(["dist/app.aab"]);
+        assert!(ExecutionPlan::parse(value).is_err());
     }
 }

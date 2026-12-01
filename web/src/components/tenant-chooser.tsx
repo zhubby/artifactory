@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖账户、租户 API、共享幂等键、表单与通知。
- * [OUTPUT]: 提供单行工作空间名称和地址、创建与邀请入口。
+ * [OUTPUT]: 提供紧凑的工作空间卡片、项目入口、创建与邀请入口。
  * [POS]: 账户入口展示真实工作空间；进入空间后直接显示项目。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,7 +12,6 @@ import { Link } from "@/lib/tenant";
 import { useAccount } from "@/components/account";
 import { BrandMark } from "@/components/brand-mark";
 import { Modal } from "@/components/ui/dialog";
-import { Status } from "@/components/common";
 import { useRef, useState } from "react";
 import {
   ArrowRight,
@@ -22,7 +21,6 @@ import {
   Layers3,
   Plus,
   Search,
-  Settings2,
   X,
 } from "lucide-react";
 import { AuthShell } from "@/components/auth-shell";
@@ -222,35 +220,19 @@ export function TenantChooser() {
                     <span className="ph-space-avatar" aria-hidden="true">
                       {Array.from(tenant.name.trim())[0]?.toLocaleUpperCase() || "A"}
                     </span>
-                    <span className="ph-space-role">{t(`tenants.${tenant.role}`)}</span>
+                    <Link
+                      className="ph-enter-space"
+                      href={`/tenants/${tenant.slug}/projects`}
+                      aria-label={t("prismSpace.enterNamed", { name: tenant.name })}
+                    >
+                      {t("prismSpace.enter")}
+                      <ArrowRight size={16} aria-hidden="true" />
+                    </Link>
                   </div>
                   <h3><Link className="ph-workspace-name" href={`/tenants/${tenant.slug}/projects`} title={tenant.name}><span>{tenant.name}</span></Link></h3>
                   <div className="ph-space-address">
                     <Building2 size={14} aria-hidden="true" />
                     <code title={tenant.slug}>{tenant.slug}</code>
-                  </div>
-                  <div className="ph-card-footer">
-                    <Status small value={tenant.status} />
-                    <div className="ph-card-actions">
-                      {["owner", "admin"].includes(tenant.role) && (
-                        <Link
-                          className="ph-space-settings"
-                          href={`/tenants/${tenant.slug}/settings`}
-                          aria-label={t("workspace.manageTenantNamed", { name: tenant.name })}
-                          title={t("workspace.manage")}
-                        >
-                          <Settings2 size={17} aria-hidden="true" />
-                        </Link>
-                      )}
-                      <Link
-                        className="ph-enter-space"
-                        href={`/tenants/${tenant.slug}/projects`}
-                        aria-label={t("prismSpace.enterNamed", { name: tenant.name })}
-                      >
-                        {t("prismSpace.enter")}
-                        <ArrowRight size={16} aria-hidden="true" />
-                      </Link>
-                    </div>
                   </div>
                 </article>
               ))}

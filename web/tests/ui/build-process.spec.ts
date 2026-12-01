@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实构建页、阶段夹具和受权过程接口。
- * [OUTPUT]: 验证本代准备围栏、源码失败与响应式无障碍。
+ * [OUTPUT]: 验证本代准备围栏、阶段状态、精简失败视图与响应式无障碍。
  * [POS]: 观察者过程视图的浏览器回归，不创建真实构建。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -65,7 +65,9 @@ test("v2 observer sees local preparation without treating a pinned commit as rea
   await expect(source.locator("li").filter({ hasText: "下载与校验 LFS" }).getByRole("img", { name: "进行中", exact: true })).toBeVisible();
   await expect(source.locator("li").filter({ hasText: "准备嵌套子模块" }).getByRole("img", { name: "暂无记录", exact: true })).toBeVisible();
   await expect(source.getByText("提交已固定，目录就绪须单独确认。", { exact: true })).toBeVisible();
-  await expect(process.getByRole("button", { name: /AI 规划/ }).getByRole("img", { name: "尚未开始", exact: true })).toBeVisible();
+  const stages = process.getByRole("list", { name: "构建阶段", exact: true });
+  await expect(stages.getByRole("listitem").filter({ hasText: "AI 规划" }).getByRole("img", { name: "尚未开始", exact: true })).toBeVisible();
+  await expect(stages.getByRole("button")).toHaveCount(0);
 });
 
 test("source timeout identifies the failed action and explicitly leaves later stages unstarted", async ({ page }) => {
@@ -81,10 +83,10 @@ test("source timeout identifies the failed action and explicitly leaves later st
   await expect(process.getByRole("img", { name: "构建设备尚未启动", exact: true })).toBeVisible();
   await expect(process.getByText(/检查源码池的出口网络和代理配置/)).toBeVisible();
   await expect(page.locator(".build-detail-meta")).toContainText("未固定提交");
-  await process.getByRole("button", { name: /源码准备/ }).click();
-  await expect(process.locator(".build-process-events li")).toHaveCount(2);
-  await process.locator(".build-process-events summary").filter({ hasText: "解析源码引用" }).click();
-  await expect(process.getByText("source-build-a1", { exact: true }).last()).toBeVisible();
+  await expect(process.getByText("后台动作记录", { exact: true })).toHaveCount(0);
+  await expect(process.getByText("平台错误摘要", { exact: true })).toHaveCount(0);
+  await expect(process.getByText(failure.error, { exact: true })).toHaveCount(0);
+  await expect(process.getByRole("button", { name: "查看执行日志", exact: true })).toBeVisible();
 });
 
 test("legacy source failure does not manufacture a historical diagnostic", async ({ page }) => {
@@ -93,10 +95,9 @@ test("legacy source failure does not manufacture a historical diagnostic", async
   await page.route(`**/api/v1/builds/${build.id}/activity`, route => route.fulfill({ json: { ...activity, source: { ...activity.source, history_available: false, diagnostic: null }, events: [] } }));
   await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   await expect(page.getByText("此构建没有保存详细源码记录，无法还原当时的底层错误。", { exact: true })).toBeVisible();
-  await expect(page.locator(".build-process-events li")).toHaveCount(0);
 });
 
-test("background activity preserves an expanded event and the observer's selected tab", async ({ page }) => {
+test("background process polling updates counts and preserves the observer's selected tab", async ({ page }) => {
   await page.clock.install();
   await fixtureAPI(page);
   const snapshot = { ...build, status:"planning",jobs:[],artifacts:[],current_plan_id:null,finished_at:null };
@@ -106,21 +107,21 @@ test("background activity preserves an expanded event and the observer's selecte
   await page.route(`**/api/v1/builds/${build.id}/activity`, route => {
     reads++;
     return route.fulfill({json:{...activity,source:{...activity.source,status:"succeeded",diagnostic:null},
-      events:activity.events.slice(0,1),planning:{plans:[],events:[],runs:[{id:"run-1",state:"leased",purpose:"initial",calls:reads,usage:{},error:null}]}}});
+      planning:{plans:[],events:[],runs:[{id:"run-1",state:"leased",purpose:"initial",calls:reads,usage:{},error:null}]}}});
   });
   await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
-  const row = page.locator(".build-process-events details").first();
-  await row.locator("summary").click();
+  const process = page.getByRole("region", { name: "构建过程", exact: true });
+  await expect(process.getByText(/^\d+ 次模型调用/)).toBeVisible();
   await page.clock.fastForward(3100);
   await expect.poll(() => reads).toBeGreaterThan(1);
-  await expect(row).toHaveAttribute("open","");
+  await expect(process.getByText(/^(?:[2-9]|\d{2,}) 次模型调用/)).toBeVisible();
   await expect(page.getByRole("progressbar")).toBeHidden();
   await page.getByRole("tab",{name:"计划",exact:true}).click();
   await page.clock.fastForward(3100);
   await expect.poll(() => reads).toBeGreaterThan(2);
   await expect(page.getByRole("tab",{name:"计划",exact:true})).toHaveAttribute("aria-selected","true");
   await page.getByRole("tab",{name:"过程",exact:true}).click();
-  await expect(row).toHaveAttribute("open","");
+  await expect(process.getByText(/^\d+ 次模型调用/)).toBeVisible();
 });
 
 for (const locale of ["zh-CN", "en"] as const) for (const theme of ["light", "dark"] as const) {

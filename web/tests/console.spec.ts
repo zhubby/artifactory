@@ -479,10 +479,8 @@ test("real repository references and the build wizard preserve model configurati
   await page.getByRole("option").and(page.locator('[data-value="refs/heads/main"]')).click();
   await expect(sourceRef).toHaveValue("refs/heads/main");
   await next.click();
-  await guide.getByRole("radio", { name: "自定义", exact: true }).check();
-  await guide.locator('textarea[name="goal"]').fill("Build the native C application and collect dist/app");
   await next.click();
-  await next.click();
+  await guide.locator('textarea[name="additionalInstructions"]').fill("Build the native C application and collect dist/app");
   await guide.getByRole("button", { name: "确认发起构建", exact: true }).click();
   // This regression server seeds pre-migration builds and has no model key.
   // Real-provider execution is covered by scripts/ai_acceptance.py.
@@ -490,9 +488,7 @@ test("real repository references and the build wizard preserve model configurati
   await expect(page.getByRole("status").filter({ hasText: /model profile/i })).toBeVisible();
   await page.getByRole("tab", { name: "计划", exact: true }).click();
   await expect(
-    page.getByText("Build the native C application and collect dist/app", {
-      exact: true,
-    }),
+    page.getByText(/Build the native C application and collect dist\/app/),
   ).toBeVisible();
 });
 

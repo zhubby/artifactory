@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作空间 HTTP 夹具、真实下拉与受控安装材料。
- * [OUTPUT]: 验证Emissary 目标版本安装、过期、秘密清理和系统地址权限。
+ * [OUTPUT]: 验证 Emissary 安装、过期、秘密清理及公开地址的权限和布局。
  * [POS]: 首次节点安装流程的浏览器行为回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -103,7 +103,17 @@ test("system node address saves only for an authorized system administrator", as
   });
   await page.goto(tenantURL("/settings/emissary"));
   const settings = page.getByTestId("node-installation-settings");
-  await settings.getByRole("textbox", { name: "Public device address" }).fill("new-agents.example.com:8443");
+  const address = settings.getByRole("textbox", { name: "Public device address" });
+  await expect(address).toBeVisible();
+  const header = (await settings.locator(".section-title").boundingBox())!;
+  const title = (await settings.getByRole("heading").boundingBox())!;
+  const label = (await settings.locator("label").boundingBox())!;
+  expect(label.y - (header.y + header.height)).toBeGreaterThanOrEqual(20);
+  expect(label.x).toBeCloseTo(title.x, 0);
+  expect(await settings.evaluate(panel => panel.scrollWidth)).toBeLessThanOrEqual(
+    await settings.evaluate(panel => panel.clientWidth + 1),
+  );
+  await address.fill("new-agents.example.com:8443");
   await settings.getByRole("button", { name: "Save", exact: true }).click();
   expect(writes).toEqual([{ device_endpoint: "new-agents.example.com:8443" }]);
   await page.route("**/api/v1/system/node-installation", route => route.fulfill({ json: { device_endpoint: "other.example.com:8443", can_edit: false } }));

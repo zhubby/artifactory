@@ -4,7 +4,7 @@
 api/: 提供按租户和项目鉴权的 HTTP 接口。
 installation/: 提供固定版本首次安装与保留原身份的启动器维护入口。
 auth.rs: 校验会话、令牌和权限；隔离首次管理员密码与常规密码策略。
-build.rs: 校验严格 SemVer，从文件名推断后缀并生成安全交付名称。
+build.rs: 校验严格 SemVer，从文件名推断后缀并生成含 Android APK ABI 的安全交付名称。
 coordination.rs: 协调副本内连接归属与持久化唤醒。
 crypto.rs: 加密私有凭据并计算认证摘要。
 dispatch.rs: 复验当前连接授权，重放构建命令与有限操作。
@@ -21,15 +21,15 @@ ota.rs: 读取部署发行配置，规范独立 Emissary 目标版本，验签�
 ota_report.rs: 校验真实进度与冻结资产，拒绝迟到序号并投影排空停滞。
 ota_renewal.rs: 用原节点mTLS认证续签原冻结资产，不接受任意对象路径。
 pki.rs: 创建服务和设备证书。
-planning.rs: 按冻结镜像默认池补全计划，复验本次构建的完整目标合同。
+planning.rs: 按冻结镜像默认池补全计划，复验执行宿主、应用平台和 APK ABI。
 planning_runtime.rs: 为最新活动运行投影用量与当前 Pod 源码准备白名单，隔离旧代与上游不可用。
-recipe.rs: 校验应用分类、执行宿主和原生配方目标。
+recipe.rs: 校验应用分类、执行宿主和 Android APK ABI。
 planning_bridge.rs: 传递受权意图和材料；事务外查池，临时故障保留事件重试。材料出口复核 Coordinator 身份。
 scheduler.rs: 注入固定版本，分配任务并验证停止后的交付推广。
 signing/: 提供托管材料加密、导入和默认签名约束。
 settings.rs: 读取启动配置、独立 Emissary 目标与密钥路径。
 source.rs: 复用共享仓库校验与凭据引用契约。
-source_tasks.rs: 固定源码 CR UID，授权直接 Pod 的材料、阶段进度与结果。
+source_tasks.rs: 固定 CR UID 与 OCI 平台身份，授权直接 Pod 的材料、阶段进度与结果。
 source_tasks_tests.rs: 验证绑定令牌、直接 CR 归属、重试身份及授权响应。
 state.rs: 组合存储、配置和进程内连接状态。
 storage.rs: 校验私有 S3 对象，签发绑定方法、对象与交付文件名的网关票据。

@@ -77,14 +77,14 @@
 @keyframes prism-overlay-enter { from { opacity: 0; } to { opacity: 1; } }
 @keyframes prism-panel-light { 0% { opacity: 0; } 24% { opacity: .75; } 100% { opacity: 0; } }
 /* --- 卡片浮起后缓慢左右轻摇；中性材质边界不变色 --- */
-:is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.build-detail .target-button,.build-process-stage,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label) {
+:is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.build-detail .target-button,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label) {
   rotate: 0deg;
   transition: translate 320ms var(--ease),rotate 320ms var(--ease),box-shadow 320ms var(--ease),background var(--motion-normal);
 }
 .audit-rounds { padding-top: 8px; }
 :is(.wizard-choice[data-selected=true],.audit-rounds > button[aria-pressed=true],:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label:has(input:checked)) { border-color: var(--border); }
 :is(.audit-action,.build-plan-nav-item)[aria-pressed=true] { border-color: transparent; }
-:is(.wizard-choice[data-selected=true]:not([data-disabled=true]),.audit-rounds > button[aria-pressed=true],.audit-action[aria-pressed=true],.build-plan-nav-item[aria-pressed=true],.build-detail .target-button.selected,.build-process-stage[aria-pressed=true],:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label:has(input:checked):not(:has(input:disabled))):not(:disabled,[aria-disabled=true]) {
+:is(.wizard-choice[data-selected=true]:not([data-disabled=true]),.audit-rounds > button[aria-pressed=true],.audit-action[aria-pressed=true],.build-plan-nav-item[aria-pressed=true],.build-detail .target-button.selected,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label:has(input:checked):not(:has(input:disabled))):not(:disabled,[aria-disabled=true]) {
   background: var(--prism-card-selected-surface,linear-gradient(145deg,var(--pearl-top),var(--primary-soft)));
   box-shadow: var(--prism-card-selected-shadow,inset 0 1px 1px var(--glass-inset),0 10px 24px -15px var(--glass-contact),0 5px 14px -12px var(--primary));
   translate: 0 -3px;
@@ -105,13 +105,13 @@
   75% { translate: 1.5px -4px; rotate: .45deg; }
 }
 /* --- 按压和键盘操作暂停微浮，文字输入和焦点保持清晰 --- */
-:is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.build-detail .target-button,.build-process-stage,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label):is(:active,:focus-visible,:has(:focus-visible)) { --prism-card-play-state: paused; }
-:root[data-motion=off] :is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.build-detail .target-button,.build-process-stage,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label) { translate: none !important; rotate: none !important; animation: none !important; }
+:is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.build-detail .target-button,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label):is(:active,:focus-visible,:has(:focus-visible)) { --prism-card-play-state: paused; }
+:root[data-motion=off] :is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.build-detail .target-button,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label) { translate: none !important; rotate: none !important; animation: none !important; }
 @media (prefers-reduced-motion:reduce),(forced-colors:active) {
-  :is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.build-detail .target-button,.build-process-stage,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label) { translate: none !important; rotate: none !important; animation: none !important; }
+  :is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.build-detail .target-button,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label) { translate: none !important; rotate: none !important; animation: none !important; }
 }
 @media (forced-colors:active) {
-  :is(.wizard-choice[data-selected=true],.audit-rounds > button[aria-pressed=true],.audit-action[aria-pressed=true],.build-plan-nav-item[aria-pressed=true],.build-detail .target-button.selected,.build-process-stage[aria-pressed=true],:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label:has(input:checked)) { border-color: Highlight !important; outline: 2px solid Highlight; outline-offset: -2px; background: Canvas !important; color: CanvasText; box-shadow: none !important; }
+  :is(.wizard-choice[data-selected=true],.audit-rounds > button[aria-pressed=true],.audit-action[aria-pressed=true],.build-plan-nav-item[aria-pressed=true],.build-detail .target-button.selected,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label:has(input:checked)) { border-color: Highlight !important; outline: 2px solid Highlight; outline-offset: -2px; background: Canvas !important; color: CanvasText; box-shadow: none !important; }
 }
 /* --- 手机长任务使用实体阅读面，视觉辅助偏好独立降级 --- */
 @media (max-width:767px) { .modal-panel.drawer-panel,.account-panel { background: var(--card); } }

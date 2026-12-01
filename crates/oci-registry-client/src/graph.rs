@@ -1,11 +1,11 @@
 //! [INPUT]: 依赖认证 OCI 请求、Manifest 描述符与配置 Blob。
-//! [OUTPUT]: 验证架构、Release 元数据和完整镜像图，再按摘要复制。
+//! [OUTPUT]: 验证平台、架构变体、Release 元数据和完整镜像图，再按摘要复制。
 //! [POS]: 构建报告与镜像发布之间的内容校验边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::Registry;
 use anyhow::{Context, Result, ensure};
 use artifactory_image_protocol::{
-    INDEX_MEDIA_TYPE, MANIFEST_MEDIA_TYPE, PlatformResult, digest, sha256,
+    INDEX_MEDIA_TYPE, ImagePlatform, MANIFEST_MEDIA_TYPE, PlatformResult, digest, sha256,
 };
 use serde_json::Value;
 use std::{collections::BTreeSet, path::Path};
@@ -47,6 +47,7 @@ impl Registry {
         id: &str,
         platform: &str,
     ) -> Result<(PlatformResult, Value)> {
+        let expected = ImagePlatform::parse(platform)?;
         let mut bytes = self.manifest(repo, id).await?;
         let mut value: Value = serde_json::from_slice(&bytes)?;
         if let Some(manifests) = value["manifests"].as_array() {
@@ -54,10 +55,9 @@ impl Registry {
                 value["schemaVersion"] == 2 && value["mediaType"] == INDEX_MEDIA_TYPE,
                 "expected OCI image index"
             );
-            let (os, arch) = platform.split_once('/').context("invalid platform")?;
             let matches: Vec<_> = manifests
                 .iter()
-                .filter(|m| m["platform"]["os"] == os && m["platform"]["architecture"] == arch)
+                .filter(|m| expected.matches(&m["platform"]))
                 .collect();
             ensure!(matches.len() == 1, "platform manifest missing or ambiguous");
             let id = matches[0]["digest"]
@@ -83,14 +83,9 @@ impl Registry {
             "configuration descriptor size mismatch"
         );
         let config: Value = serde_json::from_slice(&config_bytes)?;
-        let actual = format!(
-            "{}/{}",
-            config["os"].as_str().unwrap_or(""),
-            config["architecture"].as_str().unwrap_or("")
-        );
         ensure!(
-            actual == platform,
-            "image configuration architecture does not match requested platform"
+            expected.matches(&config),
+            "image configuration does not match requested platform"
         );
         let result = PlatformResult {
             platform: platform.into(),

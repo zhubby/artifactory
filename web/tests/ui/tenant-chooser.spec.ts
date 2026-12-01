@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、工作空间入口和确定性 API 夹具。
- * [OUTPUT]: 验证会话检查、工作空间卡片、HTTP 创建入口和失败重试。
+ * [OUTPUT]: 验证会话检查、紧凑工作空间卡片、HTTP 创建与失败重试。
  * [POS]: 工作空间大厅的交互与响应式回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -85,7 +85,7 @@ for (const entry of ["ph-hero"]) {
   });
 }
 
-test("tenant hall uses compact responsive cards and keeps management independent", async ({ page }, info) => {
+test("tenant hall uses compact responsive cards with entry at the top right", async ({ page }, info) => {
   await fixtureAPI(page);
   await page.route("**/api/v1/tenants", route => route.fulfill({ json: tenants }));
   await page.route("**/api/v1/operations", route => route.fulfill({ json: [{
@@ -96,6 +96,8 @@ test("tenant hall uses compact responsive cards and keeps management independent
   await page.goto("/tenants");
   const cards = page.locator(".ph-workspace-card");
   await expect(cards).toHaveCount(2);
+  await expect(cards.locator(".status")).toHaveCount(0);
+  await expect(cards.getByText(/^(所有者|成员)$/)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "操作进度", exact: true })).toHaveCount(0);
   await expect(page.getByText("removed-workspace", { exact: true })).toHaveCount(0);
   const first = (await cards.nth(0).boundingBox())!;
@@ -107,8 +109,18 @@ test("tenant hall uses compact responsive cards and keeps management independent
     expect(Math.abs(first.x - second.x)).toBeLessThan(2);
     expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
   }
-  await expect(page.getByRole("link", { name: "管理工作空间 Build Team", exact: true })).toHaveAttribute("href", `/tenants/${tenantSlug}/settings`);
-  await expect(cards.nth(1).getByRole("link")).toHaveCount(2);
+  for (const [index, tenant] of tenants.entries()) {
+    const card = cards.nth(index);
+    const entry = card.getByRole("link", { name: `进入 ${tenant.name} 的项目目录`, exact: true });
+    await expect(card.getByRole("link")).toHaveCount(2);
+    await expect(entry).toHaveAttribute("href", `/tenants/${tenant.slug}/projects`);
+    const cardBox = (await card.boundingBox())!;
+    const entryBox = (await entry.boundingBox())!;
+    const titleBox = (await card.getByRole("heading").boundingBox())!;
+    expect(cardBox.height).toBeLessThan(180);
+    expect(entryBox.y + entryBox.height).toBeLessThan(titleBox.y);
+    expect(cardBox.x + cardBox.width - (entryBox.x + entryBox.width)).toBeLessThan(28);
+  }
   const search = page.getByRole("searchbox", { name: "搜索工作空间", exact: true });
   await search.fill("BETA-LIBRARY");
   await expect(cards).toHaveCount(1);
@@ -120,6 +132,9 @@ test("tenant hall uses compact responsive cards and keeps management independent
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.getByRole("heading", { name: "选择工作空间", exact: true }).click();
   await page.screenshot({ path: info.outputPath("tenant-hall-cards.png"), fullPage: true });
+  await cards.first().getByRole("link", { name: "进入 Build Team 的项目目录", exact: true }).click();
+  await expect(page).toHaveURL(tenantURL("/projects"));
+  await page.goBack();
   await cards.first().click({ position: { x: 10, y: 10 } });
   await expect(page).toHaveURL(tenantURL("/projects"));
 });

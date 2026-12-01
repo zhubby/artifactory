@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 独立镜像 Operator、池代理、监督型 BuildKit 与私有仓库。
-[OUTPUT]: 定义镜像池准入、租户实例查询、Kubernetes 1.28 生命周期和交付边界。
+[OUTPUT]: 定义 OCI 平台与变体、镜像池准入、租户实例查询和交付边界。
 [POS]: 镜像构建与统一网关的部署入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -189,7 +189,11 @@ BuildKit 的内容存储与快照仅存于本次 Pod 的 emptyDir。不导入或
 
 将文件以 `buildkitd.toml` 键放入 `buildkitConfigMap`。公开 CA 无需覆盖系统根证书。HTTP 仓库只用于显式开发环境，须同时配置平台开发开关和 BuildKit 对该域名的 `http = true`。
 
-默认按 `kubernetes.io/arch` 选择原生 amd64/arm64 Ready 节点。缺少架构节点时任务等待。只有目标 `allow_emulation=true`，且管理员配置 `emulationPlatforms` 与非空 `emulationNodeSelector` 时，才调度模拟构建。QEMU/binfmt 由管理员预装，Operator 不部署特权安装器。生产多架构交付优先准备两类原生节点。
+OCI 镜像支持 `linux/amd64`、`linux/arm64`、`linux/riscv64`、`linux/arm/v7` 和 `linux/arm/v6`。每个平台独立构建，发布 Index 保留 ARM 变体。未填写平台的配方默认构建 amd64 和 arm64。
+
+Image Operator 按 `kubernetes.io/arch` 选择 Ready 的 Linux 节点。ARM 32 位节点还需标注 `images.artifactory.dev/arm-variant=v7` 或 `images.artifactory.dev/arm-variant=v6`。原生节点需要能运行池配置的 Runner、源码准备器和 BuildKit 镜像。Artifactory 随平台发布的执行镜像支持 amd64 和 arm64。
+
+模拟构建需要目标开启 `allow_emulation`，且管理员在池的 `emulationPlatforms` 中列出完整平台，并以 `emulationNodeSelector` 选择已安装 QEMU/binfmt 的节点。无匹配节点时任务排队。Dockerfile 的基础镜像与构建工具也需支持请求的平台。
 
 ## 目标与凭据
 

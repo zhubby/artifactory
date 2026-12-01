@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设置分区、必需选项接口和可控首读与轮询响应。
- * [OUTPUT]: 验证独立骨架、失败重试、凭据空态、表单门控和设置身份切换。
+ * [OUTPUT]: 验证设置首读、表单门控、分区隔离及 Git 凭据删除确认。
  * [POS]: 设置数据生命周期回归；草稿只随明确分区导航重置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -127,6 +127,55 @@ test("settings section changes discard previous rows until their own data arrive
     await expect(page.getByRole("cell", { name: "Read-only deploy", exact: true })).toBeVisible();
     await expect(page.getByRole("cell", { name: /^Desktop release(?:\s|$)/ })).toHaveCount(0);
   } finally { release(); }
+});
+
+test("deleting a Git credential requires confirmation and allows retry after a conflict", async ({ page }) => {
+  await fixtureAPI(page);
+  const credential = { id: "credential-main", name: "Read-only deploy", kind: "https", created_at: "2026-11-10T08:30:00Z" };
+  let deleted = false;
+  const writes: string[] = [];
+  await page.route("**/api/v1/credentials", route => route.fulfill({ json: deleted ? [] : [credential] }));
+  await page.route(`**/api/v1/credentials/${credential.id}`, async route => {
+    writes.push(route.request().method());
+    if (writes.length === 1) {
+      return route.fulfill({ status: 409, json: { error: "Git credential is still referenced by projects, builds or source tasks" } });
+    }
+    deleted = true;
+    return route.fulfill({ json: { ok: true } });
+  });
+
+  await page.goto(tenantURL("/settings/credentials"));
+  const table = page.getByRole("table");
+  const row = table.getByRole("row").filter({ hasText: credential.name });
+  await expect(table.getByRole("columnheader", { name: "操作", exact: true })).toBeVisible();
+  await expect(row.getByRole("cell", { name: "AES-GCM", exact: true })).toBeVisible();
+  const remove = row.getByRole("button", { name: `删除 Git 凭据 ${credential.name}`, exact: true });
+  const dialog = page.getByRole("dialog", { name: "删除 Git 凭据", exact: true });
+  const cancel = dialog.getByRole("button", { name: "取消", exact: true });
+
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(credential.name);
+  await expect(cancel).toBeFocused();
+  expect(writes).toEqual([]);
+  await cancel.click();
+  await expect(dialog).toBeHidden();
+  await expect(remove).toBeFocused();
+  expect(writes).toEqual([]);
+
+  await remove.click();
+  const confirm = dialog.getByRole("button", { name: "删除 Git 凭据", exact: true });
+  await confirm.click();
+  await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("项目、构建或源码任务仍在引用此 Git 凭据。");
+  await expect(dialog).toBeVisible();
+  expect(writes).toEqual(["DELETE"]);
+
+  await confirm.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: "暂无记录", exact: true })).toBeVisible();
+  await expect(row).toHaveCount(0);
+  expect(writes).toEqual(["DELETE", "DELETE"]);
 });
 
 test("OTA background history refresh retains rows and an unsaved pool policy draft", async ({ page }) => {

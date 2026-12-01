@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖规划核心与本地 HTTP 模型桩。
- * [OUTPUT]: 验证协议能力、预算收敛、工具权限与凭据隔离。
+ * [OUTPUT]: 验证协议能力、Android APK ABI、预算收敛、工具权限与凭据隔离。
  * [POS]: 规划核心的行为回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -39,8 +39,10 @@ test("plan submission separates application platforms from build hosts", () => {
   const target = schema(submit.parameters, "properties", "plan", "properties", "recipe", "properties", "targets", "additionalProperties");
   assert.deepEqual(schema(target, "properties", "application_platform", "enum"), ["macos", "ios", "android", "linux", "windows", null]);
   assert.deepEqual(schema(target, "properties", "application_platform", "type"), ["string", "null"]);
+  assert.deepEqual(schema(target, "properties", "android_abi", "enum"), ["arm64-v8a", "x86_64"]);
   const required = schema(target, "required");
   assert.ok(Array.isArray(required) && required.includes("application_platform"));
+  assert.ok(!required.includes("android_abi"));
 });
 
 test("provider timeouts remain distinct from the planning deadline", () => {

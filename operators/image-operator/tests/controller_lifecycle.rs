@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖真实 kube 客户端与隔离 HTTP Kubernetes peer。
-//! [OUTPUT]: 验证缺池终态、查池重试、创建意图、UID 围栏和收尾。
+//! [OUTPUT]: 验证缺池终态、创建意图、UID 围栏和五平台发布收尾。
 //! [POS]: Peer 保留收到 DELETE 的活 Pod，模拟 Finalizer 与失联节点。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 #![cfg(feature = "operator")]
@@ -478,17 +478,27 @@ async fn missing_or_replaced_recorded_pods_fail_without_recreation_or_capacity_r
 #[tokio::test]
 async fn completed_platforms_release_slots_for_publisher_but_remain_owned_until_final_cleanup() {
     let mut b = build("build", "00000000-0000-0000-0000-000000000001");
-    b["spec"]["platforms"] = json!(["linux/amd64", "linux/arm64"]);
-    let first = complete(&b, Some("linux/amd64"));
-    let second = complete(&b, Some("linux/arm64"));
-    let peer = Peer::new(b, vec![first, second]).await;
+    let platforms = [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/riscv64",
+        "linux/arm/v7",
+        "linux/arm/v6",
+    ];
+    b["spec"]["platforms"] = json!(platforms);
+    let pods = platforms
+        .iter()
+        .map(|platform| complete(&b, Some(platform)))
+        .collect();
+    let peer = Peer::new(b, pods).await;
     peer.stored.lock().unwrap().pool["spec"]["maxActive"] = json!(1);
     peer.reconcile().await.unwrap();
     assert_eq!(peer.current()["status"]["phase"], "Publishing");
     assert_eq!(peer.stored.lock().unwrap().creates, 0);
     peer.reconcile().await.unwrap();
     assert_eq!(peer.stored.lock().unwrap().creates, 1);
-    let publisher = peer.stored.lock().unwrap().pods[2].clone();
+    let publisher_index = platforms.len();
+    let publisher = peer.stored.lock().unwrap().pods[publisher_index].clone();
     assert_eq!(
         publisher["metadata"]["ownerReferences"][0]["kind"],
         "ImageBuild"
@@ -497,8 +507,8 @@ async fn completed_platforms_release_slots_for_publisher_but_remain_owned_until_
     {
         let mut s = peer.stored.lock().unwrap();
         let mut done = complete(&s.builds[0], None);
-        done["metadata"] = s.pods[2]["metadata"].clone();
-        s.pods[2] = done;
+        done["metadata"] = publisher["metadata"].clone();
+        s.pods[publisher_index] = done;
     }
     peer.reconcile().await.unwrap();
     assert_eq!(peer.current()["status"]["phase"], "Succeeded");
@@ -511,7 +521,7 @@ async fn completed_platforms_release_slots_for_publisher_but_remain_owned_until_
             .as_array()
             .unwrap()
             .len(),
-        3
+        6
     );
 }
 #[tokio::test]

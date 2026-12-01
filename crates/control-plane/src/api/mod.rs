@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖租户 HTTP 处理器、统一鉴权和请求限制。
-//! [OUTPUT]: 组合节点池、镜像构建器、手动升级、设备操作和通知路由。
+//! [OUTPUT]: 组合业务路由，包括节点池、Git 凭据、设备操作和通知。
 //! [POS]: 控制平面 HTTP 接口入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 pub(crate) mod ai_management;
@@ -257,6 +257,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/credentials",
             get(management::credentials).post(management::create_credential),
+        )
+        .route(
+            "/api/v1/credentials/{id}",
+            delete(management::delete_credential),
         )
         .route("/api/v1/audit", get(management::audit))
         .merge(signing_routes())

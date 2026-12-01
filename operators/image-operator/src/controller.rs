@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖 Image CRD、Pod UID 归属链和选主租约。
+//! [INPUT]: 依赖 Image CRD、OCI 平台上限、Pod UID 归属链和选主租约。
 //! [OUTPUT]: 缺池时写失败；持久化创建意图，确认停机后释放 Finalizer。
 //! [POS]: ImageBuild 是工作 Pod 的唯一 owner；同一执行不重建丢失 Pod。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -80,7 +80,10 @@ fn record_pod(build: &ImageBuild, ledger: &mut PodOwnership, pod: &Pod) -> Resul
         );
         previous.stopped |= pod_stopped(pod);
     } else {
-        ensure!(ledger.pods.len() < 3, "Pod ownership ledger exceeds bound");
+        ensure!(
+            ledger.pods.len() < artifactory_image_protocol::MAX_IMAGE_PODS,
+            "Pod ownership ledger exceeds bound"
+        );
         ledger.pods.push(OwnedPod {
             name,
             uid,
@@ -108,7 +111,8 @@ fn ownership(build: &ImageBuild, pods: &[Pod]) -> Result<PodOwnership> {
             pods: vec![],
         });
     ensure!(
-        ledger.image_build_uid == uid && ledger.pods.len() <= 3,
+        ledger.image_build_uid == uid
+            && ledger.pods.len() <= artifactory_image_protocol::MAX_IMAGE_PODS,
         "ImageBuild ownership ledger conflict"
     );
     if let Some(name) = &ledger.creating {

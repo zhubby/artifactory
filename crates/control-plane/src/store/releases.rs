@@ -1,10 +1,11 @@
 //! [INPUT]: 依赖版本元数据、项目设备授权与本次构建的源码和目标输入。
-//! [OUTPUT]: 创建版本、更新说明，创建固定镜像默认池与独立源码的构建快照。
+//! [OUTPUT]: 创建版本、更新说明，在项目锁内固定源码、宿主和 Android APK ABI。
 //! [POS]: 版本元数据与构建创建的事务边界；正式交付由 release_publication 封存。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{ControlStore, dto};
 use crate::error::{ApiError, Result};
 use artifactory_database::{params, sql};
+use artifactory_image_protocol::SUPPORTED_PLATFORMS;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -69,6 +70,7 @@ pub(crate) fn validate_build_contract(
                 "application_platform",
                 "artifact_key",
                 "format_suffix",
+                "android_abi",
             ][..],
             "image" => &["kind", "key", "platforms"][..],
             _ => return Err(bad("target kind must be native or image")),
@@ -89,10 +91,11 @@ pub(crate) fn validate_build_contract(
                 .as_array()
                 .ok_or_else(|| bad("image platforms are required"))?;
             if platforms.is_empty()
-                || platforms.len() > 2
-                || platforms
-                    .iter()
-                    .any(|p| !matches!(p.as_str(), Some("linux/amd64" | "linux/arm64")))
+                || platforms.len() > SUPPORTED_PLATFORMS.len()
+                || platforms.iter().any(|p| {
+                    !p.as_str()
+                        .is_some_and(|platform| SUPPORTED_PLATFORMS.contains(&platform))
+                })
                 || platforms
                     .iter()
                     .collect::<std::collections::HashSet<_>>()
@@ -125,12 +128,22 @@ pub(crate) fn validate_build_contract(
             }
             let artifact = item["artifact_key"].as_str().unwrap_or(key);
             let suffix = item["format_suffix"].as_str().unwrap_or(".bin");
+            let android_abi: Option<crate::recipe::AndroidAbi> =
+                serde_json::from_value(item["android_abi"].clone())
+                    .map_err(|_| bad("invalid Android ABI"))?;
+            if android_abi.is_some()
+                && (item["application_platform"] != "android" || suffix != ".apk")
+            {
+                return Err(bad("Android ABI requires a native Android APK target"));
+            }
             crate::build::delivery_filename(
                 "project",
                 artifact,
                 "0.0.0",
                 item["application_platform"].as_str().unwrap_or(os),
-                arch,
+                android_abi
+                    .map(crate::recipe::AndroidAbi::as_str)
+                    .unwrap_or(arch),
                 suffix,
             )?;
         }
@@ -163,9 +176,7 @@ fn validate_delivery_contract(project: &str, version: &str, requirements: &Value
                 .as_str()
                 .or_else(|| target["os"].as_str())
                 .ok_or_else(|| bad("native platform missing"))?,
-            target["arch"]
-                .as_str()
-                .ok_or_else(|| bad("native arch missing"))?,
+            crate::build::delivery_arch(target).ok_or_else(|| bad("native arch missing"))?,
             target["format_suffix"].as_str().unwrap_or(".bin"),
         )?;
         if !names.insert(name) {
@@ -274,22 +285,27 @@ impl ControlStore {
         }
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
-        let r:Value=sql::scalar(&mut tx,"SELECT to_jsonb(r)||jsonb_build_object('project',to_jsonb(p)) FROM releases r JOIN projects p ON p.id=r.project_id WHERE r.id=$1 AND r.tenant_id=$2 FOR UPDATE OF r",params![release,self.tenant()?]).await?;
-        if r["status"] != "draft" {
+        let (project, status, version): (Uuid, String, String) = sql::tuple(
+            &mut tx,
+            "SELECT project_id,status,version FROM releases WHERE id=$1 AND tenant_id=$2 FOR UPDATE",
+            params![release, self.tenant()?],
+        )
+        .await?;
+        if status != "draft" {
             return Err(ApiError::Conflict("release is sealed".into()));
         }
-        let project = r["project_id"]
-            .as_str()
-            .unwrap()
-            .parse::<Uuid>()
-            .map_err(anyhow::Error::from)?;
         sql::execute(
             &mut tx,
             "SELECT require_active_project($1)",
             params![project],
         )
         .await?;
-        let p = &r["project"];
+        let p: Value = sql::scalar(
+            &mut tx,
+            "SELECT to_jsonb(p) FROM projects p WHERE id=$1",
+            params![project],
+        )
+        .await?;
         for target in input.target_requirements.as_array().unwrap() {
             if target["kind"] != "native" {
                 continue;
@@ -311,7 +327,7 @@ impl ControlStore {
         }
         validate_delivery_contract(
             p["slug"].as_str().unwrap(),
-            r["version"].as_str().unwrap(),
+            &version,
             &input.target_requirements,
         )?;
         let model = self
@@ -324,7 +340,7 @@ impl ControlStore {
             .ok_or_else(|| {
                 ApiError::BadRequest("configure an enabled model profile before building".into())
             })?;
-        let context = json!({"release_id":release,"release_version":r["version"],"image_builds_enabled":crate::images::enabled(),"image_builder_pool":crate::images::configured_pool()?,"image_pool_policy":crate::images::IMAGE_POOL_POLICY,"placement_version":if std::env::var("ARTIFACTORY_AI_PLACEMENT").is_ok_and(|v|v=="1"||v=="true"){1}else{0},"pool_ids":p["pool_ids"],"signing_profiles":p["signing_profiles"],"build_context":p["build_context"],"source_credentials":p["source_credentials"]});
+        let context = json!({"release_id":release,"release_version":version,"image_builds_enabled":crate::images::enabled(),"image_builder_pool":crate::images::configured_pool()?,"image_pool_policy":crate::images::IMAGE_POOL_POLICY,"placement_version":if std::env::var("ARTIFACTORY_AI_PLACEMENT").is_ok_and(|v|v=="1"||v=="true"){1}else{0},"pool_ids":p["pool_ids"],"signing_profiles":p["signing_profiles"],"build_context":p["build_context"],"source_credentials":p["source_credentials"]});
         let id = Uuid::new_v4();
         let credential: Option<Uuid> =
             serde_json::from_value(p["credential_id"].clone()).map_err(anyhow::Error::from)?;

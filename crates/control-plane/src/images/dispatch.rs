@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖镜像持久化认领、固定源码引用、加密材料与 Kubernetes API。
+//! [INPUT]: 依赖镜像持久化认领、OCI 平台、固定源码、加密材料与 Kubernetes API。
 //! [OUTPUT]: 提供 ImageBuild 地址和当前代次校验，固定 CR UID 后确认执行结果。
 //! [POS]: 多副本可重放的控制平面到 Operator 交付边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -207,7 +207,9 @@ fn valid_failure_summary(line: &str) -> bool {
     else {
         return false;
     };
-    if !["linux/amd64", "linux/arm64", "publish", "unknown"].contains(&platform) {
+    if !artifactory_image_protocol::SUPPORTED_PLATFORMS.contains(&platform)
+        && !matches!(platform, "publish" | "unknown")
+    {
         return false;
     }
     let known = |reason: &str| {

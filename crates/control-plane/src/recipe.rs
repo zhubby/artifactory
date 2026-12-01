@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 Serde、镜像目标、签名输出与阶段校验。
-//! [OUTPUT]: 提供显式应用分类、目标解析及环境参数。
+//! [OUTPUT]: 提供显式应用分类、Android APK 架构、目标解析及环境参数。
 //! [POS]: 设备执行与 Kubernetes 镜像执行共用的计划契约。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use std::collections::BTreeMap;
@@ -33,6 +33,8 @@ pub struct Target {
     pub image: Option<artifactory_image_protocol::ImageSpec>,
     #[serde(default)]
     pub application_platform: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub android_abi: Option<AndroidAbi>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub signing_outputs: Vec<artifactory_emissary_protocol::signing::Output>,
     pub os: String,
@@ -51,6 +53,23 @@ pub struct Target {
     pub steps: Vec<Step>,
     #[serde(default)]
     pub artifacts: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum AndroidAbi {
+    #[serde(rename = "arm64-v8a")]
+    Arm64V8a,
+    #[serde(rename = "x86_64")]
+    X86_64,
+}
+
+impl AndroidAbi {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Arm64V8a => "arm64-v8a",
+            Self::X86_64 => "x86_64",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -107,6 +126,15 @@ impl Recipe {
                 ensure!(
                     !["macos", "ios"].contains(&platform.as_str()) || target.os == "darwin",
                     "Apple application requires darwin"
+                );
+            }
+            if target.android_abi.is_some() {
+                ensure!(
+                    target.executor == "native"
+                        && target.application_platform.as_deref() == Some("android")
+                        && matches!(target.os.as_str(), "linux" | "darwin")
+                        && target.artifacts.iter().all(|path| path.ends_with(".apk")),
+                    "Android ABI requires a native Android APK target"
                 );
             }
             ensure!(!name.is_empty() && name.len() <= 80, "invalid target name");

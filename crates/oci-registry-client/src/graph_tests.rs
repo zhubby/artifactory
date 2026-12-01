@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖本机 HTTP OCI 夹具和摘要客户端。
-//! [OUTPUT]: 验证完整图复制、版本元数据、标签冲突与损坏拒绝。
+//! [OUTPUT]: 验证完整图复制、ARM 平台变体、版本元数据和损坏拒绝。
 //! [POS]: 无外部仓库依赖的镜像内容验收。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::Registry;
@@ -120,6 +120,9 @@ impl Drop for Fixture {
     }
 }
 async fn fixture() -> Fixture {
+    fixture_with_platforms(&["linux/amd64", "linux/arm64"]).await
+}
+async fn fixture_with_platforms(platforms: &[&str]) -> Fixture {
     let objects = Shared::default();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let endpoint = format!("http://{}/", listener.local_addr().unwrap());
@@ -133,16 +136,19 @@ async fn fixture() -> Fixture {
         objects
             .blobs
             .insert(("source".into(), layer.clone()), layer_bytes.clone());
-        for architecture in ["amd64", "arm64"] {
-            let config = serde_json::to_vec(&json!({"os":"linux","architecture":architecture,
-                    "config":{"Labels":{"org.opencontainers.image.version":"1.2.3-rc.1",
-                        "org.opencontainers.image.revision":"a".repeat(40)}}}))
+        for platform in platforms {
+            let mut config = serde_json::to_value(
+                artifactory_image_protocol::ImagePlatform::parse(platform).unwrap(),
+            )
             .unwrap();
+            config["config"] = json!({"Labels":{"org.opencontainers.image.version":"1.2.3-rc.1",
+                "org.opencontainers.image.revision":"a".repeat(40)}});
+            let config = serde_json::to_vec(&config).unwrap();
             let config_id = sha256(&config);
             let bytes=serde_json::to_vec(&json!({"schemaVersion":2,"mediaType":MANIFEST_MEDIA_TYPE,"config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":config_id,"size":config.len()},"layers":[{"mediaType":"application/vnd.oci.image.layer.v1.tar","digest":layer,"size":layer_bytes.len()}]})).unwrap();
             let id = sha256(&bytes);
             results.push(PlatformResult {
-                platform: format!("linux/{architecture}"),
+                platform: (*platform).into(),
                 digest: id.clone(),
                 size: bytes.len() as u64,
                 media_type: MANIFEST_MEDIA_TYPE.into(),
@@ -151,7 +157,8 @@ async fn fixture() -> Fixture {
             objects.manifests.insert(("source".into(), id), bytes);
         }
     }
-    let bytes = index(&["linux/amd64".into(), "linux/arm64".into()], &results).unwrap();
+    let platforms: Vec<_> = platforms.iter().map(|p| (*p).to_owned()).collect();
+    let bytes = index(&platforms, &results).unwrap();
     let root = sha256(&bytes);
     objects
         .lock()
@@ -174,6 +181,55 @@ async fn fixture() -> Fixture {
         root,
         layer,
     }
+}
+
+#[tokio::test]
+async fn verifies_arm_variants_against_both_index_and_image_configuration() {
+    let fixture = fixture_with_platforms(&["linux/arm/v6", "linux/arm/v7", "linux/riscv64"]).await;
+    let mut results = Vec::new();
+    for platform in ["linux/arm/v6", "linux/arm/v7", "linux/riscv64"] {
+        results.push(
+            fixture
+                .registry
+                .verify_platform("source", &fixture.root, platform)
+                .await
+                .unwrap(),
+        );
+    }
+    assert_ne!(results[0].digest, results[1].digest);
+    assert!(
+        fixture
+            .registry
+            .verify_platform("source", &results[0].digest, "linux/arm/v7")
+            .await
+            .is_err()
+    );
+    let wrong_v7 = PlatformResult {
+        platform: "linux/arm/v7".into(),
+        ..results.remove(0)
+    };
+    let bytes = index(&["linux/arm/v7".into()], &[wrong_v7]).unwrap();
+    let root = sha256(&bytes);
+    fixture
+        .objects
+        .lock()
+        .unwrap()
+        .manifests
+        .insert(("source".into(), root.clone()), bytes);
+    assert!(
+        fixture
+            .registry
+            .verify_platform("source", &root, "linux/arm/v7")
+            .await
+            .is_err()
+    );
+    assert!(
+        fixture
+            .registry
+            .verify_platform("source", &root, "linux/arm/v6")
+            .await
+            .is_err()
+    );
 }
 #[tokio::test]
 async fn copies_complete_graph_before_final_tags_and_checks_real_architecture() {

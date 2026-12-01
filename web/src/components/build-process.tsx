@@ -1,63 +1,23 @@
 /**
  * [INPUT]: 依赖受权过程事件、构建快照与共享状态。
- * [OUTPUT]: 展示本代源码子步骤、五阶段状态和等高动作摘要。
- * [POS]: 构建详情的默认观察页；保留筛选、展开和终态补读。
+ * [OUTPUT]: 展示本代源码子步骤、五阶段状态和结构化源码诊断。
+ * [POS]: 构建详情的默认观察页。轮询过程状态并在终态补读。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { ArrowRight, ChevronRight, Clock3 } from "lucide-react";
 import { useUI } from "@/components/providers";
-import { ErrorBox, Loading, Status } from "@/components/common";
+import { ErrorBox, Status } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { useRemote } from "@/lib/api";
-import { buildStages, sourcePreparation, sourceSteps, type ActivityEvent, type BuildActivity, type ProcessStage } from "@/lib/build-activity";
+import { buildStages, sourcePreparation, sourceSteps, type BuildActivity } from "@/lib/build-activity";
 import { isBuildTerminal } from "@/lib/build-state";
 import type { Build } from "@/lib/types";
 import { elapsed } from "@/lib/utils";
-
-function EventRow({ event }: { event: ActivityEvent }) {
-  const { t, date } = useUI();
-  const details = event.details;
-  const actor = details.actor && ["control", "planner", "scheduler", "source", "buildkit", "storage", "registry"].includes(details.actor)
-    ? t(`process.actors.${details.actor}`) : details.actor;
-  const fields = [
-    [t("process.actor"), actor], [t("process.target"), details.target],
-    [t("process.attempt"), details.attempt], [t("process.model"), details.model],
-    [t("process.generation"), details.generation],
-    [t("process.purpose"), details.purpose ? t(`process.purposes.${details.purpose}`) : null],
-    [t("process.revision"), details.revision], [t("process.calls"), details.calls],
-    [t("process.step"), details.step], [t("process.phase"), details.phase],
-    [t("process.exitCode"), details.exit_code], [t("process.commit"), details.commit_sha],
-    [t("process.file"), details.path], ["SHA-256", details.sha256 || details.digest],
-    [t("process.executionId"), details.attempt_id || details.execution_id || details.run_id],
-    [t("process.planId"), details.plan_id],
-  ].filter(([, value]) => value !== undefined && value !== null && value !== "");
-  return <li>
-    <span className={`build-process-event-dot event-${event.status}`} aria-hidden="true" />
-    <details>
-      <summary>
-        <div>
-          <div className="record-line" title={[t(`process.actions.${event.action}`), details.target, details.step].filter(Boolean).join(" · ")}>
-            <span className="build-process-event-action">{t(`process.actions.${event.action}`)}</span>
-            {details.target && <span className="build-process-event-target">{details.target}</span>}
-            {details.step && <span className="build-process-event-target">{details.step}</span>}
-          </div>
-          <span className="record-line build-process-event-actor" title={actor ?? undefined}>{actor}</span>
-        </div>
-        <Status small value={event.status === "completed" ? "succeeded" : event.status}
-          label={event.status === "running" ? t("process.eventStarted") : event.status === "queued" ? t("process.eventQueued") : undefined} />
-        <time dateTime={event.created_at} title={date(event.created_at)}>{date(event.created_at)}</time>
-        <ChevronRight size={14} aria-hidden="true" />
-      </summary>
-      <dl>{fields.map(([label, value]) => <div key={String(label)}><dt>{label}</dt><dd>{String(value)}</dd></div>)}</dl>
-    </details>
-  </li>;
-}
-
 export function BuildProcess({ build, navigate }: { build: Build; navigate: (tab: string) => void }) {
-  const { t, number, date } = useUI();
+  const { t, date } = useUI();
   const terminal = isBuildTerminal(build.status);
   const remote = useRemote<BuildActivity>(`/builds/${build.id}/activity`, terminal ? false : 3000);
   const previous = useRef(terminal);
@@ -65,8 +25,6 @@ export function BuildProcess({ build, navigate }: { build: Build; navigate: (tab
     if (terminal && !previous.current) void remote.reload({ progress: "background" });
     previous.current = terminal;
   }, [terminal, remote.reload]);
-  const [filter, setFilter] = useState<ProcessStage>();
-  const [limit, setLimit] = useState(12);
   const activity = remote.data;
   const stages = buildStages(build, activity);
   const sourceFailed = stages[0].state === "failed";
@@ -81,7 +39,6 @@ export function BuildProcess({ build, navigate }: { build: Build; navigate: (tab
     : build.status === "needs_input" ? "needsInput" : failed ? "failed"
     : current?.key === "source" ? "preparingSource" : current?.key === "planning" ? build.status === "replanning" ? "replanning" : "planning"
     : current?.key === "dispatch" ? "waiting" : current?.key === "artifacts" ? "archiving" : "executing";
-  const events = [...(activity?.events || [])].reverse().filter(event => !filter || event.stage === filter);
   const diagnostic = preparation?.diagnostic ?? activity?.source?.diagnostic;
   const historyMissing = activity?.source && !activity.source.history_available && terminal && !build.commit_sha;
   const outputCount = (build.artifacts?.length || 0) + (build.image_executions?.filter(image => image.operation === "build" && image.status === "succeeded" && image.root_digest).length || 0);
@@ -107,14 +64,13 @@ export function BuildProcess({ build, navigate }: { build: Build; navigate: (tab
       </div>
       <span className="build-process-duration"><Clock3 size={13} aria-hidden="true" />{elapsed(build.created_at, build.finished_at)}</span>
     </header>
-    <nav className="build-process-stages" aria-label={t("process.stageNavigation")}>
-      {stages.map(stage => <button key={stage.key} type="button" aria-pressed={filter === stage.key}
-        className={`build-process-stage stage-${stage.state}`} onClick={() => { setFilter(filter === stage.key ? undefined : stage.key); setLimit(12); }}>
+    <ol className="build-process-stages" aria-label={t("process.stageNavigation")} role="list">
+      {stages.map(stage => <li key={stage.key} className={`build-process-stage stage-${stage.state}`}>
         <Status small value={stage.state} label={t(`process.states.${stage.state}`)} />
-        <span><strong>{t(`process.stages.${stage.key}`)}</strong></span>
+        <strong>{t(`process.stages.${stage.key}`)}</strong>
         <ChevronRight size={14} aria-hidden="true" />
-      </button>)}
-    </nav>
+      </li>)}
+    </ol>
     {version >= 2 && <section className="build-process-preparation" aria-label={t("process.preparation.title")}>
       <header><div><h3>{t("process.preparation.title")}</h3><p>{t("process.preparation.hint")}</p></div>
         {preparation?.generation && <span>{t("process.preparation.generation", { count: preparation.generation })}</span>}
@@ -136,18 +92,5 @@ export function BuildProcess({ build, navigate }: { build: Build; navigate: (tab
       <Button variant="ghost" size="sm" onClick={() => navigate("execution")}>{t("process.viewLogs")}<ArrowRight size={13} /></Button>
       <Button variant="ghost" size="sm" onClick={() => navigate("artifacts")}>{t("process.viewArtifacts")}<ArrowRight size={13} /></Button>
     </div>
-    <section className="build-process-timeline" aria-labelledby={`process-events-${build.id}`}>
-      <header><div><h3 id={`process-events-${build.id}`}>{t("process.activity")}</h3><p>{t("process.activityHint")}</p></div>
-        {filter && <Button variant="ghost" size="sm" onClick={() => { setFilter(undefined); setLimit(12); }}>{t("process.allStages")}</Button>}
-        {activity && <span>{t("process.eventCount", { count: number(events.length) })}</span>}
-      </header>
-      {!activity ? !remote.error && <Loading variant="list" /> : <>
-        {!events.length && <p className="build-process-empty">{t("process.noEvents")}</p>}
-        <ol className="build-process-events">{events.slice(0, limit).map(event => <EventRow key={event.id} event={event} />)}</ol>
-        {events.length > limit && <Button variant="secondary" size="sm" onClick={() => setLimit(value => value + 25)}>{t("process.moreEvents")}</Button>}
-        {activity.truncated && <p className="build-process-history-note">{t("process.truncated")}</p>}
-      </>}
-    </section>
-    {build.error && <details className="build-process-error"><summary>{t("process.errorDetails")}</summary><p>{build.error}</p></details>}
   </section>;
 }

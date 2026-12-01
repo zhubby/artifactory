@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖控制平面公开 JSON 契约。
- * [OUTPUT]: 提供节点池计数、ImageBuild 与 Pod 观测、交付与审计类型。
+ * [OUTPUT]: 提供 OCI 平台、Android APK ABI、节点池、镜像构建观测、交付与审计类型。
  * [POS]: API 数据与组件的类型边界；不定义私钥响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -506,18 +506,25 @@ export interface Release {
   images?: ReleaseImage[];
   image_registry?: string | null;
 }
+export type AndroidAbi = "arm64-v8a" | "x86_64";
+export const OCI_IMAGE_PLATFORMS = [
+  "linux/amd64", "linux/arm64", "linux/riscv64", "linux/arm/v7", "linux/arm/v6",
+] as const;
+export type OciImagePlatform = (typeof OCI_IMAGE_PLATFORMS)[number];
+
 export type BuildTarget = {
   kind: "native";
   key: string;
   os: "linux" | "darwin" | "windows";
   arch: "amd64" | "arm64";
   application_platform?: ApplicationPlatform | null;
+  android_abi?: AndroidAbi | null;
   artifact_key?: string;
   format_suffix?: string;
 } | {
   kind: "image";
   key: string;
-  platforms: ("linux/amd64" | "linux/arm64")[];
+  platforms: OciImagePlatform[];
 };
 export interface ReleaseImage {
   id: string;

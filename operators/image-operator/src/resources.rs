@@ -1,23 +1,28 @@
-//! [INPUT]: 依赖固定 ImageBuild、管理员池级代理和可用节点。
+//! [INPUT]: 依赖固定 ImageBuild、共享 OCI 平台、池级代理和可用节点。
 //! [OUTPUT]: 按角色预算创建源码 init、Runner、BuildKit 和 Publisher Pod。
 //! [POS]: 声明 1.28 身份与进程隔离；信任卷只投影公开 CA。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::api::{BuilderPool, ContainerResources, ImageBuild};
 use anyhow::{Result, ensure};
+use artifactory_image_protocol::ImagePlatform;
 use k8s_openapi::api::core::v1::{Node, Pod};
 use kube::{Resource, ResourceExt};
 use serde_json::json;
 use std::collections::BTreeMap;
 
 pub const POD_FINALIZER: &str = "images.artifactory.dev/pod-cleanup";
+const ARM_VARIANT_LABEL: &str = "images.artifactory.dev/arm-variant";
+
+fn platform_suffix(platform: Option<&str>) -> Result<String> {
+    platform.map_or_else(
+        || Ok("publish".into()),
+        |value| Ok(ImagePlatform::parse(value)?.suffix()),
+    )
+}
 
 pub fn name(build: &ImageBuild, platform: Option<&str>) -> Result<String> {
     let id = uuid::Uuid::parse_str(&build.spec.execution_id)?;
-    let suffix = platform.map_or("publish", |p| p.strip_prefix("linux/").unwrap_or("invalid"));
-    ensure!(
-        ["publish", "amd64", "arm64"].contains(&suffix),
-        "unsupported platform"
-    );
+    let suffix = platform_suffix(platform)?;
     Ok(format!("image-{}-{suffix}", id.simple()))
 }
 
@@ -27,11 +32,7 @@ pub fn placement(
     platform: &str,
     nodes: &[Node],
 ) -> Result<Option<BTreeMap<String, String>>> {
-    ensure!(
-        artifactory_image_protocol::SUPPORTED_PLATFORMS.contains(&platform),
-        "invalid platform"
-    );
-    let arch = platform.strip_prefix("linux/").unwrap();
+    let target = ImagePlatform::parse(platform)?;
     let available = |selector: &BTreeMap<String, String>| {
         nodes.iter().any(|node| {
             node.spec
@@ -49,12 +50,15 @@ pub fn placement(
     };
     let mut native = pool.spec.node_selector.clone();
     native.insert("kubernetes.io/os".into(), "linux".into());
-    native.insert("kubernetes.io/arch".into(), arch.into());
+    native.insert("kubernetes.io/arch".into(), target.architecture.into());
+    if let Some(variant) = target.variant {
+        native.insert(ARM_VARIANT_LABEL.into(), variant.into());
+    }
     if pool
         .spec
         .node_selector
-        .get("kubernetes.io/arch")
-        .is_none_or(|v| v == arch)
+        .iter()
+        .all(|(key, value)| native.get(key) == Some(value))
         && available(&native)
     {
         return Ok(Some(native));
@@ -110,7 +114,7 @@ pub fn pod(
     } else {
         storage_bytes(&pool.spec.resources.source.ephemeral_storage)?
     };
-    let labels = json!({"app.kubernetes.io/name":"artifactory-image-worker","artifactory.dev/image-build":build.name_any(),"artifactory.dev/builder-pool":build.spec.pool,"artifactory.dev/project":build.spec.project_id,"artifactory.dev/platform":platform.unwrap_or("publish").strip_prefix("linux/").unwrap_or("publish")});
+    let labels = json!({"app.kubernetes.io/name":"artifactory-image-worker","artifactory.dev/image-build":build.name_any(),"artifactory.dev/builder-pool":build.spec.pool,"artifactory.dev/project":build.spec.project_id,"artifactory.dev/platform":platform_suffix(platform)?});
     let mut value = json!({"apiVersion":"v1","kind":"Pod","metadata":{"name":name(build,platform)?,"namespace":build.namespace(),"ownerReferences":[owner],"finalizers":[POD_FINALIZER],"labels":labels},"spec":{"activeDeadlineSeconds":build.spec.timeout_seconds,"serviceAccountName":"artifactory-image-worker","automountServiceAccountToken":false,"restartPolicy":"Never","nodeSelector":selector,"securityContext":{"runAsUser":1000,"runAsGroup":1000,"fsGroup":1000,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"worker","image":pool.spec.worker_image,"imagePullPolicy":pool.spec.image_pull_policy,"command":[binary],"env":[{"name":"ARTIFACTORY_IMAGE_TASK","value":"/run/task/task.json"},{"name":"ARTIFACTORY_IMAGE_PLATFORM","value":platform.unwrap_or("publish")},{"name":"POD_UID","valueFrom":{"fieldRef":{"fieldPath":"metadata.uid"}}},{"name":"BUILDKIT_HOST","value":"unix:///run/buildkit/buildkitd.sock"}],"resources":requirements(worker_budget,retained_source)?,"securityContext":{"readOnlyRootFilesystem":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}},"volumeMounts":[{"name":"task","mountPath":"/run/task","readOnly":true},{"name":"workspace","mountPath":"/workspace","readOnly":true},{"name":"work","mountPath":"/work"},{"name":"tmp","mountPath":"/tmp"},{"name":"socket","mountPath":"/run/buildkit"}]}],"volumes":[{"name":"task","secret":{"secretName":build.spec.task_secret,"defaultMode":288,"items":[{"key":task_key,"path":"task.json"}]}},{"name":"workspace","emptyDir":{"sizeLimit":pool.spec.resources.source.ephemeral_storage}},{"name":"work","emptyDir":{"sizeLimit":worker_budget.ephemeral_storage}},{"name":"tmp","emptyDir":{"medium":"Memory","sizeLimit":"64Mi"}},{"name":"socket","emptyDir":{}}]}});
     let pod = &mut value["spec"];
     pod["terminationGracePeriodSeconds"] = json!(45);

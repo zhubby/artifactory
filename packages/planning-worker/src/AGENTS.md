@@ -1,8 +1,8 @@
 # packages/planning-worker/src/
 > L2 | Parent: ../AGENTS.md
 
-planning.ts: 固定构建目标、原生制品后缀与版本来源。逐轮提示剩余预算并持久上报完成消息。
-planning.test.ts: 验证任意模型名、预算收敛与校验修正、应用分类、凭据脱敏和期限。
+planning.ts: 固定构建目标、原生制品后缀、Android APK ABI 与 OCI 平台集合。逐轮提示剩余预算并持久上报完成消息。
+planning.test.ts: 验证模型名、预算收敛、应用分类、APK ABI、凭据脱敏和期限。
 model-configuration.ts: 按协议与显式配置构造请求字段，隔离名称和端点推断。
 pod-main.ts: 获取 Kubernetes Planning coordinator 租约；用退出码区分未确认中断和终态。
 pod-main.test.ts: 验证终态确认、提案恢复、审计幂等和响应字节上限。

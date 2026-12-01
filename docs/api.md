@@ -56,6 +56,7 @@
 | `PATCH /nodes/{id}` | `{draining,revoked,slots,labels,signing_profiles,pool_id}`；吊销不可逆 |
 | `PATCH /nodes/{id}/name` | 仅租户 owner/admin 会话；`{name}`，成功返回 `{ok:true}`，只更新名称 |
 | `GET, POST /credentials` | 创建 `{name,kind,username,secret,known_hosts}`；kind 为 https / ssh |
+| `DELETE /credentials/{id}` | 仅当前租户 owner/admin 会话。成功返回 `{ok:true}` 并写入审计。项目、构建或源码任务仍有引用时返回 `409`。 |
 | `GET /audit` | 最近 200 条审计事件，仅管理员 |
 | `GET, POST /projects` | 创建 `{name,repository_url,credential_id,pool_ids,signing_profiles,model_profile_id?,build_context?,source_credentials?}` |
 | `GET, PATCH /projects/{id}` | PATCH 使用完整项目设置，不是任意 JSON Patch |

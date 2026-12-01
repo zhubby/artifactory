@@ -1,5 +1,114 @@
-//! Regressions for authorization normalization and bounded transaction connections.
+//! [INPUT]: 依赖隔离 PostgreSQL、租户会话与资源授权。
+//! [OUTPUT]: 验证直接 ID 授权、凭据删除与事务连接预算。
+//! [POS]: 租户管理 HTTP 和存储回归。
+//! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
+
+#[tokio::test]
+#[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
+async fn git_credential_deletion_checks_permissions_and_references() {
+    let db = Database::new().await;
+    let (actor, owner) = account(&db, "credential-owner", "viewer").await;
+    let (_, outsider) = account(&db, "credential-outsider", "viewer").await;
+    let (_, member) = account(&db, "credential-member", "viewer").await;
+    let team = tenant(&db, &owner, "Credential team").await;
+    let other = tenant(&db, &outsider, "Other team").await;
+    let project = project(&db, &owner, team, "Application").await;
+    let (status, credential) = request(
+        &db,
+        &owner,
+        Some(team),
+        "POST",
+        "/credentials",
+        json!({"name":"Read-only Git","kind":"https","secret":"fixture-secret"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{credential}");
+    let id: Uuid = serde_json::from_value(credential["id"].clone()).unwrap();
+    let path = format!("/credentials/{id}");
+    assert_eq!(
+        request(
+            &db,
+            &owner,
+            Some(team),
+            "POST",
+            "/tenant/members",
+            json!({"username":"credential-member","role":"member"})
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        request(&db, &member, Some(team), "DELETE", &path, json!({}))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        request(&db, &outsider, Some(other), "DELETE", &path, json!({}))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+
+    let bindings =
+        json!([{"repository_url":"https://example.com/dependency.git","credential_id":id}]);
+    sql::execute(
+        &mut db.pool.clone(),
+        "UPDATE projects SET source_credentials=$2 WHERE id=$1",
+        params![project, &bindings],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        request(&db, &owner, Some(team), "DELETE", &path, json!({}))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    let task = Uuid::new_v4();
+    sql::execute(&mut db.pool.clone(),
+        "INSERT INTO source_tasks(id,tenant_id,project_id,purpose,repository_url,reference,bindings,deadline_at)
+         VALUES($1,$2,$3,'refs','https://example.com/repository.git','HEAD',$4,now()+interval '30 seconds')",
+        params![task, team, project, bindings]).await.unwrap();
+    sql::execute(
+        &mut db.pool.clone(),
+        "UPDATE projects SET source_credentials='[]' WHERE id=$1",
+        params![project],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        request(&db, &owner, Some(team), "DELETE", &path, json!({}))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    sql::execute(
+        &mut db.pool.clone(),
+        "DELETE FROM source_tasks WHERE id=$1",
+        params![task],
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        request(&db, &owner, Some(team), "DELETE", &path, json!({})).await,
+        (StatusCode::OK, json!({"ok":true}))
+    );
+    assert_eq!(
+        request(&db, &owner, Some(team), "DELETE", &path, json!({}))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    let audits: Vec<Value> = sql::scalars(&mut db.pool.clone(),
+        "SELECT details FROM audit_events WHERE tenant_id=$1 AND actor=$2 AND action='credential_deleted' AND resource_id=$3",
+        params![team, actor.to_string(), id.to_string()]).await.unwrap();
+    assert_eq!(audits, vec![json!({"name":"Read-only Git"})]);
+    db.close().await;
+}
 
 fn encoded_id(id: Uuid) -> String {
     let value = id.to_string();

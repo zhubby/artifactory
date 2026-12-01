@@ -221,7 +221,7 @@ spec:
                       - stopped
                       - uid
                       type: object
-                    maxItems: 3
+                    maxItems: 6
                     type: array
                 required:
                 - imageBuildUid
@@ -272,8 +272,11 @@ spec:
                   enum:
                   - linux/amd64
                   - linux/arm64
+                  - linux/riscv64
+                  - linux/arm/v7
+                  - linux/arm/v6
                   type: string
-                maxItems: 2
+                maxItems: 5
                 minItems: 1
                 type: array
                 x-kubernetes-list-type: set
@@ -373,7 +376,7 @@ spec:
                       - stopped
                       - uid
                       type: object
-                    maxItems: 3
+                    maxItems: 6
                     type: array
                 required:
                 - imageBuildUid

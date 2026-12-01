@@ -108,20 +108,14 @@ test("a build submits its own tag, targets and natural-language requirements",as
   await dialog.locator('input[name="ref"]').fill("refs/tags/v1.2.0");
   await dialog.locator('input[name="ref"]').press("Enter");
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
-  await dialog.getByRole("radio",{name:"自定义",exact:true}).check();
-  await dialog.locator('textarea[name="goal"]').fill("Build from the selected tag");
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
-  const targetInstructions = "保留调试符号并生成压缩包。";
-  await dialog.getByRole("textbox",{name:"高级目标设置",exact:true}).fill(targetInstructions);
-  await dialog.getByRole("button",{name:"继续",exact:true}).click();
-  await dialog.getByText("高级参数（可选）",{exact:true}).click();
   const instructions = "使用生产配置构建。\n只收集最终发布文件。";
   await dialog.getByRole("textbox", { name: "补充构建要求", exact: true }).fill(instructions);
   await dialog.getByRole("button",{name:"确认发起构建",exact:true}).click();
   await expect(page).toHaveURL(tenantURL(`${path}/builds/${build.number}`));
   expect(writes).toEqual([{
     ref: "refs/tags/v1.2.0",
-    goal: `Build from the selected tag\n\n高级目标要求\nlinux-amd64\n${targetInstructions}\n\n补充要求\n${instructions}`,
+    goal: `构建本项目，并收集所选平台的可分发产物。\n\n补充要求\n${instructions}`,
     targets: ["linux-amd64"],
     target_requirements: defaultTargets,
     parameters: {},
@@ -254,11 +248,8 @@ test("each build chooses its own source and target contract", async ({ page }) =
   await dialog.locator('input[name="ref"]').fill("refs/heads/main");
   await dialog.locator('input[name="ref"]').press("Enter");
   await dialog.getByRole("button", { name: "继续", exact: true }).click();
-  await dialog.getByRole("radio", { name: "自定义", exact: true }).check();
-  await expect(dialog.locator('textarea[name="goal"]')).toHaveAttribute("required", "");
-  await dialog.getByRole("radio", {name:"构建并收集产物",exact:true}).check();
-  await dialog.getByRole("button", { name: "继续", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "添加目标", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("checkbox", { name: "原生制品", exact: true })).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "OCI 镜像", exact: true })).toBeEnabled();
 });
 
 test("published Release notes remain editable", async ({ page }) => {

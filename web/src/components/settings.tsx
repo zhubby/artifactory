@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设置 API、统一通知、表单及 UI 词条。
- * [OUTPUT]: 提供设置目录、令牌状态图标与完整审计身份弹窗。
+ * [OUTPUT]: 提供令牌目录、Git 凭据删除确认与完整审计身份弹窗。
  * [POS]: 在独立分区实例内编辑设置；首读失败提供重试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,7 @@
 
 import { useUI } from "@/components/providers";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { KeyRound, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import {
   Empty,
@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/dialog";
 import { CredentialForm, SecretDialog, SubmitForm } from "@/components/forms";
 import { api, mutation, useRemote } from "@/lib/api";
-import { asError } from "@/lib/errors";
+import { asError, LocalizedError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
 import type { Audit, Credential, Project, Token, User } from "@/lib/types";
 import { short } from "@/lib/utils";
@@ -42,6 +42,12 @@ export function Settings({
   const [adding, setAdding] = useState(false);
   const [secret, setSecret] = useState<string>();
   const [identity, setIdentity] = useState<{ label: string; value: string }>();
+  const [credentialToDelete, setCredentialToDelete] = useState<Credential>();
+  const [deletingCredential, setDeletingCredential] = useState(false);
+  const credentialDeletePending = useRef(false);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const credentialDeleteTrigger = useRef<HTMLButtonElement>(null);
+  const cancelCredentialDelete = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<Error>();
   const [tokenProjects, setTokenProjects] = useState<string[]>([]);
   useEffect(() => {
@@ -63,6 +69,26 @@ export function Settings({
     setAdding(false);
     await remote.reload();
   }
+  async function deleteCredential() {
+    if (!credentialToDelete || credentialDeletePending.current) return;
+    credentialDeletePending.current = true;
+    setDeletingCredential(true);
+    setError(undefined);
+    try {
+      await api(`/credentials/${credentialToDelete.id}`, { method: "DELETE" });
+      remote.setData(current => current?.filter(entry => (entry as Credential).id !== credentialToDelete.id));
+      setCredentialToDelete(undefined);
+      notify.success(t("common.operationSucceeded"));
+      await remote.reload();
+    } catch (error) {
+      const failure = asError(error);
+      setError(failure.message === "Git credential is still referenced by projects, builds or source tasks"
+        ? new LocalizedError("security.credentialInUse") : failure);
+    } finally {
+      credentialDeletePending.current = false;
+      setDeletingCredential(false);
+    }
+  }
   const tabs = [
     { id: "tokens", label: t("security.tokens") },
     ...(user.role === "admin"
@@ -80,7 +106,7 @@ export function Settings({
           <p>{t("security.description")}</p>
         </div>
         {tab !== "audit" && (
-          <Button onClick={() => setAdding(true)}>
+          <Button ref={addButton} onClick={() => setAdding(true)}>
             <Plus />
             {t(
               tab === "tokens"
@@ -157,6 +183,7 @@ export function Settings({
                       ).map((label, index) => (
                         <th key={index}>{label}</th>
                       ))}
+                      {tab === "credentials" && <th className="w-[72px]">{t("common.action")}</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -220,6 +247,21 @@ export function Settings({
                               <td className="text-xs text-muted-foreground">
                                 {t("security.encrypted")}
                               </td>
+                              <td>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label={t("security.deleteCredential", { name: credential.name })}
+                                  onClick={(event) => {
+                                    credentialDeleteTrigger.current = event.currentTarget;
+                                    setError(undefined);
+                                    setCredentialToDelete(credential);
+                                  }}
+                                >
+                                  <Trash2 aria-hidden="true" />
+                                </Button>
+                              </td>
                             </tr>
                           ))
                         : (entries as Audit[]).map((entry) => (
@@ -245,6 +287,36 @@ export function Settings({
           </section>
         }
       </div>
+      <Modal
+        open={!!credentialToDelete}
+        onOpenChange={(open) => {
+          if (!open && !credentialDeletePending.current) setCredentialToDelete(undefined);
+        }}
+        dismissible={!deletingCredential}
+        title={t("security.deleteCredentialTitle")}
+        description={t("security.deleteCredentialDescription", { name: credentialToDelete?.name ?? "" })}
+        initialFocus={cancelCredentialDelete}
+        onCloseAutoFocus={() => {
+          const trigger = credentialDeleteTrigger.current;
+          if (trigger?.isConnected) trigger.focus();
+          else addButton.current?.focus();
+        }}
+      >
+        <div className="form-footer">
+          <Button
+            ref={cancelCredentialDelete}
+            type="button"
+            variant="secondary"
+            disabled={deletingCredential}
+            onClick={() => setCredentialToDelete(undefined)}
+          >
+            {t("common.cancel")}
+          </Button>
+          <Button type="button" variant="destructive" disabled={deletingCredential} onClick={() => void deleteCredential()}>
+            {t(deletingCredential ? "common.processing" : "security.deleteCredentialTitle")}
+          </Button>
+        </div>
+      </Modal>
       <Modal open={!!identity} onOpenChange={(open) => { if (!open) setIdentity(undefined); }}
         title={identity?.label} description={t("security.audit")}>
         <code className="block break-all select-all">{identity?.value}</code>
