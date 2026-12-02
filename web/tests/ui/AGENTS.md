@@ -8,7 +8,7 @@ build-source-edge.spec.ts: 验证万级引用搜索与虚拟滚动、键盘定�
 build-history.spec.ts: 验证显式执行标签的终态静态日志、分页锚点、尾部事件与发布状态轮询。
 build-detail-design.spec.ts: 验证元信息对齐、提交复制、原生和镜像目标标签、计划身份、执行归属、草稿、日志与双语无障碍。
 build-execution-states.spec.ts: 验证无设备尝试的镜像执行、混合目标切换和无任务、无计划的终态说明。
-build-process.spec.ts: 验证本代就绪门槛、只读阶段、源码失败精简视图和双语主题可读性。
+build-process.spec.ts: 验证本代就绪、错误弹窗、时间线比例、窄屏缩放、明暗主题与共享请求。
 build-guide.spec.ts: 验证三步构建、独立与混合目标、确认页输入、草稿保留和失败重试。
 build-device-targets.spec.ts: 验证授权平台多选、制品格式、Android APK ABI 和读取重试。
 build-wizard.spec.ts: 验证版本草稿、严格 SemVer、构建目标与确认页要求提交、发布重试和权限。

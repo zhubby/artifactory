@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖真实构建页、阶段夹具和受权过程接口。
- * [OUTPUT]: 验证本代准备围栏、阶段状态、精简失败视图与响应式无障碍。
+ * [OUTPUT]: 验证本代准备围栏、诊断弹窗、时间线与响应式无障碍。
  * [POS]: 观察者过程视图的浏览器回归，不创建真实构建。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { build, fixtureAPI, project, release, tenantURL } from "./fixtures";
-import { buildStages, sourceSteps, type BuildActivity } from "../../src/lib/build-activity";
+import { buildStages, sourceSteps, type ActivityEvent, type BuildActivity } from "../../src/lib/build-activity";
 
 const failure = { ...build, status: "failed", commit_sha: null, source_manifest_id: null, current_plan_id: null,
   jobs: [], artifacts: [], created_at:"2026-11-24T08:25:09Z", finished_at: "2026-11-24T08:27:10Z", error: "Git operation timed out" };
@@ -70,9 +70,10 @@ test("v2 observer sees local preparation without treating a pinned commit as rea
   await expect(stages.getByRole("button")).toHaveCount(0);
 });
 
-test("source timeout identifies the failed action and explicitly leaves later stages unstarted", async ({ page }) => {
+test("source timeout keeps the header stable and leaves later stages unstarted", async ({ page }, info) => {
   await fixtureAPI(page);
-  await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: failure }));
+  const error = `${failure.error}\n${"long-unbroken-diagnostic-".repeat(50)}`;
+  await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: { ...failure, error } }));
   await page.route(`**/api/v1/builds/${build.id}/activity`, route => route.fulfill({ json: activity }));
   await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   await expect(page.getByRole("tab", { name: "过程", exact: true })).toHaveAttribute("aria-selected", "true");
@@ -85,8 +86,32 @@ test("source timeout identifies the failed action and explicitly leaves later st
   await expect(page.locator(".build-detail-meta")).toContainText("未固定提交");
   await expect(process.getByText("后台动作记录", { exact: true })).toHaveCount(0);
   await expect(process.getByText("平台错误摘要", { exact: true })).toHaveCount(0);
-  await expect(process.getByText(failure.error, { exact: true })).toHaveCount(0);
   await expect(process.getByRole("button", { name: "查看执行日志", exact: true })).toBeVisible();
+  const metadata = page.locator(".build-detail-meta");
+  const top = () => metadata.evaluate(element => element.getBoundingClientRect().top + window.scrollY);
+  const originalTop = await top();
+  const trigger = page.getByRole("button", { name: "错误详情", exact: true });
+  await expect(trigger).toBeVisible();
+  await page.getByRole("tab", { name: "执行", exact: true }).click();
+  expect(await top()).toBeCloseTo(originalTop, 0);
+  await expect(page.getByText(failure.error, { exact: false })).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("build-error-header.png") });
+
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: async (value: string) => { document.documentElement.dataset.copiedError = value; } },
+  }));
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "错误详情", exact: true });
+  const detail = dialog.locator("pre");
+  await expect(detail).toHaveText(error);
+  expect(await detail.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  await dialog.getByRole("button", { name: "复制", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-copied-error", error);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  expect(await top()).toBeCloseTo(originalTop, 0);
 });
 
 test("legacy source failure does not manufacture a historical diagnostic", async ({ page }) => {
@@ -122,6 +147,94 @@ test("background process polling updates counts and preserves the observer's sel
   await expect(page.getByRole("tab",{name:"计划",exact:true})).toHaveAttribute("aria-selected","true");
   await page.getByRole("tab",{name:"过程",exact:true}).click();
   await expect(process.getByText(/^\d+ 次模型调用/)).toBeVisible();
+});
+
+test("timeline aligns overlapping intervals, retains markers and shares the activity snapshot", async ({ page }, info) => {
+  await fixtureAPI(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  const started = Date.parse(failure.created_at);
+  const event = (id: string, stage: ActivityEvent["stage"], action: string, status: string, seconds: number, details: ActivityEvent["details"] = {}): ActivityEvent => ({
+    id, stage, action, status, details, created_at: new Date(started + seconds * 1000).toISOString(),
+  });
+  const events = [
+    event("build/created", "source", "created", "completed", 0),
+    event("source/1/1", "source", "source_resolve_ref", "running", 2, { attempt: 1, sequence: 1 }),
+    event("source/1/2", "source", "source_resolve_ref", "succeeded", 12, { attempt: 1, sequence: 2 }),
+    event("plan/start", "planning", "planning_started", "running", 14, { run_id: "plan" }),
+    event("plan/end", "planning", "planning_finished", "succeeded", 34, { run_id: "plan" }),
+    event("job/1", "dispatch", "target_queued", "queued", 35, { target: "linux-amd64" }),
+    event("step/one/0/started", "execution", "step_started", "running", 42, { attempt_id: "one", step: "Compile", target: "linux-amd64" }),
+    event("step/two/0/started", "execution", "step_started", "running", 52, { attempt_id: "two", step: "Compile", target: "linux-arm64" }),
+    event("step/two/0/finished", "execution", "step_finished", "succeeded", 65, { attempt_id: "two", step: "Compile", target: "linux-arm64" }),
+    event("step/one/0/finished", "execution", "step_finished", "succeeded", 82, { attempt_id: "one", step: "Compile", target: "linux-amd64" }),
+    event("artifact/one", "artifacts", "artifact_registered", "succeeded", 84),
+    event("build/finished", "build", "build_finished", "succeeded", 121),
+  ];
+  let reads = 0;
+  await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: { ...failure, status: "succeeded", error: null } }));
+  await page.route(`**/api/v1/builds/${build.id}/activity`, route => {
+    reads++;
+    return route.fulfill({ json: { ...activity, events, truncated: true } });
+  });
+  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await page.getByRole("tab", { name: "时间线", exact: true }).click();
+  const timeline = page.getByRole("region", { name: "时间线", exact: true });
+  const chart = timeline.getByRole("region", { name: "横向构建时间线", exact: true });
+  await expect(timeline.getByText("仅显示最近 500 条活动记录。")).toBeVisible();
+  await expect(chart.locator('[data-kind="range"]')).toHaveCount(4);
+  await expect(chart.locator('[data-kind="point"]')).toHaveCount(4);
+  await expect.poll(() => chart.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  const first = chart.getByRole("button", { name: "Compile · +42 s · 40 s", exact: true });
+  const second = chart.getByRole("button", { name: "Compile · +52 s · 13 s", exact: true });
+  const boxes = await Promise.all([first.boundingBox(), second.boundingBox()]);
+  expect(boxes[0]!.y).toBeLessThan(boxes[1]!.y);
+  expect(boxes[1]!.width).toBeGreaterThanOrEqual(44);
+  const firstBar = await first.locator(".build-timeline-bar").boundingBox();
+  const secondBar = await second.locator(".build-timeline-bar").boundingBox();
+  expect(firstBar!.width / secondBar!.width).toBeCloseTo(40 / 13, 1);
+  await first.press("Enter");
+  await expect(timeline.locator(".build-timeline-detail")).toContainText("linux-amd64");
+  await expect(timeline.locator(".build-timeline-detail")).toContainText("40 s");
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await expect(chart.locator('[data-stage="execution"]')).toHaveAttribute("data-active", "true");
+  await expect(first).toBeFocused();
+  await expect(first).toHaveCSS("outline-style", "none");
+  expect(await first.evaluate(element => getComputedStyle(element, "::before").height)).toBe("3px");
+  await first.blur();
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    const result = await new AxeBuilder({ page }).include(".build-timeline").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+    expect(result.violations.map(item => ({ id: item.id, nodes: item.nodes.map(node => node.target) }))).toEqual([]);
+    const path = info.outputPath(`build-timeline-${theme}.png`);
+    if (info.project.name === "mobile") {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path, fullPage: true });
+    } else {
+      await timeline.screenshot({ path });
+    }
+  }
+  const phase = chart.getByText("构建与验证", { exact: true });
+  const fittedPhase = await phase.boundingBox();
+  await timeline.getByRole("button", { name: "放大时间线", exact: true }).click();
+  await expect(timeline.getByText("2×", { exact: true })).toBeVisible();
+  await expect.poll(() => chart.evaluate(element => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0);
+  await expect.poll(() => chart.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+  expect((await phase.boundingBox())!.x).toBeCloseTo(fittedPhase!.x);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await page.getByRole("tab", { name: "过程", exact: true }).click();
+  await page.getByRole("tab", { name: "时间线", exact: true }).click();
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await expect(timeline.getByText("2×", { exact: true })).toBeVisible();
+  await timeline.getByRole("button", { name: "还原缩放", exact: true }).click();
+  await expect(timeline.getByText("1×", { exact: true })).toBeVisible();
+  await expect.poll(() => chart.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  if (info.project.name === "mobile") {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await expect.poll(() => chart.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  }
+  expect(reads).toBe(1);
 });
 
 for (const locale of ["zh-CN", "en"] as const) for (const theme of ["light", "dark"] as const) {

@@ -1,0 +1,83 @@
+/**
+ * [INPUT]: 依赖构建时间和有界活动记录。
+ * [OUTPUT]: 将成对的事件映射为区间，将独立事件映射为标记。
+ * [POS]: 时间线的数据边界，按运行代次、尝试和步骤身份配对。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import type { ActivityEvent, BuildActivity } from "@/lib/build-activity";
+import type { Build } from "@/lib/types";
+
+export type TimelineItem = {
+  id: string;
+  event: ActivityEvent;
+  start: number;
+  end?: number;
+  stage: ActivityEvent["stage"];
+};
+
+const pairs: Record<string, readonly [string, "start" | "end"]> = {
+  planning_started: ["planning", "start"],
+  planning_finished: ["planning", "end"],
+  execution_started: ["execution", "start"],
+  execution_finished: ["execution", "end"],
+  step_started: ["step", "start"],
+  step_finished: ["step", "end"],
+  image_preparing: ["image", "start"],
+  image_finished: ["image", "end"],
+};
+
+function pairing(event: ActivityEvent): readonly [string, "start" | "end"] | undefined {
+  const { action, details, id, status } = event;
+  if (action.startsWith("source_") && details.sequence != null) {
+    const execution = id.slice(0, id.lastIndexOf("/"));
+    if (execution && ["running", "succeeded"].includes(status)) {
+      return [`${execution}/${action}`, status === "running" ? "start" : "end"];
+    }
+  }
+  const pair = Object.hasOwn(pairs, action) ? pairs[action] : undefined;
+  if (!pair) return;
+  const [kind, edge] = pair;
+  const identity = kind === "planning" ? details.run_id
+    : kind === "image" ? details.execution_id
+    : kind === "execution" ? details.attempt_id
+    : id.startsWith("step/") && details.attempt_id ? id.slice(0, id.lastIndexOf("/")) : undefined;
+  if (identity) return [`${kind}/${identity}`, edge];
+}
+
+export function buildTimeline(build: Build, activity: BuildActivity) {
+  const events = activity.events
+    .map(event => ({ id: event.id, event, start: Date.parse(event.created_at), stage: event.stage }))
+    .filter(item => Number.isFinite(item.start))
+    .sort((left, right) => left.start - right.start);
+  const items: TimelineItem[] = [];
+  const pending = new Map<string, TimelineItem>();
+  for (const item of events) {
+    const match = pairing(item.event);
+    if (!match) {
+      items.push(item.event.action === "created" ? { ...item, stage: "build" } : item);
+      continue;
+    }
+    const [key, edge] = match;
+    const started = pending.get(key);
+    if (edge === "start") {
+      if (started) items.push(started);
+      pending.set(key, item);
+    } else {
+      if (started) {
+        items.push({ ...item, id: started.id, start: started.start, end: item.start });
+        pending.delete(key);
+      } else {
+        items.push(item);
+      }
+    }
+  }
+  items.push(...pending.values());
+  items.sort((left, right) => left.start - right.start);
+  const created = Date.parse(build.created_at);
+  const first = events[0]?.start ?? 0;
+  const start = Number.isFinite(created) ? Math.min(created, events[0]?.start ?? created) : first;
+  const last = events.at(-1)?.start ?? start;
+  const boundary = Date.parse(build.finished_at ?? activity.generated_at);
+  const end = Math.max(last, Number.isFinite(boundary) ? boundary : last);
+  return { start, end, items };
+}

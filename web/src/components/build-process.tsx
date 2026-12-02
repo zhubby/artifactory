@@ -1,31 +1,26 @@
 /**
  * [INPUT]: 依赖受权过程事件、构建快照与共享状态。
  * [OUTPUT]: 展示本代源码子步骤、五阶段状态和结构化源码诊断。
- * [POS]: 构建详情的默认观察页。轮询过程状态并在终态补读。
+ * [POS]: 构建详情的默认观察页，使用与时间线相同的活动快照。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
-import { useEffect, useRef } from "react";
 import { ArrowRight, ChevronRight, Clock3 } from "lucide-react";
 import { useUI } from "@/components/providers";
-import { ErrorBox, Status } from "@/components/common";
+import { Status } from "@/components/common";
 import { Button } from "@/components/ui/button";
-import { useRemote } from "@/lib/api";
 import { buildStages, sourcePreparation, sourceSteps, type BuildActivity } from "@/lib/build-activity";
 import { isBuildTerminal } from "@/lib/build-state";
 import type { Build } from "@/lib/types";
 import { elapsed } from "@/lib/utils";
-export function BuildProcess({ build, navigate }: { build: Build; navigate: (tab: string) => void }) {
+export function BuildProcess({ build, activity, navigate }: {
+  build: Build;
+  activity?: BuildActivity;
+  navigate: (tab: string) => void;
+}) {
   const { t, date } = useUI();
   const terminal = isBuildTerminal(build.status);
-  const remote = useRemote<BuildActivity>(`/builds/${build.id}/activity`, terminal ? false : 3000);
-  const previous = useRef(terminal);
-  useEffect(() => {
-    if (terminal && !previous.current) void remote.reload({ progress: "background" });
-    previous.current = terminal;
-  }, [terminal, remote.reload]);
-  const activity = remote.data;
   const stages = buildStages(build, activity);
   const sourceFailed = stages[0].state === "failed";
   const preparation = sourcePreparation(build, activity);
@@ -43,8 +38,6 @@ export function BuildProcess({ build, navigate }: { build: Build; navigate: (tab
   const historyMissing = activity?.source && !activity.source.history_available && terminal && !build.commit_sha;
   const outputCount = (build.artifacts?.length || 0) + (build.image_executions?.filter(image => image.operation === "build" && image.status === "succeeded" && image.root_digest).length || 0);
   return <section className="build-process" role="region" aria-label={t("process.title")}>
-    <ErrorBox message={remote.error} />
-    {remote.error && <Button variant="secondary" size="sm" onClick={() => void remote.reload()}>{t("common.retry")}</Button>}
     <header className="build-process-summary">
       <div className="build-process-summary-icon"><Status value={failed ? "failed" : build.status} label={t(`process.summary.${summary}`)} /></div>
       <div className="build-process-summary-copy">

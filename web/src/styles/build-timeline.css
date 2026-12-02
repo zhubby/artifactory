@@ -1,0 +1,281 @@
+/**
+ * [INPUT]: 依赖时间线泳道、相对时间坐标和 Prism 主题令牌。
+ * [OUTPUT]: 提供 Standard 表面、固定刻度与阶段列及事件定位反馈。
+ * [POS]: 只约束构建详情的时间线标签。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+.build-timeline-toolbar,
+.build-timeline-duration,
+.build-timeline-controls,
+.build-timeline-detail-heading,
+.build-timeline-detail-hint {
+  display: flex;
+  align-items: center;
+}
+
+.build-timeline-toolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 16px 20px;
+}
+
+.build-timeline-duration { gap: 12px; }
+.build-timeline-clock {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--quiet);
+  color: var(--muted-foreground);
+}
+.build-timeline-duration > div { display: grid; gap: 2px; }
+.build-timeline-duration > div > span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.build-timeline-duration strong {
+  color: var(--foreground);
+  font: 600 18px/1.15 var(--font-mono);
+}
+
+.build-timeline-controls {
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--quiet);
+}
+.build-timeline-zoom {
+  flex: none;
+  min-width: 28px;
+  color: var(--foreground);
+  text-align: center;
+  font: 500 12px var(--font-mono);
+}
+.build-timeline-controls > :last-child { margin-inline-start: 4px; }
+.build-timeline-notice {
+  padding: 0 20px 12px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.build-timeline-scroll {
+  max-height: min(54dvh, 500px);
+  overflow: auto;
+  border-block: 1px solid var(--border);
+  scroll-padding: 44px 0 0 var(--timeline-label-width);
+}
+.build-timeline-scroll:focus-visible { z-index: 1; position: relative; }
+.build-timeline-chart {
+  /* 缩放需要在同一帧更新内容宽度和滚动位置。 */
+  transition-property: none;
+}
+.build-timeline-row {
+  display: grid;
+  grid-template-columns: var(--timeline-label-width) minmax(0, 1fr);
+  border-bottom: 1px solid var(--table-border);
+  --timeline-row: var(--card);
+}
+.build-timeline-row:nth-child(even) {
+  --timeline-row: color-mix(in srgb, var(--card) 50%, var(--quiet));
+}
+.build-timeline-row:last-child { border-bottom: 0; }
+.build-timeline-ruler {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  min-height: 44px;
+  border-color: var(--border);
+  --timeline-row: var(--table-header);
+}
+.build-timeline-name {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px 16px 12px;
+  border-inline-end: 1px solid var(--border);
+  background: var(--timeline-row);
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 16px;
+}
+.build-timeline-name > svg { flex: none; }
+.build-timeline-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.build-timeline-ruler .build-timeline-name { padding-block: 13px; }
+.build-timeline-row[data-active="true"] .build-timeline-name {
+  color: var(--foreground);
+  background: var(--primary-soft);
+}
+.build-timeline-row[data-active="true"] .build-timeline-name > svg { color: var(--primary); }
+
+.build-timeline-track {
+  position: relative;
+  background: var(--timeline-row);
+}
+.build-timeline-axis {
+  position: absolute;
+  inset: 0 var(--timeline-axis-inset);
+  background:
+    repeating-linear-gradient(to right, var(--chart-grid) 0 1px, transparent 1px var(--timeline-major)),
+    repeating-linear-gradient(to right, color-mix(in srgb, var(--chart-grid) 35%, transparent) 0 1px, transparent 1px var(--timeline-minor));
+}
+.build-timeline-ruler .build-timeline-axis {
+  background:
+    repeating-linear-gradient(to right, var(--control-border) 0 1px, transparent 1px var(--timeline-major)) left bottom / 100% 6px no-repeat,
+    repeating-linear-gradient(to right, var(--chart-grid) 0 1px, transparent 1px var(--timeline-minor)) left bottom / 100% 4px no-repeat;
+}
+.build-timeline-ruler .build-timeline-axis > span {
+  position: absolute;
+  top: 12px;
+  transform: translateX(-50%);
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  font: 11px var(--font-mono);
+}
+.build-timeline-chart[data-selected="true"] .build-timeline-ruler .build-timeline-axis::after {
+  position: absolute;
+  bottom: 4px;
+  left: var(--timeline-selection);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+  content: "";
+  transform: translateX(-50%);
+}
+
+.build-timeline-event {
+  --event-ink: var(--info);
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  height: 44px;
+  border-radius: 8px;
+  text-align: start;
+}
+.build-timeline-event:is([data-state="failed"], [data-state="lost"], [data-state="error"]) { --event-ink: var(--destructive); }
+.build-timeline-event[data-state="queued"] { --event-ink: var(--warning); }
+.build-timeline-event:is([data-state="succeeded"], [data-state="completed"]) { --event-ink: var(--success); }
+.build-timeline-event[data-state="canceled"] { --event-ink: var(--muted-foreground); }
+.build-timeline-bar {
+  position: absolute;
+  top: 10px;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--event-ink) 24%, var(--timeline-row));
+  color: var(--foreground);
+  font-size: 11px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.build-timeline-bar > span {
+  min-width: 0;
+  overflow: hidden;
+  padding-inline: 8px;
+  text-overflow: ellipsis;
+}
+.build-timeline-event[data-kind="point"]::after {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--event-ink) 72%, var(--timeline-row));
+  content: "";
+  transform: rotate(45deg);
+}
+.build-timeline-event:hover .build-timeline-bar {
+  background: color-mix(in srgb, var(--event-ink) 36%, var(--timeline-row));
+}
+.build-timeline-event[data-kind="point"]:is(:hover, [aria-pressed="true"])::after { background: var(--event-ink); }
+.build-timeline-event[data-kind="point"][aria-pressed="true"]::after { width: 11px; height: 11px; }
+.build-timeline-event[aria-pressed="true"] .build-timeline-bar {
+  background: var(--event-ink);
+  color: var(--card);
+}
+.build-timeline-event:focus-visible { outline: 0; }
+.build-timeline-event:focus-visible::before {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ring);
+  content: "";
+  transform: translateX(-50%);
+}
+
+.build-timeline-detail {
+  min-height: 104px;
+  padding: 16px 20px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.build-timeline-detail-heading {
+  gap: 8px;
+  color: var(--foreground);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.build-timeline-detail-hint { gap: 8px; min-height: 72px; }
+.build-timeline-detail-hint > svg { flex: none; }
+.build-timeline-detail dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-top: 10px;
+}
+.build-timeline-detail dl > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.build-timeline-detail dd {
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+  font: 12px/1.5 var(--font-mono);
+}
+
+@media (max-width: 767px) {
+  .build-timeline-toolbar, .build-timeline-detail { padding: 12px; }
+  .build-timeline-notice { padding-inline: 12px; }
+  .build-timeline-clock { width: 32px; height: 32px; border-radius: 8px; }
+  .build-timeline-clock > svg { width: 16px; height: 16px; }
+  .build-timeline-duration { gap: 8px; }
+  .build-timeline-duration strong { font-size: 15px; }
+  .build-timeline-scroll { max-height: min(64dvh, 500px); }
+  .build-timeline-name { gap: 6px; padding-inline: 8px; font-size: 11px; }
+  .build-timeline-name > svg { width: 13px; }
+}
+
+@media (forced-colors: active) {
+  .build-timeline-bar { border: 1px solid CanvasText; }
+  .build-timeline-event[data-kind="point"]::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .build-timeline-event[aria-pressed="true"] .build-timeline-bar,
+  .build-timeline-event[data-kind="point"][aria-pressed="true"]::after,
+  .build-timeline-ruler .build-timeline-axis::after,
+  .build-timeline-event:focus-visible::before {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

@@ -41,6 +41,8 @@
   },
   "buildDetail": {
     "title": "Build #{number}",
+    "errorDetails": "Error details",
+    "errorDescription": "The original error recorded for build #{number}.",
     "targetsTab": "Targets",
     "noTargets": "No targets were recorded for this build.",
     "commit": "Commit",
@@ -1322,6 +1324,23 @@
     "noActivity": "No build activity during this period",
     "noBuildActivityHint": "Start a build to see its latest progress here.",
     "noProjectActivityHint": "Browse all projects, or connect a project to start building."
+  },
+  "timeline": {
+    "tab": "Timeline",
+    "chart": "Horizontal build timeline",
+    "zoom": "Timeline zoom",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Reset zoom",
+    "elapsed": "Elapsed time",
+    "lifecycle": "Build",
+    "imageBuild": "Image build",
+    "empty": "This build has no timeline records yet.",
+    "truncated": "Showing the 500 most recent activity records.",
+    "selectEvent": "Select a bar or marker to see details.",
+    "time": "Time",
+    "start": "Started",
+    "end": "Finished"
   },
   "process": {
     "tab": "Process",

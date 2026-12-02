@@ -41,6 +41,8 @@
   },
   "buildDetail": {
     "title": "构建 #{number}",
+    "errorDetails": "错误详情",
+    "errorDescription": "构建 #{number} 保存的原始错误信息。",
     "targetsTab": "目标",
     "noTargets": "此构建没有记录目标。",
     "commit": "提交",
@@ -1322,6 +1324,23 @@
     "noActivity": "此时间范围内暂无构建活动",
     "noBuildActivityHint": "发起构建后，这里会显示最近的构建进展。",
     "noProjectActivityHint": "查看全部项目，或接入项目后开始构建。"
+  },
+  "timeline": {
+    "tab": "时间线",
+    "chart": "横向构建时间线",
+    "zoom": "时间线缩放",
+    "zoomIn": "放大时间线",
+    "zoomOut": "缩小时间线",
+    "fit": "还原缩放",
+    "elapsed": "相对开始",
+    "lifecycle": "构建",
+    "imageBuild": "镜像构建",
+    "empty": "此构建暂无时间线记录。",
+    "truncated": "仅显示最近 500 条活动记录。",
+    "selectEvent": "选择时间条或标记以查看详情。",
+    "time": "时间",
+    "start": "开始时间",
+    "end": "结束时间"
   },
   "process": {
     "tab": "过程",

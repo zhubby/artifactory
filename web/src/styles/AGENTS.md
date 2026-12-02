@@ -7,6 +7,7 @@ components.css: 统一筛选、状态、表格行高和截断。短桌面视口�
 command-palette.css: 为快捷导航固定搜索和键盘提示。分组结果独立滚动。
 build-detail.css: 对齐构建元信息与图标。定义目标表、固定高度的目标导航和步骤命令。
 build-process.css: 定义源码子步骤、只读阶段和窄屏耗时布局。
+build-timeline.css: 以 Standard 表面绘制时间网格、实色选中与刻度标记，固定刻度和阶段列。
 planning-audit.css: 定义规划轮次、固定高度的动作列表与手机证据阅读布局。
 prism-audit.css: 轮次概览、玻璃筛选工具、动作轨迹和稳定证据阅读面。
 dashboard.css: 提供珠光指标、等宽圆角图表与等高活动行，按容器宽度重排并适配强制颜色。

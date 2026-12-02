@@ -5,8 +5,9 @@ account.tsx: 保持单实例账户菜单、设置草稿和焦点，退出后发�
 ai-settings.tsx: 模型目录单行显示标题、标识和 API 类型，编辑弹窗提供连接、预算和兼容字段。
 auth-shell.tsx: 组合品牌玻璃雕塑、Standard 认证表单和顶栏账户插槽，避免账户浮层遮挡品牌说明。
 brand-mark.tsx: 渲染 Artifactory 品牌标记。
-build-detail.tsx: 展示带图标的构建元信息与六个详情标签。首次展示过程，轮询保留用户标签。
+build-detail.tsx: 展示构建元信息与详情标签，过程与时间线共用活动请求。
 build-process.tsx: 展示当前 Pod 的源码子步骤、只读阶段和结构化源码诊断。
+build-timeline.tsx: 按可用宽度绘制统一时间刻度，分轨避让事件命中区，保留缩放与事件选中。
 build-log-history.tsx: 首读显示日志骨架，按 attempt 和步骤分页，追加旧日志时保留输出与阅读锚点。
 build-planning.tsx: 组合当前计划、稳定历史选择与澄清草稿，保留实时统计回退。
 build-plan-target.tsx: 结构化呈现原生顺序步骤与 OCI 参数，按计划身份对齐执行并标明沿用成功来源。

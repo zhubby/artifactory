@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Release 归属、构建快照、规划工作台、审计与日志事件。
- * [OUTPUT]: 提供带图标的构建元信息，以及过程、执行、计划、目标、独立审计与制品标签。
+ * [OUTPUT]: 提供构建元信息、错误弹窗及包含时间线的详情标签。
  * [POS]: Release 内的构建详情；首次展示过程，轮询保留用户选择。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,6 +16,7 @@ import {
   ArrowLeft,
   CalendarDays,
   Clock3,
+  FileWarning,
   FolderGit2,
   GitBranch,
   GitCommitHorizontal,
@@ -38,13 +39,16 @@ import {
   TargetPlatformLabel,
 } from "@/components/common";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/dialog";
 import { Tabs } from "@/components/ui/tabs";
 import { ImageBuilds } from "@/components/image-builds";
 import { BuildPlanning } from "@/components/build-planning";
 import { PlanningConversations } from "@/components/planning-conversations";
 import { BuildProcess } from "@/components/build-process";
+import { BuildTimeline } from "@/components/build-timeline";
 import { BuildLogHistory } from "@/components/build-log-history";
 import { isBuildTerminal, type BuildLog } from "@/lib/build-state";
+import type { BuildActivity } from "@/lib/build-activity";
 import { mutation, useRemote } from "@/lib/api";
 import { asError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
@@ -76,6 +80,15 @@ export function BuildDetail({
   );
   const build = remote.data;
   const id = build?.id;
+  const terminalBuild = isBuildTerminal(build?.status);
+  const activity = useRemote<BuildActivity>(id ? `/builds/${id}/activity` : null, terminalBuild ? false : 3000);
+  const previousActivity = useRef({ id, terminalBuild });
+  useEffect(() => {
+    if (previousActivity.current.id === id && terminalBuild && !previousActivity.current.terminalBuild) {
+      void activity.reload({ progress: "background" });
+    }
+    previousActivity.current = { id, terminalBuild };
+  }, [id, terminalBuild, activity.reload]);
   const release = useRemote<Release>(build?.release_id ? `/releases/${build.release_id}` : null);
   const canMutate = !readOnly && release.data?.status === "draft";
   const role =
@@ -90,6 +103,7 @@ export function BuildDetail({
   const [watching, setWatching] = useState<string>();
   const live = !!id && (!isBuildTerminal(build?.status) || watching === id);
   const [error, setError] = useState<Error>();
+  const [errorBuildId, setErrorBuildId] = useState<string>();
   const [tabSelection, setTabSelection] = useState<{ buildId: string; value: string }>();
   const tab = tabSelection && tabSelection.buildId === id ? tabSelection.value : initialTab();
   const activeTab = useRef(tab);
@@ -219,6 +233,21 @@ export function BuildDetail({
           <h1>{t("buildDetail.title", {number: build.number})}</h1>
           <Link className="tag font-mono" href={releasePath(projectSlug, build.release_id)}>{build.release_version}</Link>
           <Status value={build.status} />
+          {build.error && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="max-sm:size-11 max-sm:p-0"
+              aria-haspopup="dialog"
+              aria-label={t("buildDetail.errorDetails")}
+              title={t("buildDetail.errorDetails")}
+              onClick={() => setErrorBuildId(id)}
+            >
+              <FileWarning aria-hidden="true" />
+              <span className="hidden sm:inline">{t("buildDetail.errorDetails")}</span>
+            </Button>
+          )}
         </div>
         <div className="build-detail-actions">
         {!readOnly && role !== "viewer" && active && (
@@ -233,7 +262,21 @@ export function BuildDetail({
         </div>
       </header>
       <ErrorBox key="build-feedback" message={error || remote.error || release.error} />
-      {build.error && tab !== "process" && <p className="mb-5 whitespace-pre-wrap break-words text-sm text-destructive" role="status" aria-atomic="true">{build.error}</p>}
+      <ErrorBox message={activity.error} />
+      {build.error && errorBuildId === id && (
+        <Modal
+          open
+          onOpenChange={(open) => { if (!open) setErrorBuildId(undefined); }}
+          title={t("buildDetail.errorDetails")}
+          description={t("buildDetail.errorDescription", { number: build.number })}
+        >
+          <pre
+            tabIndex={0}
+            className="max-h-[50dvh] min-w-0 overflow-auto rounded-lg border border-border bg-secondary/60 p-4 font-mono text-xs leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]"
+          >{build.error}</pre>
+          <div className="mt-3 flex justify-end"><CopyButton value={build.error} /></div>
+        </Modal>
+      )}
       <dl className="build-detail-meta">
         <div>
           <dt><FolderGit2 aria-hidden="true" />{t("buildDetail.project")}</dt>
@@ -270,13 +313,20 @@ export function BuildDetail({
       </div>}
       <Tabs value={tab} onChange={setTab} label={t("redesign.buildTabs")} items={[
         { value: "process", label: t("process.tab") },
+        { value: "timeline", label: t("timeline.tab") },
         { value: "execution", label: t("redesign.execution") },
         { value: "plan", label: t("redesign.plan") },
         { value: "targets", label: t("buildDetail.targetsTab") },
         { value: "audit", label: t("audit.tab") },
         { value: "artifacts", label: t("redesign.output") },
       ]}>{activeTab => <>
-        <div hidden={activeTab !== "process"}><BuildProcess key={id} build={build} navigate={setTab} /></div>
+        <div hidden={activeTab !== "process"}>
+          {activity.error && <Button variant="secondary" size="sm" onClick={() => void activity.reload()}>{t("common.retry")}</Button>}
+          <BuildProcess build={build} activity={activity.data} navigate={setTab} />
+        </div>
+        <div hidden={activeTab !== "timeline"}>
+          <BuildTimeline key={id} build={build} activity={activity.data} failed={!!activity.error} retry={() => void activity.reload()} />
+        </div>
         <div hidden={activeTab !== "execution"}>
           <div className="build-layout">
             <div className="min-w-0 space-y-4">
