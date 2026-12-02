@@ -28,6 +28,8 @@
 
 规划 Pod 的 init 在最终 `/workspace/source` 目录检出根仓库和嵌套子模块。每个仓库保留完整历史，并通过 `/v1/prepare/pin` 首次冻结祖先 tag 对象。init 校正本地 tag 集合后下载并验证 LFS，生成排序后的 `SourceManifest`。清单摘要为 `sha256(serde_json::to_vec(repositories))`。源码目录不在不同 Pod 之间复用。
 
+Git 和 LFS 拉取按空闲时间计时。可观察到下载进度时重置 120 秒空闲窗口。连续无进展达到时限时终止传输并回收 Git 进程树。对象拉取仍受所在任务的期限约束。
+
 init 通过 `/v1/prepare/commit` 提交唯一清单候选。Coordinator 同事务保存候选与 `source_ready` outbox。Control 在同一业务事务保存不可变清单、绑定 Build、切换为 `planning` 并保存回执。Coordinator 收到匹配 ID 和 digest 的接受回执后标记绑定。init 对相同清单重试确认，不重新下载源码。候选与冻结 tags 跨 generation 保留。
 
 绑定完成后，init 验证工作树并调用 `/v1/prepare/ready`。该证据绑定完整 run、generation、Pod UID、Pod 名和 namespace。Worker acquire 同时要求清单已绑定和当前 Pod 本地就绪。新 generation 重新检出同一清单并重新登记就绪；旧 Pod 的证据不能授权新 Pod。首次 acquire 才启动模型 deadline。resolve 总期限为 900 秒；每代 provisioning 最多 900 秒，最多三代。

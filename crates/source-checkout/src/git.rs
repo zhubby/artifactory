@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖短期凭据、系统路径、标准代理环境和私有临时目录。
-//! [OUTPUT]: 隔离环境与进程；有界读取 stderr，仅返回安全分类。
+//! [OUTPUT]: 隔离 Git 进程。对象传输按空闲计时，失败返回安全分类。
 //! [POS]: 检出引擎的唯一 Git 进程入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::diagnostics::{GitFailure, GitFailureKind, classify_stderr};
@@ -18,6 +18,7 @@ use std::{
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     process::Command,
+    time::Instant,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -29,6 +30,7 @@ pub struct Options {
     pub git: String,
     pub ca_file: PathBuf,
     pub auth_root: PathBuf,
+    /// 拉取的空闲时限。其他 Git 命令使用总时限。
     pub timeout: Duration,
 }
 impl Default for Options {
@@ -144,6 +146,52 @@ pub fn askpass() -> bool {
 }
 fn quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+enum TransferProgress {
+    PackDirectory(PathBuf),
+    LfsLog(PathBuf),
+}
+
+impl TransferProgress {
+    async fn bytes(&self) -> u64 {
+        match self {
+            Self::PackDirectory(path) => {
+                let mut bytes: u64 = 0;
+                if let Ok(mut entries) = tokio::fs::read_dir(path).await {
+                    while let Ok(Some(entry)) = entries.next_entry().await {
+                        let name = entry.file_name();
+                        let name = name.to_string_lossy();
+                        if (name.starts_with("tmp_pack_") || name.ends_with(".pack"))
+                            && let Ok(metadata) = entry.metadata().await
+                        {
+                            bytes = bytes.saturating_add(metadata.len());
+                        }
+                    }
+                }
+                bytes
+            }
+            Self::LfsLog(path) => tokio::fs::metadata(path)
+                .await
+                .map_or(0, |metadata| metadata.len()),
+        }
+    }
+
+    async fn wait_for_idle(&self, timeout: Duration, mut previous: u64) {
+        let sample_interval = (timeout / 4).min(Duration::from_secs(1));
+        let mut deadline = Instant::now() + timeout;
+        loop {
+            tokio::time::sleep_until(deadline.min(Instant::now() + sample_interval)).await;
+            let current = self.bytes().await;
+            let now = Instant::now();
+            if current > previous {
+                deadline = now + timeout;
+            } else if now >= deadline {
+                break;
+            }
+            previous = current;
+        }
+    }
 }
 
 pub(crate) struct Git {
@@ -328,7 +376,27 @@ impl Git {
                 "protocol.ext.allow=never",
                 "-c",
                 "http.followRedirects=false",
-            ])
+            ]);
+        let progress = match args {
+            ["fetch", ..] => {
+                // 保留小 pack，使所有对象传输使用同一套进度采样。
+                command.args(["-c", "fetch.unpackLimit=1"]);
+                Some(TransferProgress::PackDirectory(
+                    directory.join(".git").join("objects").join("pack"),
+                ))
+            }
+            ["lfs", "fetch", ..] => {
+                let log = self.directory.path().join("lfs-progress");
+                command.env("GIT_LFS_PROGRESS", &log);
+                Some(TransferProgress::LfsLog(log))
+            }
+            _ => None,
+        };
+        let initial = match &progress {
+            Some(transfer) => transfer.bytes().await,
+            None => 0,
+        };
+        command
             .args(args)
             .stdin(if input.is_some() {
                 Stdio::piped()
@@ -388,10 +456,17 @@ impl Git {
             )?;
             Ok::<_, anyhow::Error>((status, bytes, diagnostic))
         };
+        let timeout = async {
+            if let Some(transfer) = progress {
+                transfer.wait_for_idle(self.options.timeout, initial).await;
+            } else {
+                tokio::time::sleep(self.options.timeout).await;
+            }
+        };
         let result = tokio::select! {
             result = operation => result,
             _ = cancel.cancelled() => Err(GitFailure(GitFailureKind::Canceled).into()),
-            _ = tokio::time::sleep(self.options.timeout) => Err(GitFailure(GitFailureKind::Timeout).into()),
+            _ = timeout => Err(GitFailure(GitFailureKind::Timeout).into()),
         };
         if result.is_err() {
             let _ = child.start_kill();
@@ -426,6 +501,70 @@ impl Git {
 mod tests {
     use super::build_environment;
     use std::{ffi::OsStr, process::Command};
+
+    #[cfg(unix)]
+    async fn run_transfer(args: &[&str], script: &str) -> anyhow::Result<Vec<u8>> {
+        use super::{Git, Options};
+        use std::{fs, os::unix::fs::PermissionsExt, time::Duration};
+        use tokio_util::sync::CancellationToken;
+
+        let workspace = tempfile::tempdir()?;
+        let executable = workspace.path().join("git");
+        fs::write(&executable, format!("#!/bin/sh\nset -eu\n{script}"))?;
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o700))?;
+        let git = Git::new(
+            &Options {
+                git: executable.to_string_lossy().into_owned(),
+                auth_root: workspace.path().join("auth"),
+                timeout: Duration::from_millis(500),
+                ..Default::default()
+            },
+            "https://example.com/source.git",
+            &[],
+            None,
+        )?;
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            git.run(workspace.path(), args, &CancellationToken::new()),
+        )
+        .await?
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn fetching_continues_while_git_pack_or_lfs_progress_grows() -> anyhow::Result<()> {
+        for (args, setup) in [
+            (
+                &["fetch", "origin"][..],
+                "mkdir -p .git/objects/pack\nfile=.git/objects/pack/tmp_pack_fixture",
+            ),
+            (&["lfs", "fetch", "origin"][..], "file=$GIT_LFS_PROGRESS"),
+        ] {
+            let script = format!(
+                "{setup}\nfor step in 1 2 3 4 5 6; do\n  printf '%s\\n' \"$step\" >> \"$file\"\n  sleep 0.15\ndone\n"
+            );
+            run_transfer(args, &script).await?;
+        }
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn fetching_times_out_after_transfer_stalls_despite_stderr() -> anyhow::Result<()> {
+        use crate::{GitFailure, GitFailureKind};
+
+        let error = run_transfer(
+            &["fetch", "origin"],
+            "mkdir -p .git/objects/pack\nprintf data > .git/objects/pack/tmp_pack_fixture\nwhile :; do\n  printf 'waiting\\n' >&2\n  sleep 0.1\ndone\n",
+        )
+        .await
+        .expect_err("stalled fetch must stop");
+        assert_eq!(
+            error.downcast_ref::<GitFailure>().map(GitFailure::kind),
+            Some(GitFailureKind::Timeout)
+        );
+        Ok(())
+    }
 
     #[test]
     fn build_environment_keeps_system_drive_and_excludes_secrets() {

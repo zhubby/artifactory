@@ -1,5 +1,5 @@
 // [INPUT]: 依赖源码边界、真实 Git 与本机 HTTP 夹具。
-// [OUTPUT]: 验证引用剥离、每次上游拉取和源码完整性。
+// [OUTPUT]: 验证引用剥离、限速拉取和源码完整性。
 // [POS]: 共享检出引擎的真实 Git 回归。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 use artifactory_source_checkout::{
@@ -7,7 +7,7 @@ use artifactory_source_checkout::{
 };
 use axum::{
     Router,
-    body::Bytes,
+    body::{Body, Bytes},
     extract::State,
     http::{HeaderMap, Method, StatusCode, Uri},
     routing::any,
@@ -48,6 +48,37 @@ fn git(path: &Path, args: &[&str]) -> String {
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8(output.stdout).unwrap().trim().into()
+}
+
+async fn throttled_backend(
+    state: State<Fixture>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> (StatusCode, HeaderMap, Body) {
+    use tokio::io::AsyncWriteExt;
+    use tokio_util::io::ReaderStream;
+
+    let (status, headers, bytes) = backend(state, method, uri, headers, body).await;
+    if bytes.len() < 128 * 1024 {
+        return (status, headers, Body::from(bytes));
+    }
+
+    let (reader, mut writer) = tokio::io::duplex(64 * 1024);
+    tokio::spawn(async move {
+        for chunk in bytes.chunks(64 * 1024) {
+            if writer.write_all(chunk).await.is_err() {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(180)).await;
+        }
+    });
+    (
+        status,
+        headers,
+        Body::from_stream(ReaderStream::new(reader)),
+    )
 }
 #[cfg(unix)]
 struct ReadOnlySource(Vec<(std::path::PathBuf, fs::Permissions)>);
@@ -507,13 +538,24 @@ async fn submodules_use_fixed_gitlinks_and_cannot_be_omitted() {
 }
 
 #[tokio::test]
-async fn lfs_is_fetched_and_checked_without_shared_storage() {
+async fn slow_git_and_lfs_fetches_exceed_the_idle_window_and_verify_content() {
     use sha2::{Digest, Sha256};
+    use std::time::Duration;
     let root = tempfile::tempdir().unwrap();
     let upstream = root.path().join("repo.git");
     fs::create_dir(&upstream).unwrap();
     git(&upstream, &["init", "-b", "main"]);
-    let data = b"large artifact source bytes".to_vec();
+    let data = vec![b'f'; 1024 * 1024];
+    let mut state = 1u32;
+    let git_blob: Vec<u8> = (0..data.len())
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state as u8
+        })
+        .collect();
+    fs::write(upstream.join("git-object.dat"), &git_blob).unwrap();
     let oid = hex::encode(Sha256::digest(&data));
     fs::write(
         upstream.join(".gitattributes"),
@@ -531,14 +573,16 @@ async fn lfs_is_fetched_and_checked_without_shared_storage() {
     git(&upstream, &["add", "."]);
     git(&upstream, &["commit", "-m", "LFS source"]);
     let commit = git(&upstream, &["rev-parse", "HEAD"]);
-    let app = Router::new().fallback(any(backend)).with_state(Fixture {
-        root: root.path().to_owned(),
-        requests: Default::default(),
-        lfs_objects: Arc::new(std::collections::BTreeMap::from([(
-            oid.clone(),
-            data.clone(),
-        )])),
-    });
+    let app = Router::new()
+        .fallback(any(throttled_backend))
+        .with_state(Fixture {
+            root: root.path().to_owned(),
+            requests: Default::default(),
+            lfs_objects: Arc::new(std::collections::BTreeMap::from([(
+                oid.clone(),
+                data.clone(),
+            )])),
+        });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -559,6 +603,7 @@ async fn lfs_is_fetched_and_checked_without_shared_storage() {
     .unwrap();
     let checkout = Checkout::new(Options {
         auth_root: root.path().join("auth"),
+        timeout: Duration::from_secs(2),
         ..Default::default()
     });
     let workspace = root.path().join("checkout");
@@ -568,6 +613,10 @@ async fn lfs_is_fetched_and_checked_without_shared_storage() {
         .await
         .unwrap();
     assert_eq!(fs::read(workspace.join("source.bin")).unwrap(), data);
+    assert_eq!(
+        fs::read(workspace.join("git-object.dat")).unwrap(),
+        git_blob
+    );
     #[cfg(unix)]
     {
         let _readonly = ReadOnlySource::new(&workspace);
