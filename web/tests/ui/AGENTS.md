@@ -22,7 +22,7 @@ select-helpers.ts: 通过可见触发器和选项执行共享下拉选择。
 filter-layout.spec.ts: 验证目录筛选断点、长文本下的交付表格行高与对齐、下拉焦点。
 fixtures.ts: 提供 Release、构建目标、节点池计数、镜像构建器、节点安装、设备平台与概览 HTTP 夹具。
 image-builders.spec.ts: 验证 ImageBuild 搜索、Pod 详情、错误恢复和窄屏宽度。
-interaction-visual.spec.ts: 验证菜单、面包屑焦点、窄屏布局及接入项目向导的校验与草稿。
+interaction-visual.spec.ts: 验证菜单、面包屑焦点、快捷导航的分组与短屏滚动及项目向导校验。
 lifecycle-controls.spec.ts: 验证 HTTP 操作入口、幂等键、隐藏操作历史、范围恢复与终态停止轮询。
 loading-progress.spec.ts: 验证前台并发结束、失败释放、租户解析取消、轮询静默与未保存导航保护。
 loading-motion.spec.ts: 采样骨架与进度条动画帧，验证系统减少动态效果、快速请求防闪及 SSE 静默。
@@ -44,7 +44,7 @@ node-pools.spec.ts: 验证节点池双视图、名称与 ID 搜索、管理写�
 node-installation.spec.ts: 验证固定 Emissary 目标安装、过期、秘密清理及系统地址权限和布局。
 node-installation-commands.spec.ts: 隔离执行 Shell 与 PowerShell，验证传参、摘要、进程策略与 CA 保留。
 peripheral-visual.spec.ts: 验证认证顶栏账户不遮挡说明、邀请页、项目目录空态和错误页的视觉边界。
-prism-system.spec.ts: 验证授权项目双视图、查找排序、小屏阅读、独立材质降级和反光收敛。
+prism-system.spec.ts: 验证项目双视图、目录对齐、小屏阅读、材质降级和反光收敛。
 prism-optics.spec.ts: 采样顶栏直属高光、跨路由弹簧、稳定按压范围和辅助偏好中断。
 preferences.spec.ts: 验证语言与主题持久化、登录草稿、笔记本控件对齐。
 readable-routes.spec.ts: 验证项目目录、概览构建深链接、slug 导航和作用域切换。

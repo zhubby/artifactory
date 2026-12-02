@@ -4,6 +4,7 @@
 成员列表
 AGENTS.md: 本目录职责、成员和依赖入口。
 components.css: 统一筛选、状态、表格行高和截断。短桌面视口增加宽弹窗正文空间。
+command-palette.css: 为快捷导航固定搜索和键盘提示。分组结果独立滚动。
 build-detail.css: 定义构建详情的合同表、固定高度的目标导航与可展开步骤命令。
 build-process.css: 定义源码子步骤、只读阶段和窄屏耗时布局。
 planning-audit.css: 定义规划轮次、固定高度的动作列表与手机证据阅读布局。
@@ -26,7 +27,7 @@ prism-delivery.css: 定义交付表格列宽、版本说明独立展开行及构
 prism-notifications.css: 通知功能玻璃、消息列表与账户订阅的 Prism 外观。
 prism-projects.css: 项目双视图、仓库副标题截断与资源和交付目录共用的筛选栏。
 prism-settings.css: 定义设置与账户的阅读面、模型和升级历史列宽、成员与凭据行布局。
-prism-workspace.css: 悬浮侧栏、笔记本紧凑布局、顶栏面包屑焦点与手机工具。
+prism-workspace.css: 悬浮侧栏、笔记本正文留白、顶栏面包屑焦点与手机工具。
 wizard.css: 定义构建和项目接入的步骤导航、固定操作、平台图标网格与确认摘要。
 workspace.css: 定义共享顶栏、侧栏骨架、设置正文宽度与个人设置弹窗高度。
 

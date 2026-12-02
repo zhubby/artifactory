@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具。
- * [OUTPUT]: 验证切换器、顶栏焦点、窄屏布局与接入项目向导的校验。
+ * [OUTPUT]: 验证切换器、顶栏焦点、快捷导航滚动与接入项目向导。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -200,6 +200,80 @@ test("long space menus keep their last result reachable in landscape", async ({ 
   await expect(selector.locator("summary")).toBeFocused();
 });
 
+test("quick navigation keeps grouped results in one scroll area on short screens", async ({ page }, info) => {
+  await fixtureAPI(page);
+  const width = info.project.name === "desktop" ? 1280 : info.project.name === "tablet" ? 820 : 375;
+  await page.setViewportSize({ width, height: 500 });
+  await page.route("**/api/v1/projects", route => route.fulfill({ json: [
+    project,
+    ...Array.from({ length: 18 }, (_, index) => ({
+      ...project, id: `extra-${index}`, slug: `extra-${index}`, name: `Extra project ${index}`,
+    })),
+  ] }));
+  await page.goto(tenantURL("/projects"));
+  const trigger = page.getByRole("button", { name: "快捷导航", exact: true });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "快捷导航", exact: true });
+  const title = dialog.getByRole("heading", { name: "快捷导航", exact: true });
+  const search = dialog.getByRole("combobox", { name: "搜索项目或页面", exact: true });
+  const results = dialog.getByRole("listbox", { name: "导航结果", exact: true });
+  const footer = dialog.locator(".command-keys");
+  const options = results.getByRole("option");
+  const groups = results.getByRole("group");
+  const overview = page.getByRole("option", { name: "概览", exact: true });
+  const general = page.getByRole("option", { name: "基本信息", exact: true });
+  const lastProject = page.getByRole("option", { name: "Extra project 17", exact: true });
+  const coarsePointer = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  await expect(search).toBeFocused();
+  if (coarsePointer) await expect(footer).toBeHidden();
+  else await expect(footer).toBeInViewport({ ratio: 1 });
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await expect(groups.first().getByRole("option", { name: "概览", exact: true })).toBeVisible();
+  await expect(groups.filter({ has: general })).toHaveCount(1);
+  await expect(groups.filter({ has: lastProject })).toHaveCount(1);
+  await expect(groups.filter({ has: overview }).filter({ has: general })).toHaveCount(0);
+  await expect(groups.filter({ has: general }).filter({ has: lastProject })).toHaveCount(0);
+  await expect(options.getByText("Build Team", { exact: true })).toHaveCount(0);
+  expect(await dialog.evaluate(element => ({
+    horizontal: element.scrollWidth - element.clientWidth,
+    vertical: element.scrollHeight - element.clientHeight,
+  }))).toEqual({ horizontal: 0, vertical: 0 });
+  const resultsOverflow = await results.evaluate(element => ({
+    horizontal: element.scrollWidth - element.clientWidth,
+    vertical: element.scrollHeight - element.clientHeight,
+  }));
+  expect(resultsOverflow.horizontal).toBe(0);
+  expect(resultsOverflow.vertical).toBeGreaterThan(0);
+  await page.screenshot({ path: info.outputPath(`quick-navigation-${width}.png`), animations: "disabled" });
+  const titleBounds = await title.boundingBox();
+  const searchBounds = await search.boundingBox();
+  const footerBounds = await footer.boundingBox();
+  const lastOption = options.last();
+  await search.press("End");
+  await expect(lastOption).toHaveAttribute("aria-selected", "true");
+  await expect(lastOption).toBeInViewport({ ratio: 1 });
+  await expect(search).toHaveAttribute("aria-activedescendant", (await lastOption.getAttribute("id"))!);
+  expect(await results.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  expect(await dialog.evaluate(element => element.scrollTop)).toBe(0);
+  expect(await title.boundingBox()).toEqual(titleBounds);
+  expect(await search.boundingBox()).toEqual(searchBounds);
+  expect(await footer.boundingBox()).toEqual(footerBounds);
+  await search.press("ArrowDown");
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await search.press("ArrowUp");
+  await expect(lastOption).toHaveAttribute("aria-selected", "true");
+  await search.press("Home");
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await expect(options.first()).toBeInViewport({ ratio: 1 });
+  await search.fill("extra project 17");
+  await expect(options).toHaveCount(1);
+  await expect(options.first()).toHaveAccessibleName("Extra project 17");
+  await search.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
 test("long project names leave quick navigation labels readable and clickable", async ({ page }) => {
   const events = await fixtureAPI(page);
   const longProject = { ...project, name: "Artifactory跨平台客户端与交付流水线".repeat(5) };
@@ -210,13 +284,13 @@ test("long project names leave quick navigation labels readable and clickable", 
   await page.getByRole("combobox", { name: "搜索项目或页面", exact: true }).fill("新建版本");
   const option = page.getByRole("option");
   await expect(option).toHaveCount(1);
+  await expect(option.getByText("新建版本", { exact: true })).toBeVisible();
   const size = await option.evaluate(element => ({
     width: element.clientWidth,
     content: element.scrollWidth,
-    labelWidth: element.querySelector("span")!.getBoundingClientRect().width,
   }));
   expect(size.content).toBeLessThanOrEqual(size.width + 1);
-  expect(size.labelWidth).toBeGreaterThanOrEqual(48);
+  expect((await option.getByText("新建版本", { exact: true }).boundingBox())!.width).toBeGreaterThanOrEqual(48);
   await option.click();
   const dialog = page.getByRole("dialog", { name: "新建版本", exact: true });
   await expect(dialog.locator('input[name="version"]')).toBeFocused();

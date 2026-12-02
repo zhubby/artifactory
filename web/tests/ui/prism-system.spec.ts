@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实 Prism 控件、授权项目快照与隔离 API 夹具。
- * [OUTPUT]: 验证项目目录、响应式阅读、材质降级与交互动效。
+ * [OUTPUT]: 验证项目目录对齐、响应式阅读、材质降级与交互动效。
  * [POS]: 原型设计语言进入生产界面后的跨页面回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -35,6 +35,32 @@ test("project search, lifecycle, ordering and views preserve authorized snapshot
   await expect(cards).toHaveCount(2);
   await expect(page.getByRole("textbox", { name: "搜索项目", exact: true })).toHaveValue("");
   expect(events.writes).toEqual([]);
+});
+
+test("project directory keeps a shared content edge and room beside the sidebar", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Desktop sidebar layout");
+  await fixtureAPI(page);
+  for (const width of [1024, 1280, 1440, 1600]) {
+    await page.setViewportSize({ width, height: 768 });
+    await page.goto(tenantURL("/projects"));
+    const title = page.getByRole("heading", { name: "项目", exact: true, level: 1 });
+    const activity = page.getByRole("region", { name: "最近构建活动", exact: true });
+    await expect(title).toBeVisible();
+    await expect(activity).toBeVisible();
+    const titleBounds = (await title.boundingBox())!;
+    const sidebarBounds = (await page.locator(".sidebar").boundingBox())!;
+    const topbarBounds = (await page.locator(".workspace-topbar").boundingBox())!;
+    expect(titleBounds.x - (sidebarBounds.x + sidebarBounds.width), `${width}px sidebar gap`).toBeGreaterThanOrEqual(36);
+    expect(titleBounds.x - topbarBounds.x, `${width}px title inset`).toBeGreaterThanOrEqual(24);
+    for (const section of [activity, page.getByRole("heading", { name: "全部项目", exact: true }), page.locator(".prism-project-toolbar")]) {
+      expect((await section.boundingBox())!.x).toBeCloseTo(titleBounds.x, 0);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    if (width === 1280) {
+      await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
+      await page.screenshot({ path: info.outputPath("prism-projects-1280.png") });
+    }
+  }
 });
 
 test("entry, projects and devices remain readable on a small phone and in landscape", async ({ page }, info) => {

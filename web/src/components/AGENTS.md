@@ -16,7 +16,7 @@ build-table.tsx: 以可键盘滚动的表格展示构建归属、源码、目标
 build-wizard.tsx: 三步选择源码与平台，确认时补充自然语言要求并创建构建。
 build-target-picker.tsx: 独立勾选原生与 OCI 并保存各组草稿。原生目标区分宿主和 Android APK ABI。
 common.tsx: 提供内容骨架、标题动作和共享状态图标。制品表区分验签与公证。
-command-palette.tsx: 搜索当前范围导航。关闭后将焦点交给版本创建弹窗。
+command-palette.tsx: 分组搜索授权页面、项目和设置。关闭后将焦点交给版本创建弹窗。
 projects-workspace.tsx: 展示可筛选的项目双视图，并从页面标题打开项目接入向导。
 console.tsx: 按工作空间与项目隔离状态。版本、构建和制品复用目录筛选栏。
 dashboard.tsx: 读取完整窗口指标与近期构建活动。活动行单行显示项目和源码标识。

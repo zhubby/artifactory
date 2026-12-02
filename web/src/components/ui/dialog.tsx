@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 Radix Dialog、通知焦点与导航边界、UI 词条及 cn 工具。
  * [OUTPUT]: 提供 Modal、关闭控件和应用内草稿确认，关闭后恢复或转交焦点。
- * [POS]: 统一焦点恢复与弹窗布局。宽弹窗提供独立滚动正文。
+ * [POS]: 统一焦点恢复与弹窗布局。宽弹窗滚动正文，紧凑弹窗由内容指定滚动区。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -112,7 +112,7 @@ export function Modal({
   title: ReactNode;
   description: string;
   children: ReactNode;
-  size?: "default" | "wide";
+  size?: "default" | "wide" | "compact";
   navigation?: ReactNode;
   placement?: "center" | "side";
   initialFocus?: RefObject<HTMLElement | null>;
@@ -159,7 +159,7 @@ export function Modal({
               placement === "side" ? "drawer-panel" : "top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2",
               size === "wide"
                 ? "modal-panel-wide flex h-[90dvh] max-w-[960px] flex-col overflow-hidden sm:h-[min(760px,90dvh)]"
-                : "max-w-xl overflow-auto p-6",
+                : size === "compact" ? "modal-panel-compact" : "max-w-xl overflow-auto p-6",
             )}
             onInteractOutside={(event) => {
               if (isNotificationTarget(event.target)) event.preventDefault();
@@ -187,18 +187,19 @@ export function Modal({
               data-notification-heading={placement === "side" ? "" : undefined}
               className={cn(
                 size === "wide" && "modal-wide-heading shrink-0 px-5 pt-5 pb-4 sm:px-6",
+                size === "compact" && "modal-compact-heading",
               )}
             >
               <Dialog.Title className="pr-7 text-lg font-medium">
                 {title}
               </Dialog.Title>
-              <Dialog.Description className="mt-2 pr-5 text-sm leading-6 break-words text-muted-foreground">
+              <Dialog.Description className={size === "compact" ? "sr-only" : "mt-2 pr-5 text-sm leading-6 break-words text-muted-foreground"}>
                 {description}
               </Dialog.Description>
             </div>
             <Dialog.Close
               disabled={!dismissible}
-              className="absolute top-3 right-3 flex size-8 items-center justify-center rounded text-muted-foreground hover:text-foreground max-md:size-11"
+              className="modal-close absolute top-3 right-3 flex size-8 items-center justify-center rounded text-muted-foreground hover:text-foreground max-md:size-11"
               aria-label={t("dialog.close")}
             >
               <X size={18} />
@@ -209,7 +210,7 @@ export function Modal({
               className={cn(
                 size === "wide"
                   ? "min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6"
-                  : "mt-6",
+                  : size === "compact" ? "min-h-0" : "mt-6",
               )}
             >
               {children}

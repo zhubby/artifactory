@@ -228,13 +228,6 @@
 /* A bounded command palette: navigation through already authorized resources. */
 .command-trigger { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px 7px; border: 1px solid var(--border); border-radius: 5px; color: var(--muted-foreground); font-size: 11px; }
 .command-trigger kbd { margin-left: 12px; font-size: 10px; }
-.command-input { display: flex; align-items: center; gap: 10px; padding: 0 0 16px; color: var(--muted-foreground); }
-.command-input input { width: 100%; min-width: 0; outline: 0; background: transparent; color: var(--foreground); font-size: 14px; }
-.command-results { max-height: 360px; overflow: auto; }
-.command-result { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 40px; padding: 10px; border-radius: 4px; text-align: left; font-size: 12px; }
-.command-result[aria-selected="true"] { background: var(--secondary); }
-.command-result > span { flex: 1; overflow-wrap: anywhere; }
-.command-result small { min-width: 0; max-width: 45%; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); font-size: 10px; }
 .error-page { display: flex; min-height: 100dvh; flex-direction: column; justify-content: center; align-items: center; gap: 16px; padding: 32px; text-align: center; }
 .error-page h1 { font-size: 24px; font-weight: 550; }
 .error-page p { color: var(--muted-foreground); font-size: 13px; }
@@ -269,7 +262,6 @@
   .main { padding: 24px 16px 48px; }
   .nav-item { min-height: 44px; }
   .account-trigger { min-width: 44px; min-height: 44px; }
-  .command-result { min-height: 44px; }
   .space-selector summary, .space-option, .space-menu-actions a { min-height: 44px; }
   .workspace-breadcrumb > a, .hall-header > a, .project-card-title, .project-shortcuts a, .latest-release a, .login-form-content p > a { display: inline-flex; align-items: center; min-height: 44px; }
   .main summary, .space-search { min-height: 44px; }

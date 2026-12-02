@@ -34,6 +34,7 @@
 @import "../styles/prism-cards.css";
 @import "../styles/prism-inputs.css";
 @import "../styles/prism-selection.css";
+@import "../styles/command-palette.css";
 
 @theme inline {
   --color-background: var(--background);
