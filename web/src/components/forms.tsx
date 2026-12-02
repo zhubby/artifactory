@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享 Select、业务 API、全局通知、UI 词条和输入控件。
- * [OUTPUT]: 提供三步项目接入、项目设置表单与密钥查看弹窗。
+ * [OUTPUT]: 提供三步项目接入、项目设置表单、禁用表单与密钥查看弹窗。
  * [POS]: 收集业务输入；提交反馈不占用表单布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -32,12 +32,16 @@ export function SubmitForm({
   onSubmit,
   label,
   onCancel,
+  modalCancel = false,
+  disabled,
   successMessage,
 }: {
   children: ReactNode;
   onSubmit: (form: FormData, markSaved: () => void) => Promise<void>;
   label?: string;
   onCancel?: () => void;
+  modalCancel?: boolean;
+  disabled?: boolean;
   successMessage?: string | false;
 }) {
   const { t } = useUI();
@@ -46,6 +50,7 @@ export function SubmitForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const element = event.currentTarget;
+    if (disabled || element.dataset.submitting === "true") return;
     element.dataset.submitting = "true";
     const form = new FormData(event.currentTarget);
     setBusy(true);
@@ -77,14 +82,19 @@ export function SubmitForm({
       className="form-stack"
     >
       <ErrorBox message={error} />
-      {children}
+      {disabled === undefined ? children : <fieldset className="form-stack" disabled={disabled}>{children}</fieldset>}
       <div className="form-footer">
         {onCancel && (
-          <Button variant="secondary" type="button" onClick={onCancel}>
+          <Button variant="secondary" type="button" onClick={onCancel} disabled={busy || disabled}>
             {t("common.cancel")}
           </Button>
         )}
-        <Button type="submit" disabled={busy}>
+        {modalCancel && !onCancel && (
+          <ModalClose asChild>
+            <Button variant="secondary" type="button" disabled={busy || disabled}>{t("common.cancel")}</Button>
+          </ModalClose>
+        )}
+        <Button type="submit" disabled={busy || disabled}>
           {busy ? t("common.processing") : (label ?? t("common.save"))}
         </Button>
       </div>
@@ -128,6 +138,7 @@ export function ProjectForm({
   nodes = [],
   canManageResources = true,
   section = "all",
+  disabled,
   onCancel,
   done,
 }: {
@@ -136,15 +147,18 @@ export function ProjectForm({
   project?: Project;
   nodes?: Node[];
   canManageResources?: boolean;
-  section?: "all" | "general" | "resources";
+  section?: "all" | "general" | "resources" | "credentials";
+  disabled?: boolean;
   onCancel?: () => void;
   done: () => void;
 }) {
   const { t } = useUI();
   const creating = !project;
-  const general = section !== "resources";
-  const resources = section !== "general";
+  const general = section === "all" || section === "general";
+  const resources = section === "all" || section === "resources";
+  const sourceCredentials = section === "all" || section === "credentials";
   const grantsEditable = canManageResources && resources;
+  const credentialsEditable = canManageResources && sourceCredentials;
   const formId = useId();
   const question = useRef<HTMLHeadingElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
@@ -165,7 +179,7 @@ export function ProjectForm({
   const optionsError = poolOptions.error || credentialOptions.error;
   const models =
     useRemote<Pick<ModelProfile, "id" | "name" | "enabled">[]>(
-      "/model-options",
+      general ? "/model-options" : null,
     );
   const [model, setModel] = useState(project?.model_profile_id || "");
   const [accessMode, setAccessMode] = useState<"pools" | "nodes">(
@@ -185,7 +199,7 @@ export function ProjectForm({
   const [deviceQuery, setDeviceQuery] = useState("");
   const [deviceOffset, setDeviceOffset] = useState(0);
   const devices = useRemote<Node[]>(
-    canManageResources && accessMode === "nodes" && (!creating || step === "configuration")
+    grantsEditable && accessMode === "nodes" && (!creating || step === "configuration")
       ? `/nodes?limit=100&offset=${deviceOffset}&q=${encodeURIComponent(deviceQuery)}`
       : null,
   );
@@ -207,12 +221,12 @@ export function ProjectForm({
     return {
       name: general ? string(form, "name") : project!.name,
       repository_url: general ? string(form, "repository_url") : project!.repository_url,
-      credential_id: grantsEditable ? string(form, "credential_id") || null : project?.credential_id,
+      credential_id: credentialsEditable ? string(form, "credential_id") || null : project?.credential_id,
       node_access: grantsEditable ? { mode: accessMode, ids: selectedGrants } : undefined,
       signing_profiles: grantsEditable ? csv(string(form, "signing_profiles")) : project?.signing_profiles,
-      model_profile_id: model || null,
+      model_profile_id: general ? model || null : project?.model_profile_id,
       build_context: general ? string(form, "build_context") : project?.build_context || "",
-      source_credentials: grantsEditable ? bindings : project?.source_credentials,
+      source_credentials: credentialsEditable ? bindings : project?.source_credentials,
     };
   }
 
@@ -523,20 +537,20 @@ export function ProjectForm({
   );
 
   if (!creating) return (
-    <SubmitForm onCancel={onCancel ?? done} onSubmit={async (form) => {
+    <SubmitForm disabled={disabled} onCancel={onCancel ?? done} onSubmit={async (form) => {
       if (general) validateName(string(form, "name"));
       await mutation(`/projects/${project!.id}`, projectInput(form), "PATCH");
       done();
     }}>
       {general && <>{nameField}{repositoryField}</>}
       <ErrorBox message={models.error} />
-      {resources && <fieldset disabled={!canManageResources} className="form-stack">
+      {resources && <fieldset disabled={!grantsEditable} className="form-stack">{resourceFields}</fieldset>}
+      {sourceCredentials && <fieldset disabled={!credentialsEditable} className="form-stack">
         {credentialField}
-        {resourceFields}
+        {submoduleFields}
       </fieldset>}
-      {resources && !canManageResources && <p className="notice">{t("tenants.resourcesAdminOnly")}</p>}
+      {(resources || sourceCredentials) && !canManageResources && <p className="notice">{t("tenants.resourcesAdminOnly")}</p>}
       {general && modelFields}
-      {resources && submoduleFields}
     </SubmitForm>
   );
 
@@ -688,75 +702,6 @@ export function NodeForm({
         <input type="checkbox" name="draining" defaultChecked={node.draining} />
         {t("nodes.drain")}
       </label>
-    </SubmitForm>
-  );
-}
-
-export function CredentialForm({ done }: { done: () => void }) {
-  const { t } = useUI();
-  const [kind, setKind] = useState("https");
-  return (
-    <SubmitForm
-      onCancel={done}
-      onSubmit={async (form) => {
-        await mutation("/credentials", {
-          name: string(form, "name"),
-          kind,
-          username: string(form, "username"),
-          secret: string(form, "secret"),
-          known_hosts: string(form, "known_hosts"),
-        });
-        done();
-      }}
-    >
-      <Field label={t("credentials.name")}>
-        <Input name="name" required maxLength={100} />
-      </Field>
-      <Field label={t("credentials.method")}>
-        <Select
-          className="input"
-          value={kind}
-          onChange={(event) => setKind(event.target.value)}
-        >
-          <option value="https">{t("credentials.https")}</option>
-          <option value="ssh">{t("credentials.ssh")}</option>
-        </Select>
-      </Field>
-      {kind === "https" && (
-        <Field label={t("credentials.username")}>
-          <Input name="username" autoComplete="off" />
-        </Field>
-      )}
-      <Field
-        label={
-          kind === "ssh" ? t("credentials.privateKey") : t("credentials.secret")
-        }
-        hint={t("credentials.secretHint")}
-      >
-        {kind === "ssh" ? (
-          <Textarea
-            name="secret"
-            required
-            autoComplete="off"
-            spellCheck={false}
-          />
-        ) : (
-          <Input
-            name="secret"
-            type="password"
-            required
-            autoComplete="new-password"
-          />
-        )}
-      </Field>
-      {kind === "ssh" && (
-        <Field
-          label={t("credentials.knownHosts")}
-          hint={t("credentials.knownHostsHint")}
-        >
-          <Textarea name="known_hosts" required spellCheck={false} />
-        </Field>
-      )}
     </SubmitForm>
   );
 }

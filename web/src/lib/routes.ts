@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖租户、项目 slug 和页面段。
  * [OUTPUT]: 提供含节点池、设备终端、镜像构建器和项目目录的路由校验及邮箱返回地址。
- * [POS]: 签名设置与业务页面的公开地址边界。
+ * [POS]: 设置、业务页面与邮件确认的公开地址边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 /** Public page identifiers are stored slugs and project-local build numbers. */
@@ -77,6 +77,7 @@ export function validTenantRoute(segments: string[]) {
         "general",
         "members",
         "resources",
+        "credentials",
         "signing",
         "lifecycle",
         "integrations",

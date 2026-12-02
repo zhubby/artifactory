@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖项目引用、授权设备平台、目标卡片、构建接口和共享弹窗。
- * [OUTPUT]: 提供三步构建引导、原生与 OCI 组合和确认时的自然语言要求。
+ * [OUTPUT]: 提供三步构建引导、独立或混合的交付目标和自然语言要求。
  * [POS]: Release 内构建入口；只读版本，独立保存本次源码、要求和目标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -61,6 +61,7 @@ export function BuildWizard({release,project,onClose,canBuild=true}:{release:Rel
   const stepIndex=stepNames.indexOf(step);
   const available=release.status==="draft"&&canBuild;
   const targets=targetsForChoice(choice);
+  const showPlatformNotice=platforms.data?.length===0||(choice.enabled.native&&(platforms.loading||platforms.error));
   const goal=t("wizard.goalBuildText");
   const instructions=additionalInstructions.trim();
   const fullGoal=instructions ? `${goal}\n\n${t("buildGuide.additionalHeading")}\n${instructions}` : goal;
@@ -80,12 +81,11 @@ export function BuildWizard({release,project,onClose,canBuild=true}:{release:Rel
     if(current==="source"&&!validSource(source))throw new LocalizedError("wizard.invalidRef");
     if(current==="targets"){
       if(!choice.enabled.native&&!choice.enabled.image)throw new LocalizedError("buildGuide.targetTypeRequired");
-      if(choice.enabled.native){
-        if(!platforms.data)throw new LocalizedError(platforms.loading?"buildGuide.devicesLoading":"buildGuide.devicesLoadFailed");
-        if(!choice.nativeTargets.length)throw new LocalizedError("buildGuide.nativePlatformRequired");
-        if(!targetsHaveDevices(targets,platforms.data))throw new LocalizedError("buildGuide.devicesInvalid");
+      if(choice.enabled.native&&!platforms.data&&(platforms.loading||!targets.length)) {
+        throw new LocalizedError(platforms.loading?"buildGuide.devicesLoading":"buildGuide.devicesLoadFailed");
       }
-      if(choice.enabled.image&&!choice.imagePlatforms.length)throw new LocalizedError("buildGuide.imagePlatformRequired");
+      if(!targets.length)throw new LocalizedError("buildGuide.platformRequired");
+      if(!targetsHaveDevices(targets,platforms.data))throw new LocalizedError("buildGuide.devicesInvalid");
       if(!validBuildTargets(targets))throw new LocalizedError("releaseFlow.invalidTargets");
     }
     if(current==="review"&&bytes(fullGoal)>16000)throw new LocalizedError("buildGuide.instructionsTooLong");
@@ -169,7 +169,7 @@ export function BuildWizard({release,project,onClose,canBuild=true}:{release:Rel
       </>}
       {step==="targets"&&<BuildTargetPicker choice={choice} platforms={platforms.data} managedMacSigning={!!project.signing_defaults?.macos}
         onChange={value=>{targetsTouched.current=true;setChoice(value);setDirty(true);}}
-        platformNotice={platforms.loading||platforms.error||platforms.data?.length===0
+        platformNotice={showPlatformNotice
           ? <div className="notice" role="status">{t(platforms.loading?"buildGuide.devicesLoading":platforms.error?"buildGuide.devicesLoadFailed":"buildGuide.devicesEmpty")}
               {platforms.error&&<Button type="button" variant="ghost" className="ml-2" onClick={platforms.reload}>{t("common.retry")}</Button>}
             </div>

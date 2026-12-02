@@ -427,10 +427,11 @@ test("device authorization preserves both modes and saves explicit empty grants"
     return route.fulfill({ json: current });
   });
   await page.goto(tenantURL(`/projects/${project.slug}/settings/resources`));
-  const dialog = page.locator(".management-section");
+  const dialog = page.locator(".management-content");
   const mode = dialog.getByRole("combobox", {
     name: /^设备授权方式/,
   });
+  await expect(dialog.locator('[role="combobox"][data-name="credential_id"]')).toHaveCount(0);
   await chooseOption(mode, "nodes");
   await dialog
     .getByRole("checkbox", { name: nodes[0].name, exact: true })
@@ -446,6 +447,7 @@ test("device authorization preserves both modes and saves explicit empty grants"
   await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].node_access).toEqual({ mode: "nodes", ids: [nodes[0].id] });
+  expect(writes[0].credential_id).toBe(project.credential_id);
   expect(writes[0]).not.toHaveProperty("pool_ids");
 
   await dialog
@@ -508,12 +510,15 @@ test("project administrators can edit configuration while device and credential 
     return route.fulfill({ json: project });
   });
   await page.goto(tenantURL(`/projects/${project.slug}/settings/resources`));
-  const dialog = page.locator(".management-section");
+  const dialog = page.locator(".management-content");
   await expect(
     dialog.getByRole("combobox", { name: /^设备授权方式/ }),
   ).toBeDisabled();
-  await expect(dialog.locator('[role="combobox"][data-name="credential_id"]')).toBeDisabled();
   await expect(dialog.locator('input[name="signing_profiles"]')).toBeDisabled();
+  await expect(dialog.locator('[role="combobox"][data-name="credential_id"]')).toHaveCount(0);
+  await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
+  await expect(dialog.locator('[role="combobox"][data-name="credential_id"]')).toBeDisabled();
+  await expect(dialog.getByRole("combobox", { name: /^设备授权方式/ })).toHaveCount(0);
   await page.goto(tenantURL(`/projects/${project.slug}/settings/general`));
   await dialog.locator('input[name="name"]').fill("Updated App");
   await dialog.getByRole("button", { name: "保存", exact: true }).click();

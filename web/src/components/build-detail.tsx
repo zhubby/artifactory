@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Release 归属、构建快照、规划工作台、审计与日志事件。
- * [OUTPUT]: 提供过程、执行、计划、独立审计与制品标签。
+ * [OUTPUT]: 提供带图标的构建元信息，以及过程、执行、计划、目标、独立审计与制品标签。
  * [POS]: Release 内的构建详情；首次展示过程，轮询保留用户选择。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -14,7 +14,9 @@ import { Link } from "@/lib/tenant";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  CalendarDays,
   Clock3,
+  FolderGit2,
   GitBranch,
   GitCommitHorizontal,
   Pause,
@@ -22,6 +24,7 @@ import {
   RefreshCw,
   Server,
   Square,
+  Target,
   Terminal,
 } from "lucide-react";
 import {
@@ -193,6 +196,7 @@ export function BuildDetail({
   const noJobsDetail = t(build.status === "failed" ? "builds.configFailed"
     : build.status === "needs_input" ? "redesign.needsInput"
     : active ? "builds.readingConfig" : "builds.noJobs");
+  const targetSummary = buildTargetSummary(build);
   return (
     <div className="build-detail">
       <Link
@@ -230,41 +234,37 @@ export function BuildDetail({
       </header>
       <ErrorBox key="build-feedback" message={error || remote.error || release.error} />
       {build.error && tab !== "process" && <p className="mb-5 whitespace-pre-wrap break-words text-sm text-destructive" role="status" aria-atomic="true">{build.error}</p>}
-      <div className="build-detail-meta">
-        <span className="meta-item" title={t("buildDetail.project")}>{build.project_name}</span>
-        <span className="meta-item">
-          <GitBranch size={14} />
-          {build.requested_ref}
-        </span>
-        <span className="meta-item" title={t("buildDetail.commit")}>
-          <GitCommitHorizontal size={14} />
-          <code title={build.commit_sha || undefined}>{build.commit_sha ? short(build.commit_sha) : t(isBuildTerminal(build.status) ? "process.commitNotPinned" : "builds.resolving")}</code>
-          {build.commit_sha && <CopyButton value={build.commit_sha} />}
-        </span>
-        <span className="meta-item" title={t("buildDetail.duration")}>
-          <Clock3 size={14} />
-          {elapsed(build.created_at, build.finished_at)}
-        </span>
-        <span className="meta-item">{buildTargetSummary(build)}</span>
-        <span className="meta-item" title={t("buildDetail.created")}>{date(build.created_at)}</span>
-      </div>
-      <details className="build-detail-contract"><summary>{t("buildDetail.targetContract")}<span>{t("common.targetCount", {count:build.target_requirements.length})}</span></summary>
-        <div className="table-scroll record-table" tabIndex={0} role="region" aria-label={t("buildDetail.targetContract")}>
-          <table>
-            <thead><tr><th>{t("releaseFlow.targetKey")}</th><th>{t("releaseFlow.targetKind")}</th><th>{t("releaseFlow.platforms")}</th><th>{t("releaseFlow.deliveryName")}</th></tr></thead>
-            <tbody>{build.target_requirements.map(target => {
-              const platforms = target.kind === "image" ? target.platforms.join(" · ") : `${target.application_platform || t("builds.nonApplication")} · ${target.os}/${target.arch}`;
-              const deliveryName = target.kind === "image" ? build.release_version : `${target.artifact_key || target.key} · ${target.format_suffix || t("releaseFlow.detectSuffix")}`;
-              return <tr key={target.key}>
-                <td className="font-mono" title={target.key}>{target.key}</td>
-                <td>{t(target.kind === "native" ? "releaseFlow.native" : "releaseFlow.image")}</td>
-                <td title={platforms}>{platforms}</td>
-                <td title={deliveryName || undefined}>{deliveryName}</td>
-              </tr>;
-            })}</tbody>
-          </table>
+      <dl className="build-detail-meta">
+        <div>
+          <dt><FolderGit2 aria-hidden="true" />{t("buildDetail.project")}</dt>
+          <dd><span className="record-line" title={build.project_name}>{build.project_name}</span></dd>
         </div>
-      </details>
+        <div>
+          <dt><GitBranch aria-hidden="true" />{t("releaseFlow.source")}</dt>
+          <dd><span className="record-line" title={build.requested_ref}>{build.requested_ref}</span></dd>
+        </div>
+        <div>
+          <dt><GitCommitHorizontal aria-hidden="true" />{t("buildDetail.commit")}</dt>
+          <dd>
+            <code className="record-line" title={build.commit_sha || undefined}>
+              {build.commit_sha ? short(build.commit_sha) : t(isBuildTerminal(build.status) ? "process.commitNotPinned" : "builds.resolving")}
+            </code>
+            {build.commit_sha && <CopyButton value={build.commit_sha} />}
+          </dd>
+        </div>
+        <div>
+          <dt><Clock3 aria-hidden="true" />{t("buildDetail.duration")}</dt>
+          <dd><span className="record-line">{elapsed(build.created_at, build.finished_at)}</span></dd>
+        </div>
+        <div>
+          <dt><Target aria-hidden="true" />{t("buildDetail.targetsTab")}</dt>
+          <dd><span className="record-line" title={targetSummary}>{targetSummary || "—"}</span></dd>
+        </div>
+        <div>
+          <dt><CalendarDays aria-hidden="true" />{t("buildDetail.created")}</dt>
+          <dd><time className="record-line" dateTime={build.created_at}>{date(build.created_at)}</time></dd>
+        </div>
+      </dl>
       {build.status === "needs_input" && <div className="notice build-attention" role="status">
         <span>{t("redesign.needsInput")}</span><Button size="sm" variant="secondary" onClick={() => setTab("plan")}>{t("redesign.viewPlan")}</Button>
       </div>}
@@ -272,6 +272,7 @@ export function BuildDetail({
         { value: "process", label: t("process.tab") },
         { value: "execution", label: t("redesign.execution") },
         { value: "plan", label: t("redesign.plan") },
+        { value: "targets", label: t("buildDetail.targetsTab") },
         { value: "audit", label: t("audit.tab") },
         { value: "artifacts", label: t("redesign.output") },
       ]}>{activeTab => <>
@@ -479,6 +480,36 @@ export function BuildDetail({
               : t("builds.noConfig"))}
         </pre>
       </details>
+        </div>
+        <div className="panel build-detail-targets" hidden={activeTab !== "targets"}>
+          {build.target_requirements.length ? (
+            <div className="table-scroll record-table" tabIndex={0} role="region" aria-label={t("buildDetail.target")}>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">{t("releaseFlow.targetKey")}</th>
+                    <th scope="col">{t("releaseFlow.targetKind")}</th>
+                    <th scope="col">{t("releaseFlow.platforms")}</th>
+                    <th scope="col">{t("releaseFlow.deliveryName")}</th>
+                  </tr>
+                </thead>
+                <tbody>{build.target_requirements.map(target => {
+                  const platforms = target.kind === "image"
+                    ? target.platforms.join(" · ")
+                    : `${target.application_platform || t("builds.nonApplication")} · ${target.os}/${target.arch}`;
+                  const deliveryName = target.kind === "image"
+                    ? build.release_version
+                    : `${target.artifact_key || target.key} · ${target.format_suffix || t("releaseFlow.detectSuffix")}`;
+                  return <tr key={target.key}>
+                    <td className="font-mono" title={target.key}>{target.key}</td>
+                    <td>{t(target.kind === "native" ? "releaseFlow.native" : "releaseFlow.image")}</td>
+                    <td title={platforms}>{platforms}</td>
+                    <td title={deliveryName}>{deliveryName}</td>
+                  </tr>;
+                })}</tbody>
+              </table>
+            </div>
+          ) : <p className="p-5 text-sm text-muted-foreground">{t("buildDetail.noTargets")}</p>}
         </div>
         <div hidden={activeTab !== "audit"}>
           <PlanningConversations buildId={id} terminal={isBuildTerminal(build.status)} active={activeTab === "audit"} />

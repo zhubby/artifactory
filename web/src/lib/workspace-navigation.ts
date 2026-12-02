@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖项目权限、项目路由和 Lucide 图标。
- * [OUTPUT]: 提供租户业务、项目构建历史、制品、版本和设置导航。
+ * [OUTPUT]: 提供租户与项目业务导航，以及独立的项目资源和凭据入口。
  * [POS]: 统一侧栏与命令面板；租户概览和项目目录使用独立地址。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -64,6 +64,7 @@ export function settingsNavigation(context: NavigationContext): NavigationGroup[
     { label: "workspace.settingsBasics", items: basics },
     { label: "workspace.settingsDelivery", items: [
       item("resources", "workspace.settingsProjectResources", Cpu),
+      item("credentials", "workspace.settingsProjectCredentials", KeyRound),
       item("signing", "workspace.settingsSigningDefaults", ShieldCheck),
       item("integrations", "workspace.settingsIntegrations", Webhook),
     ] },

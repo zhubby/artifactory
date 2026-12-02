@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖镜像执行、发布和凭据 HTTP 夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证镜像分发、凭据空态、完整引用、秘密清空与刷新草稿。
+ * [OUTPUT]: 验证镜像分发、凭据弹窗、完整引用、秘密清空与刷新草稿。
  * [POS]: 镜像控制台的浏览器流程回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -53,12 +53,19 @@ test("published Release images distribute a fixed version and show independent p
   await page.screenshot({path:info.outputPath("release-image-delivery.png"),fullPage:true});
 });
 
-test("registry credential creation clears private inputs and supports revocation", async ({ page }) => {
+test("registry credential modal preserves failed submissions, clears private inputs and supports revocation", async ({ page }) => {
   await fixtureAPI(page);
   let saved = false, enabled = true;
+  let attempts = 0;
+  let finishFirstAttempt!: () => void;
+  const firstAttempt = new Promise<void>(resolve => { finishFirstAttempt = resolve; });
   await page.route("**/api/v1/projects/project-main/image-credentials", async route => {
     if (route.request().method() === "POST") {
       expect(route.request().postDataJSON()).toEqual({ kind: "registry", name: "External", login: { endpoint: "https://external.example.com", username: "builder", password: "fixture-private-password" } });
+      if (++attempts === 1) {
+        await firstAttempt;
+        return route.fulfill({ status: 503, json: { error: "Credential temporarily unavailable" } });
+      }
       saved = true;
       return route.fulfill({ json: { id: credential.id } });
     }
@@ -68,16 +75,38 @@ test("registry credential creation clears private inputs and supports revocation
     expect(route.request().method()).toBe("DELETE"); enabled = false;
     await route.fulfill({ json: { ok: true } });
   });
-  await page.goto(tenantURL(`/projects/${project.slug}/settings/resources`));
-  const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "镜像与构建凭据", exact: true }) }).last();
+  await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
+  const section = page.locator(".settings-image-credentials");
   await expect(section.getByRole("heading", { name: "暂无镜像与构建凭据", exact: true })).toBeVisible();
-  await section.getByLabel("名称", { exact: true }).fill("External");
-  await section.getByLabel("仓库地址", { exact: true }).fill("https://external.example.com");
-  await section.getByLabel("用户名", { exact: true }).fill("builder");
-  await section.getByLabel("密码或访问令牌", { exact: true }).fill("fixture-private-password");
-  await section.getByRole("button", { name: "新增凭据", exact: true }).click();
-  await expect(section.locator('input[name="password"]')).toHaveValue("");
+  const trigger = section.getByRole("button", { name: "新增凭据", exact: true });
+  const dialog = page.getByRole("dialog", { name: "新增凭据", exact: true });
+  await expect(section.locator("form")).toHaveCount(0);
+  await trigger.click();
+  await expect(dialog.getByLabel("名称", { exact: true })).toBeFocused();
+  await dialog.getByLabel("名称", { exact: true }).fill("External");
+  await dialog.getByLabel("仓库地址", { exact: true }).fill("https://external.example.com");
+  await dialog.getByLabel("用户名", { exact: true }).fill("builder");
+  const password = dialog.getByLabel("密码或访问令牌", { exact: true });
+  await password.fill("fixture-private-password");
+  const submit = dialog.getByRole("button", { name: "新增凭据", exact: true });
+  try {
+    await submit.click();
+    await expect(dialog.getByRole("button", { name: "取消", exact: true })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
+  } finally {
+    finishFirstAttempt();
+  }
+  await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("Credential temporarily unavailable");
+  await expect(password).toHaveValue("fixture-private-password");
+  await submit.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
   await expect(section.getByText("registry-credential", { exact: true })).toBeVisible();
+  await trigger.click();
+  await expect(password).toHaveValue("");
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(section.getByRole("img", { name: "已启用", exact: true })).toBeVisible();
   await section.getByRole("button", { name: "停用", exact: true }).click();
   await expect(section.getByRole("img", { name: "已停用", exact: true })).toBeVisible();
@@ -93,15 +122,26 @@ for (const theme of ["light", "dark"] as const) test(`${theme}: credential recor
   ];
   let reads = 0;
   await page.route("**/api/v1/projects/project-main/image-credentials", route => { reads++; return route.fulfill({ json: rows }); });
-  await page.goto(tenantURL(`/projects/${project.slug}/settings/resources`));
+  await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
   const section = page.locator(".settings-image-credentials");
   await expect(section.locator(".settings-image-credential")).toHaveCount(2);
   await expect(section.locator(".settings-image-reference code")).toHaveText(rows.map(row => row.id));
   await expect(section.getByText("BuildKit Secret", { exact: true }).first()).toBeVisible();
-  const password = section.getByLabel("密码或访问令牌", { exact: true });
+  const trigger = section.getByRole("button", { name: "新增凭据", exact: true });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "新增凭据", exact: true });
+  const password = dialog.getByLabel("密码或访问令牌", { exact: true });
   await password.fill("fixture-unsaved-secret");
   await expect.poll(() => reads, { timeout: 15000 }).toBeGreaterThan(1);
   await expect(password).toHaveValue("fixture-unsaved-secret");
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  const discard = page.getByRole("alertdialog", { name: "未保存的修改", exact: true });
+  await discard.getByRole("button", { name: "继续编辑", exact: true }).click();
+  await expect(password).toHaveValue("fixture-unsaved-secret");
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  await discard.getByRole("button", { name: "放弃修改", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
   for (const button of await section.locator(".settings-image-actions button").all()) {
     const rect = (await button.boundingBox())!;
     expect(rect.width).toBeGreaterThanOrEqual(44);
@@ -109,8 +149,10 @@ for (const theme of ["light", "dark"] as const) test(`${theme}: credential recor
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   expect(await section.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-  await password.fill("");
   await page.evaluate(() => scrollTo(0, 0));
+  const save = page.locator(".settings-editor").getByRole("button", { name: "保存", exact: true });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  expect(await save.evaluate(element => innerHeight - element.getBoundingClientRect().bottom)).toBeLessThanOrEqual(40);
   await page.screenshot({ path: info.outputPath(`image-credentials-${theme}.png`), fullPage: true });
 });
 

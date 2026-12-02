@@ -37,8 +37,8 @@ test("submodule credential additions and removals protect unsaved edits during n
   await page.route(`**/api/v1/projects/by-slug/${project.slug}`, route => route.fulfill({
     json: { ...project, source_credentials: [{ repository_url: "https://git.example.com/team/private.git", credential_id: "credential-main" }] },
   }));
-  const resources = tenantURL(`/projects/${project.slug}/settings/resources`);
-  await page.goto(resources);
+  const credentials = tenantURL(`/projects/${project.slug}/settings/credentials`);
+  await page.goto(credentials);
   await page.getByRole("button", { name: "移除", exact: true }).click();
   let warnings = 0;
   const reject = async (dialog: import("@playwright/test").Dialog) => {
@@ -49,7 +49,7 @@ test("submodule credential additions and removals protect unsaved edits during n
   await openNavigation(page);
   await page.getByRole("link", { name: "基本信息", exact: true }).click();
   await expect.poll(() => warnings).toBe(1);
-  await expect(page).toHaveURL(resources);
+  await expect(page).toHaveURL(credentials);
   if (await page.getByRole("dialog", { name: "主导航", exact: true }).isVisible())
     await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "移除", exact: true })).toHaveCount(0);
@@ -59,14 +59,14 @@ test("submodule credential additions and removals protect unsaved edits during n
   await page.getByRole("link", { name: "基本信息", exact: true }).click();
   await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}/settings/general`));
   await openNavigation(page);
-  await page.getByRole("link", { name: "资源与凭据", exact: true }).click();
+  await page.getByRole("link", { name: "凭据", exact: true }).click();
   await expect(page.getByRole("button", { name: "移除", exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "添加关联", exact: true }).click();
   page.on("dialog", reject);
   await openNavigation(page);
   await page.getByRole("link", { name: "基本信息", exact: true }).click();
   await expect.poll(() => warnings).toBe(2);
-  await expect(page).toHaveURL(resources);
+  await expect(page).toHaveURL(credentials);
   if (await page.getByRole("dialog", { name: "主导航", exact: true }).isVisible())
     await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "移除", exact: true })).toHaveCount(2);

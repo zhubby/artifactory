@@ -51,7 +51,8 @@ test("failed permissions end the sidebar skeleton and retry restores authorized 
   failed = false;
   await sidebar.locator(".sidebar-load-error").getByRole("button", { name: "重试", exact: true }).click();
   await openNavigation(page);
-  await expect(sidebar.getByRole("link", { name: "资源与凭据", exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: "资源", exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: "凭据", exact: true })).toBeVisible();
   await expect(sidebar.locator(".loading-state")).toHaveCount(0);
 });
 

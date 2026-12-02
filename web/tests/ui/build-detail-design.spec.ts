@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖构建、版本计划、SSE 与澄清接口夹具。
- * [OUTPUT]: 验证计划身份、执行归属、草稿和标签生命周期。
+ * [OUTPUT]: 验证元信息排版、目标标签、计划身份、执行归属、草稿和标签生命周期。
  * [POS]: 构建详情工作台的响应式、双语和主题回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -110,6 +110,89 @@ async function setup(page: Page, options: { status?: string; current?: number; p
     },
   };
 }
+
+test("requested native and OCI targets open in their own build detail tab", async ({ page }) => {
+  await setup(page, { plans: [plan(2, { macos: native, container })] });
+  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+
+  const process = page.getByRole("tab", { name: "过程", exact: true });
+  const targets = page.getByRole("tab", { name: "目标", exact: true });
+  await expect(process).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("目标合同", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("cell", { name: "OCI 镜像", exact: true })).toHaveCount(0);
+
+  await targets.click();
+  const table = page.getByRole("tabpanel", { name: "目标", exact: true }).getByRole("table");
+  const nativeRow = table.getByRole("row").filter({ has: page.getByRole("cell", { name: "macos", exact: true }) });
+  await expect(nativeRow.getByRole("cell")).toHaveText([
+    "macos", "原生制品", /darwin\/arm64/, "app · .zip",
+  ]);
+  const imageRow = table.getByRole("row").filter({ has: page.getByRole("cell", { name: "container", exact: true }) });
+  await expect(imageRow.getByRole("cell")).toHaveText([
+    "container", "OCI 镜像", "linux/amd64 · linux/arm64", build.release_version,
+  ]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+
+  await process.click();
+  await expect(table).toHaveCount(0);
+});
+
+test("build metadata keeps icons and values aligned at every viewport", async ({ page }, info) => {
+  const state = await setup(page, { plans: [plan(2, { macos: native, container })] });
+  const projectName = "Desktop Client Build and Delivery ".repeat(8).trim();
+  const sourceRef = `refs/heads/${"long-release-branch-".repeat(10)}candidate`;
+  state.updateBuild({ project_name: projectName, requested_ref: sourceRef });
+  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+
+  const metadata = page.locator("dl.build-detail-meta");
+  const fields = metadata.locator(":scope > div");
+  await expect(fields.locator("dt")).toHaveText(["项目", "源码引用", "提交", "耗时", "目标", "创建时间"]);
+  const icons = fields.locator('dt > svg[aria-hidden="true"]');
+  await expect(icons).toHaveCount(6);
+  expect(new Set(await icons.evaluateAll(elements =>
+    elements.map(element => element.getAttribute("class")),
+  )).size).toBe(6);
+
+  const values = fields.locator("dd > .record-line");
+  await expect(values).toHaveCount(6);
+  await expect(values.nth(0)).toHaveText(projectName);
+  await expect(values.nth(1)).toHaveText(sourceRef);
+  for (const index of [0, 1]) {
+    const line = await values.nth(index).evaluate(element => ({
+      whiteSpace: getComputedStyle(element).whiteSpace,
+      textOverflow: getComputedStyle(element).textOverflow,
+      clipped: element.scrollWidth > element.clientWidth,
+    }));
+    expect(line).toEqual({ whiteSpace: "nowrap", textOverflow: "ellipsis", clipped: true });
+  }
+
+  const columns = info.project.name === "desktop" ? 6 : info.project.name === "tablet" ? 3 : 2;
+  const positions = await fields.evaluateAll(elements => elements.map(element => {
+    const label = element.querySelector("dt")!.getBoundingClientRect();
+    const value = element.querySelector("dd")!.getBoundingClientRect();
+    const icon = element.querySelector("svg")!.getBoundingClientRect();
+    return { x: label.x, labelY: label.y, valueY: value.y, iconHeight: icon.height, iconWidth: icon.width };
+  }));
+  const first = positions[0];
+  for (const [index, position] of positions.entries()) {
+    const firstInRow = positions[index - index % columns];
+    expect(position.labelY).toBeCloseTo(firstInRow.labelY, 0);
+    expect(position.valueY).toBeCloseTo(firstInRow.valueY, 0);
+    expect(position.x).toBeCloseTo(positions[index % columns].x, 0);
+    expect(position.iconHeight).toBeCloseTo(first.iconHeight, 0);
+    expect(position.iconWidth).toBeCloseTo(first.iconWidth, 0);
+    if (index >= columns && index % columns === 0) {
+      expect(position.labelY).toBeGreaterThan(positions[index - columns].labelY);
+    }
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+    writeText: async (value: string) => { document.documentElement.dataset.copiedCommit = value; },
+  } }));
+  await fields.nth(2).getByRole("button", { name: "复制", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-copied-commit", build.commit_sha!);
+});
 
 test("current_plan_id selects the accepted plan regardless of response order and expands only its first command", async ({ page }) => {
   const state = await setup(page, { plans: [plan(2), plan(1)] });

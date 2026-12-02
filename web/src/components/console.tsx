@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作空间路由、目录筛选栏、租户业务和共享顶栏。
- * [OUTPUT]: 提供作用域控制台、交付目录和项目版本创建弹窗。
+ * [OUTPUT]: 提供作用域控制台、交付目录、项目版本创建弹窗和全宽设置容器。
  * [POS]: 由租户布局持续挂载，按租户与项目隔离状态，非法路径让位于 404。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -91,6 +91,7 @@ function Workspace({
   const pathname = usePathname();
   const relative = pathname.replace(/^\/tenants\/[^/]+/, "") || "/";
   const pieces = relative.split("/").filter(Boolean);
+  const settingsPage = (projectSlug ? pieces[2] : pieces[0]) === "settings";
   const context = useRemote<TenantContext>(
     account.data ? "/tenant" : null,
     5000,
@@ -210,7 +211,7 @@ function Workspace({
         mobile={mobile}
         onClose={() => setMobile(false)}
       />
-      <div className="workspace">
+      <div className={settingsPage ? "workspace workspace-settings" : "workspace"}>
         <header className="topbar workspace-topbar">
           <Button
             variant="ghost"
@@ -233,7 +234,7 @@ function Workspace({
             {user && <CommandPalette tenantName={context.data?.tenant.name} projects={projects.data || []} project={project} user={user} onCreateRelease={openReleaseCreate} />}
           </HeaderTools>
         </header>
-        <main className="main" id="workspace-content">
+        <main className={settingsPage ? "main settings-main" : "main"} id="workspace-content">
           <ErrorBox message={workspaceError} />
           {workspaceError && <div className="mb-5">
             <Button variant="secondary" onClick={retryWorkspace}>{t("common.retry")}</Button>

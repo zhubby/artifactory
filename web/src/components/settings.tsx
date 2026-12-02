@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设置 API、统一通知、表单及 UI 词条。
- * [OUTPUT]: 提供令牌目录、Git 凭据删除确认与完整审计身份弹窗。
+ * [OUTPUT]: 提供令牌目录、Git 凭据新增与删除弹窗，以及审计身份详情。
  * [POS]: 在独立分区实例内编辑设置；首读失败提供重试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,7 +21,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/dialog";
-import { CredentialForm, SecretDialog, SubmitForm } from "@/components/forms";
+import { CredentialDialog } from "@/components/credential-dialog";
+import { SecretDialog, SubmitForm } from "@/components/forms";
 import { api, mutation, useRemote } from "@/lib/api";
 import { asError, LocalizedError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
@@ -32,10 +33,12 @@ export function Settings({
   user,
   projects,
   section = "tokens",
+  readOnly = false,
 }: {
   user: User;
   projects: Project[];
   section?: string;
+  readOnly?: boolean;
 }) {
   const { t, date } = useUI();
   const tab = section;
@@ -70,7 +73,7 @@ export function Settings({
     await remote.reload();
   }
   async function deleteCredential() {
-    if (!credentialToDelete || credentialDeletePending.current) return;
+    if (readOnly || !credentialToDelete || credentialDeletePending.current) return;
     credentialDeletePending.current = true;
     setDeletingCredential(true);
     setError(undefined);
@@ -106,7 +109,7 @@ export function Settings({
           <p>{t("security.description")}</p>
         </div>
         {tab !== "audit" && (
-          <Button ref={addButton} onClick={() => setAdding(true)}>
+          <Button ref={addButton} disabled={readOnly} aria-haspopup="dialog" onClick={() => setAdding(true)}>
             <Plus />
             {t(
               tab === "tokens"
@@ -252,6 +255,7 @@ export function Settings({
                                   type="button"
                                   variant="ghost"
                                   size="icon"
+                                  disabled={readOnly}
                                   aria-label={t("security.deleteCredential", { name: credential.name })}
                                   onClick={(event) => {
                                     credentialDeleteTrigger.current = event.currentTarget;
@@ -288,7 +292,7 @@ export function Settings({
         }
       </div>
       <Modal
-        open={!!credentialToDelete}
+        open={!!credentialToDelete && !readOnly}
         onOpenChange={(open) => {
           if (!open && !credentialDeletePending.current) setCredentialToDelete(undefined);
         }}
@@ -321,24 +325,21 @@ export function Settings({
         title={identity?.label} description={t("security.audit")}>
         <code className="block break-all select-all">{identity?.value}</code>
       </Modal>
-      <Modal
-        open={adding}
-        onOpenChange={setAdding}
-        title={
-          tab === "tokens"
-            ? t("security.createProjectToken")
-            : t("security.readonlyCredential")
-        }
-        description={
-          tab === "tokens"
-            ? t("security.tokenHint")
-            : t("security.credentialHint")
-        }
-      >
-        {adding &&
-          (tab === "credentials" ? (
-            <CredentialForm done={() => void done()} />
-          ) : (
+      {tab === "credentials" ? (
+        <CredentialDialog
+          open={adding && !readOnly}
+          onOpenChange={setAdding}
+          onCreated={() => void remote.reload({ progress: "background" })}
+          trigger={addButton}
+        />
+      ) : tab === "tokens" && (
+        <Modal
+          open={adding && !readOnly}
+          onOpenChange={setAdding}
+          title={t("security.createProjectToken")}
+          description={t("security.tokenHint")}
+        >
+          {adding && !readOnly && (
             <SubmitForm
               label={t("security.createToken")}
               onCancel={() => setAdding(false)}
@@ -423,8 +424,9 @@ export function Settings({
                 />
               </Field>
             </SubmitForm>
-          ))}
-      </Modal>
+          )}
+        </Modal>
+      )}
       <SecretDialog
         value={secret}
         title={t("security.saveToken")}

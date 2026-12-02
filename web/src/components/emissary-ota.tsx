@@ -130,7 +130,7 @@ export function EmissarySettings({ user, readOnly }: { user: User; readOnly: boo
   const updates = useRemote<EmissaryUpdate[]>("/emissary-updates", 3000);
   const admin = user.role === "admin" && !readOnly;
   async function reload() { await Promise.all([version.reload(), releases.reload(), pools.reload(), updates.reload()]); }
-  return <div data-testid="emissary-settings">
+  return <div className="settings-emissary" data-testid="emissary-settings">
     <ErrorBox message={version.error || releases.error || pools.error || updates.error} />
     {((!version.data && version.error) || (!releases.data && releases.error) || (!pools.data && pools.error) || (!updates.data && updates.error)) && <Button variant="secondary" onClick={() => void reload()}>{t("common.retry")}</Button>}
     <Tabs value={tab} onChange={setTab} label={t("ota.settingsTitle")} items={[
@@ -140,7 +140,7 @@ export function EmissarySettings({ user, readOnly }: { user: User; readOnly: boo
       { value: "history", label: t("ota.history") },
     ]}>
       {selected => <>
-        <div hidden={selected !== "installation"}>
+        <div data-installation-panel="" hidden={selected !== "installation"}>
           <NodeInstallationSettings readOnly={readOnly} />
         </div>
         <div hidden={selected !== "versions"} className="space-y-6">

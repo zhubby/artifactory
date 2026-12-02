@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖项目授权设备、构建平台合同与系统标志。
- * [OUTPUT]: 提供原生与 OCI 独立勾选、平台多选与制品格式。
+ * [OUTPUT]: 提供原生与 OCI 默认选择、平台多选与制品格式。
  * [POS]: 向导保留两类配置的草稿。Android ABI 独立于执行宿主。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -56,17 +56,19 @@ function nativeTarget(platform: HostPlatform, key = platformKey(platform), app?:
 
 export function defaultTargetChoice(platform?: HostPlatform): TargetChoice {
   return {
-    enabled: { native: !!platform, image: !platform },
+    enabled: { native: !!platform, image: true },
     nativeTargets: platform ? [{ ...nativeTarget(platform), artifact_key: "app" }] : [],
     imagePlatforms: ["linux/amd64", "linux/arm64"],
   };
 }
 
-export const initialTarget: TargetChoice = { ...defaultTargetChoice(), enabled: { native: true, image: false } };
+export const initialTarget: TargetChoice = { ...defaultTargetChoice(), enabled: { native: true, image: true } };
 
 export function targetsForChoice(choice: TargetChoice): BuildTarget[] {
   const targets: BuildTarget[] = choice.enabled.native ? [...choice.nativeTargets] : [];
-  if (choice.enabled.image) targets.push({ kind: "image", key: "image", platforms: choice.imagePlatforms });
+  if (choice.enabled.image && choice.imagePlatforms.length) {
+    targets.push({ kind: "image", key: "image", platforms: choice.imagePlatforms });
+  }
   return targets;
 }
 

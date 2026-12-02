@@ -94,7 +94,7 @@ test("failed generation retains choices and expired material cannot be copied", 
   await expect(dialog.getByRole("button", { name: "Generate again", exact: true })).toBeEnabled();
 });
 
-test("system node address saves only for an authorized system administrator", async ({ page }) => {
+test("system node address saves only for an authorized system administrator", async ({ page }, info) => {
   await installationAPI(page);
   const writes: unknown[] = [];
   await page.route("**/api/v1/system/node-installation", route => {
@@ -113,8 +113,17 @@ test("system node address saves only for an authorized system administrator", as
   expect(await settings.evaluate(panel => panel.scrollWidth)).toBeLessThanOrEqual(
     await settings.evaluate(panel => panel.clientWidth + 1),
   );
+  const save = settings.getByRole("button", { name: "Save", exact: true });
+  const cancel = settings.getByRole("button", { name: "Cancel", exact: true });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  expect(await save.evaluate(element => innerHeight - element.getBoundingClientRect().bottom)).toBeLessThanOrEqual(40);
+  await address.fill("draft-agents.example.com:8443");
+  await cancel.click();
+  await expect(address).toHaveValue("agents.example.com:31443");
+  expect(writes).toEqual([]);
+  await page.screenshot({ path: info.outputPath("node-address-settings.png") });
   await address.fill("new-agents.example.com:8443");
-  await settings.getByRole("button", { name: "Save", exact: true }).click();
+  await save.click();
   expect(writes).toEqual([{ device_endpoint: "new-agents.example.com:8443" }]);
   await page.route("**/api/v1/system/node-installation", route => route.fulfill({ json: { device_endpoint: "other.example.com:8443", can_edit: false } }));
   await page.reload();

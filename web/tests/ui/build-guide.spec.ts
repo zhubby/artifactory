@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实构建引导、Release 轮询与构建接口夹具。
- * [OUTPUT]: 验证三步草稿、原生与 OCI 组合、确认页输入和最终提交。
+ * [OUTPUT]: 验证三步草稿、独立与混合目标、确认页输入和最终提交。
  * [POS]: Release 内分步弹窗的行为验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -28,6 +28,10 @@ test("three guided steps preserve answers and create a build only after confirma
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await expect(dialog.getByRole("heading",{name:"需要哪些交付目标？",exact:true})).toBeFocused();
   await expect(dialog.getByRole("textbox",{name:"补充构建要求"})).toHaveCount(0);
+  await expect(dialog.getByRole("checkbox",{name:"原生制品",exact:true})).toBeChecked();
+  await expect(dialog.getByRole("checkbox",{name:"OCI 镜像",exact:true})).toBeChecked();
+  await dialog.getByRole("checkbox",{name:"linux/amd64",exact:true}).uncheck();
+  await dialog.getByRole("checkbox",{name:"linux/arm64",exact:true}).uncheck();
   await dialog.getByRole("checkbox",{name:"macOS · ARM64",exact:true}).check();
   await dialog.getByRole("checkbox",{name:"Linux · x64",exact:true}).uncheck();
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
@@ -90,17 +94,18 @@ test("native and OCI targets can be selected together and submit with the final 
   const platforms=["linux/amd64","linux/arm64","linux/riscv64","linux/arm/v7","linux/arm/v6"];
   const platform=(name:string)=>target.getByRole("checkbox",{name,exact:true});
   await expect(native).toBeChecked();
+  await expect(image).toBeChecked();
   await expect(dialog.getByRole("button",{name:/^(添加|移除)目标$/})).toHaveCount(0);
   await mac.check();
-  await image.check();
   await expect(native).toBeChecked();
   await expect(mac).toBeChecked();
   for(const value of platforms)await platform(value).uncheck();
+  await native.uncheck();
   await dialog.getByRole("button",{name:"保存并返回确认",exact:true}).click();
   await expect(dialog.getByRole("heading",{name:"需要哪些交付目标？",exact:true})).toBeVisible();
+  await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("请至少选择一个构建平台。");
   expect(writes).toEqual([]);
   for(const value of platforms)await platform(value).check();
-  await native.uncheck();
   await expect(mac).toHaveCount(0);
   await native.check();
   await expect(mac).toBeChecked();
@@ -125,6 +130,25 @@ test("native and OCI targets can be selected together and submit with the final 
       { kind: "native", key: "darwin-arm64" },
       { kind: "image", key: "image", platforms },
     ],
+  });
+});
+
+test("an empty native group still submits the selected OCI platforms", async ({ page }) => {
+  await fixtureAPI(page);
+  await page.route(`**/api/v1/releases/${release.id}/builds`, route => route.fulfill({
+    json: route.request().method() === "POST" ? build : [],
+  }));
+  const dialog = await review(page);
+  await dialog.getByRole("button", { name: "修改交付目标", exact: true }).click();
+  await expect(dialog.getByRole("checkbox", { name: "原生制品", exact: true })).toBeChecked();
+  await dialog.getByRole("checkbox", { name: "Linux · x64", exact: true }).uncheck();
+  await dialog.getByRole("button", { name: "保存并返回确认", exact: true }).click();
+  await expect(dialog.getByText("image (linux/amd64, linux/arm64)", { exact: true })).toBeVisible();
+  const request = page.waitForRequest(req => req.method() === "POST" && req.url().endsWith(`/releases/${release.id}/builds`));
+  await dialog.getByRole("button", { name: "确认发起构建", exact: true }).click();
+  expect((await request).postDataJSON()).toMatchObject({
+    targets: ["image"],
+    target_requirements: [{ kind: "image", key: "image", platforms: ["linux/amd64", "linux/arm64"] }],
   });
 });
 
@@ -220,7 +244,7 @@ for(const theme of ["light","dark"]){
     await dialog.locator('input[name="ref"]').click();
     await page.getByRole("option", { name: /^main/ }).click();
     for(let step=0;step<3;step++){
-      if(step===1)await dialog.getByRole("checkbox",{name:"OCI image",exact:true}).check();
+      if(step===1)await expect(dialog.getByRole("checkbox",{name:"OCI image",exact:true})).toBeChecked();
       const result=await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze();
       expect(result.violations.map(item=>({id:item.id,nodes:item.nodes.map(node=>node.target)}))).toEqual([]);
       expect(await dialog.evaluate(element=>element.scrollWidth<=element.clientWidth+1)).toBe(true);

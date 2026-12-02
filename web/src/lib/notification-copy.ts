@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖当前界面语言与通知中心中英文文案。
- * [OUTPUT]: 提供通知、投递状态与项目星标的中英文文案。
+ * [OUTPUT]: 提供通知、Webhook 事件、投递状态与项目星标的中英文文案。
  * [POS]: 收件箱与投递设置共享的语言边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -86,7 +86,17 @@ export const notificationCopy = {
   ],
   name: ["名称", "Name"],
   url: ["HTTPS 地址", "HTTPS URL"],
-  eventTypes: ["事件类型（逗号分隔）", "Event types (comma separated)"],
+  eventTypes: ["事件类型", "Event types"],
+  webhookBuildStatus: ["构建状态变更", "Build status changes"],
+  webhookBuildPhase: ["构建阶段变更", "Build phase changes"],
+  webhookReleasePublication: ["版本交付变更", "Release publication changes"],
+  webhookMemberPermission: ["成员权限变更", "Member permission changes"],
+  webhookResourcePermission: ["资源授权变更", "Resource access changes"],
+  webhookDeviceStatus: ["设备状态变更", "Device status changes"],
+  webhookDeviceUpdate: ["设备升级进度", "Device update progress"],
+  webhookCredentialStatus: ["凭据状态变更", "Credential status changes"],
+  webhookAccountSecurity: ["账户安全变更", "Account security changes"],
+  webhookWorkspaceLifecycle: ["工作空间生命周期变更", "Workspace lifecycle changes"],
   disabled: ["已停用", "Disabled"],
   enabled: ["启用投递", "Enable delivery"],
   deliveryEnabled: ["投递已启用", "Delivery enabled"],

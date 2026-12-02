@@ -10,7 +10,10 @@ import { compareReleaseVersions, isReleaseVersion } from "../../src/lib/releases
 import { validBuildTargets } from "../../src/lib/build-targets";
 import type { Release } from "../../src/lib/types";
 const path = `/projects/${project.slug}/releases/${release.id}`;
-const defaultTargets = [{kind:"native",key:"linux-amd64",os:"linux",arch:"amd64",application_platform:"linux",artifact_key:"app"}];
+const defaultTargets = [
+  {kind:"native",key:"linux-amd64",os:"linux",arch:"amd64",application_platform:"linux",artifact_key:"app"},
+  {kind:"image",key:"image",platforms:["linux/amd64","linux/arm64"]},
+];
 
 test("strict SemVer rejects normalization and orders prerelease identifiers numerically", () => {
   for (const version of ["1.2.0","1.2.0-rc.1","0.0.0","1.0.0-0","1.0.0-01a"]) expect(isReleaseVersion(version),version).toBe(true);
@@ -116,7 +119,7 @@ test("a build submits its own tag, targets and natural-language requirements",as
   expect(writes).toEqual([{
     ref: "refs/tags/v1.2.0",
     goal: `构建本项目，并收集所选平台的可分发产物。\n\n补充要求\n${instructions}`,
-    targets: ["linux-amd64"],
+    targets: ["linux-amd64", "image"],
     target_requirements: defaultTargets,
     parameters: {},
   }]);
@@ -249,7 +252,7 @@ test("each build chooses its own source and target contract", async ({ page }) =
   await dialog.locator('input[name="ref"]').press("Enter");
   await dialog.getByRole("button", { name: "继续", exact: true }).click();
   await expect(dialog.getByRole("checkbox", { name: "原生制品", exact: true })).toBeChecked();
-  await expect(dialog.getByRole("checkbox", { name: "OCI 镜像", exact: true })).toBeEnabled();
+  await expect(dialog.getByRole("checkbox", { name: "OCI 镜像", exact: true })).toBeChecked();
 });
 
 test("published Release notes remain editable", async ({ page }) => {

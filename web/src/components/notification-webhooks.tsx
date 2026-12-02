@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户或项目 Webhook API、统一表单与弹窗。
- * [OUTPUT]: 提供端点与投递摘要行、配置展开、密钥轮换、测试和失败重试。
+ * [OUTPUT]: 提供端点配置、事件多选、投递摘要、密钥轮换、测试和失败重试。
  * [POS]: 设置内的外部通知边界。创建弹窗仅显示一次签名密钥。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -20,6 +20,21 @@ import type {
   WebhookEndpoint,
   WebhookDelivery,
 } from "@/lib/notification-types";
+
+const webhookEvents = [
+  ["build.status.changed", "webhookBuildStatus"],
+  ["build.phase.changed", "webhookBuildPhase"],
+  ["release.publication.changed", "webhookReleasePublication"],
+  ["permission.member.changed", "webhookMemberPermission"],
+  ["permission.resources.changed", "webhookResourcePermission"],
+  ["device.status.changed", "webhookDeviceStatus"],
+  ["device.update.changed", "webhookDeviceUpdate"],
+  ["credential.status.changed", "webhookCredentialStatus"],
+  ["account.security.changed", "webhookAccountSecurity"],
+  ["workspace.lifecycle.changed", "webhookWorkspaceLifecycle"],
+] as const;
+
+const defaultWebhookEvents = ["build.status.changed", "release.publication.changed"];
 
 export function NotificationWebhooks({
   projectId,
@@ -138,10 +153,7 @@ function CreateWebhook({
                     name: form.get("name"),
                     url: form.get("url"),
                     enabled: form.get("enabled") === "on",
-                    event_types: String(form.get("event_types"))
-                      .split(",")
-                      .map((v) => v.trim())
-                      .filter(Boolean),
+                    event_types: form.getAll("event_types").map(String),
                   });
                   markSaved();
                   setSecret(result.secret);
@@ -168,6 +180,13 @@ function WebhookFields({
   nameInput?: Ref<HTMLInputElement>;
 }) {
   const c = useNotificationCopy();
+  const selectedEvents = new Set(endpoint?.event_types ?? defaultWebhookEvents);
+  const eventOptions = new Map<string, string>(
+    webhookEvents.map(([value, label]) => [value, c(label)]),
+  );
+  for (const value of selectedEvents) {
+    if (!eventOptions.has(value)) eventOptions.set(value, value);
+  }
   return (
     <>
       <Field label={c("name")}>
@@ -187,16 +206,22 @@ function WebhookFields({
           placeholder={endpoint?.url_display || "https://"}
         />
       </Field>
-      <Field label={c("eventTypes")}>
-        <Input
-          required
-          name="event_types"
-          defaultValue={
-            endpoint?.event_types.join(", ") ||
-            "build.status.changed, release.publication.changed"
-          }
-        />
-      </Field>
+      <fieldset className="settings-choice-group webhook-event-types">
+        <legend>{c("eventTypes")}</legend>
+        <div className="settings-scope-choices webhook-event-options">
+          {Array.from(eventOptions, ([value, label]) => (
+            <label key={value}>
+              <input
+                type="checkbox"
+                name="event_types"
+                value={value}
+                defaultChecked={selectedEvents.has(value)}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <label className="notification-check">
         <input
           name="enabled"
@@ -299,10 +324,7 @@ function WebhookRow({
                 name: form.get("name"),
                 ...(url ? { url } : {}),
                 enabled: form.get("enabled") === "on",
-                event_types: String(form.get("event_types"))
-                  .split(",")
-                  .map((v) => v.trim())
-                  .filter(Boolean),
+                event_types: form.getAll("event_types").map(String),
               },
               "PATCH",
             );

@@ -49,6 +49,7 @@ test("desktop and mobile formats are submitted with their own target and host", 
     json: route.request().method() === "POST" ? build : [build],
   }));
   const dialog = await targets(page);
+  await dialog.getByRole("checkbox", { name: "OCI 镜像", exact: true }).uncheck();
   for (const name of ["Windows · x64", "Linux · x64", "Android · arm64-v8a", "Android · x86_64", "iOS · ARM64"]) {
     await dialog.getByRole("checkbox", { name, exact: true }).check();
   }
@@ -83,6 +84,7 @@ test("device query failures block native continuation and recover through retry"
   await page.route(`**/api/v1/projects/${project.id}/build-platforms`,route=>++calls===1?route.fulfill({status:503,json:{error:"device query unavailable"}}):route.fulfill({json:platforms}));
   const dialog=await targets(page);
   await expect(dialog.getByRole("checkbox",{name:"macOS · ARM64",exact:true})).toBeDisabled();
+  await dialog.getByRole("checkbox",{name:"OCI 镜像",exact:true}).uncheck();
   await dialog.getByRole("button",{name:"继续",exact:true}).click();
   await expect(dialog.getByRole("heading",{name:"需要哪些交付目标？",exact:true})).toBeVisible();
   expect(events.writes).toEqual([]);
@@ -92,16 +94,18 @@ test("device query failures block native continuation and recover through retry"
   await expect(dialog.getByRole("heading",{name:"确认后即可发起构建",exact:true})).toBeVisible();
 });
 
-test("late device responses preserve an explicitly selected image target",async({page})=>{
+test("a delayed device response preserves the choice to build only an image",async({page})=>{
   await fixtureAPI(page);let respond!:()=>void;
   const response=new Promise<void>(resolve=>{respond=resolve;});
   await page.route(`**/api/v1/projects/${project.id}/build-platforms`,async route=>{await response;return route.fulfill({json:platforms});});
   const dialog=await targets(page);
   await expect(dialog.getByRole("checkbox",{name:"macOS · ARM64",exact:true})).toBeDisabled();
-  await dialog.getByRole("checkbox",{name:"OCI 镜像",exact:true}).check();
+  await expect(dialog.getByRole("checkbox",{name:"OCI 镜像",exact:true})).toBeChecked();
   await dialog.getByRole("checkbox",{name:"原生制品",exact:true}).uncheck();
+  await dialog.getByRole("button",{name:"继续",exact:true}).click();
+  await expect(dialog.getByText("image (linux/amd64, linux/arm64)",{exact:true})).toBeVisible();
   respond();
-  await expect(dialog.getByText("正在读取项目设备",{exact:true})).toHaveCount(0);
+  await dialog.getByRole("button",{name:"修改交付目标",exact:true}).click();
   await expect(dialog.getByRole("checkbox",{name:"OCI 镜像",exact:true})).toBeChecked();
   await expect(dialog.getByRole("checkbox",{name:"原生制品",exact:true})).not.toBeChecked();
   await dialog.getByRole("checkbox",{name:"原生制品",exact:true}).check();

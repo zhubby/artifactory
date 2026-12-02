@@ -37,7 +37,7 @@
 .build-detail-header { margin-bottom: 16px; gap: 20px; }
 .build-detail-heading h1 { font-size: 30px; line-height: 1.3; letter-spacing: -.025em; }
 .build-detail-back { min-height: 40px; font-size: 13px; }
-.build-detail-meta { gap: 12px 24px; padding: 16px 20px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); }
+.build-detail-meta { padding: 16px 20px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); }
 .build-detail .ui-tabs { gap: 4px; padding: 5px; }
 .build-detail-contract > summary { min-height: 44px; font-size: 13px; }
 .build-detail-contract > pre { border-radius: 14px; }

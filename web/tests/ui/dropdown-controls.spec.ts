@@ -181,7 +181,7 @@ test("late credential options preserve the saved default and emit only the real 
     await route.fulfill({ json: [{ id: project.credential_id, name: "Saved deploy credential", kind: "https" }] });
   });
   try {
-    await page.goto(tenantURL(`/projects/${project.slug}/settings/resources`));
+    await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
     const credential = page.locator('[role="combobox"][data-name="credential_id"]');
     const form = page.locator("form").filter({ has: credential });
     await expect(credential).toHaveCount(0);

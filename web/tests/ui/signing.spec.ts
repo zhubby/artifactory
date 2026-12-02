@@ -252,7 +252,8 @@ test("an unavailable current default stays explicit until the user clears it", a
   );
   await page.goto(tenantURL(`/projects/${project.slug}/settings/signing`));
   await expect(
-    page.getByText("当前方案不可用，请检查凭据、版本及证书有效期。", {
+    page.getByRole("img", {
+      name: "当前方案不可用，请检查凭据、版本及证书有效期。",
       exact: true,
     }),
   ).toBeVisible();

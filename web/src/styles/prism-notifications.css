@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享通知、账户抽屉与语义变量。
- * [OUTPUT]: 提供通知玻璃外壳、Standard 摘要行和账户订阅层级。
+ * [OUTPUT]: 提供通知玻璃外壳、Standard 摘要行、账户订阅和 Webhook 事件多选布局。
  * [POS]: 保留原账户聚合、修订和读取行为，只统一 Prism 外观。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -31,6 +31,14 @@
 .notification-preference-row { font-size:14px; }
 .notification-webhook-row h3 { font-size:16px; }
 .notification-webhook-row p { font-size:13px; }
+.webhook-event-types .webhook-event-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 360px) {
+  .webhook-event-types .webhook-event-options { grid-template-columns: minmax(0, 1fr); }
+}
 .notification-secret { border-radius:16px; padding:20px; }
 .notification-verify { padding:32px; border:1px solid var(--border); border-radius:30px; background:var(--card); box-shadow:var(--content-shadow); }
 .notification-verify h1 { font-size:28px; }

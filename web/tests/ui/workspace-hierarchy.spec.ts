@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证目录行高与截断、项目导航、构建状态图标及草稿保护。
+ * [OUTPUT]: 验证目录行高、项目导航、构建状态图标、设置操作栏及草稿保护。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -249,7 +249,7 @@ test("settings reuse the sidebar with canonical groups and alias selection", asy
   test.setTimeout(120000);
   const events = await fixtureAPI(page);
   const tenantSections = ["general", "members", "ai", "emissary", "integrations", "signing", "tokens", "credentials", "audit", "lifecycle"];
-  const projectSections = ["general", "members", "resources", "signing", "integrations", "lifecycle"];
+  const projectSections = ["general", "members", "resources", "credentials", "signing", "integrations", "lifecycle"];
   for (const [scope, sections] of [["", tenantSections], ["/projects/desktop-client", projectSections]] as const) {
     const aliases = scope ? [] : [["security", "tokens"], ["resources", "ai"]];
     for (const [section, canonical] of [["", "general"], ...sections.map(value => [value, value]), ...aliases]) {
@@ -282,7 +282,8 @@ test("settings reuse the sidebar with canonical groups and alias selection", asy
       await expect(content.locator("nav")).toHaveCount(0);
       await expect(page).toHaveURL(tenantURL(path));
       if (scope) {
-        await expect(navigation.getByRole("link", { name: "资源与凭据", exact: true })).toBeVisible();
+        await expect(navigation.getByRole("link", { name: "资源", exact: true })).toBeVisible();
+        await expect(navigation.getByRole("link", { name: "凭据", exact: true })).toBeVisible();
         await expect(navigation.getByRole("link", { name: "签名默认值", exact: true })).toBeVisible();
       } else {
         await expect(navigation.getByRole("link", { name: "签名管理", exact: true })).toBeVisible();
@@ -292,6 +293,80 @@ test("settings reuse the sidebar with canonical groups and alias selection", asy
     await expect(page).toHaveURL(tenantURL(scope || "/projects"));
     await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");
   }
+  expect(events.writes).toEqual([]);
+});
+
+test("workspace and project settings anchor save and cancel at the content edge", async ({ page }, info) => {
+  const events = await fixtureAPI(page);
+  const width = info.project.name === "desktop" ? 1280 : info.project.name === "tablet" ? 820 : 375;
+  for (const [path, original] of [
+    ["/settings/general", "Build Team"],
+    [`/projects/${project.slug}/settings/general`, project.name],
+  ] as const) {
+    await page.goto(tenantURL(path));
+    const content = page.locator(".management-content");
+    const name = content.locator('input[name="name"]');
+    const save = content.getByRole("button", { name: "保存", exact: true });
+    const cancel = content.getByRole("button", { name: "取消", exact: true });
+    await expect(name).toHaveValue(original);
+    await name.fill("Unsaved layout verification");
+    for (const height of [1000, 600]) {
+      await page.setViewportSize({ width, height });
+      await expect(save).toBeInViewport({ ratio: 1 });
+      await expect(cancel).toBeInViewport({ ratio: 1 });
+      const geometry = await save.evaluate(element => {
+        const content = element.closest(".management-content")!.getBoundingClientRect();
+        const action = element.getBoundingClientRect();
+        return {
+          rightGap: content.right - action.right,
+          bottomGap: innerHeight - action.bottom,
+          overflow: document.documentElement.scrollWidth - innerWidth,
+        };
+      });
+      expect(geometry.rightGap, path).toBeGreaterThanOrEqual(-1);
+      expect(geometry.rightGap, path).toBeLessThanOrEqual(32);
+      expect(geometry.bottomGap, path).toBeGreaterThanOrEqual(-1);
+      expect(geometry.bottomGap, path).toBeLessThanOrEqual(40);
+      expect(geometry.overflow, path).toBeLessThanOrEqual(1);
+    }
+    const saveBounds = (await save.boundingBox())!;
+    const cancelBounds = (await cancel.boundingBox())!;
+    expect(cancelBounds.y, path).toBeCloseTo(saveBounds.y, 0);
+    expect(cancelBounds.x + cancelBounds.width, path).toBeLessThanOrEqual(saveBounds.x);
+    await cancel.click();
+    await expect(name).toHaveValue(original);
+    await expect(page).toHaveURL(tenantURL(path));
+  }
+  expect(events.writes).toEqual([]);
+});
+
+test("a long credential form keeps its last field and bottom actions reachable", async ({ page }, info) => {
+  const events = await fixtureAPI(page);
+  const width = info.project.name === "desktop" ? 1280 : info.project.name === "tablet" ? 820 : 375;
+  await page.setViewportSize({ width, height: 665 });
+  const bindings = Array.from({ length: 8 }, (_, index) => ({
+    repository_url: `https://git.example.com/team/library-${index}.git`,
+    credential_id: "credential-main",
+  }));
+  await page.route(`**/api/v1/projects/by-slug/${project.slug}`, route => route.fulfill({
+    json: { ...project, source_credentials: bindings },
+  }));
+  await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
+  const editor = page.locator(".settings-editor");
+  const lastBinding = editor.getByRole("textbox").last();
+  const lastSelect = editor.getByRole("combobox").last();
+  const cancel = editor.getByRole("button", { name: "取消", exact: true });
+  await expect(lastBinding).toHaveValue(bindings.at(-1)!.repository_url);
+  await lastBinding.fill("https://git.example.com/team/unsaved.git");
+  await page.keyboard.press("Tab");
+  await expect(lastSelect).toBeFocused();
+  await expect(lastSelect).toBeInViewport({ ratio: 1 });
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  const select = (await lastSelect.boundingBox())!;
+  const footer = (await editor.locator(".form-footer").boundingBox())!;
+  expect(select.y + select.height).toBeLessThanOrEqual(footer.y + 1);
+  await cancel.click();
+  await expect(lastBinding).toHaveValue(bindings.at(-1)!.repository_url);
   expect(events.writes).toEqual([]);
 });
 

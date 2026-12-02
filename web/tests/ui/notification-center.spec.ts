@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖账户通知夹具与浏览器交互。
- * [OUTPUT]: 验证顶栏通知入口、抽屉焦点、修订已读与跨工作空间请求。
+ * [OUTPUT]: 验证通知入口、抽屉焦点、修订已读、跨工作空间请求与 Webhook 事件多选。
  * [POS]: 持久通知的确定性浏览器验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -355,12 +355,23 @@ test("project follow uses scoped API and webhook creation requires explicit opt 
   await expect(
     dialog.getByRole("checkbox", { name: "启用投递", exact: true }),
   ).not.toBeChecked();
+  const events = dialog.getByRole("group", { name: "事件类型", exact: true });
+  const buildStatus = events.getByRole("checkbox", { name: "构建状态变更", exact: true });
+  const buildPhase = events.getByRole("checkbox", { name: "构建阶段变更", exact: true });
+  await expect(events.getByRole("checkbox")).toHaveCount(10);
+  await expect(buildStatus).toBeChecked();
+  await expect(events.getByRole("checkbox", { name: "版本交付变更", exact: true })).toBeChecked();
+  await buildStatus.uncheck();
+  await buildPhase.press("Space");
+  await expect(buildPhase).toBeChecked();
+  await events.getByRole("checkbox", { name: "设备升级进度", exact: true }).check();
+  await events.screenshot({ path: info.outputPath("webhook-event-options.png") });
   await dialog.getByRole("button", { name: "添加 Webhook", exact: true }).click();
   const secret = dialog.getByText("fixture-one-time-secret", { exact: true });
   await expect(secret).toBeVisible();
   expect(created).toMatchObject({
     enabled: false,
-    event_types: ["build.status.changed", "release.publication.changed"],
+    event_types: ["build.phase.changed", "release.publication.changed", "device.update.changed"],
   });
   await expect(dialog.getByRole("button", { name: "复制", exact: true })).toBeVisible();
   await page.addStyleTag({ content: "nextjs-portal {display:none}" });
@@ -482,6 +493,7 @@ test("Webhook administration edits, tests, rotates and retries failed delivery",
 }) => {
   await fixtureAPI(page);
   const writes: string[] = [];
+  let updated: unknown;
   const endpoint = {
     id: "endpoint-one",
     name: "Release feed",
@@ -496,6 +508,7 @@ test("Webhook administration edits, tests, rotates and retries failed delivery",
     const path = new URL(route.request().url()).pathname;
     if (route.request().method() !== "GET") {
       writes.push(`${route.request().method()} ${path}`);
+      if (route.request().method() === "PATCH") updated = route.request().postDataJSON();
       return route.fulfill({
         json: path.endsWith("/rotate")
           ? { secret: "fixture-rotated-secret" }
@@ -534,7 +547,18 @@ test("Webhook administration edits, tests, rotates and retries failed delivery",
   await page
     .getByRole("textbox", { name: "名称", exact: true })
     .fill("Changed feed");
+  const events = webhook.getByRole("group", { name: "事件类型", exact: true });
+  const buildStatus = events.getByRole("checkbox", { name: "构建状态变更", exact: true });
+  const resourceAccess = events.getByRole("checkbox", { name: "资源授权变更", exact: true });
+  await expect(buildStatus).toBeChecked();
+  await expect(resourceAccess).not.toBeChecked();
+  await buildStatus.uncheck();
+  await resourceAccess.check();
   await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(() => updated).toMatchObject({
+    name: "Changed feed",
+    event_types: ["permission.resources.changed"],
+  });
   expect(writes.some((v) => v.endsWith("/test"))).toBe(true);
   expect(writes.some((v) => v.endsWith("/rotate"))).toBe(true);
   expect(writes.some((v) => v.endsWith("/deliveries/delivery-one/retry"))).toBe(

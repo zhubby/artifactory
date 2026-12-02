@@ -434,19 +434,22 @@ export function SigningSettings({ readOnly }: { readOnly: boolean }) {
 export function ProjectSigning({
   project,
   editable,
+  readOnly,
   reload,
 }: {
   project: Project;
   editable: boolean;
+  readOnly: boolean;
   reload: () => void;
 }) {
   const { t } = useUI();
+  const [formVersion, setFormVersion] = useState(0);
   const profiles = useRemote<Profile[]>(editable ? "/signing/profiles" : null);
   const preview = useRemote<SigningBinding[]>(
     `/projects/${project.id}/signing-preview`,
   );
   return (
-    <section className="panel management-section">
+    <section className="panel management-section settings-editor">
       <h2>{t("signing.defaults")}</h2>
       <p className="management-description">{t("signing.defaultsHint")}</p>
       <ErrorBox message={profiles.error || preview.error} />
@@ -461,7 +464,9 @@ export function ProjectSigning({
           !profiles.error && <Loading variant="form" />
         ) : (
           <SubmitForm
-            key={project.id}
+            key={`${project.id}/${formVersion}`}
+            disabled={readOnly}
+            onCancel={() => setFormVersion(version => version + 1)}
             onSubmit={async (form) => {
               const defaults = Object.fromEntries(
                 ["macos", "android"]
