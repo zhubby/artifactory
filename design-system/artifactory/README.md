@@ -12,6 +12,20 @@
 
 ## 打开原型
 
+### Glass HQ 项目工作台
+
+评审原型包含项目概览、版本、构建、制品、构建时间线与三步构建向导。数据和操作均在浏览器内演示。
+
+当前控制台以此原型为视觉基准。导航和工具组使用 Glass HQ 渲染，数据面与浮层使用实体底色。页面布局和组件规范见 [控制台设计系统](../../docs/design-system.md)。
+
+安装 `web` 的锁定依赖后，在项目根目录打包单文件原型。用浏览器直接打开生成的 HTML。
+
+```sh
+bun design-system/artifactory/prototype/liquid-glass/build.mjs /tmp/Artifactory-Liquid-Glass.html
+```
+
+### 早期 Prism 产品原型
+
 在项目根目录执行：
 
 ```sh

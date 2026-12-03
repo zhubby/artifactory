@@ -34,9 +34,9 @@ test("keyboard focus stays inside controls in both themes", async ({ page }, inf
     await breadcrumb.locator(".space-selector.tenant summary").focus();
     await page.keyboard.press("Tab");
     await expect(projectLink).toBeFocused();
-    await expect(projectLink).toHaveCSS("border-radius", "999px");
-    await expect(projectLink).toHaveCSS("outline", `${color} solid 1px`);
-    await expect(projectLink).toHaveCSS("outline-offset", "-1px");
+    await expect(projectLink).toHaveCSS("border-radius", "8px");
+    await expect(projectLink).toHaveCSS("outline", `${color} solid 2px`);
+    await expect(projectLink).toHaveCSS("outline-offset", "-2px");
     expect(await projectLink.boundingBox()).toEqual(linkBounds);
     await breadcrumb.screenshot({ path: info.outputPath(`breadcrumb-focus-${theme}.png`), animations: "disabled" });
 

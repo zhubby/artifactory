@@ -1913,13 +1913,11 @@
     "namePlaceholder": "For example: Design & Engineering"
   },
   "prismProjects": {
-    "description": "From source to your next delivery.",
+    "description": "Browse repositories and their build history.",
     "projectCount": "projects",
     "buildCount": "Total builds",
-    "summaryHint": "Authorized projects in this workspace",
-    "latestActivity": "LATEST BUILD ACTIVITY",
+    "latestActivity": "Latest build activity",
     "continue": "Continue to project",
-    "collectionHint": "Source, releases, and delivery history stay together.",
     "filter": "Filter project status",
     "all": "All projects",
     "sort": "Sort projects",
@@ -1927,8 +1925,7 @@
     "name": "Name A–Z",
     "results": "{count} projects found",
     "clear": "Clear filters",
-    "enter": "Open {name}",
-    "permission": "Only authorized projects in this workspace are shown."
+    "enter": "Open {name}"
   },
   "directory": {
     "view": "Display mode",

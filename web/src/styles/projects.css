@@ -1,0 +1,126 @@
+/**
+ * [INPUT]: 依赖主题令牌、项目快照和目录筛选控件。
+ * [OUTPUT]: 定义项目双视图、固定行高、单行身份和筛选断点。
+ * [POS]: 项目、原生节点、节点池和交付目录共用筛选栏。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+.prism-project-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+  margin-bottom: 16px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.prism-project-summary > span { display: flex; align-items: baseline; gap: 8px; }
+.prism-project-summary strong { color: var(--foreground); font-size: 23px; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.prism-project-feature { margin-bottom: 22px; padding: 16px 18px; }
+.prism-project-feature h2 { margin: 5px 0; font-size: 21px; line-height: 1.3; font-weight: 650; }
+.prism-feature-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 10px; color: var(--muted-foreground); font-size: 12px; }
+.prism-project-continue { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-top: 4px; color: var(--primary); font-size: 13px; font-weight: 600; }
+.prism-project-continue:hover { text-decoration: underline; text-underline-offset: 3px; }
+.prism-project-heading { margin-bottom: 10px; }
+.prism-project-heading h2 { font-size: 15px; font-weight: 650; }
+
+.prism-project-toolbar {
+  --directory-control-height: 40px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-content);
+  background: var(--card);
+  box-shadow: var(--content-shadow);
+}
+.prism-project-toolbar .workspace-filter { flex: 1 1 180px; width: auto; min-width: 0; max-width: none; }
+.prism-project-toolbar .select-trigger { flex: 0 0 146px; width: 146px; }
+.prism-project-toolbar :is(.workspace-filter, .select-trigger, .prism-project-view button) { height: var(--directory-control-height); min-height: var(--directory-control-height); }
+.prism-project-view { display: flex; flex: none; gap: 3px; }
+.prism-project-view [aria-pressed=true] { background: var(--primary-soft); color: var(--primary); }
+.prism-project-count { margin: 12px 3px; color: var(--muted-foreground); font-size: 12px; }
+
+.prism-project-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.prism-project-grid .project-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-content);
+  background: var(--card);
+}
+.prism-project-grid .project-card:hover { background: var(--card); }
+.project-card-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.project-glyph { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-control); background: var(--primary-soft); color: var(--primary); }
+.project-card-copy { flex: 1; min-width: 0; }
+.prism-project-slug { display: block; color: var(--muted-foreground); font: 11px/1.4 var(--font-mono); }
+.project-card-title { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: 100%; min-height: 0; font-size: 15px; font-weight: 650; line-height: 1.4; }
+.project-card-title:hover { color: var(--primary); }
+.project-card-title svg { flex: none; width: 13px; }
+.prism-feature-repo,
+.project-card-repository { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted-foreground); font: 11px/1.55 var(--font-mono); }
+.prism-project-slug,
+:is(.prism-feature-repo, .project-card-repository) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.prism-feature-repo, .project-card-repository) > svg { flex: none; }
+.project-card-latest { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 0; color: var(--muted-foreground); font-size: 12px; }
+.project-card footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); }
+.project-card .project-card-count { display: flex; flex-direction: column; gap: 1px; color: var(--muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.project-card-count strong { color: var(--foreground); font-size: 17px; font-weight: 650; }
+.project-card footer > div { display: flex; gap: 4px; }
+.prism-project-settings,
+.prism-project-enter { display: grid; place-items: center; min-width: 36px; min-height: 36px; border-radius: var(--radius-control); color: var(--muted-foreground); }
+.prism-project-enter { background: var(--primary-soft); color: var(--primary); }
+:is(.prism-project-settings, .prism-project-enter):hover { background: var(--accent); color: var(--foreground); }
+
+.prism-project-grid.is-list { grid-template-columns: minmax(0, 1fr); gap: 0; border: 1px solid var(--border); border-radius: var(--radius-content); background: var(--card); overflow: clip; }
+.prism-project-grid.is-list .project-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  block-size: 74px;
+  gap: 12px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.prism-project-grid.is-list .project-card:not(:last-child) { border-bottom: 1px solid var(--border); }
+.prism-project-grid.is-list .project-card:hover { background: var(--row-hover); }
+.prism-project-grid.is-list footer { margin: 0; padding: 0; border: 0; }
+.prism-project-empty-action { display: flex; justify-content: center; padding: 0 16px 20px; }
+.prism-project-switch { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; margin-top: 10px; color: var(--primary); font-size: 12px; }
+.prism-project-switch:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+@media (min-width: 1700px) {
+  .prism-project-grid:not(.is-list) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 1199px) {
+  .prism-project-toolbar .workspace-filter { flex: 1 0 100%; }
+  .prism-project-toolbar .select-trigger { flex: 1 1 146px; }
+}
+@media (max-width: 767px) {
+  .prism-project-toolbar { --directory-control-height: 44px; padding: 8px; }
+  .prism-project-toolbar .select-trigger { flex: 1 1 calc(50% - 4px); width: calc(50% - 4px); min-width: 0; }
+  .prism-project-view { flex-basis: 100%; justify-content: flex-end; }
+  .prism-project-grid { grid-template-columns: minmax(0, 1fr); }
+  .prism-project-grid.is-list .project-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr) 44px;
+    block-size: 116px;
+    gap: 4px 8px;
+    padding-inline: 10px;
+  }
+  .prism-project-grid.is-list .project-card-identity { grid-column: 1 / -1; }
+  .prism-project-settings, .prism-project-enter, .prism-project-continue, .prism-project-switch { min-height: 44px; }
+  .prism-project-settings, .prism-project-enter { min-width: 44px; }
+}
+@media (forced-colors: active) {
+  .prism-project-view [aria-pressed=true] { border: 1px solid Highlight; }
+}

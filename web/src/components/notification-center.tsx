@@ -543,7 +543,7 @@ export function NotificationPage() {
   const [settings, setSettings] = useState(false);
   return (
     <div className="notification-page">
-      <header className="notification-page-header">
+      <header className="notification-page-header" data-glass="">
         <Link href="/tenants">Artifactory</Link>
         <HeaderTools notification={account.data && <NotificationBell />} />
       </header>

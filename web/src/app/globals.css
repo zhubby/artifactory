@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 Tailwind、Prism 卡片与字段材质、选择反馈和业务样式。
+ * [INPUT]: 依赖 Tailwind、共享控件、业务布局与 Glass HQ 画布样式。
  * [OUTPUT]: 提供全局字体、主题映射、中性内侧焦点与系统动效适配。
  * [POS]: 由根布局加载的控制台样式入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -21,20 +21,12 @@
 @import "../styles/notification-center.css";
 @import "../styles/dashboard.css";
 @import "../styles/terminal.css";
-@import "../styles/prism-material.css";
-@import "../styles/prism-workspace.css";
-@import "../styles/prism-projects.css";
-@import "../styles/prism-delivery.css";
-@import "../styles/prism-audit.css";
-@import "../styles/prism-notifications.css";
-@import "../styles/prism-auth.css";
-@import "../styles/prism-tenants.css";
-@import "../styles/prism-devices.css";
-@import "../styles/prism-settings.css";
-@import "../styles/prism-motion.css";
-@import "../styles/prism-cards.css";
-@import "../styles/prism-inputs.css";
-@import "../styles/prism-selection.css";
+@import "../styles/projects.css";
+@import "../styles/delivery.css";
+@import "../styles/auth.css";
+@import "../styles/tenants.css";
+@import "../styles/devices.css";
+@import "../styles/settings.css";
 @import "../styles/command-palette.css";
 @import "../styles/liquid-glass.css";
 

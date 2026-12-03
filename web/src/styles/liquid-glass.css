@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 Glass HQ 画布、主题底色和环境色。
- * [OUTPUT]: 将玻璃限制在装饰层内，提供实体底色和环境背景。
- * [POS]: 控制台材质层的最后一级，保留浮层与正文的层级。
+ * [INPUT]: 依赖 Glass HQ 画布、显式玻璃表面和主题环境色。
+ * [OUTPUT]: 提供环境背景、实底回退和装饰画布层级。
+ * [POS]: 画布只占用表面边界，导航及菜单保有自身层级。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .liquid-glass-backdrop {
@@ -14,34 +14,27 @@
 .liquid-glass-backdrop > div {
   width: 100%;
   height: 100%;
-  background-image: radial-gradient(ellipse at 6% 2%,var(--ambient-blue),transparent 52%),
-    radial-gradient(ellipse at 92% 18%,var(--ambient-apricot),transparent 48%),
-    radial-gradient(ellipse at 50% 95%,var(--ambient-violet),transparent 55%);
+  background: radial-gradient(ellipse at 4% 12%, var(--ambient-blue), transparent 60%),
+    radial-gradient(ellipse at 99% 75%, var(--ambient-apricot), transparent 58%),
+    var(--background);
 }
 
-:is(.sidebar,.workspace-topbar,.prism-auth-glass,.prism-hall :is(.ph-glass,.header-tools),
-    .prism-project-tile,.prism-project-node,.prism-project-toolbar,.audit-toolbar,
-    .node-detail-tabs,.terminal-workspace > .terminal-controls,.notification-page-header,
-    .inbox-drawer,.notification,.modal-panel,.account-panel,.select-content) {
+:where([data-glass]) {
+  position: relative;
+  isolation: isolate;
   background: var(--card);
 }
-
-.workspace-topbar { border: 1px solid var(--border); box-shadow: var(--content-shadow); }
-.sidebar { border: 1px solid var(--border); box-shadow: var(--content-shadow); }
-.account-menu,.space-selector-menu { border-radius: var(--radius-menu); }
-
-:where(:has(> .liquid-glass-layer)) { position: relative; isolation: isolate; }
 
 .liquid-glass-layer {
   position: absolute;
   inset: 0;
   z-index: -1;
+  contain: paint;
   pointer-events: none;
   border-radius: inherit;
 }
 
-.liquid-glass-layer[data-lg-fallback] { background: none; }
-.liquid-glass-layer > [data-lg-canvas] { width: 100%; height: 100%; }
+.liquid-glass-layer > [data-lg-canvas] { width: 100%; height: 100%; max-width: 100%; max-height: 100%; }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   .liquid-glass-layer { display: none; }
@@ -50,9 +43,5 @@
 
 @media (forced-colors: active) {
   .liquid-glass-backdrop { display: none; }
-  :is(.sidebar,.workspace-topbar,.select-content,.modal-panel,.account-panel) {
-    background: Canvas;
-    border-color: CanvasText;
-    box-shadow: none;
-  }
+  [data-glass] { border-color: CanvasText; box-shadow: none; }
 }

@@ -1,0 +1,48 @@
+<!doctype html>
+<!--
+[INPUT]: 依赖原型样式、Glass HQ 场景和演示内容。
+[OUTPUT]: 提供项目导航、主题按钮、内容和弹窗容器。
+[POS]: Liquid Glass 原型的工作台外壳。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Artifactory · Pipeline</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="scene-backdrop" aria-hidden="true"><div></div></div>
+  <div class="workbench">
+    <header class="workbench-top" data-glass>
+      <button type="button" class="icon-button nav-toggle" aria-controls="sidebar" aria-expanded="false" aria-label="打开项目导航" data-icon="menu"></button>
+      <nav class="breadcrumb" aria-label="当前位置">
+        <span class="workbench-name">AI Workspace</span><span data-icon="chevronRight" aria-hidden="true"></span>
+        <strong>Pipeline</strong>
+      </nav>
+      <div class="top-actions">
+        <button type="button" class="icon-button theme-toggle" aria-label="切换到深色" title="切换到深色" data-icon="moon"></button>
+        <span class="avatar" title="演示账户">AW</span>
+      </div>
+    </header>
+    <aside class="sidebar" id="sidebar" data-glass>
+      <div class="brand"><span class="brand-mark" data-icon="brand" aria-hidden="true"></span>Artifactory</div>
+      <div class="project-context">
+        <span class="project-glyph" data-icon="box" aria-hidden="true"></span>
+        <div><strong>Pipeline</strong><small>AI Workspace</small></div>
+      </div>
+      <nav aria-label="项目导航" class="project-nav">
+        <button type="button" data-view="overview"><span data-icon="layout-grid"></span>概览</button>
+        <button type="button" data-view="versions"><span data-icon="tag"></span>版本</button>
+        <button type="button" data-view="builds" aria-current="page"><span data-icon="layers"></span>构建</button>
+        <button type="button" data-view="artifacts"><span data-icon="package"></span>制品</button>
+      </nav>
+      <div class="sidebar-footer">产品原型 · 演示数据</div>
+    </aside>
+    <main id="workspace-content" tabindex="-1"></main>
+  </div>
+  <dialog id="prototype-dialog" class="dialog"><div id="dialog-body"></div></dialog>
+  <script type="module" src="./shell.js"></script>
+</body>
+</html>

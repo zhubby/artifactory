@@ -1,35 +1,104 @@
 /**
- * [INPUT]: 依赖控制台主题、字体和 xterm 结构。
- * [OUTPUT]: 提供终端工作区、工具栏和窄屏局部滚动。
- * [POS]: 终端独立视图的布局边界，不改变设备详情样式。
+ * [INPUT]: 依赖控制台主题、Glass HQ 工具区和 xterm 结构。
+ * [OUTPUT]: 提供操作栏、实底终端及窄屏局部滚动。
+ * [POS]: 为独立设备终端定义工具和画布的布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .terminal-workspace { min-width: 0; }
-.terminal-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 0 0 18px; }
-.terminal-controls > label { min-width: 160px; max-width: 280px; margin: 0; }
-.terminal-unavailable { color: var(--muted-foreground); font-size: 13px; line-height: 1.7; margin: 12px 0 20px; }
-.terminal-surface { min-width: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--log-background); }
-.terminal-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; border-bottom: 1px solid var(--border); padding: 8px 12px; background: var(--quiet); }
-.terminal-target { display: flex; align-items: center; min-width: 0; gap: 10px; font: 11px/1.5 var(--font-mono); color: var(--muted-foreground); }
-.terminal-target > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
-.terminal-toolbar-actions { display: flex; gap: 4px; }
+
+.terminal-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-glass);
+  background: var(--card);
+  box-shadow: var(--content-shadow);
+}
+.terminal-controls > label {
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 280px;
+  margin: 0;
+}
+
+:is(.terminal-controls, .terminal-toolbar-actions, .terminal-footer) > button { min-height: 44px; }
+
+.terminal-unavailable {
+  margin: 12px 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-content);
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.terminal-surface {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-content);
+  background: var(--log-background);
+  box-shadow: var(--content-shadow);
+}
+
+.terminal-toolbar,
+.terminal-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  background: var(--card);
+}
+
+.terminal-toolbar {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+}
+
+.terminal-target {
+  display: flex;
+  align-items: center;
+  flex: 1 1 180px;
+  gap: 8px;
+  min-width: 0;
+  font: 12px/1.5 var(--font-mono);
+  color: var(--muted-foreground);
+}
+.terminal-target > span {
+  min-width: 0;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.terminal-toolbar-actions { display: flex; flex: none; gap: 4px; }
+
 .terminal-canvas { min-width: 0; height: clamp(320px, 58dvh, 720px); padding: 12px 8px 8px 12px; }
 .terminal-canvas .xterm { height: 100%; }
 .terminal-canvas:focus-within { box-shadow: inset 0 0 0 1px var(--ring); }
-.terminal-footer { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; border-top: 1px solid var(--border); padding: 7px 12px; font-size: 11px; color: var(--muted-foreground); }
+
+.terminal-footer { border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 12px; }
 .terminal-footer > span { overflow-wrap: anywhere; }
 .terminal-footer > button { margin-left: auto; }
-.terminal-account-hint { color: var(--muted-foreground); margin: 12px 0 0; max-width: 76ch; font-size: 12px; line-height: 1.7; }
-.terminal-paste-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: 5px; padding: 12px; background: var(--quiet); font-size: 12px; }
+.terminal-account-hint { color: var(--muted-foreground); margin: 10px 0 0; max-width: 76ch; font-size: 12px; line-height: 1.65; }
+.terminal-paste-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-input); padding: 12px; background: var(--quiet); font-size: 12px; }
+
 @media (max-width: 640px) {
-  .terminal-controls { gap: 10px; }
   .terminal-controls > label { flex: 1 1 100%; max-width: none; }
   .terminal-controls > button { flex: 1; }
-  .terminal-toolbar { padding: 8px; }
-  .terminal-target { flex-wrap: wrap; gap: 4px 10px; }
-  .terminal-target > span { max-width: 180px; }
-  .terminal-toolbar-actions { width: 100%; justify-content: end; }
+  .terminal-target,
+  .terminal-toolbar-actions { flex: 1 1 100%; }
   .terminal-toolbar-actions > button { flex: 1; min-width: 0; height: auto; min-height: 44px; padding: 8px; white-space: normal; }
   .terminal-canvas { height: 52dvh; min-height: 280px; padding: 8px 4px 4px 8px; }
-  .terminal-footer { padding: 7px 8px; }
+}
+
+@media (forced-colors: active) {
+  :is(.terminal-controls, .terminal-surface) { border-color: CanvasText; box-shadow: none; }
 }

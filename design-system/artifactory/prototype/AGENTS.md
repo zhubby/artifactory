@@ -70,5 +70,6 @@ entry-project-delivery.js: 按项目隔离构建、原生文件与正式镜像�
 entry-project-delivery.css: 定义项目交付列表、文件换行和窄屏工具布局。
 admin.js: 组合按节点池筛选的设备目录、五标签侧面板、终端和节点池。
 assets/: 保存字体、许可与官方品牌符号。
+liquid-glass/: 提供 Glass HQ 项目工作台评审原型和独立 HTML 打包入口。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

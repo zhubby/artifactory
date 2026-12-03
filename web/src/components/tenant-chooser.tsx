@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖账户、租户 API、共享幂等键、表单与通知。
+ * [INPUT]: 依赖账户、租户 API、共享幂等键、表单、通知与玻璃材质。
  * [OUTPUT]: 提供紧凑的工作空间卡片、项目入口、创建与邀请入口。
  * [POS]: 账户入口展示真实工作空间；进入空间后直接显示项目。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -38,28 +38,17 @@ import type { Account, Tenant } from "@/lib/types";
 function DeliveryScene() {
   return (
     <div className="ph-scene" aria-hidden="true">
-      <span className="ph-scene-aura" />
-      <span className="ph-scene-orbit ph-orbit-back" />
-      <span className="ph-scene-orbit ph-orbit-front" />
-      <span className="ph-scene-floor" />
-      <div className="ph-scene-pane ph-pane-back ph-glass">
-        <GitBranch size={25} strokeWidth={1.5} />
-        <span className="ph-code-line" />
-        <span className="ph-code-line" />
-        <span className="ph-code-line" />
+      <div className="ph-scene-pane ph-pane-back" data-glass="">
+        <GitBranch size={28} strokeWidth={1.5} />
       </div>
-      <div className="ph-scene-pane ph-pane-front ph-glass">
+      <div className="ph-scene-pane ph-pane-front" data-glass="">
         <BrandMark />
-        <span className="ph-pane-caption">ARTIFACTORY</span>
       </div>
-      <span className="ph-scene-node ph-node-box ph-glass">
+      <span className="ph-scene-node ph-node-box" data-glass="">
         <Box size={25} strokeWidth={1.5} />
       </span>
-      <span className="ph-scene-node ph-node-layers ph-glass">
+      <span className="ph-scene-node ph-node-layers" data-glass="">
         <Layers3 size={25} strokeWidth={1.5} />
-      </span>
-      <span className="ph-scene-caption">
-        SOURCE<i />BUILD<i />DELIVER
       </span>
     </div>
   );
@@ -111,15 +100,12 @@ export function TenantChooser() {
           </span>
           Artifactory
         </Link>
-        <HeaderTools notification={<NotificationBell />} />
+        <HeaderTools glass notification={<NotificationBell />} />
       </header>
       <main className="hall-main">
         <section className="ph-hero" aria-labelledby="workspace-hall-title">
           <div className="ph-hero-copy">
-            <p className="ph-eyebrow">
-              <span aria-hidden="true" />
-              {t("workspace.welcome", { name: account.data.display_name })}
-            </p>
+            <p className="ph-eyebrow">{t("workspace.welcome", { name: account.data.display_name })}</p>
             <h1 id="workspace-hall-title">
               {t("prismSpace.heroLineOne")}<br />
               <span>{t("prismSpace.heroLineTwo")}</span>
@@ -129,7 +115,6 @@ export function TenantChooser() {
               <Plus aria-hidden="true" />
               {t("tenants.create")}
             </Button>
-            <p className="ph-hero-note">{t("prismSpace.hierarchy")}</p>
           </div>
           <DeliveryScene />
         </section>
@@ -144,7 +129,7 @@ export function TenantChooser() {
               <h2 id="tenant-list-title">{t("tenants.choose")}</h2>
               <span className="ph-directory-count">{tenants.data?.length ?? "—"}</span>
             </div>
-            <div className="ph-search ph-glass">
+            <div className="ph-search">
               <Search size={18} aria-hidden="true" />
               <input
                 ref={search}
@@ -240,8 +225,7 @@ export function TenantChooser() {
           )}
         </section>
         <footer className="ph-footer">
-          <span>{t("prismSpace.footer")}</span>
-          <span>ARTIFACTORY</span>
+          © Artifactory
         </footer>
       </main>
       <Modal

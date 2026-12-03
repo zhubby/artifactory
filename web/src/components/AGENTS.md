@@ -3,7 +3,7 @@
 
 account.tsx: 保持单实例账户菜单、设置草稿和焦点，退出后发出活动会话清理信号。
 ai-settings.tsx: 模型目录单行显示标题、标识和 API 类型，编辑弹窗提供连接、预算和兼容字段。
-auth-shell.tsx: 组合品牌玻璃雕塑、Standard 认证表单和顶栏账户插槽，避免账户浮层遮挡品牌说明。
+auth-shell.tsx: 登录、注册和邀请共用实体表单、顶栏账户插槽与玻璃插画。
 brand-mark.tsx: 渲染 Artifactory 品牌标记。
 build-detail.tsx: 展示构建元信息与详情标签，过程与时间线共用活动请求。
 build-process.tsx: 展示当前 Pod 的源码子步骤、只读阶段和结构化源码诊断。
@@ -47,7 +47,7 @@ node-pools-workspace.tsx: 按名称或 ID 搜索节点池，提供列表、卡�
 image-builders-workspace.tsx: 搜索当前集群的 ImageBuild，按 UID 查询资源和关联 Pod 详情。
 notifications.tsx: 顶部居中显示通知，避开手机顶栏与抽屉导航，桥接校验和弹窗焦点。
 preferences-controls.tsx: 为认证页与个人设置提供带行内图标的语言和主题下拉。
-liquid-glass.tsx: 共享 Glass HQ 场景只采样环境背景，为可见导航、工具栏和插画绘制玻璃。
+liquid-glass.tsx: 共享 Glass HQ 场景只采样环境背景，为进入视口的 data-glass 表面绘制玻璃。
 providers.tsx: 组合账户、语言、主题、玻璃、顶部进度和全局通知，动效适配系统偏好。
 release-detail.tsx: 从版本工作台打开三步构建向导，轮询保留草稿与发布候选。已发布镜像使用固定版本标签分发。
 release-form.tsx: 在弹窗创建版本和编辑多行说明。版本号创建后只读。
@@ -55,14 +55,14 @@ release-table.tsx: 以等高表格行展示版本和构建次数，在独立展�
 settings.tsx: 列出令牌和源码凭据。弹窗新增和删除 Git 凭据，审计记录可查看完整身份。
 signing-settings.tsx: 在弹窗导入签名凭据或添加版本，按项目身份保留默认签名方案草稿。
 space-switcher.tsx: 提供可搜索的工作空间与项目切换菜单。项目选项显示名称并标记当前项目。
-tenant-chooser.tsx: 会话确认后展示紧凑的工作空间目录，提供项目入口、幂等创建与邀请。
+tenant-chooser.tsx: 会话确认后展示工作空间目录、玻璃插画与顶栏工具。支持搜索、项目入口和幂等创建。
 top-progress.tsx: 根据并发前台计数延迟显示顶部细进度条，最后请求结束后淡出。
 tenant-members.tsx: 直接呈现完整成员列表和邀请历史，在弹窗添加成员或生成邀请链接。
 workspace-management.tsx: 按权限拆分项目资源和凭据，承载全宽编辑与右下操作栏。
 workspace-navigation.tsx: 渲染作用域侧栏与面包屑，依导航项生成权限首读骨架并提供失败重试。
 ui/: 提供统一基础控件。
 
-header-tools.tsx: 工作区、租户大厅与通知页按文档、通知铃铛、账户插槽排列顶栏工具。
+header-tools.tsx: 工作区、工作空间入口与通知页共用文档、通知和账户工具。入口工具可注册玻璃表面。
 image-builds.tsx: 只读展示镜像候选与增量平台日志，后台轮询和终态补读静默，正式分发从 Release 发起。
 image-catalog.tsx: 按项目展示正式镜像、所属版本与来源构建。拉取引用和复制按钮同行。
 image-credentials.tsx: 在弹窗中新增镜像凭据和 BuildKit Secret。列表展示公开身份与完整引用，支持首读重试。

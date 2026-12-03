@@ -1,70 +1,58 @@
 /**
- * [INPUT]: 依赖 Prism MASTER.md、根主题属性与系统偏好。
- * [OUTPUT]: 提供明暗主题、中性焦点、玻璃材质、语义颜色与动效变量。
+ * [INPUT]: 依赖 Liquid Glass 产品原型、根主题属性与系统偏好。
+ * [OUTPUT]: 提供明暗主题、中性焦点、环境背景、语义颜色与动效变量。
  * [POS]: 控制台与独立原型共用同一设计语义。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 :root {
   color-scheme: dark;
-  --background: #101319;
-  --foreground: #edf3ff;
-  --card: #1c212a;
-  --secondary: #262d38;
-  --accent: #303b50;
-  --border: #3b475a;
+  --background: #101925;
+  --foreground: #eaf0fa;
+  --card: #1a2331;
+  --secondary: #222e40;
+  --accent: #2d3b53;
+  --border: #37465a;
   --control-border: #8fa3c0;
-  --muted-foreground: #b0bfd4;
+  --muted-foreground: #a7b4c9;
   --subtle-foreground: #9cacc4;
-  --primary: #a4baff;
-  --primary-foreground: #112245;
-  --primary-soft: #21375e;
+  --primary: #b7cdff;
+  --primary-foreground: #142c58;
+  --primary-soft: #263c61;
   --ring: #b5b5b5;
-  --destructive: #ffafbc;
-  --danger-bg: #4b2330;
-  --success: #85e2bd;
-  --success-bg: #173c32;
-  --warning: #f6d18b;
-  --warning-bg: #47371f;
-  --info: #b5ceff;
-  --info-bg: #203956;
+  --destructive: #ffb4bf;
+  --danger-bg: #592835;
+  --success: #91e1bc;
+  --success-bg: #184231;
+  --warning: #f3ce86;
+  --warning-bg: #493a25;
+  --info: #b2ccff;
+  --info-bg: #284370;
   --chart-succeeded: #71d2b0;
   --chart-failed: #f59aaa;
   --chart-canceled: #92a2bd;
   --chart-ongoing: #ebc47e;
   --chart-turnaround: #a7bfff;
   --chart-grid: #a6bce226;
-  --sidebar: #1c212a;
-  --header: #101319;
-  --table-header: #202733;
+  --table-header: #222e40;
   --table-border: #bdcce024;
   --placeholder: #9cacc4;
-  --quiet: #202733;
+  --quiet: #222e40;
   --row-hover: #a4baff0a;
   --log-background: #0b1321;
   --log-foreground: #d6e6ff;
   --log-muted: #a2b5d0;
   --selection: #a4baff33;
-  --glass-top: rgba(61,79,112,.68);
-  --glass-bottom: rgba(22,35,58,.54);
-  --glass-inset: rgba(255,255,255,.48);
-  --glass-edge: rgba(185,207,244,.3);
-  --glass-reflection: rgba(198,218,255,.24);
-  --glass-contact: rgba(5,15,34,.48);
-  --glass-prism: rgba(146,183,255,.19);
   --scrim: rgba(0,0,0,.58);
-  --pearl-top: #222a36;
-  --pearl-bottom: #1c212a;
-  --ambient-blue: rgba(70,112,200,.23);
-  --ambient-apricot: rgba(147,102,75,.12);
-  --ambient-violet: rgba(126,99,181,.14);
+  --ambient-blue: #293e66;
+  --ambient-apricot: #393039;
   --shadow: 0 20px 52px -28px rgba(0,0,0,.65),0 6px 16px -10px rgba(0,0,0,.5);
   --shadow-high: 0 32px 90px -28px rgba(0,0,0,.75);
   --content-shadow: inset 0 1px 1px rgba(255,255,255,.06),0 18px 38px -27px rgba(0,0,0,.5);
-  --radius-glass: 30px;
-  --radius-content: 24px;
-  --radius-menu: 20px;
+  --radius-glass: 24px;
+  --radius-content: 19px;
+  --radius-menu: 16px;
   --radius-input: 12px;
-  --radius-control: 999px;
+  --radius-control: 12px;
   --motion-fast: 120ms;
   --motion-normal: 200ms;
   --motion-enter: 280ms;
@@ -74,58 +62,74 @@
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --background: #f3f5f8;
-  --foreground: #17243b;
-  --card: #ffffff;
-  --secondary: #edf0f5;
-  --accent: #e7edf8;
-  --border: #d7dfec;
+  --background: #edf2f9;
+  --foreground: #1c2639;
+  --card: #fcfdff;
+  --secondary: #f0f3f8;
+  --accent: #e9effc;
+  --border: #dbe3ee;
   --control-border: #7e8da6;
-  --muted-foreground: #53627a;
+  --muted-foreground: #576579;
   --subtle-foreground: #626f84;
-  --primary: #2459e0;
+  --primary: #2e57bf;
   --primary-foreground: #ffffff;
-  --primary-soft: #e8efff;
+  --primary-soft: #e9effc;
   --ring: #737373;
-  --destructive: #b5263e;
-  --danger-bg: #ffedf0;
-  --success: #146c50;
-  --success-bg: #e6f5ee;
-  --warning: #86520a;
-  --warning-bg: #fff3d9;
-  --info: #2459b8;
-  --info-bg: #e9f1ff;
+  --destructive: #a82a42;
+  --danger-bg: #fce8ed;
+  --success: #117457;
+  --success-bg: #e1f6eb;
+  --warning: #88560a;
+  --warning-bg: #f9f0db;
+  --info: #235ab8;
+  --info-bg: #e6efff;
   --chart-succeeded: #238e70;
   --chart-failed: #ce647c;
   --chart-canceled: #8090a8;
   --chart-ongoing: #b88a34;
   --chart-turnaround: #2459e0;
   --chart-grid: #5b729b24;
-  --sidebar: #f8faff;
-  --header: #f3f5f8;
-  --table-header: #f5f7fb;
+  --table-header: #f0f3f8;
   --table-border: #49586e1c;
   --placeholder: #626f84;
-  --quiet: #f5f7fb;
+  --quiet: #f0f3f8;
   --row-hover: #2459e006;
   --log-background: #111e34;
   --log-foreground: #d6e6ff;
   --log-muted: #a2b5d0;
   --selection: #2459e026;
-  --glass-top: rgba(255,255,255,.72);
-  --glass-bottom: rgba(230,241,255,.44);
-  --glass-inset: rgba(255,255,255,.95);
-  --glass-edge: rgba(255,255,255,.8);
-  --glass-reflection: rgba(255,255,255,.72);
-  --glass-contact: rgba(36,66,117,.24);
-  --glass-prism: rgba(132,174,255,.17);
   --scrim: rgba(19,32,54,.30);
-  --pearl-top: #ffffff;
-  --pearl-bottom: #edf3ff;
-  --ambient-blue: rgba(125,170,243,.25);
-  --ambient-apricot: rgba(242,191,160,.16);
-  --ambient-violet: rgba(168,146,229,.16);
+  --ambient-blue: #c1d5fc;
+  --ambient-apricot: #ede0cb;
   --shadow: 0 20px 52px -28px rgba(34,57,102,.30),0 6px 16px -10px rgba(34,57,102,.16);
   --shadow-high: 0 32px 90px -28px rgba(29,46,83,.38);
   --content-shadow: inset 0 1px 1px rgba(255,255,255,.95),0 18px 38px -27px rgba(41,70,126,.22);
+}
+
+:root[data-contrast=more] { --border: var(--control-border); }
+@media (prefers-contrast: more) {
+  :root, :root[data-theme=light] { --border: var(--control-border); }
+}
+@media (forced-colors: active) {
+  :root, :root[data-theme=light] {
+    --background: Canvas;
+    --foreground: CanvasText;
+    --card: Canvas;
+    --secondary: Canvas;
+    --accent: Canvas;
+    --border: CanvasText;
+    --control-border: CanvasText;
+    --muted-foreground: CanvasText;
+    --subtle-foreground: CanvasText;
+    --primary: LinkText;
+    --primary-foreground: HighlightText;
+    --primary-soft: Canvas;
+    --ring: Highlight;
+    --quiet: Canvas;
+    --table-header: Canvas;
+    --table-border: CanvasText;
+    --content-shadow: none;
+    --shadow: none;
+    --shadow-high: none;
+  }
 }

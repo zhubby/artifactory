@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Glass HQ DOM 场景、环境背景和浏览器辅助偏好。
- * [OUTPUT]: 为可见导航、工具组和插画注册共享玻璃渲染器。
+ * [OUTPUT]: 为进入视口的 data-glass 表面注册共享玻璃渲染器。
  * [POS]: 根布局的装饰层，场景只采样独立的环境背景。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,11 +9,7 @@
 import { useEffect, useRef } from "react";
 import type { GlassScene, GlassSurfaceHandle } from "@glass-sdk/liquid-glass";
 
-const surfaces = [
-  ".sidebar,.workspace-topbar,.notification-page-header",
-  ".prism-auth-glass,.ph-glass,.prism-hall .header-tools,.prism-project-tile,.prism-project-node",
-  ".prism-project-toolbar,.audit-toolbar,.node-detail-tabs,.terminal-controls",
-].join(",");
+const surfaces = "[data-glass]";
 
 type Registration = { layer: HTMLElement; surface: GlassSurfaceHandle };
 
@@ -158,7 +154,7 @@ export function LiquidGlass() {
       if (changed) schedule();
     });
     const theme = new MutationObserver(applyPreferences);
-    dom.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    dom.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-glass"] });
     theme.observe(root, { attributes: true, attributeFilter: ["data-theme", "data-transparency", "data-contrast"] });
     preferences.forEach(query => query.addEventListener("change", applyPreferences));
     schedule();

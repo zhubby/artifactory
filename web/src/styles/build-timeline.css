@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖时间线泳道、相对时间坐标和 Prism 主题令牌。
- * [OUTPUT]: 提供 Standard 表面、固定刻度与阶段列及事件定位反馈。
+ * [INPUT]: 依赖时间线泳道、相对时间坐标和主题令牌。
+ * [OUTPUT]: 提供实体表面、固定刻度、阶段列与事件选中反馈。
  * [POS]: 只约束构建详情的时间线标签。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,18 +16,17 @@
 .build-timeline-toolbar {
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 16px;
-  padding: 16px 20px;
+  gap: 8px 14px;
+  padding: 12px 15px;
 }
 
 .build-timeline-duration { gap: 12px; }
 .build-timeline-clock {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-control);
   background: var(--quiet);
   color: var(--muted-foreground);
 }
@@ -45,7 +44,7 @@
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--quiet);
 }
 .build-timeline-zoom {
@@ -57,7 +56,7 @@
 }
 .build-timeline-controls > :last-child { margin-inline-start: 4px; }
 .build-timeline-notice {
-  padding: 0 20px 12px;
+  padding: 0 15px 12px;
   color: var(--muted-foreground);
   font-size: 12px;
 }
@@ -177,8 +176,8 @@
   align-items: center;
   height: 24px;
   overflow: hidden;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--event-ink) 24%, var(--timeline-row));
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--event-ink) 21%, var(--timeline-row));
   color: var(--foreground);
   font-size: 11px;
   font-weight: 550;
@@ -222,7 +221,7 @@
 
 .build-timeline-detail {
   min-height: 104px;
-  padding: 16px 20px;
+  padding: 12px 15px;
   background: var(--card);
   color: var(--muted-foreground);
   font-size: 12px;

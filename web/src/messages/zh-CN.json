@@ -1913,13 +1913,11 @@
     "namePlaceholder": "例如：设计与工程团队"
   },
   "prismProjects": {
-    "description": "从一份源码，到下一个值得交付的版本。",
+    "description": "查看项目仓库和构建历史。",
     "projectCount": "个项目",
     "buildCount": "累计构建",
-    "summaryHint": "当前工作空间内的授权项目",
     "latestActivity": "最近构建活动",
     "continue": "继续进入项目",
-    "collectionHint": "源码、版本与交付记录，始终属于同一个项目。",
     "filter": "筛选项目状态",
     "all": "全部项目",
     "sort": "项目排序",
@@ -1927,8 +1925,7 @@
     "name": "名称 A–Z",
     "results": "找到 {count} 个项目",
     "clear": "清除筛选",
-    "enter": "进入 {name}",
-    "permission": "你只会看到当前工作空间内授权的项目。"
+    "enter": "进入 {name}"
   },
   "directory": {
     "view": "显示方式",

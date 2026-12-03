@@ -1,0 +1,311 @@
+/**
+ * [INPUT]: 依赖设备目录、节点池快照和控制台主题。
+ * [OUTPUT]: 提供固定行高、紧凑任务槽位和响应式卡片。
+ * [POS]: 为原生节点和节点池定义目录布局与设备身份。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+
+/* --- 目录共用实底、分隔线和身份图标 --- */
+.prism-devices-workspace,
+.prism-node-pools-workspace {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.node-grid,
+.node-pool-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.node-card,
+.node-pool-card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-content);
+  background: var(--card);
+  box-shadow: var(--content-shadow);
+}
+
+.node-identity {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 10px;
+}
+
+.node-icon,
+.node-pool-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-input);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+[data-node-platform=linux] .node-icon {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.node-card h2,
+.node-pool-card h2 {
+  font-size: 14px;
+  font-weight: 620;
+  line-height: 1.45;
+}
+
+.node-identity-line {
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node-grid.is-list,
+.node-pool-grid.is-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-content);
+  background: var(--card);
+  box-shadow: var(--content-shadow);
+}
+
+.is-list > :is(.node-card, .node-pool-card) {
+  display: grid;
+  align-items: center;
+  block-size: 68px;
+  gap: 14px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.is-list > :is(.node-card, .node-pool-card):first-child {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+
+.is-list > :is(.node-card, .node-pool-card):last-child {
+  border-bottom: 0;
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+
+@media (hover: hover) {
+  .is-list > :is(.node-card, .node-pool-card):hover {
+    background: var(--quiet);
+  }
+}
+
+/* --- 任务槽位与图标操作固定在目录右侧 --- */
+.node-card {
+  display: grid;
+  grid-template-areas:
+    "identity status"
+    "pool pool"
+    "capacity capacity"
+    "detail detail";
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr auto auto;
+  align-items: center;
+  gap: 14px;
+}
+
+.node-identity { grid-area: identity; }
+.node-status { display: grid; grid-area: status; place-items: center; }
+.node-pool { grid-area: pool; }
+.node-pool > svg { color: var(--muted-foreground); }
+.node-capacity { grid-area: capacity; min-width: 0; }
+.node-capacity > div:first-child { margin-bottom: 6px; }
+
+.node-capacity-track {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--secondary);
+}
+
+.node-capacity-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+
+.node-card > button {
+  grid-area: detail;
+  justify-content: space-between;
+  min-height: 40px;
+  padding-inline: 10px;
+  color: var(--primary);
+}
+
+.node-grid.is-list .node-card {
+  grid-template-areas: "identity pool capacity status detail";
+  grid-template-columns: minmax(0, 1.55fr) minmax(72px, .9fr) minmax(94px, 116px) 32px 40px;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.node-grid.is-list .node-card > button {
+  justify-content: center;
+  inline-size: 40px;
+  padding: 0;
+}
+
+.node-pagination {
+  min-width: 0;
+  flex-wrap: wrap;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.node-pagination > button { min-height: 44px; }
+
+/* --- 节点池计数与管理操作使用独立列 --- */
+.node-pool-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.node-pool-card > div:first-child > span:last-child:not(.node-pool-icon) {
+  border-radius: var(--radius-input);
+  background: var(--quiet);
+}
+
+.node-pool-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+
+.node-pool-metrics > div { min-width: 0; }
+
+.node-pool-metrics dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.node-pool-metrics dt svg { flex-shrink: 0; }
+
+.node-pool-metrics dd {
+  margin: 3px 0 0;
+  overflow: hidden;
+  font-size: 24px;
+  font-weight: 560;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node-pool-metrics > div[data-known=true] dd { color: var(--success); }
+
+.node-pool-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.node-pool-actions [data-slot=button] { min-height: 40px; }
+
+.node-pool-grid.is-list .node-pool-card {
+  grid-template-columns: minmax(0, 1fr) minmax(180px, .65fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.node-pool-grid.is-list .node-pool-metrics {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.node-pool-grid.is-list .node-pool-metrics dd { font-size: 19px; }
+
+.node-pool-grid.is-list .node-pool-actions {
+  flex-wrap: nowrap;
+  margin: 0;
+}
+
+@container (max-width: 600px) {
+  .node-grid,
+  .node-pool-grid { grid-template-columns: minmax(0, 1fr); }
+
+  .node-grid.is-list .node-card {
+    grid-template-areas:
+      "identity identity status"
+      "pool capacity detail";
+    grid-template-columns: minmax(0, 1fr) minmax(90px, 116px) 44px;
+    grid-template-rows: 40px 44px;
+    block-size: 112px;
+    gap: 6px 10px;
+    padding: 10px 12px;
+  }
+
+  .node-grid.is-list .node-card > button { inline-size: 44px; }
+
+  .node-pool-grid.is-list .node-pool-card {
+    grid-template-columns: minmax(0, 1fr) minmax(166px, .9fr);
+    grid-template-rows: 44px 44px;
+    block-size: 116px;
+    gap: 6px 10px;
+    padding: 10px 12px;
+  }
+
+  .node-pool-grid.is-list .node-pool-actions { grid-column: 1 / -1; }
+  .node-pool-actions [data-slot=button] { min-height: 44px; }
+}
+
+@container (max-width: 420px) {
+  .node-pool-grid.is-list .node-pool-card {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 42px 44px 44px;
+    block-size: 164px;
+  }
+}
+
+@container (max-width: 380px) {
+  .node-pool-actions > button {
+    width: 44px;
+    padding-inline: 0;
+    gap: 0;
+    font-size: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  :is(.node-grid.is-list, .node-pool-grid.is-list, .node-card, .node-pool-card) {
+    background: Canvas;
+    border-color: CanvasText;
+    box-shadow: none;
+  }
+
+  .node-capacity-track {
+    background: Canvas;
+    border: 1px solid CanvasText;
+  }
+
+  .node-capacity-fill {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .node-pool-metrics > div[data-known=true] dd { color: CanvasText; }
+}

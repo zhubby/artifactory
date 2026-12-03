@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖工作空间授权项目快照、项目接入向导和共享下拉。
  * [OUTPUT]: 提供项目双视图与单行标题和副标题。列表对齐身份、构建状态和操作。
- * [POS]: Console 的工作空间入口；只展示真实快照，不为装饰追加请求。
+ * [POS]: Console 的工作空间入口。最近活动来自授权项目快照。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, ArrowUpRight, FolderGit2, GitBranch, Plus, Settings2, ShieldCheck } from "lucide-react";
+import { ArrowRight, ArrowUpRight, FolderGit2, GitBranch, Plus, Settings2 } from "lucide-react";
 import { useUI } from "@/components/providers";
 import { ProjectForm } from "@/components/forms";
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,6 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
     <div className="prism-project-summary">
       <span><strong>{projects ? number(projects.length) : "—"}</strong>{t("prismProjects.projectCount")}</span>
       <span><strong>{projects ? number(projects.reduce((sum, project) => sum + project.build_count, 0)) : "—"}</strong>{t("prismProjects.buildCount")}</span>
-      <p>{t("prismProjects.summaryHint")}</p>
     </div>
     {recent && <section className="prism-project-feature panel" aria-label={t("prismProjects.latestActivity")}>
       <div className="prism-project-feature-copy"><p className="eyebrow">{t("prismProjects.latestActivity")}</p>
@@ -54,9 +53,8 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
         <div className="prism-feature-facts"><Status value={recent.last_build!.status} /><span>#{recent.last_build!.number}</span><time>{date(recent.last_build!.created_at)}</time></div>
         <Link className="prism-project-continue" href={projectPath(recent.slug)}>{t("prismProjects.continue")}<ArrowRight size={16} aria-hidden="true" /></Link>
       </div>
-      <div className="prism-project-object" aria-hidden="true"><span className="prism-project-orbit" /><span className="prism-project-tile"><FolderGit2 size={44} /></span><span className="prism-project-node"><GitBranch size={21} /></span><span className="prism-project-caption">SOURCE TO RELEASE</span></div>
     </section>}
-    <div className="workspace-section-heading prism-project-heading"><div><h2>{t("workspace.allProjects")}</h2><span>{projects ? number(projects.length) : "—"}</span></div><p>{t("prismProjects.collectionHint")}</p></div>
+    <div className="workspace-section-heading prism-project-heading"><h2>{t("workspace.allProjects")}</h2></div>
     <DirectoryToolbar query={query} onQueryChange={setQuery} searchLabel={t("workspace.searchProject")}
       view={view} onViewChange={setView}>
       <Select value={filter} onChange={event => setFilter(event.target.value)} aria-label={t("prismProjects.filter")}><option value="all">{t("prismProjects.all")}</option><option value="active">{t("lifecycle.active")}</option><option value="archived">{t("lifecycle.archived")}</option><option value="deleting">{t("lifecycle.deleting")}</option></Select>
@@ -77,7 +75,7 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
         <footer><span className="project-card-count"><span>{t("prismProjects.buildCount")}</span><strong>{number(project.build_count)}</strong></span>
           <div>{project.effective_role === "admin" && <Link href={projectPath(project.slug) + "/settings"} className="prism-project-settings" aria-label={t("projects.settingsNamed", { name: project.name })}><Settings2 size={18} aria-hidden="true" /></Link>}<Link href={projectPath(project.slug)} className="prism-project-enter" aria-label={t("prismProjects.enter", { name: project.name })}><ArrowRight size={19} aria-hidden="true" /></Link></div></footer>
       </article>)}</div>}
-    <div className="prism-project-foot"><span><ShieldCheck size={16} aria-hidden="true" />{t("prismProjects.permission")}</span><Link href="/tenants">{t("workspace.switchTenant")}<ArrowRight size={16} aria-hidden="true" /></Link></div>
+    <Link className="prism-project-switch" href="/tenants">{t("workspace.switchTenant")}<ArrowRight size={16} aria-hidden="true" /></Link>
     {creating && <ProjectForm onCancel={() => setCreating(false)} done={() => { setCreating(false); void reload(); }} />}
   </div>;
 }

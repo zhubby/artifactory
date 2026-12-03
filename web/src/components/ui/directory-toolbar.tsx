@@ -25,7 +25,7 @@ export function DirectoryToolbar({ query, onQueryChange, searchLabel, placeholde
   | { view?: never; onViewChange?: never }
 )) {
   const { t } = useUI();
-  return <div className="prism-project-toolbar">
+  return <div className="prism-project-toolbar" data-glass="">
     <label className="workspace-filter">
       <Search size={18} aria-hidden="true" />
       <input value={query} onChange={event => onQueryChange(event.target.value)}

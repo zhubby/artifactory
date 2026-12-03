@@ -212,7 +212,7 @@ function Workspace({
         onClose={() => setMobile(false)}
       />
       <div className={settingsPage ? "workspace workspace-settings" : "workspace"}>
-        <header className="topbar workspace-topbar">
+        <header className="workspace-topbar" data-glass="">
           <Button
             variant="ghost"
             size="icon"

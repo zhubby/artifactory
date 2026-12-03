@@ -1,49 +1,54 @@
 /**
- * [INPUT]: 依赖中性主题和过程组件的语义类名。
- * [OUTPUT]: 提供只读阶段、源码子步骤和窄屏耗时样式。
- * [POS]: 构建过程专属样式；轮询不触发布局动画。
+ * [INPUT]: 依赖主题令牌和构建过程的阶段类名。
+ * [OUTPUT]: 在实体内容面呈现阶段、源码子步骤和耗时。
+ * [POS]: 构建详情的过程标签。阶段布局独立于轮询。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-.build-process { min-width: 0; }
-.build-process-summary { display: flex; align-items: flex-start; gap: 16px; padding: 12px 0 26px; }
+.build-process { min-width: 0; container: build-process / inline-size; }
+.build-process-summary,
+.build-process-stages,
+.build-process-preparation { border: 1px solid var(--border); border-radius: var(--radius-content); background: var(--card); }
+.build-process-summary { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; padding: 16px; }
 .build-process-summary-icon { display: grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; }
 .build-process-summary-copy { flex: 1; min-width: 0; }
 .build-process-eyebrow { margin-bottom: 5px; color: var(--muted-foreground); font-size: 11px; }
-.build-process-summary h2 { margin: 0 0 8px; font-size: 20px; font-weight: 600; letter-spacing: -.4px; line-height: 1.5; overflow-wrap: anywhere; }
-.build-process-summary > div > p:not(.build-process-eyebrow) { max-width: 720px; margin-top: 7px; color: var(--muted-foreground); font-size: 12px; line-height: 1.9; overflow-wrap: anywhere; }
+.build-process-summary h2 { margin: 0 0 6px; font-size: 21px; font-weight: 650; letter-spacing: -.025em; line-height: 1.35; overflow-wrap: anywhere; }
+.build-process-summary > div > p:not(.build-process-eyebrow) { max-width: 720px; margin-top: 6px; color: var(--muted-foreground); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
 .build-process-downstream { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; color: var(--muted-foreground); font-size: 12px; }
 .build-process-downstream > span { display: inline-flex; align-items: center; gap: 7px; }
 .build-process-duration { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; margin-top: 5px; color: var(--muted-foreground); font: 11px/1.7 var(--font-mono); }
-.build-process-stages { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); min-width: 0; margin-bottom: 20px; padding-block: 4px; border-block: 1px solid var(--border); list-style: none; }
-.build-process-stage { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 82px; padding: 12px; }
-.build-process-stage:first-child { padding-left: 4px; }
-.build-process-stage strong { flex: 1; min-width: 0; font-size: 12px; font-weight: 500; line-height: 1.7; overflow-wrap: anywhere; }
+.build-process-stages { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; min-width: 0; margin-bottom: 16px; padding: 6px; list-style: none; }
+.build-process-stage { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 58px; padding: 8px; }
+.build-process-stage strong { flex: 1; min-width: 0; font-size: 13px; font-weight: 550; line-height: 1.6; overflow-wrap: anywhere; }
 .build-process-stage > svg { flex-shrink: 0; color: var(--placeholder); }
 .build-process-stage:last-child > svg { visibility: hidden; }
 .stage-not_started strong { color: var(--muted-foreground); }
 .build-process-history-note { margin: 12px 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.8; }
-.build-process-preparation { min-width: 0; margin-bottom: 24px; padding: 18px; border: 1px solid var(--border); border-radius: 6px; }
+.build-process-preparation { min-width: 0; margin-bottom: 16px; padding: 16px; }
 .build-process-preparation header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
-.build-process-preparation h3 { font-size: 13px; font-weight: 600; }
-.build-process-preparation p,.build-process-preparation header > span { margin-top: 7px; color: var(--muted-foreground); font-size: 11px; line-height: 1.8; overflow-wrap: anywhere; }
-.build-process-preparation code { color: var(--foreground); font-size: 10px; overflow-wrap: anywhere; }
+.build-process-preparation h3 { font-size: 15px; font-weight: 650; }
+.build-process-preparation p,.build-process-preparation header > span { margin-top: 6px; color: var(--muted-foreground); font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
+.build-process-preparation code { color: var(--foreground); font-size: 12px; overflow-wrap: anywhere; }
 .build-process-preparation ol { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 24px; padding: 16px 0 8px; list-style: none; }
-.build-process-preparation li { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 11px; }
+.build-process-preparation li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
 .build-process-preparation li > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .build-process-pinned { display: flex; flex-wrap: wrap; gap: 3px 10px; }
 .build-process-pinned small { flex-basis: 100%; }
 .build-process-detail-links { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 4px 0 28px; }
 .build-process-detail-links > button { gap: 8px; padding-inline: 0; color: var(--muted-foreground); }
-@media (max-width:1199px) { .build-process-stage { gap: 7px; padding-inline: 7px; } .build-process-stage > svg { display: none; } }
+@container build-process (width < 700px) {
+  .build-process-stages { grid-template-columns: minmax(0, 1fr); }
+  .build-process-stage { min-height: 46px; }
+  .build-process-stage:not(:last-child) { border-bottom: 1px solid var(--border); }
+  .build-process-stage > svg { display: none; }
+}
 @media (max-width:767px) {
   .build-process-preparation { padding: 14px; }
   .build-process-preparation ol { grid-template-columns: minmax(0,1fr); gap: 12px; }
-  .build-process-summary { flex-wrap: wrap; gap: 12px; padding-bottom: 20px; }
+  .build-process-summary { flex-wrap: wrap; padding: 14px; }
   .build-process-summary-icon { width: 34px; height: 34px; }
   .build-process-summary h2 { font-size: 18px; }
   .build-process-duration { width: calc(100% - 46px); margin-left: 46px; }
-  .build-process-stages { grid-template-columns: minmax(0,1fr); padding-block: 8px; }
-  .build-process-stage,.build-process-stage:first-child { min-height: 50px; padding: 8px 6px; gap: 12px; }
   .build-process-detail-links { gap: 8px 20px; margin-bottom: 20px; }
   .build-process-detail-links > button { min-height: 44px; }
 }

@@ -1,64 +1,69 @@
 /**
- * [INPUT]: 依赖主题变量、三步构建弹窗和目标卡片类名。
+ * [INPUT]: 依赖主题令牌、三步弹窗和目标选择控件。
  * [OUTPUT]: 提供固定导航、仓库读取反馈、平台选项和确认摘要。
  * [POS]: 构建和项目接入向导的响应式布局，正文在弹窗内滚动。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-.guide-navigation { padding: 0 24px; }
-.wizard-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 0 0 16px; border-bottom: 1px solid var(--border); list-style: none; }
-.wizard-steps li { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 12px; }
-.wizard-steps li[aria-current="step"] { color: var(--foreground); font-weight: 500; }
-.wizard-step-dot { display: grid; place-items: center; flex-shrink: 0; width: 22px; height: 22px; border: 1px solid var(--border); border-radius: 50%; font-size: 10px; }
-[aria-current="step"] > .wizard-step-dot { color: var(--primary-foreground); background: var(--primary); border-color: var(--primary); }
-.wizard-question { font-size: 18px; font-weight: 550; letter-spacing: -.3px; outline: 0; }
+.guide-navigation { padding: 0 20px; }
+.wizard-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 8px; border-radius: var(--radius-control); background: var(--quiet); list-style: none; }
+.wizard-steps li { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted-foreground); font-size: 12px; }
+.wizard-steps li[aria-current="step"] { color: var(--primary); font-weight: 650; }
+.wizard-step-dot { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--card); font-size: 11px; }
+[aria-current="step"] > .wizard-step-dot { color: var(--primary-foreground); background: var(--primary); }
+.wizard-question { font-size: 21px; font-weight: 650; letter-spacing: -.025em; }
 .wizard-question:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .guide-refs-loading {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  align-items: center;
+  gap: 8px;
   margin-top: 12px;
-  padding: 12px;
-  border: 1px solid var(--border);
+  padding: 10px;
   border-radius: var(--radius-control);
-  background: var(--quiet);
-  font-size: 13px;
+  color: var(--primary);
+  background: var(--primary-soft);
+  font-size: 12px;
 }
-:root[data-motion="off"] .guide-refs-loading .status-spin { animation: none; }
 .guide-options, .guide-platforms { display: grid; gap: 8px; min-width: 0; padding: 0; border: 0; }
 .guide-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .guide-platforms { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .guide-platform-icon { width: 18px; height: 18px; flex: none; }
-.wizard-choice { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 48px; padding: 12px; border: 1px solid var(--border); border-radius: 5px; font-size: 13px; line-height: 1.6; cursor: pointer; overflow-wrap: anywhere; }
+.wizard-choice { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); font-size: 13px; line-height: 1.5; cursor: pointer; overflow-wrap: anywhere; }
 .wizard-choice input { flex-shrink: 0; }
 .wizard-choice:hover { background: var(--quiet); }
 .wizard-choice[data-disabled="true"] { opacity: .45; cursor: not-allowed; }
-.wizard-choice[data-disabled="true"]:hover { background: transparent; }
-.wizard-choice[data-selected="true"] { border-color: var(--foreground); background: var(--quiet); }
+.wizard-choice[data-disabled="true"]:hover { background: var(--card); }
+.wizard-choice[data-selected="true"] { background: var(--primary-soft); color: var(--primary); }
 .wizard-choice:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
 .wizard-choice-detail { display: block; margin-top: 4px; font-size: 11px; color: var(--muted-foreground); line-height: 1.6; }
-.guide-target { display: grid; gap: 20px; min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: 6px; }
-.guide-target-platforms { display: grid; gap: 16px; min-width: 0; padding-top: 16px; border-top: 1px solid var(--border); }
+.guide-target { display: grid; gap: 14px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); }
+.guide-target-platforms { display: grid; gap: 10px; min-width: 0; padding-top: 12px; border-top: 1px solid var(--border); }
 .guide-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .guide-actions button { min-height: 44px; }
-.wizard-review > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.wizard-review > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--border); }
 .wizard-review dt { font-size: 12px; color: var(--muted-foreground); }
 .wizard-review dd { display: grid; grid-template-columns: minmax(0, 1fr) 36px; gap: 12px; min-width: 0; font-size: 13px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 .project-connection-review dd { display: block; }
 .wizard-advanced { padding: 14px 0; border-block: 1px solid var(--border); }
 .wizard-advanced > summary { cursor: pointer; font-size: 12px; font-weight: 500; }
 @media (max-width: 639px) {
-  .guide-navigation { padding-inline: 20px; }
+  .guide-navigation { padding-inline: 14px; }
   .wizard-steps { gap: 6px; }
   .wizard-steps li { gap: 5px; font-size: 11px; }
   .guide-options { grid-template-columns: minmax(0, 1fr); }
   .guide-platforms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .guide-target .guide-native-platform { gap: 6px; padding-inline: 8px; }
   .guide-native-platform .guide-platform-icon { width: 16px; height: 16px; }
-  .guide-target { gap: 16px; padding: 14px; }
+  .guide-target { gap: 12px; padding: 10px; }
   .wizard-review > div { grid-template-columns: minmax(0, 1fr); gap: 6px 12px; }
   .wizard-review dd { grid-template-columns: minmax(0, 1fr) 44px; }
   .wizard-review button { min-width: 44px; min-height: 44px; }
   .guide-actions { gap: 6px; }
   .guide-actions > span { font-size: 10px; }
   .guide-actions button { padding-inline: 10px; }
+}
+@media (max-width: 380px) {
+  .wizard-steps li { align-items: flex-start; flex-direction: column; }
+}
+@media (forced-colors: active) {
+  [aria-current="step"] > .wizard-step-dot, .wizard-choice[data-selected="true"] { border: 1px solid Highlight; }
 }

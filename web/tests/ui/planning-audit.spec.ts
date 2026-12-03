@@ -42,7 +42,7 @@ async function openAudit(page: Page, locale = "zh-CN", theme = "light", live = f
   return page.locator(".planning-audit");
 }
 
-test("audit follows Plan as a unique lazy tab even without a build goal or conversation", async ({ page }) => {
+test("audit is a unique lazy tab even without a build goal or conversation", async ({ page }) => {
   await fixtureAPI(page);
   await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: { ...build, status: "failed", goal: null, jobs: [] } }));
   let reads = 0;
@@ -52,13 +52,13 @@ test("audit follows Plan as a unique lazy tab even without a build goal or conve
   });
   await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   const tabs = page.getByRole("tablist", { name: "构建详情", exact: true });
-  await expect(tabs.getByRole("tab")).toHaveText(["过程", "执行", "计划", "AI 审计", "制品"]);
-  for (const name of ["过程", "执行", "计划", "制品"]) {
+  await expect(tabs.getByRole("tab")).toHaveText(["过程", "时间线", "执行", "计划", "目标", "AI 审计", "制品"]);
+  for (const name of ["过程", "时间线", "执行", "计划", "目标", "制品"]) {
     await tabs.getByRole("tab", { name, exact: true }).click();
     await expect(page.locator(".planning-audit")).toBeHidden();
     expect(reads).toBe(0);
   }
-  await tabs.getByRole("tab", { name: "计划", exact: true }).click();
+  await tabs.getByRole("tab", { name: "目标", exact: true }).click();
   await page.keyboard.press("ArrowRight");
   await expect(tabs.getByRole("tab", { name: "AI 审计", exact: true })).toBeFocused();
   await expect(page.locator(".planning-audit")).toHaveCount(1);
