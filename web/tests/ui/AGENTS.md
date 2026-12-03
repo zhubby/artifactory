@@ -44,8 +44,8 @@ node-pools.spec.ts: 验证节点池双视图、名称与 ID 搜索、管理写�
 node-installation.spec.ts: 验证固定 Emissary 目标安装、过期、秘密清理及系统地址权限和布局。
 node-installation-commands.spec.ts: 隔离执行 Shell 与 PowerShell，验证传参、摘要、进程策略与 CA 保留。
 peripheral-visual.spec.ts: 验证认证顶栏账户不遮挡说明、邀请页、项目目录空态和错误页的视觉边界。
-prism-system.spec.ts: 验证项目双视图、目录对齐、小屏阅读、材质降级和反光收敛。
-prism-optics.spec.ts: 采样顶栏直属高光、跨路由弹簧、稳定按压范围和辅助偏好中断。
+prism-system.spec.ts: 验证项目双视图、目录对齐、小屏布局和玻璃对主题与辅助偏好的响应。
+prism-optics.spec.ts: 验证 Glass HQ Worker 画面、实底降级与浮层交互。使用 ARTIFACTORY_UI_CHANNEL=chromium 启用硬件玻璃用例。
 preferences.spec.ts: 验证语言与主题持久化、登录草稿、笔记本控件对齐。
 readable-routes.spec.ts: 验证项目目录、概览构建深链接、slug 导航和作用域切换。
 registration.spec.ts: 验证注册交互。

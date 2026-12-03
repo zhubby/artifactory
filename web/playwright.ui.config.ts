@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 Playwright 设备配置和可选浏览器通道。
+ * [OUTPUT]: 提供桌面、平板和手机的控制台验收配置。
+ * [POS]: 普通回归使用默认浏览器，光学用例可指定硬件加速通道。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 import { defineConfig, devices } from "@playwright/test";
 
 const port = process.env.ARTIFACTORY_UI_PORT || "3100";
@@ -23,6 +29,7 @@ export default defineConfig({
   outputDir: process.env.ARTIFACTORY_UI_OUTPUT || "test-results/ui",
   use: {
     baseURL: process.env.ARTIFACTORY_UI_URL || localURL,
+    channel: process.env.ARTIFACTORY_UI_CHANNEL,
     // Keep functional/visual assertions deterministic on software-rendered CI.
     // motion.spec.ts explicitly enables and verifies real animation frames.
     reducedMotion: "reduce",

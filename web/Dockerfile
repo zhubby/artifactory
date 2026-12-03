@@ -1,3 +1,7 @@
+# [INPUT]: 依赖锁定的 Web 依赖和文档源码。
+# [OUTPUT]: 生成含第三方许可的控制台运行镜像。
+# [POS]: Web 独立构建和运行镜像入口。
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
 FROM rust:1.95-bookworm AS docs-tools
 RUN cargo install --locked --version 0.4.40 mdbook && \
     cargo install --locked --version 0.14.0 mdbook-mermaid
@@ -20,6 +24,7 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 COPY --from=builder --chown=node:node /app/web/.next/standalone ./
 COPY --from=builder --chown=node:node /app/web/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/web/public ./public
+COPY --from=builder --chown=node:node /app/web/THIRD_PARTY_NOTICES.md ./
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

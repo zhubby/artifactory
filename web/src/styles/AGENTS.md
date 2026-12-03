@@ -18,11 +18,12 @@ progress.css: 顶部固定细线的缓进和完成淡出，不占布局并适配
 tokens.css: 定义明暗主题、中性焦点、玻璃材质、语义颜色与动效变量。
 prism-auth.css: 认证表单、玻璃控件与品牌雕塑，短笔记本视口收紧垂直间距。
 prism-tenants.css: 定义工作空间珠光目录、紧凑卡片、顶栏浮层与交付雕塑。
-prism-material.css: 定义 Standard 与 Regular 层、账户与切换菜单实底、草稿确认和辅助偏好降级。
-prism-motion.css: 指针折光、弹簧胶囊、卡片浮起轻摇和浮层开合，减少动态时保留静态选择。
-prism-cards.css: 目录和已选卡片的半透明外壳、弧光、色散薄边与实体降级。
-prism-inputs.css: 输入与搜索的玻璃焦点、单层组合外壳和实体焦点降级。
-prism-selection.css: 分段与菜单的玻璃选择、勾选回弹和辅助偏好实体降级。
+prism-material.css: 定义 Standard 内容、共享控件和浮层圆角。
+liquid-glass.css: 定义 Glass HQ 采样背景、装饰画布边界和实体底色。
+prism-motion.css: 卡片浮起轻摇和浮层开合，减少动态时保留静态选择。
+prism-cards.css: 定义目录卡片的圆角和实体底色。
+prism-inputs.css: 定义输入与组合搜索的中性内侧焦点。
+prism-selection.css: 定义菜单选择、勾选反馈和辅助偏好。
 prism-devices.css: 原生节点与节点池双视图、紧凑列表槽位和终端外围材质。
 prism-delivery.css: 定义交付表格列宽、版本说明独立展开行及构建流程的 Standard 层级。
 prism-notifications.css: 定义通知外观、消息列表、账户订阅和 Webhook 事件多选布局。

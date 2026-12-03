@@ -69,8 +69,6 @@
   padding: 5px;
   border: 1px solid var(--ph-glass-border);
   border-radius: 999px;
-  background: linear-gradient(155deg, var(--ph-glass-top), var(--ph-glass-bottom));
-  -webkit-backdrop-filter: blur(10px) saturate(210%); backdrop-filter: blur(10px) saturate(210%);
   box-shadow: inset 0 1px 1px var(--ph-glass-inset), 0 12px 30px -22px #2447735c;
 }
 .prism-hall .header-docs { padding-inline: 13px; border-radius: 999px; }
@@ -165,45 +163,15 @@
   line-height: 1.8;
 }
 
-/* --- 功能层玻璃：色散薄边、顶弧镜光、折射内光 --- */
+/* --- 玻璃装饰层的外壳 --- */
 .prism-hall .ph-glass {
   position: relative;
   isolation: isolate;
   overflow: hidden;
   border: 1px solid var(--ph-glass-border);
   border-radius: 30px;
-  background: linear-gradient(148deg, var(--ph-glass-top), var(--ph-glass-bottom));
-  -webkit-backdrop-filter: blur(10px) saturate(210%); backdrop-filter: blur(10px) saturate(210%);
   box-shadow: inset 0 1px 1px var(--ph-glass-inset), inset 0 -1px 1px #8aade71a, var(--ph-glass-shadow);
 }
-.prism-hall .ph-glass::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  padding: 1px;
-  border-radius: inherit;
-  background: conic-gradient(from 210deg at 50% 50%, #cba5ff70, #b5ecff90 19%, #ffffffd9 29%, #ffd4ac80 48%, #cba5ff60 65%, #9edaff80 83%, #cba5ff70);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  pointer-events: none;
-}
-.prism-hall .ph-glass::after {
-  content: "";
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  right: 9%;
-  left: 9%;
-  height: 22%;
-  border-top: 1px solid var(--ph-glass-inset);
-  border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 0, #ffffff38, transparent 72%);
-  pointer-events: none;
-}
-
 /* --- 交付雕塑只用装饰几何，不伪造业务指标 --- */
 .prism-hall .ph-scene {
   position: relative;
@@ -526,9 +494,6 @@
 
 /* --- 视觉偏好独立关闭运动、透明度和色散 --- */
 :root[data-motion="off"] .prism-hall :is(.ph-hero-copy, .ph-scene) { animation: none; }
-@supports not (backdrop-filter: blur(10px)) {
-  .prism-hall :is(.ph-glass, .header-tools) { background: var(--ph-content-top); }
-}
 @media (prefers-reduced-motion: reduce) {
   .prism-hall *, .prism-hall *::before, .prism-hall *::after { animation: none !important; transition: none !important; }
   .prism-hall .ph-enter-space:hover > svg, .prism-hall .ph-create-button:is(:hover, :active), .prism-hall .ph-enter-space:active { transform: none; }
@@ -538,12 +503,9 @@
   -webkit-backdrop-filter: none; backdrop-filter: none;
   box-shadow: none;
 }
-:is([data-transparency="reduce"], [data-contrast="more"]) .prism-hall .ph-glass::before,
-:is([data-transparency="reduce"], [data-contrast="more"]) .prism-hall .ph-glass::after { display: none; }
 [data-contrast="more"] .prism-hall :is(.ph-glass, .header-tools, .ph-workspace-card, .ph-enter-space, .ph-directory-count) { border-color: var(--foreground); }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .prism-hall :is(.ph-glass, .header-tools) { background: var(--ph-content-top); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
-  .prism-hall .ph-glass::before, .prism-hall .ph-glass::after { display: none; }
 }
 @media (prefers-contrast: more) {
   .prism-hall :is(.ph-glass, .header-tools, .ph-workspace-card, .ph-enter-space, .ph-directory-count) { border-color: var(--foreground); }
@@ -552,7 +514,6 @@
   .tenant-hall.prism-hall { color: CanvasText; background: Canvas; }
   .prism-hall .ph-scene { display: none; }
   .prism-hall :is(.ph-glass, .header-tools, .ph-workspace-card, .ph-empty, .ph-space-avatar, .ph-directory-count) { border-color: CanvasText; color: CanvasText; background: Canvas; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .prism-hall .ph-glass::before, .prism-hall .ph-glass::after { display: none; }
   .prism-hall :is(.ph-create-button, .ph-enter-space) { color: ButtonText; background: ButtonFace; border: 1px solid ButtonText; box-shadow: none; }
   .prism-hall .ph-hero h1 > span, .prism-hall .ph-search, .prism-hall .ph-search input { color: CanvasText; }
   .prism-hall :is(.ph-clear, .ph-create-button, .ph-enter-space, .ph-search):focus-visible, .prism-hall .ph-search:focus-within { outline-color: Highlight; }

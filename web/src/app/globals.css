@@ -36,6 +36,7 @@
 @import "../styles/prism-inputs.css";
 @import "../styles/prism-selection.css";
 @import "../styles/command-palette.css";
+@import "../styles/liquid-glass.css";
 
 @theme inline {
   --color-background: var(--background);

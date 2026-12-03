@@ -4,12 +4,12 @@
  * [POS]: 保留原账户聚合、修订和读取行为，只统一 Prism 外观。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-.notification { border-radius: 20px; padding: 16px 12px 16px 18px; background: linear-gradient(145deg,color-mix(in srgb,var(--card) 94%,transparent),color-mix(in srgb,var(--card) 90%,transparent)); -webkit-backdrop-filter: blur(10px) saturate(210%); backdrop-filter: blur(10px) saturate(210%); box-shadow: inset 0 1px 1px var(--glass-inset),var(--shadow); }
+.notification { border-radius: 20px; padding: 16px 12px 16px 18px; background: linear-gradient(145deg,color-mix(in srgb,var(--card) 94%,transparent),color-mix(in srgb,var(--card) 90%,transparent)); box-shadow: inset 0 1px 1px var(--glass-inset),var(--shadow); }
 .notification-close { border-radius: 50%; }
 .notification-content { font-size: 14px; }
 .inbox-bell { border-radius: 50%; width: 36px; height: 36px; }
 .inbox-overlay { background: var(--scrim); backdrop-filter: blur(3px); }
-.inbox-drawer { width: 480px; border-radius: 30px 0 0 30px; background: linear-gradient(145deg,color-mix(in srgb,var(--card) 96%,transparent),color-mix(in srgb,var(--card) 92%,transparent)); -webkit-backdrop-filter: blur(10px) saturate(210%); backdrop-filter: blur(10px) saturate(210%); box-shadow:inset 0 1px 1px var(--glass-inset),var(--shadow-high); animation-duration:var(--motion-enter); animation-timing-function:var(--ease); }
+.inbox-drawer { width: 480px; border-radius: 30px 0 0 30px; background: linear-gradient(145deg,color-mix(in srgb,var(--card) 96%,transparent),color-mix(in srgb,var(--card) 92%,transparent)); box-shadow:inset 0 1px 1px var(--glass-inset),var(--shadow-high); animation-duration:var(--motion-enter); animation-timing-function:var(--ease); }
 .inbox-heading { padding: 28px 24px 20px; }
 .inbox-heading h2 { font-size: 22px; }
 .inbox-tabs { gap: 6px; padding-inline: 24px; }
@@ -22,7 +22,7 @@
 .inbox-item small { font-size: 11px; }
 .is-unread .inbox-dot { background: var(--primary); }
 .inbox-footer a { min-height: 40px; font-size:14px; color:var(--primary); }
-.notification-page-header { min-height:80px; border-radius:0 0 24px 24px; background:linear-gradient(145deg,var(--glass-top),var(--glass-bottom)); -webkit-backdrop-filter: blur(10px) saturate(210%); backdrop-filter: blur(10px) saturate(210%); box-shadow:inset 0 1px 1px var(--glass-inset),var(--shadow); }
+.notification-page-header { min-height:80px; border-radius:0 0 24px 24px; background:linear-gradient(145deg,var(--glass-top),var(--glass-bottom)); box-shadow:inset 0 1px 1px var(--glass-inset),var(--shadow); }
 .notification-page-title h1 { font-size:32px; letter-spacing:-.025em; }
 .notification-page .inbox-list { border:1px solid var(--border); border-radius:24px; overflow:clip; background:var(--card); box-shadow:var(--content-shadow); }
 .notification-page .inbox-item { padding-left:24px; }

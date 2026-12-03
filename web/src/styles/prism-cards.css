@@ -1,60 +1,18 @@
 /**
- * [INPUT]: 依赖卡片材质变量、目录身份和真实选择状态。
- * [OUTPUT]: 提供半透明卡片外壳、弧光、色散细边与实体降级。
+ * [INPUT]: 依赖目录卡片类名和主题变量。
+ * [OUTPUT]: 提供目录卡片圆角、实体底和强制颜色样式。
  * [POS]: 动效之后的卡片材质层；正文、图表和日志不折射。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-/* --- 目录与已选选项共用外壳，不向内部控件叠加模糊 --- */
-:is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.build-detail .target-button,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label) {
-  --prism-card-surface: radial-gradient(ellipse at 4% 0%,var(--card-glass-light),transparent 54%),radial-gradient(ellipse at 100% 100%,var(--card-glass-blue),transparent 65%),radial-gradient(ellipse at 0% 100%,var(--card-glass-violet),transparent 58%),linear-gradient(145deg,var(--card-glass-top),var(--card-glass-bottom));
-  --prism-card-selected-surface: linear-gradient(color-mix(in srgb,var(--primary-soft) 22%,transparent),color-mix(in srgb,var(--primary-soft) 22%,transparent)),var(--prism-card-surface);
-  --prism-card-selected-shadow: var(--card-glass-shadow),0 10px 24px -19px var(--primary);
-  --prism-card-hover-shadow: var(--card-glass-shadow),0 22px 40px -27px var(--glass-contact);
-  --prism-card-edge: var(--card-glass-edge);
-}
 :is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card) {
   border-radius: var(--radius-glass);
-  background: var(--prism-card-surface);
-  box-shadow: var(--card-glass-shadow);
+  background: var(--card);
+  box-shadow: var(--content-shadow);
 }
-:is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card):hover { background: var(--prism-card-surface); }
-:is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card,.wizard-choice[data-selected=true]:not([data-disabled=true]),.audit-rounds > button[aria-pressed=true],.audit-action[aria-pressed=true],.build-plan-nav-item[aria-pressed=true],.build-detail .target-button.selected,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label:has(input:checked):not(:has(input:disabled))):not(:disabled,[aria-disabled=true]) {
-  position: relative;
-  isolation: isolate;
-  border-color: var(--prism-card-edge);
-  -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
-  backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
-}
-/* --- 薄边折光是恒定材质，不表示选中状态 --- */
-:is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card,.wizard-choice[data-selected=true]:not([data-disabled=true]),.audit-rounds > button[aria-pressed=true],.audit-action[aria-pressed=true],.build-plan-nav-item[aria-pressed=true],.build-detail .target-button.selected,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label:has(input:checked):not(:has(input:disabled))):not(:disabled,[aria-disabled=true])::before {
-  content: ''; position: absolute; inset: -1px; padding: 1px; border-radius: inherit; pointer-events: none; z-index: -1;
-  background: conic-gradient(from 205deg,#a7d9ed66,#c7b8ed57 18%,#ffffffd9 37%,#f3d6b866 54%,#c5c9fb57 72%,#9acbec66 90%,#a7d9ed66);
-  mask: linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0); mask-composite: exclude; -webkit-mask-composite: xor;
-}
-:is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card,.wizard-choice[data-selected=true]:not([data-disabled=true]),.audit-rounds > button[aria-pressed=true],.audit-action[aria-pressed=true],.build-plan-nav-item[aria-pressed=true],.build-detail .target-button.selected,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label:has(input:checked):not(:has(input:disabled))):not(:disabled,[aria-disabled=true])::after {
-  content: ''; position: absolute; top: 0; left: 10%; right: 10%; height: 18px; border-top: 1.5px solid var(--card-glass-inset); border-radius: 50% 50% 0 0; pointer-events: none; z-index: -1;
-  background: radial-gradient(ellipse at 50% 0%,var(--card-glass-light),transparent 72%);
-}
-/* --- 降低透明度与增强对比分别恢复实体阅读面 --- */
-:root:is([data-transparency=reduce],[data-contrast=more]) {
-  --card-glass-top: var(--card); --card-glass-bottom: var(--card); --card-glass-light: transparent; --card-glass-blue: transparent; --card-glass-violet: transparent; --card-glass-edge: var(--border); --card-glass-shadow: var(--content-shadow);
-}
-:root:is([data-transparency=reduce],[data-contrast=more]) :is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.build-detail .target-button,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label) {
-  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
-}
-:root:is([data-transparency=reduce],[data-contrast=more]) :is(.prism-project-card,.ph-workspace-card,.node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.target-button,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label)::before,
-:root:is([data-transparency=reduce],[data-contrast=more]) :is(.prism-project-card,.ph-workspace-card,.node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.target-button,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label)::after { display: none !important; }
-@media (prefers-reduced-transparency:reduce),(prefers-contrast:more) {
-  :root:root { --card-glass-top: var(--card); --card-glass-bottom: var(--card); --card-glass-light: transparent; --card-glass-blue: transparent; --card-glass-violet: transparent; --card-glass-edge: var(--border); --card-glass-shadow: var(--content-shadow); }
-  :is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.build-detail .target-button,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-  :is(.prism-project-card,.ph-workspace-card,.node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.target-button,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label)::before,
-  :is(.prism-project-card,.ph-workspace-card,.node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.target-button,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label)::after { display: none !important; }
-}
-@supports not ((backdrop-filter:blur(10px)) or (-webkit-backdrop-filter:blur(10px))) {
-  :root:root { --card-glass-top: var(--card); --card-glass-bottom: var(--card); }
-}
-@media (forced-colors:active) {
-  :is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.build-detail .target-button,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label) { background: Canvas !important; border-color: CanvasText !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important; }
-  :is(.prism-project-card,.ph-workspace-card,.node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.target-button,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label)::before,
-  :is(.prism-project-card,.ph-workspace-card,.node-card,.wizard-choice,.audit-rounds > button,.audit-action,.build-plan-nav-item,.target-button,:is(.settings-project-choices,.settings-scope-choices,.settings-model-options) > label)::after { display: none !important; }
+@media (forced-colors: active) {
+  :is(.prism-projects .project-card,.prism-hall .ph-workspace-card,.prism-devices-workspace .node-card) {
+    background: Canvas;
+    border-color: CanvasText;
+    box-shadow: none;
+  }
 }

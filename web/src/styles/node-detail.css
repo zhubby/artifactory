@@ -8,7 +8,7 @@
 .node-detail-icon { display: grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; border: 1px solid var(--border); border-radius: 14px; background: var(--primary-soft); color: var(--primary); }
 .node-detail-name { min-width: 0; overflow-wrap: anywhere; }
 .node-detail-heading > button { flex-shrink: 0; }
-.node-detail-tabs { display: flex; align-items: center; gap: 4px; max-width: calc(100% - 48px); margin: 0 24px 16px; padding: 5px; overflow-x: auto; border: 1px solid var(--glass-edge); border-radius: 30px; background: linear-gradient(145deg,var(--glass-top),var(--glass-bottom)); -webkit-backdrop-filter: blur(10px) saturate(210%); backdrop-filter: blur(10px) saturate(210%); box-shadow: inset 0 1px 1px var(--glass-inset),0 8px 20px -17px var(--foreground); }
+.node-detail-tabs { display: flex; align-items: center; gap: 4px; max-width: calc(100% - 48px); margin: 0 24px 16px; padding: 5px; overflow-x: auto; border: 1px solid var(--glass-edge); border-radius: 30px; background: linear-gradient(145deg,var(--glass-top),var(--glass-bottom)); box-shadow: inset 0 1px 1px var(--glass-inset),0 8px 20px -17px var(--foreground); }
 .node-detail-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 1 0 auto; min-height: 44px; padding: 10px 14px; border: 0; border-radius: 999px; color: var(--muted-foreground); font-size: 13px; transition: background-color .18s ease,color .18s ease,box-shadow .18s ease; }
 .node-detail-tabs button[aria-selected="true"] { background: var(--card); color: var(--primary); box-shadow: inset 0 1px 1px var(--glass-inset),0 4px 10px -7px var(--foreground); font-weight: 550; }
 .node-detail-tabs button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }

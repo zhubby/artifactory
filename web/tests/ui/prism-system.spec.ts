@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实 Prism 控件、授权项目快照与隔离 API 夹具。
- * [OUTPUT]: 验证项目目录对齐、响应式阅读、材质降级与交互动效。
+ * [OUTPUT]: 验证项目目录对齐、响应式阅读、材质降级与主题同步。
  * [POS]: 原型设计语言进入生产界面后的跨页面回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -85,42 +85,28 @@ test("entry, projects and devices remain readable on a small phone and in landsc
   }
 });
 
-test("functional glass and Standard content adapt independently to accessibility preferences", async ({ page }) => {
+test("glass follows the console theme and releases its surfaces when transparency is reduced", async ({ page }) => {
+  test.skip(!process.env.ARTIFACTORY_UI_CHANNEL, "Run with a hardware-accelerated Chromium channel");
   await fixtureAPI(page);
+  await page.context().addInitScript(() => localStorage.setItem("artifactory-theme", "dark"));
   await page.goto(tenantURL("/projects"));
   const glass = page.locator(".workspace-topbar");
+  const layer = glass.locator(".liquid-glass-layer");
   const content = page.locator(".prism-project-feature");
-  await expect(glass).toHaveCSS("backdrop-filter", "blur(10px) saturate(2.1)");
-  await expect(content).toHaveCSS("backdrop-filter", "none");
+  await expect(layer).toHaveAttribute("data-lg-appearance", "dark");
+  await expect(content.locator(":scope > .liquid-glass-layer")).toHaveCount(0);
+  await expect(glass).toHaveCSS("backdrop-filter", "none");
+  await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+  await expect(layer).toHaveAttribute("data-lg-appearance", "light");
   await page.evaluate(() => { document.documentElement.dataset.transparency = "reduce"; });
-  await expect(glass).toHaveCSS("backdrop-filter", "none");
-  await expect(page.locator(".prism-sheen").first()).toBeHidden();
+  await expect(page.locator("[data-lg-canvas]")).toHaveCount(0);
+  await expect(layer).toHaveCount(0);
   await page.evaluate(() => { delete document.documentElement.dataset.transparency; });
-  await expect(glass).toHaveCSS("backdrop-filter", "blur(10px) saturate(2.1)");
-  await page.emulateMedia({ contrast: "more", reducedMotion: "reduce" });
-  await expect(glass).toHaveCSS("backdrop-filter", "blur(10px) saturate(2.1)");
-  await page.emulateMedia({ forcedColors: "active" });
-  await expect(glass).toHaveCSS("backdrop-filter", "none");
+  await expect(layer).toHaveAttribute("data-lg-surface", "");
+  await page.emulateMedia({ contrast: "more" });
+  await expect(page.locator("[data-lg-canvas]")).toHaveCount(0);
+  await page.emulateMedia({ contrast: "no-preference", forcedColors: "active" });
+  await expect(layer).toHaveCount(0);
   await expect(glass).toHaveCSS("box-shadow", "none");
   await expect(page.getByRole("button", { name: "接入项目", exact: true })).toBeVisible();
-});
-
-test("glass reflections respond to navigation and settle without decorative loops", async ({ page }, info) => {
-  test.skip(info.project.name !== "desktop", "Fine pointer enhancement");
-  await fixtureAPI(page);
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto(tenantURL("/projects"));
-  await expect(page.locator("html")).toHaveAttribute("data-motion", "on");
-  await page.mouse.move(1200, 900);
-  await page.locator(".sidebar").getByRole("link", { name: "概览", exact: true }).hover();
-  await expect(page.locator(".sidebar .prism-hover-capsule.visible")).toHaveCount(1);
-  await expect(page.locator(".sidebar")).toHaveAttribute("data-prism-active", "");
-  await expect(page.locator(".sidebar")).not.toHaveAttribute("data-prism-active", "");
-  expect(await page.locator(".sidebar").evaluate(element => element.getAnimations({ subtree: true }).filter(animation => animation.playState === "running" && animation.effect?.getComputedTiming().iterations === Infinity).length)).toBe(0);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.mouse.move(1200, 900);
-  await page.locator(".sidebar").getByRole("link", { name: "项目", exact: true }).hover();
-  await expect(page.locator(".sidebar")).not.toHaveAttribute("data-prism-active", "");
-  await page.locator(".sidebar").getByRole("link", { name: "概览", exact: true }).click();
-  await expect(page).toHaveURL(tenantURL("/"));
 });

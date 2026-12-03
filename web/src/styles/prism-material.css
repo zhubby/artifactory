@@ -1,11 +1,10 @@
 /**
  * [INPUT]: 依赖 Prism 语义变量和真实控件、功能层类名。
- * [OUTPUT]: 提供 Standard 内容、分层 Regular 玻璃、账户与切换菜单实底。
+ * [OUTPUT]: 提供 Standard 内容、共享控件样式与浮层圆角。
  * [POS]: 在业务布局后加载；不改变数据、权限、焦点或滚动行为。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-/* --- 内容保持稳定；功能层读取背景 --- */
-body { background-image: radial-gradient(ellipse at 6% 2%,var(--ambient-blue),transparent 52%),radial-gradient(ellipse at 92% 18%,var(--ambient-apricot),transparent 48%),radial-gradient(ellipse at 50% 95%,var(--ambient-violet),transparent 55%); background-attachment: fixed; }
+/* --- 内容表面 --- */
 .panel, .node-grid { border-radius: var(--radius-content); box-shadow: var(--content-shadow); }
 .panel { background: linear-gradient(155deg,var(--pearl-top),var(--card) 42%); }
 .page-title h1 { font-size: 32px; line-height: 1.25; letter-spacing: -.025em; }
@@ -41,29 +40,8 @@ td { height: 64px; padding: 14px 20px; font-size: 14px; }
 .ui-tab { position: relative; padding: 8px 16px; min-height: 36px; border: 0; border-radius: 999px; font-size: 13px; transition: background var(--motion-normal),box-shadow var(--motion-normal),color var(--motion-fast); }
 .ui-tab[aria-selected=true] { color: var(--primary); background: var(--card); box-shadow: 0 3px 8px -5px #17243b55; }
 .ui-tab:hover:not([aria-selected=true]) { color: var(--foreground); background: var(--row-hover); }
-:is(.sidebar,.workspace-topbar,.account-menu,.space-selector-menu,.select-content,.modal-panel,.account-panel) {
-  background: radial-gradient(ellipse at 100% 100%,var(--glass-prism),transparent 62%),linear-gradient(155deg,var(--glass-top),var(--glass-bottom));
-  border: 1px solid var(--glass-edge);
-  -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--saturate)); backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
-  box-shadow: inset 0 1px 1px var(--glass-inset),inset 0 -1px 2px var(--glass-prism),0 2px 5px -3px var(--glass-contact),var(--shadow);
-}
-:is(.sidebar,.workspace-topbar,.modal-panel,.account-panel) { isolation: isolate; }
-:is(.sidebar,.workspace-topbar,.modal-panel,.account-panel)::before {
-  content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px;
-  background: conic-gradient(from 210deg,#85c1ff85,#e3aff55c,#ffd8ac99,#ffffffcc,#8bd3ea80,#b9a9ff80,#85c1ff85);
-  mask: linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0); mask-composite: exclude; -webkit-mask-composite: xor; pointer-events: none;
-}
-:is(.sidebar,.workspace-topbar,.modal-panel,.account-panel)::after {
-  content: ''; position: absolute; top: 0; left: 15%; right: 15%; height: 16px; border-top: 1.5px solid var(--glass-inset); border-radius: 50% 50% 0 0; pointer-events: none;
-}
-:is(.account-menu,.space-selector-menu,.select-content) { background: radial-gradient(ellipse at 100% 100%,var(--glass-prism),transparent 65%),linear-gradient(145deg,color-mix(in srgb,var(--card) 84%,transparent),color-mix(in srgb,var(--card) 76%,transparent)); border-radius: var(--radius-menu); }
-.account-menu,.space-selector-menu {
-  background-color: var(--card);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
 .modal-overlay,.account-overlay { background: var(--scrim); backdrop-filter: blur(3px); }
-.modal-panel,.account-panel { border-radius: var(--radius-glass); box-shadow: inset 0 1px 1px var(--glass-inset),inset 0 -1px 2px var(--glass-prism),0 3px 8px -4px var(--glass-contact),var(--shadow-high); background: linear-gradient(145deg,color-mix(in srgb,var(--card) 94%,transparent),color-mix(in srgb,var(--card) 88%,transparent)); }
+.modal-panel,.account-panel { border-radius: var(--radius-glass); }
 .modal-panel.discard-dialog { background: var(--card); border-radius: 22px; }
 .discard-dialog-icon { background: var(--danger-bg); }
 .modal-panel.drawer-panel { border-radius: 30px 0 0 30px; }
@@ -78,18 +56,8 @@ td { height: 64px; padding: 14px 20px; font-size: 14px; }
   .modal-panel.drawer-panel { border-radius: 24px 24px 0 0; }
 }
 /* --- 辅助偏好各自独立，不改变主题和业务状态 --- */
-@media (prefers-reduced-transparency:reduce) {
-  :is(.sidebar,.workspace-topbar,.account-menu,.space-selector-menu,.select-content,.modal-panel,.account-panel) { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  :is(.sidebar,.workspace-topbar,.modal-panel,.account-panel)::before,:is(.sidebar,.workspace-topbar,.modal-panel,.account-panel)::after,.prism-sheen { display: none; }
-}
-:root[data-transparency=reduce] :is(.sidebar,.workspace-topbar,.account-menu,.space-selector-menu,.select-content,.modal-panel,.account-panel) { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
-:root[data-transparency=reduce] :is(.sidebar,.workspace-topbar,.modal-panel,.account-panel)::before,:root[data-transparency=reduce] :is(.sidebar,.workspace-topbar,.modal-panel,.account-panel)::after,:root[data-transparency=reduce] .prism-sheen { display: none; }
-@supports not (backdrop-filter:blur(10px)) { :is(.sidebar,.workspace-topbar,.account-menu,.space-selector-menu,.select-content,.modal-panel,.account-panel) { background: var(--card); } }
 @media (prefers-contrast:more) { :root { --border: var(--control-border); } }
 @media (forced-colors:active) {
   :root,:root[data-theme=light] { --background: Canvas; --foreground: CanvasText; --card: Canvas; --secondary: Canvas; --accent: Canvas; --border: CanvasText; --control-border: CanvasText; --muted-foreground: CanvasText; --subtle-foreground: CanvasText; --primary: LinkText; --primary-foreground: HighlightText; --ring: Highlight; --quiet: Canvas; --primary-soft: Canvas; --table-header: Canvas; --table-border: CanvasText; --pearl-top: Canvas; --pearl-bottom: Canvas; --success: CanvasText; --warning: CanvasText; --destructive: CanvasText; --info: CanvasText; }
-  body { background-image: none; }
-  :is(.sidebar,.workspace-topbar,.account-menu,.space-selector-menu,.select-content,.modal-panel,.account-panel) { background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: CanvasText; box-shadow: none; }
-  :is(.sidebar,.workspace-topbar,.modal-panel,.account-panel)::before,:is(.sidebar,.workspace-topbar,.modal-panel,.account-panel)::after,.prism-sheen,.prism-hover-capsule { display: none; }
   [data-slot=button][data-variant=default] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }

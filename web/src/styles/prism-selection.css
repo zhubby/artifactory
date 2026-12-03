@@ -1,34 +1,23 @@
 /**
- * [INPUT]: 依赖弹簧背板、原生选择状态与明暗玻璃变量。
- * [OUTPUT]: 提供分段背板、菜单亮面和原生勾选控件的短促回弹。
+ * [INPUT]: 依赖语义选择与明暗主题。
+ * [OUTPUT]: 提供菜单选中填色和原生勾选控件的短促回弹。
  * [POS]: 字段材质之后的选择层；保持业务命中、文字位置与键盘焦点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-/* --- 同组共用连续背板，文字保持原位 --- */
-.prism-selection-capsule {
-  background: radial-gradient(ellipse at 24% 0%,var(--glass-reflection),transparent 68%),linear-gradient(155deg,color-mix(in srgb,var(--primary-soft) 52%,var(--glass-top)),color-mix(in srgb,var(--primary-soft) 42%,var(--glass-bottom)));
-  box-shadow: inset 0 1px 1px var(--glass-inset),inset 0 -1px 1px var(--glass-prism),0 5px 13px -9px var(--glass-contact);
-}
-.prism-selection-capsule[data-prism-moving]::after { animation: prism-selection-arrive 420ms var(--ease); }
-@keyframes prism-selection-arrive { from { opacity: .3; } 45% { opacity: 1; } to { opacity: .65; } }
-.account-sections[data-prism-selection] button.active,.prism-project-view[data-prism-selection] button[aria-pressed=true] { background: transparent; box-shadow: none; }
-.prism-project-view { position: relative; isolation: isolate; }
 /* --- 菜单与结果行只绘制局部反光，不叠加背景滤镜 --- */
 .select-option,.command-result,.space-option,.account-sections button,.prism-project-view button {
   transition: background-color var(--motion-fast) var(--ease),color var(--motion-fast) var(--ease),box-shadow var(--motion-normal) var(--ease);
 }
 :is(.select-option[data-state=checked],.command-result[aria-selected=true],.space-option[aria-current=true]):not([data-disabled],[aria-disabled=true]) {
-  background: radial-gradient(ellipse at 20% 0%,var(--glass-reflection),transparent 70%),linear-gradient(150deg,color-mix(in srgb,var(--glass-top) 70%,var(--primary-soft)),color-mix(in srgb,var(--glass-bottom) 60%,var(--primary-soft)));
+  background: var(--primary-soft);
   color: var(--foreground);
-  box-shadow: inset 0 1px 1px var(--glass-inset),inset 0 -1px 1px var(--glass-prism),0 3px 9px -7px var(--glass-contact);
 }
 .select-option[data-highlighted]:not([data-disabled]),.command-result:hover,.space-option:hover {
   background-color: var(--accent);
-  box-shadow: inset 0 1px 1px var(--glass-inset),inset 0 -1px 1px var(--glass-prism);
 }
 .select-option[data-state=checked] .select-option-indicator { animation: prism-mark-arrive 280ms cubic-bezier(.2,.9,.3,1.2); }
 @keyframes prism-mark-arrive { from { opacity: .3; scale: .75; } to { opacity: 1; scale: 1; } }
-.select-trigger:not(:disabled)[data-state=open] { border-color: var(--glass-edge); background: radial-gradient(ellipse at 20% 0%,var(--glass-reflection),transparent 68%),linear-gradient(145deg,var(--input-focus-top),var(--input-focus-bottom)); box-shadow: inset 0 1px 1px var(--glass-inset),0 5px 12px -9px var(--glass-contact); }
+.select-trigger:not(:disabled)[data-state=open] { background: var(--primary-soft); }
 .select-trigger:not(:disabled)[data-state=open][aria-invalid=true] { border-color: var(--destructive); }
 .select-chevron { transition: rotate 280ms var(--ease); }
 .project-follow-star svg { transition: fill var(--motion-normal) var(--ease),color var(--motion-normal) var(--ease); }
@@ -78,8 +67,8 @@ input:is([type=checkbox],[type=radio]):disabled { opacity: .6; cursor: default; 
   .project-follow-star[aria-pressed=true] svg { fill: currentColor; color: ButtonText; }
 }
 :root[data-motion=off] :is(.select-option,.command-result,.space-option,.account-sections button,.prism-project-view button,.select-chevron,.project-follow-star svg,input:is([type=checkbox],[type=radio])) { transition: none; }
-:root[data-motion=off] .prism-selection-capsule::after,:root[data-motion=off] .select-option-indicator,:root[data-motion=off] input:is([type=checkbox],[type=radio])::before { transition: none; animation: none; }
+:root[data-motion=off] .select-option-indicator,:root[data-motion=off] input:is([type=checkbox],[type=radio])::before { transition: none; animation: none; }
 @media (prefers-reduced-motion:reduce) {
   :is(.select-option,.command-result,.space-option,.account-sections button,.prism-project-view button,.select-chevron,.project-follow-star svg,input:is([type=checkbox],[type=radio])) { transition: none; }
-  .prism-selection-capsule::after,.select-option-indicator,input:is([type=checkbox],[type=radio])::before { transition: none; animation: none !important; }
+  .select-option-indicator,input:is([type=checkbox],[type=radio])::before { transition: none; animation: none !important; }
 }

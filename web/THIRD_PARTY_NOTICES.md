@@ -19,8 +19,12 @@ Package versions and dependency licenses are recorded by npm in
 Build platform logos are bundled from [Simple Icons 11.15.0](https://github.com/simple-icons/simple-icons/tree/11.15.0)
 under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-Device terminals use xterm.js 6.0.0 and its Fit addon 0.11.0 under the MIT License.
+## MIT-licensed components
 
+Glass surfaces use `@glass-sdk/liquid-glass@0.0.3-beta.24`. [Glass HQ Liquid Glass](https://github.com/Glass-HQ/liquid-glass)
+Device terminals use xterm.js 6.0.0 and its Fit addon 0.11.0.
+
+Copyright (c) 2026 Glass HQ
 Copyright (c) 2017-2019, The xterm.js authors (https://github.com/xtermjs/xterm.js)
 Copyright (c) 2014-2016, SourceLair Private Company (https://www.sourcelair.com)
 Copyright (c) 2012-2013, Christopher Jeffrey (https://github.com/chjj/)

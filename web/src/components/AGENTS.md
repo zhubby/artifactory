@@ -47,9 +47,8 @@ node-pools-workspace.tsx: 按名称或 ID 搜索节点池，提供列表、卡�
 image-builders-workspace.tsx: 搜索当前集群的 ImageBuild，按 UID 查询资源和关联 Pod 详情。
 notifications.tsx: 顶部居中显示通知，避开手机顶栏与抽屉导航，桥接校验和弹窗焦点。
 preferences-controls.tsx: 为认证页与个人设置提供带行内图标的语言和主题下拉。
-prism-interactions.tsx: 连接导航、账户分区、目录视图与标签的弹簧背板和按压，响应辅助偏好。
-prism-capsule.ts: 保留速度的弹簧装饰层，连续改变位置与尺寸，收敛后停止调度。
-providers.tsx: 组合账户、语言、主题、顶部进度和全局通知，动效适配系统偏好。
+liquid-glass.tsx: 共享 Glass HQ 场景只采样环境背景，为可见导航、工具栏和插画绘制玻璃。
+providers.tsx: 组合账户、语言、主题、玻璃、顶部进度和全局通知，动效适配系统偏好。
 release-detail.tsx: 从版本工作台打开三步构建向导，轮询保留草稿与发布候选。已发布镜像使用固定版本标签分发。
 release-form.tsx: 在弹窗创建版本和编辑多行说明。版本号创建后只读。
 release-table.tsx: 以等高表格行展示版本和构建次数，在独立展开行显示完整说明。
