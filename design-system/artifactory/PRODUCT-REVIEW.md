@@ -1,10 +1,12 @@
 <!--
 [INPUT]: Apple 最高准则、产品蓝图与 Chromium 实际检查。
 [OUTPUT]: 记录产品原型的问题、修正与验证边界。
-[POS]: 产品原型评审证据；组件库逐项记录见 COMPONENT-AUDIT.md。
+[POS]: 旧版 Prism 产品原型评审证据。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
-# 产品原型复核 · 2026-11-27
+# 历史设计记录 · 产品原型复核 · 2026-11-27
+
+本文记录旧版 Prism。当前视觉与交互规范见 [设计基准](MASTER.md)。
 
 以 Apple Liquid Glass 最高准则为依据。
 审查覆盖材质、信息层级、对象身份与操作反馈。

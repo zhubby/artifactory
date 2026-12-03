@@ -109,12 +109,12 @@ export const TerminalView = forwardRef<TerminalViewHandle, {
       const observer = new ResizeObserver(fitTerminal);
       observer.observe(host);
       const theme = () => {
-        const style = getComputedStyle(document.documentElement);
+        const style = getComputedStyle(host);
         term.options.theme = {
           background: style.getPropertyValue("--log-background").trim(),
           foreground: style.getPropertyValue("--log-foreground").trim(),
           cursor: style.getPropertyValue("--foreground").trim(),
-          selectionBackground: style.getPropertyValue("--selection").trim(),
+          selectionBackground: style.getPropertyValue("--terminal-selection").trim(),
         };
       };
       const themes = new MutationObserver(theme);

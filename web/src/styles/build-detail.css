@@ -24,7 +24,7 @@
   margin-bottom: 14px;
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-content);
+  border-radius: var(--radius-xl);
   background: var(--card);
   font-size: 13px;
 }
@@ -47,7 +47,7 @@
 .build-detail-targets .record-table { --record-row-height: 52px; --record-table-width: 560px; }
 .build-detail-targets table { font-size: 12px; }
 .build-detail-targets :is(th, td):first-child { width: 25%; min-width: 0; }
-.build-detail-contract > pre { max-height: 360px; min-height: 0; margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--radius-control); white-space: pre; overflow-wrap: normal; }
+.build-detail-contract > pre { max-height: 360px; min-height: 0; margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); white-space: pre; overflow-wrap: normal; }
 .build-detail-tabs-wrap { min-width: 0; }
 .build-detail .ui-tabs { margin-bottom: 16px; }
 .build-detail .build-layout { grid-template-columns: 240px minmax(0, 1fr); gap: 24px; }
@@ -55,13 +55,13 @@
 .build-detail .build-layout > div:first-child > .panel { padding: 12px; }
 .build-detail .build-layout > div:first-child .section-title { min-height: 36px; padding: 0 0 8px; }
 .build-detail .build-targets { padding: 4px 0 0; }
-.build-detail .target-button { height: 58px; padding: 8px 10px; border-radius: var(--radius-control); }
-.build-detail .target-button.selected { background: var(--primary-soft); color: var(--primary); }
+.build-detail .target-button { height: 58px; padding: 8px 10px; border-radius: var(--radius-md); }
+.build-detail .target-button.selected { background: var(--accent); color: var(--primary); }
 .build-detail .target-button > svg { flex-shrink: 0; }
 .build-detail .target-button > div { overflow-wrap: anywhere; }
 .build-detail .target-button .status { margin-left: auto; }
 .build-detail-output { min-width: 0; }
-.build-detail .log-console { border-radius: 0 0 var(--radius-content) var(--radius-content); font-size: 13px; }
+.build-detail .log-console { border-radius: 0 0 var(--radius-xl) var(--radius-xl); font-size: 13px; }
 .build-detail .build-layout article, .build-detail-output article { padding: 16px 0; border-width: 0 0 1px; border-radius: 0; }
 .build-detail .build-layout article:first-child, .build-detail-output article:first-child { padding-top: 0; }
 .build-detail .build-layout article:last-child, .build-detail-output article:last-child { padding-bottom: 0; border-bottom: 0; }
@@ -80,7 +80,7 @@
 .build-plan-revision .select-trigger { width: 230px; max-width: 100%; min-height: 34px; font-size: 12px; }
 .build-plan-body { display: grid; gap: 24px; min-width: 0; padding: 20px; }
 .build-plan-body > * { min-width: 0; }
-.build-plan-clarification { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-content); background: var(--warning-bg); }
+.build-plan-clarification { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--warning-bg); }
 .build-plan-clarification h3, .build-plan-clarification > p:first-child { margin-bottom: 6px; font-size: 13px; font-weight: 500; }
 .build-plan-clarification p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }
 .build-plan-clarification textarea { min-height: 100px; }
@@ -91,7 +91,7 @@
 .build-plan-summary > button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; margin-top: 4px; padding: 4px 0; color: var(--muted-foreground); font-size: 12px; }
 .build-plan-summary > button:hover { color: var(--foreground); }
 .build-plan-sync, .build-plan-historical { color: var(--muted-foreground); font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
-.build-plan-historical { padding: 10px 12px; border-left: 2px solid var(--border); background: var(--quiet); }
+.build-plan-historical { padding: 10px 12px; border-left: 2px solid var(--border); background: var(--muted); }
 .build-plan-fold { min-width: 0; border-top: 1px solid var(--border); }
 .build-plan-fold > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 0; list-style: none; color: var(--muted-foreground); font-size: 12px; font-weight: 400; overflow-wrap: anywhere; }
 .build-plan-fold > summary::-webkit-details-marker { display: none; }
@@ -108,9 +108,9 @@
 .build-plan-workspace { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: start; gap: 24px; min-width: 0; padding-top: 4px; }
 .build-plan-nav { display: grid; align-content: start; gap: 4px; min-width: 0; }
 .build-plan-nav-label { padding: 0 10px 8px; color: var(--muted-foreground); font-size: 11px; font-weight: 500; }
-.build-plan-nav-item { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; block-size: 80px; padding: 10px; border-radius: var(--radius-control); text-align: start; }
-.build-plan-nav-item:hover { background: var(--quiet); }
-.build-plan-nav-item[aria-pressed="true"] { background: var(--primary-soft); color: var(--primary); }
+.build-plan-nav-item { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; block-size: 80px; padding: 10px; border-radius: var(--radius-md); text-align: start; }
+.build-plan-nav-item:hover { background: var(--muted); }
+.build-plan-nav-item[aria-pressed="true"] { background: var(--accent); color: var(--primary); }
 .build-plan-nav-item > svg { flex-shrink: 0; margin-top: 2px; color: var(--muted-foreground); }
 .build-plan-nav-item > div, .build-plan-nav-item > span { min-width: 0; }
 .build-plan-nav-kind { display: block; margin-bottom: 4px; color: var(--muted-foreground); font-size: 10px; line-height: 1.5; }
@@ -130,7 +130,7 @@
 .build-plan-step-heading { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 52px; padding: 12px 0; list-style: none; }
 .build-plan-step-heading::-webkit-details-marker { display: none; }
 .build-plan-step-heading:hover .build-plan-step-title { color: var(--foreground); }
-.build-plan-step-number { display: inline-grid; place-items: center; flex-shrink: 0; min-width: 26px; height: 26px; border-radius: 8px; background: var(--quiet); color: var(--muted-foreground); font: 11px/1 var(--font-mono); }
+.build-plan-step-number { display: inline-grid; place-items: center; flex-shrink: 0; min-width: 26px; height: 26px; border-radius: 8px; background: var(--muted); color: var(--muted-foreground); font: 11px/1 var(--font-mono); }
 .build-plan-step-title { flex: 1; font-size: 13px; font-weight: 550; line-height: 1.6; }
 .build-plan-step-heading > .tag { flex-shrink: 0; }
 .build-plan-step-heading .status { font-size: 11px; }
@@ -138,7 +138,7 @@
 .build-plan-step details[open] > .build-plan-step-heading .build-plan-step-chevron { transform: rotate(90deg); }
 .build-plan-step-body { display: grid; gap: 16px; min-width: 0; padding: 0 0 20px 34px; }
 .build-plan-step-body > * { min-width: 0; }
-.build-plan-code { min-width: 0; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius-control); overflow: clip; background: var(--log-background); }
+.build-plan-code { min-width: 0; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: clip; background: var(--log-background); }
 .build-plan-code-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 38px; padding: 2px 8px; border-bottom: 1px solid var(--border); color: var(--log-muted); font-size: 11px; }
 .build-plan-code-toolbar [data-slot="button"] { color: var(--log-foreground); }
 .build-plan-code-toolbar > :first-child:not(:last-child) { margin-right: auto; min-width: 0; overflow-wrap: anywhere; }
@@ -157,7 +157,7 @@
 .build-plan-secondary { display: grid; gap: 0; min-width: 0; color: var(--muted-foreground); font-size: 12px; }
 .build-plan-secondary .build-plan-fold:first-child { margin-top: 0; }
 .build-plan-secondary .build-plan-code { margin-top: 8px; }
-.build-plan-secondary pre:not(.build-plan-code pre) { max-width: 100%; max-height: 360px; overflow: auto; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--quiet); font: 12px/1.8 var(--font-mono); white-space: pre; overflow-wrap: normal; }
+.build-plan-secondary pre:not(.build-plan-code pre) { max-width: 100%; max-height: 360px; overflow: auto; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--muted); font: 12px/1.8 var(--font-mono); white-space: pre; overflow-wrap: normal; }
 .build-plan-secondary ul { display: grid; gap: 8px; padding: 0; list-style: none; }
 .build-plan-secondary li { min-width: 0; line-height: 1.8; overflow-wrap: anywhere; }
 .build-plan-secondary code { font-size: 11px; overflow-wrap: anywhere; }

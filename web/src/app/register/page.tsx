@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖注册 API、作用域导航、Prism 认证框架和密码显隐控件。
+ * [INPUT]: 依赖注册 API、作用域导航和共享认证表单控件。
  * [OUTPUT]: 提供 Register 注册页面。
  * [POS]: 校验注册输入；错误桥跨配置与表单分支保持挂载。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,7 +8,7 @@
 
 import { Link } from "@/lib/tenant";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, RefreshCw, UserRound } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { AuthShell } from "@/components/auth-shell";
 import { ErrorBox, Loading } from "@/components/common";
 import { useUI } from "@/components/providers";
@@ -72,7 +72,6 @@ export default function Register() {
 
   return (
     <AuthShell
-      variant="register"
       title={translate("register.title")}
       description={translate("register.description")}
       notice={translate("register.notice")}
@@ -93,28 +92,25 @@ export default function Register() {
         </p>
       ) : (
         <>
-          <form onSubmit={submit} className="form-stack prism-auth-form" aria-busy={busy}>
-            <div className="prism-auth-field">
+          <form onSubmit={submit} className="form-stack" aria-busy={busy}>
+            <div className="auth-field">
               <label htmlFor="register-username">{translate("login.username")}</label>
-              <div className="prism-auth-input-wrap">
-                <UserRound size={18} aria-hidden="true" />
-                <Input
-                  id="register-username"
-                  name="username"
-                  value={draft.username}
-                  onChange={(event) => setDraft({ ...draft, username: event.target.value })}
-                  autoComplete="username"
-                  required
-                  autoFocus
-                  maxLength={100}
-                  disabled={busy}
-                  aria-describedby="register-username-hint"
-                  placeholder={translate("login.usernamePlaceholder")}
-                />
-              </div>
-              <p id="register-username-hint" className="prism-auth-field-hint">{translate("register.usernameHint")}</p>
+              <Input
+                id="register-username"
+                name="username"
+                value={draft.username}
+                onChange={(event) => setDraft({ ...draft, username: event.target.value })}
+                autoComplete="username"
+                required
+                autoFocus
+                maxLength={100}
+                disabled={busy}
+                aria-describedby="register-username-hint"
+                placeholder={translate("login.usernamePlaceholder")}
+              />
+              <p id="register-username-hint" className="text-xs text-muted-foreground">{translate("register.usernameHint")}</p>
             </div>
-            <div className="prism-auth-field">
+            <div className="auth-field">
               <label htmlFor="register-password">{translate("login.password")}</label>
               <PasswordInput
                 id="register-password"
@@ -128,9 +124,9 @@ export default function Register() {
                 aria-describedby="register-password-hint"
                 placeholder={translate("register.passwordPlaceholder")}
               />
-              <p id="register-password-hint" className="prism-auth-field-hint">{translate("register.passwordHint")}</p>
+              <p id="register-password-hint" className="text-xs text-muted-foreground">{translate("register.passwordHint")}</p>
             </div>
-            <div className="prism-auth-field">
+            <div className="auth-field">
               <label htmlFor="register-confirm-password">{translate("register.confirmPassword")}</label>
               <PasswordInput
                 id="register-confirm-password"
@@ -144,14 +140,13 @@ export default function Register() {
                 placeholder={translate("register.confirmPlaceholder")}
               />
             </div>
-            <Button className="prism-auth-submit mt-2 w-full" disabled={busy}>
-              <span>{busy ? translate("register.submitting") : translate("register.submit")}</span>
-              <ArrowRight aria-hidden="true" />
+            <Button className="w-full" type="submit" disabled={busy}>
+              {busy ? translate("register.submitting") : translate("register.submit")}
             </Button>
           </form>
         </>
       )}
-      <p className="prism-auth-switch mt-5 text-center text-sm">
+      <p className="mt-4 text-center text-sm">
         <Link className="text-primary underline underline-offset-4" href={invite ? `/login?invite=${encodeURIComponent(invite)}` : "/login"}>
           {translate("register.backToLogin")}
         </Link>

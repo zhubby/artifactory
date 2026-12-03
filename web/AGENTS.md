@@ -24,7 +24,7 @@ tsconfig.json: 配置严格 TypeScript 检查。
 postcss.config.mjs: 配置 Tailwind CSS 构建。
 components.json: 定义基础控件生成约定。
 playwright.config.ts: 配置真实业务浏览器验收。
-playwright.ui.config.ts: 配置桌面、平板和手机夹具验收，允许指定硬件加速浏览器通道。
+playwright.ui.config.ts: 配置桌面、平板和手机夹具验收，允许指定浏览器通道。
 playwright.docs.config.ts: 配置匿名文档验收。
 THIRD_PARTY_NOTICES.md: 记录第三方组件声明。
 .dockerignore: 排除容器构建无关内容。

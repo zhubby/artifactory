@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .guide-navigation { padding: 0 20px; }
-.wizard-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 8px; border-radius: var(--radius-control); background: var(--quiet); list-style: none; }
+.wizard-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 8px; border-radius: var(--radius-md); background: var(--muted); list-style: none; }
 .wizard-steps li { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted-foreground); font-size: 12px; }
 .wizard-steps li[aria-current="step"] { color: var(--primary); font-weight: 650; }
 .wizard-step-dot { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--card); font-size: 11px; }
@@ -18,24 +18,24 @@
   gap: 8px;
   margin-top: 12px;
   padding: 10px;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-md);
   color: var(--primary);
-  background: var(--primary-soft);
+  background: var(--accent);
   font-size: 12px;
 }
 .guide-options, .guide-platforms { display: grid; gap: 8px; min-width: 0; padding: 0; border: 0; }
 .guide-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .guide-platforms { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .guide-platform-icon { width: 18px; height: 18px; flex: none; }
-.wizard-choice { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); font-size: 13px; line-height: 1.5; cursor: pointer; overflow-wrap: anywhere; }
+.wizard-choice { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); font-size: 13px; line-height: 1.5; cursor: pointer; overflow-wrap: anywhere; }
 .wizard-choice input { flex-shrink: 0; }
-.wizard-choice:hover { background: var(--quiet); }
+.wizard-choice:hover { background: var(--muted); }
 .wizard-choice[data-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .wizard-choice[data-disabled="true"]:hover { background: var(--card); }
-.wizard-choice[data-selected="true"] { background: var(--primary-soft); color: var(--primary); }
+.wizard-choice[data-selected="true"] { background: var(--accent); color: var(--primary); }
 .wizard-choice:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
 .wizard-choice-detail { display: block; margin-top: 4px; font-size: 11px; color: var(--muted-foreground); line-height: 1.6; }
-.guide-target { display: grid; gap: 14px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); }
+.guide-target { display: grid; gap: 14px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); }
 .guide-target-platforms { display: grid; gap: 10px; min-width: 0; padding-top: 12px; border-top: 1px solid var(--border); }
 .guide-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .guide-actions button { min-height: 44px; }

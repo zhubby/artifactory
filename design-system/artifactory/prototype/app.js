@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖项目交付列表、节点池、账户动作与浏览器存储。
- * [OUTPUT]: 提供范围深链、交付向导、任务弹层、键盘连续性与主题光环。
+ * [OUTPUT]: 提供范围深链、交付向导、任务弹层、键盘连续性与明暗主题。
  * [POS]: 独立原型应用入口；所有变更仅作用于演示状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,19 +9,18 @@ import { projects, builds as demoBuilds } from './data.js';
 import { renderPage } from './pages.js';
 import { renderFlow } from './flows.js';
 import { bindFlowInteractions, captureFlowState } from './flow-interactions.js';
-import { renderBuildWizardBody, captureBuildWizard, validateBuildWizard, buildWizardPayload, bindBuildWizard } from './flow-wizard.js';
+import { renderBuildWizardBody, captureBuildWizard, validateBuildWizard, buildWizardPayload, bindBuildWizard, reviewStep, validSource } from './flow-wizard.js';
+import { defaultTargetChoice, restoreTargetChoice } from './flow-targets.js';
 import { notificationItems } from './entry-notifications.js';
 import { bindDevicePrototype } from './device-detail.js';
 import { getPools } from './device-data.js';
 import { handleDeviceAction, handleDeviceSubmit, handleDevicePaste, handleDeviceClose, syncDeviceTerminal } from './entry-device-actions.js';
 import { renderAdmin } from './admin.js';
-import { captureMotion, enhanceMotion, enterOverlay, exitOverlay, replayMaterial } from './motion.js';
 import { mountCatalog } from './catalog.js';
-import { mountOptics } from './optics.js';
 import { entryNavigation, entryNavActive, entryScope, entryBreadcrumb, projectChoices, scopedEmpty, entryCommands, settingsSection, projectContext } from './entry-shell.js';
 import { syncProjectResourceMode } from './entry-management.js';
 import { renderHeaderTools, renderAccountShell } from './entry-header.js';
-import { bindReleaseCreate, handleReleaseCreateAction, handleReleaseCreateSubmit, guardReleaseNavigation, guardReleaseHashChange, releaseCreateBeforeUnload } from './entry-release-create.js';
+import { handleReleaseCreateAction, handleReleaseCreateClose, handleReleaseCreateSubmit, releaseDraftDirty } from './entry-release-create.js';
 import { handleEntryAction, handleEntrySubmit, handleEntryClose } from './entry-actions.js';
 import { getWorkspaces, getWorkspaceProjects, isProjectFavorite, restoreEntryProjects, createEntryProject, createEntryWorkspace, validateEntryRegistration, getEntryRelease, saveEntryRelease } from './entry-data.js';
 const { icon, btn, esc, field, input, select, kv, badge } = U;
@@ -36,79 +35,53 @@ const state = { workspace: 'Orbital', buildTab: 'process', nodeTab: 'overview', 
 state.workspaceId ||= getWorkspaces(state).find(workspace => workspace.name === state.workspace)?.id || 'orbital';
 restoreEntryProjects(state);
 let route = '', modal = null, lastFocus = null, notifyTimer, searchTimer;
-const freshWizard = () => ({ step: 1, ref: 'release/2.4', requirements: '构建桌面安装包，使用项目授权的签名身份。保留源码与校验证据。', targets: ['macOS arm64', 'Windows amd64', 'Linux amd64', '容器镜像 amd64', '容器镜像 arm64'], project: 'Orbital Desktop', version: '2.4.0', dirty: false });
+const freshWizard = () => ({ step: 1, ref: '', instructions: '', choice: defaultTargetChoice(), project: 'Orbital Desktop', version: '2.4.0', dirty: false });
 let wizard = freshWizard();
 const titles = { login: '登录', register: '创建账户', tenants: '工作空间', system: '系统设置', join: '接受邀请', access: '访问权限', overview: '概览', projects: '项目', project: '项目概览', 'project-settings': '项目设置', builds: '构建中心', build: '构建详情', releases: '版本与交付', release: '版本详情', artifacts: '制品库', registry: '镜像仓库', nodes: '构建设备', node: '设备详情', terminal: '设备终端', pools: '节点池', observability: '观测', credentials: '凭据与签名', team: '团队与权限', activity: '审计记录', settings: '设置', notifications: '通知中心', design: '设计语言', onboarding: '开始使用' };
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 let themeIntent = localStorage.getItem('prism-theme') || 'system';
-let currentTheme = themeIntent === 'system' ? systemTheme.matches ? 'dark' : 'light' : themeIntent, themeAnimation = null, themeWave = null;
-const themeMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const themeOptics = matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)');
-document.documentElement.dataset.theme = currentTheme;
-document.documentElement.dataset.themePreference = themeIntent;
-document.documentElement.dataset.transparency = localStorage.getItem('prism-transparency') || 'normal';
-document.documentElement.dataset.contrast = localStorage.getItem('prism-contrast') || 'normal';
-function clearThemeWave() {
-    themeAnimation?.cancel();
-    themeWave?.remove();
-    themeAnimation = themeWave = null;
+let currentTheme;
+function applyTheme() {
+    currentTheme = themeIntent === 'system' ? systemTheme.matches ? 'dark' : 'light' : themeIntent;
+    document.documentElement.dataset.theme = currentTheme;
+    document.documentElement.dataset.themePreference = themeIntent;
 }
-function changeTheme(next, trigger) {
-    const bounds = trigger?.getBoundingClientRect();
-    const x = bounds ? bounds.left + bounds.width / 2 : innerWidth / 2;
-    const y = bounds ? bounds.top + bounds.height / 2 : innerHeight / 2;
+function changeTheme(next) {
     themeIntent = next;
-    clearThemeWave();
-    currentTheme = next === 'system' ? systemTheme.matches ? 'dark' : 'light' : next;
-    const html = document.documentElement;
-    html.dataset.theme = currentTheme;
-    html.dataset.themePreference = next;
     localStorage.setItem('prism-theme', next);
-    const authDraft = [...root.querySelectorAll('.ea-form input')].map(input => ({ name: input.name, value: input.value, checked: input.checked, type: input.type }));
-    render();
-    authDraft.forEach(saved => { const input = root.querySelector(`.ea-form input[name="${CSS.escape(saved.name)}"]`); if (input) { input.value = saved.value; input.checked = saved.checked; input.type = saved.type; } });
-    root.querySelectorAll('.ea-password-wrap').forEach(wrap => {
-        const toggle = wrap.querySelector('[data-action=entry-password]'), visible = wrap.querySelector('input')?.type === 'text';
-        toggle?.setAttribute('aria-pressed', String(visible)); toggle?.setAttribute('aria-label', visible ? '隐藏密码' : '显示密码');
+    applyTheme();
+    const label = { system: '跟随系统', dark: '深色', light: '浅色' }[next];
+    document.querySelectorAll('.select input[type=hidden]:is([name=authTheme], [name=accountTheme])').forEach(input => {
+        const control = input.closest('.select');
+        const option = [...control.querySelectorAll('[role=option]')].find(item => item.dataset.value === label);
+        if (option) updateSelect(control, option);
     });
-    if (document.hidden || themeMotion.matches || themeOptics.matches || html.dataset.transparency === 'reduce' || html.dataset.contrast === 'more' || !Element.prototype.animate) return;
-    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-    const wave = document.createElement('div');
-    wave.className = 'theme-wave';
-    wave.setAttribute('aria-hidden', 'true');
-    Object.assign(wave.style, { left: `${x - radius}px`, top: `${y - radius}px`, width: `${radius * 2}px`, height: `${radius * 2}px` });
-    document.body.append(wave);
-    themeWave = wave;
-    try {
-        // 高光只作装饰，主题与控件在动画开始前已经可用。
-        const animation = wave.animate([
-            { transform: 'scale(.02)', opacity: 0 },
-            { opacity: .75, offset: .22 },
-            { transform: 'scale(1)', opacity: 0 },
-        ], { duration: 560, easing: 'cubic-bezier(.2,.75,.2,1)' });
-        themeAnimation = animation;
-        const clean = () => {
-            wave.remove();
-            if (themeWave === wave) themeAnimation = themeWave = null;
-        };
-        animation.finished.then(clean, clean);
-    } catch { clearThemeWave(); }
 }
-themeMotion.addEventListener('change', clearThemeWave);
-systemTheme.addEventListener('change', () => { if (themeIntent === 'system') changeTheme('system'); });
-themeOptics.addEventListener('change', clearThemeWave);
-window.addEventListener('blur', clearThemeWave);
-document.addEventListener('visibilitychange', () => { if (document.hidden) clearThemeWave(); });
-new MutationObserver(() => {
-    if (document.documentElement.dataset.transparency === 'reduce' || document.documentElement.dataset.contrast === 'more') clearThemeWave();
-}).observe(document.documentElement, { attributes: true, attributeFilter: ['data-transparency', 'data-contrast'] });
+function updateSelect(control, choice) {
+    const { select, value } = choice.dataset;
+    const label = choice.textContent.trim();
+    const summary = control.querySelector('summary');
+    const input = control.querySelector('input[type=hidden]');
+    summary.querySelector('span').textContent = label;
+    summary.setAttribute('aria-label', `${select}：${label}`);
+    input.value = value;
+    control.querySelectorAll('[role=option]').forEach(option => {
+        option.setAttribute('aria-selected', String(option === choice));
+        option.querySelector('.icon')?.remove();
+        if (option === choice) option.insertAdjacentHTML('beforeend', icon('check', 16));
+    });
+    return input;
+}
+applyTheme();
+document.documentElement.dataset.contrast = localStorage.getItem('prism-contrast') || 'normal';
+systemTheme.addEventListener('change', () => { if (themeIntent === 'system') applyTheme(); });
 function persist() { const { query, mobileNav, terminalConnected, terminalOutput, terminalAuthorizationDeadline, terminalLeaseDeadline, ...rest } = state; sessionStorage.setItem('prism-demo', JSON.stringify(rest)); }
 function notify(message, error = false) { clearTimeout(notifyTimer); document.getElementById('notify').innerHTML = `<div class="notify-message ${error ? 'error' : ''}">${icon(error ? 'warn' : 'check', 19)}<span>${esc(message)}</span>${error?'<button class="icon-button" data-action="dismiss-notify" aria-label="关闭提示">×</button>':''}</div>`; if (!error) notifyTimer = setTimeout(() => document.getElementById('notify').innerHTML = '', 4500); }
-function go(to) { if (guardReleaseNavigation(to, state, { showModal })) return; closeModal(true); if (location.hash.slice(1) === to) {
+function go(to) { closeModal(true); if (location.hash.slice(1) === to) {
     render();
     return;
 } location.hash = to; }
-function shell(content) { return `<div class="app-shell">${state.mobileNav ? '<div class="mobile-nav-scrim" data-action="close-nav"></div>' : ''}<aside id="workspace-navigation" class="sidebar glass ${state.mobileNav ? 'mobile-open' : ''}" aria-label="工作空间导航"><button type="button" class="icon-button mobile-menu entry-nav-close" data-action="close-nav" aria-label="关闭导航">${icon('close',19)}</button><a class="brand" href="#tenants" data-route="tenants"><img src="assets/brand.svg" alt="">Artifactory <sup>PRISM</sup></a>${entryScope(route, state)}<nav class="nav-scroll">${entryNavigation(route, state).map(g => `<div class="nav-group"><p class="nav-label">${g.group}</p>${g.items.map(([id, glyph, label, count, value]) => `<a class="nav-item ${entryNavActive(id, value, route, state) ? 'active' : ''}" href="#${id}" data-route="${id}" ${value ? `data-project-tab="${value}"` : ''} ${['settings','project-settings'].includes(route) ? `data-action="management-section" data-value="${id.split('/').at(-1)}" data-project-scope="${route === 'project-settings'}"` : ''} ${entryNavActive(id, value, route, state) ? 'aria-current="page"' : ''}>${icon(glyph, 17)}<span>${label}</span>${count ? `<span class="nav-count">${count}</span>` : ''}</a>`).join('')}</div>`).join('')}</nav><div class="sidebar-bottom"><details class="entry-prototype-tools"><summary>原型工具</summary><a class="nav-item ${route === 'design' ? 'active' : ''}" href="#design" data-route="design">${icon('spark', 17)}<span>设计语言</span><span class="nav-count">01</span></a><button type="button" class="nav-item" data-action="tour" style="width:100%;background:none;text-align:left">${icon('help', 17)}<span>产品导览</span>${icon('external', 12)}</button></details><button class="sidebar-footer" data-action="account" style="width:100%;text-align:left;background:none">${U.avatar('林', 'purple')}<span><strong>林知远</strong><small class="muted">个人账户</small></span><span class="spacer"></span>${icon('dots', 17)}</button></div></aside><div class="shell-content"><header class="topbar glass"><button type="button" class="icon-button mobile-menu" data-action="open-nav" aria-controls="workspace-navigation" aria-expanded="${!!state.mobileNav}" aria-label="打开导航">${icon('menu', 19)}</button><div class="breadcrumbs" aria-label="当前位置">${entryBreadcrumb(route, state, titles[route])}</div><div class="topbar-tools"><button class="search-trigger" data-action="search" aria-label="搜索与跳转，快捷键 Command 或 Control K">${icon('search', 17)}<span>搜索与跳转</span><kbd>⌘ K</kbd></button>${renderHeaderTools(state, { mobileAccount: true })}</div></header><main id="main" class="main" tabindex="-1">${content}<footer class="demo-footer"><span class="row"><span class="demo-chip">DESIGN PROTOTYPE</span><span>所有数据与操作均为本地演示</span></span><a href="#design" data-route="design">Prism 设计系统 · 1.4</a><span>ARTIFACTORY / BUILD WITHOUT BOUNDARIES</span></footer></main></div></div>`; }
+function shell(content) { return `<div class="app-shell">${state.mobileNav ? '<div class="mobile-nav-scrim" data-action="close-nav"></div>' : ''}<aside id="workspace-navigation" class="sidebar ${state.mobileNav ? 'mobile-open' : ''}" aria-label="工作空间导航"><button type="button" class="icon-button mobile-menu entry-nav-close" data-action="close-nav" aria-label="关闭导航">${icon('close',19)}</button><a class="brand" href="#tenants" data-route="tenants"><img src="assets/brand.svg" alt="">Artifactory</a>${entryScope(route, state)}<nav class="nav-scroll">${entryNavigation(route, state).map(g => `<div class="nav-group"><p class="nav-label">${g.group}</p>${g.items.map(([id, glyph, label, count, value]) => `<a class="nav-item ${entryNavActive(id, value, route, state) ? 'active' : ''}" href="#${id}" data-route="${id}" ${value ? `data-project-tab="${value}"` : ''} ${['settings','project-settings'].includes(route) ? `data-action="management-section" data-value="${id.split('/').at(-1)}" data-project-scope="${route === 'project-settings'}"` : ''} ${entryNavActive(id, value, route, state) ? 'aria-current="page"' : ''}>${icon(glyph, 17)}<span>${label}</span>${count ? `<span class="nav-count">${count}</span>` : ''}</a>`).join('')}</div>`).join('')}</nav><div class="sidebar-bottom"><details class="entry-prototype-tools"><summary>原型工具</summary><a class="nav-item ${route === 'design' ? 'active' : ''}" href="#design" data-route="design">${icon('spark', 17)}<span>设计语言</span></a><button type="button" class="nav-item" data-action="tour" style="width:100%;background:none;text-align:left">${icon('help', 17)}<span>产品导览</span>${icon('external', 12)}</button></details><button class="sidebar-footer" data-action="account" style="width:100%;text-align:left;background:none">${U.avatar('林', 'purple')}<span><strong>林知远</strong><small class="muted">个人账户</small></span><span class="spacer"></span>${icon('dots', 17)}</button></div></aside><div class="shell-content"><header class="topbar"><button type="button" class="icon-button mobile-menu" data-action="open-nav" aria-controls="workspace-navigation" aria-expanded="${!!state.mobileNav}" aria-label="打开导航">${icon('menu', 19)}</button><div class="breadcrumbs" aria-label="当前位置">${entryBreadcrumb(route, state, titles[route])}</div><div class="topbar-tools"><button class="search-trigger" data-action="search" aria-label="搜索与跳转，快捷键 Command 或 Control K">${icon('search', 17)}<span>搜索与跳转</span><kbd>⌘ K</kbd></button>${renderHeaderTools(state, { mobileAccount: true })}</div></header><main id="main" class="main" tabindex="-1">${content}<footer class="demo-footer"><span class="row"><span>所有数据与操作均为本地演示</span></span><a href="#design" data-route="design">设计系统</a></footer></main></div></div>`; }
 function render(focus = false) {
     captureFlowState(root, state);
     const active = document.activeElement;
@@ -116,14 +89,15 @@ function render(focus = false) {
     const focusAction = root.contains(active) && active.dataset.action;
     const focusValue = active?.dataset.value, focusProject = active?.dataset.project;
     const focusSelect = root.contains(active) && active.closest('.select')?.querySelector('[data-select]')?.dataset.select;
-    const previous = captureMotion();
     const requested = decodeURIComponent(location.hash.slice(1) || 'overview');
     const parts = requested.split('/');
     route = parts[0];
     if (['verify', 'email-verify', 'unsubscribe'].includes(route)) state.emailToken = parts[1] || 'demo';
     if (route === 'join') state.inviteToken = parts[1] || 'demo';
     if (['project', 'project-settings'].includes(route) && parts[1]) state.projectId = parts[1];
-    if (route === 'project') { state.projectTab = ['releases', 'builds', 'artifacts'].includes(parts[2]) ? parts[2] : 'overview'; state.releaseCreating = parts[2] === 'releases' && parts[3] === 'new'; } else state.releaseCreating = false;
+    if (route === 'project') state.projectTab = ['releases', 'builds', 'artifacts'].includes(parts[2]) ? parts[2] : 'overview';
+    const legacyReleaseEntry = route === 'project' && parts[1] && parts[2] === 'releases' && parts[3] === 'new';
+    if (legacyReleaseEntry) history.replaceState(null, '', `#project/${encodeURIComponent(parts[1])}/releases`);
     if (route === 'settings') state.managementSection = settingsSection(state, null, parts[1]);
     if (route === 'project-settings') state.projectSettingsSection = settingsSection(state, projectContext(route,state), parts[2]);
     if (route === 'node' || route === 'terminal') state.nodeId = parts[1] || 'studio';
@@ -138,7 +112,7 @@ function render(focus = false) {
         page = U.pageHeader('404 / LOST IN SPACE', '这条路径还没有抵达。', '检查地址，或回到工作空间继续。') + U.panel(U.empty('页面不存在', '项目、版本和设备仍在原来的位置。', btn('回到概览', '', 'primary', 'arrow', 'data-route="overview"')));
     }
     root.innerHTML = ['login', 'register', 'tenants', 'join'].includes(route) ? page : ['notifications', 'verify', 'email-verify', 'unsubscribe'].includes(route) ? renderAccountShell(page, state) : shell(page);
-    document.title = `${titles[route] || '欢迎'} · Artifactory Prism`;
+    document.title = `${titles[route] || '欢迎'} · Artifactory`;
     root.inert = !!modal;
     if (focus || focusMain) document.getElementById('main')?.focus({ preventScroll: true });
     else if (focusAction) [...root.querySelectorAll('[data-action]')].find(el => el.dataset.action === focusAction && el.dataset.value === focusValue && el.dataset.project === focusProject)?.focus({ preventScroll: true });
@@ -147,11 +121,12 @@ function render(focus = false) {
     bindFlowInteractions(root, state, { render, persist, notify });
     root.querySelector('.shell-content')?.toggleAttribute('inert', !!state.mobileNav);
     document.body.style.overflow = modal || state.mobileNav ? 'hidden' : '';
-    enhanceMotion(previous, focus || !previous.page);
     mountCatalog();
-    mountOptics();
     bindDevicePrototype(root, state, { go, syncTerminal: currentRoute => syncDeviceTerminal(currentRoute, state) });
-    bindReleaseCreate(root, state, { persist });
+    if (legacyReleaseEntry) {
+        root.querySelector('[data-action="new-release"]')?.focus({ preventScroll: true });
+        action('new-release');
+    }
 }
 function decorateScrollRegions() {
     root.querySelectorAll('.table-wrap,.pipeline,.stage-track,.log-content,.code-block,.component-library .cd-table-wrap').forEach(el => {
@@ -166,8 +141,19 @@ function decorateScrollRegions() {
 window.addEventListener('resize', decorateScrollRegions);
 document.addEventListener('toggle', () => requestAnimationFrame(decorateScrollRegions), true);
 function decorate() { syncProjectResourceMode(document); requestAnimationFrame(decorateScrollRegions); document.querySelectorAll('.search-field input:not(.input)').forEach(x => x.classList.add('input')); document.querySelectorAll('[data-search]').forEach(x => x.value = state.query || ''); document.querySelectorAll('.select summary').forEach(s => s.setAttribute('aria-expanded', String(s.parentElement.open))); }
-window.addEventListener('hashchange', () => { if (guardReleaseHashChange(state, { showModal })) return; state.query = ''; state.projectBuildStatus = ''; state.projectDeliveryOrder = ''; state.mobileNav = false; state.emailConfirmedKey = null; render(true); window.scrollTo(0, 0); });
-window.addEventListener('beforeunload', event => releaseCreateBeforeUnload(event, state));
+window.addEventListener('hashchange', event => {
+    if (new URL(event.newURL).hash !== location.hash) return;
+    closeModal(true);
+    state.query = ''; state.projectBuildStatus = ''; state.projectDeliveryOrder = ''; state.mobileNav = false; state.emailConfirmedKey = null;
+    render(true);
+    window.scrollTo(0, 0);
+});
+window.addEventListener('beforeunload', event => {
+    if ((modal === 'release-create' || modal === 'release-create-discard') && releaseDraftDirty(state)) {
+        event.preventDefault();
+        event.returnValue = '';
+    }
+});
 function closeNavigation() { state.mobileNav = false; render(); root.querySelector('[data-action=open-nav]')?.focus({ preventScroll: true }); }
 function saveSettings(form) {
     if (!form || !form.reportValidity()) return;
@@ -179,20 +165,25 @@ function saveSettings(form) {
     persist(); notify('设置已保存到当前演示会话。');
 }
 function closeModal(force = false) { if (!modal)
-    return; if (!force && handleDeviceClose(modal, state, { showModal, closeModal })) return; if (handleEntryClose(modal, state, { showModal, closeModal }, force)) return; if (modal === 'wizard' && !force && wizard.dirty) {
+    return; if (!force && handleReleaseCreateClose(modal, state, { showModal, persist, notify })) return; if (!force && handleDeviceClose(modal, state, { showModal, closeModal })) return; if (handleEntryClose(modal, state, { showModal, closeModal }, force)) return; if (modal === 'wizard' && !force && wizard.dirty) {
     wizardCapture();
     const old = modal;
     showModal('discard', '放弃构建草稿？', '<p>关闭后将丢弃本次填写的构建要求和目标。你也可以返回继续。</p>', btn('继续填写', 'resume-wizard') + btn('放弃草稿', 'discard-wizard', 'danger'));
     modal = old === 'wizard' ? 'discard' : old;
     return;
-} exitOverlay(); overlayRoot.innerHTML = ''; modal = null; root.inert = false; document.body.style.overflow = ''; lastFocus?.focus?.({ preventScroll: true }); }
-function showModal(id, title, body, footer = '', options = {}) { if (!modal) lastFocus = document.activeElement; modal = id; root.inert = true; document.body.style.overflow = 'hidden'; overlayRoot.innerHTML = `<div class="overlay-backdrop ${options.drawer ? 'drawer-backdrop' : ''}" data-backdrop><section class="dialog glass ${options.wide ? 'wide' : ''} ${options.drawer ? 'drawer' : ''}" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><header class="dialog-header"><div><div class="eyebrow">ARTIFACTORY / ${options.eyebrow || 'LOCAL DEMO'}</div><h2 id="dialog-title">${title}</h2>${options.description ? `<p>${options.description}</p>` : ''}</div><button class="icon-button" data-action="close-modal" aria-label="关闭弹窗">${icon('close', 19)}</button></header><div class="dialog-body">${body}</div>${footer ? `<footer class="dialog-footer"><small>原型演示 · 不调用真实服务</small><div class="row">${footer}</div></footer>` : ''}</section></div>`; decorate(); enterOverlay(); queueMicrotask(() => { const target = overlayRoot.querySelector('input:not([type=hidden]),textarea,button,summary'); target?.focus({ preventScroll: true }); }); }
+} overlayRoot.innerHTML = ''; modal = null; root.inert = false; document.body.style.overflow = ''; lastFocus?.focus?.({ preventScroll: true }); }
+function showModal(id, title, body, footer = '', options = {}) { if (!modal) lastFocus = document.activeElement; modal = id; root.inert = true; document.body.style.overflow = 'hidden'; overlayRoot.innerHTML = `<div class="overlay-backdrop ${options.drawer ? 'drawer-backdrop' : ''}" data-backdrop><section class="dialog ${options.wide ? 'wide' : ''} ${options.drawer ? 'drawer' : ''}" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><header class="dialog-header"><div><div class="eyebrow">ARTIFACTORY / ${options.eyebrow || 'LOCAL DEMO'}</div><h2 id="dialog-title">${title}</h2>${options.description ? `<p>${options.description}</p>` : ''}</div><button class="icon-button" data-action="close-modal" aria-label="关闭弹窗">${icon('close', 19)}</button></header><div class="dialog-body">${body}</div>${footer ? `<footer class="dialog-footer"><small>原型演示 · 不调用真实服务</small><div class="row">${footer}</div></footer>` : ''}</section></div>`; decorate(); queueMicrotask(() => { const target = overlayRoot.querySelector('input:not([type=hidden]),textarea,button,summary'); target?.focus({ preventScroll: true }); }); }
 const submitButton = (label, formId) => `<button class="btn primary" type="submit" form="${formId}">${label}${icon('arrow', 16)}</button>`;
 function formModal(id, title, fields, label = '创建', options = {}) { showModal(id, title, `<form id="modal-form" data-form="${id}">${fields}</form>`, btn('取消', 'close-modal', 'ghost') + submitButton(label, 'modal-form'), options); }
 function wizardCapture() { captureBuildWizard(overlayRoot.querySelector('#wizard-form'), wizard); }
 function showWizard() {
     const s = wizard.step;
-    showModal('wizard', '发起一次构建', renderBuildWizardBody(wizard), (s > 1 ? btn('上一步', 'wizard-back', 'ghost', 'arrowLeft') : btn('取消', 'close-modal', 'ghost')) + btn(s === 4 ? '确认并开始构建' : wizard.returnToReview ? '返回确认' : '下一步', s === 4 ? 'wizard-submit' : 'wizard-next', 'primary', 'arrow'), { wide: true, eyebrow: `BUILD / 0${s}`, description: `${wizard.project} · ${wizard.version}` });
+    const review = s === reviewStep;
+    const back = s > 1 ? btn('上一步', 'wizard-back', 'ghost', 'arrowLeft') : btn('取消', 'close-modal', 'ghost');
+    const next = btn(review ? '确认并开始构建' : wizard.returnToReview ? '返回确认' : '继续',
+        review ? 'wizard-submit' : 'wizard-next', 'primary', review ? 'play' : 'arrow',
+        s === 1 && !validSource(wizard.ref) ? 'disabled' : '');
+    showModal('wizard', '发起一次构建', renderBuildWizardBody(wizard), back + next, { wide: true, description: `${esc(wizard.project)} · ${esc(wizard.version)}` });
     bindBuildWizard(overlayRoot, wizard, showWizard);
     queueMicrotask(() => overlayRoot.querySelector('.wizard-question')?.focus({ preventScroll: true }));
 }
@@ -204,11 +195,11 @@ function wizardAdvance(final = false) {
     if (final) {
         const payload = buildWizardPayload(wizard);
         state.newBuild = true;
-        state.createdBuild = { ref: wizard.ref, requirements: wizard.requirements, targets: [...wizard.targets], project: wizard.project, projectId: wizard.projectId || state.projectId, workspaceId: wizard.workspaceId || state.workspaceId, version: wizard.version, targetRequirements: payload.target_requirements, parameters: payload.parameters };
+        state.createdBuild = { ref: payload.ref, requirements: payload.goal, instructions: wizard.instructions, targets: payload.targets, project: wizard.project, projectId: wizard.projectId || state.projectId, workspaceId: wizard.workspaceId || state.workspaceId, version: wizard.version, targetRequirements: payload.target_requirements, parameters: payload.parameters };
         state.selectedBuild = '1049'; state.buildTab = 'process'; persist(); wizard.dirty = false;
         closeModal(true); go('build/1049'); notify('演示构建已创建，已固定本次源码与目标。'); return;
     }
-    wizard.step = wizard.returnToReview ? 4 : wizard.step + 1; wizard.returnToReview = false; showWizard();
+    wizard.step = wizard.returnToReview ? reviewStep : wizard.step + 1; wizard.returnToReview = false; showWizard();
 }
 function commandSearch() { showModal('search', '搜索与跳转', `<div class="command-search">${icon('search', 20)}<input data-command-search placeholder="搜索当前范围的页面、项目或设置" aria-label="搜索导航"></div><div class="command-results" id="command-results"></div><div class="command-caption">↑ ↓ 选择 · Enter 打开 · Esc 关闭</div>`, '', { eyebrow: 'QUICK NAVIGATION' }); renderCommands(''); overlayRoot.querySelector('input').focus(); }
 function renderCommands(query) {
@@ -222,7 +213,7 @@ const forms = {
     'join': () => formModal('join', '接受工作空间邀请', field('邀请标识', `<input class="input" name="token" placeholder="输入演示邀请标识" required>`) + `<p class="field-help">接受后加入指定工作空间，权限按邀请范围授予。</p>`, '查看邀请')
 };
 async function action(name, el) {
-    if (handleReleaseCreateAction(name, el, state, { go, showModal, closeModal, persist, notify })) return;
+    if (handleReleaseCreateAction(name, state, { showModal, closeModal, persist, notify })) return;
     if (handleDeviceAction(name, el, state, { showModal, formModal, closeModal, persist, render, notify, go })) return;
     if (handleEntryAction(name, el, state, { showModal, formModal, closeModal, persist, render, notify, go })) return;
     if (forms[name]) {
@@ -275,15 +266,8 @@ async function action(name, el) {
         case 'wizard-back':
             wizardCapture();
             wizard.step = Math.max(1, wizard.step - 1);
+            wizard.returnToReview = false;
             showWizard();
-            break;
-        case 'choose-ref':
-            overlayRoot.querySelector('[name=ref]').value = el.dataset.value;
-            wizard.dirty = true;
-            break;
-        case 'requirements-template':
-            overlayRoot.querySelector('[name=requirements]').value = el.dataset.value === 'container' ? '构建 sync-service 的 linux/amd64 和 linux/arm64 镜像，固定版本与源码标签，保留完整镜像摘要。' : '构建 macOS、Windows 与 Linux 安装包，使用项目授权的签名身份，验证摘要并归档制品。';
-            wizard.dirty = true;
             break;
         case 'resume-wizard':
             showWizard();
@@ -295,14 +279,6 @@ async function action(name, el) {
         case 'theme':
             changeTheme(currentTheme === 'light' ? 'dark' : 'light', el);
             break;
-        case 'transparency': {
-            let d = document.documentElement;
-            d.dataset.transparency = d.dataset.transparency === 'reduce' ? 'normal' : 'reduce';
-            localStorage.setItem('prism-transparency', d.dataset.transparency);
-            document.querySelectorAll('[data-action=transparency]').forEach(control => control.setAttribute(control.getAttribute('role') === 'switch' ? 'aria-checked' : 'aria-pressed', String(d.dataset.transparency === 'reduce')));
-            notify(d.dataset.transparency === 'reduce' ? '已使用实色表面，降低透明度。' : '已恢复液态玻璃材质。');
-            break;
-        }
         case 'contrast': {
             const d = document.documentElement;
             d.dataset.contrast = d.dataset.contrast === 'more' ? 'normal' : 'more';
@@ -398,12 +374,16 @@ async function action(name, el) {
             }
             wizard = freshWizard();
             const original = demoBuilds.find(b => b[0] === `#${state.selectedBuild || '1048'}`);
-            if (state.selectedBuild === '1049' && state.createdBuild) { Object.assign(wizard, state.createdBuild); wizard.targetRequirements = wizard.targetRequirements?.map(target => ({ ...target, preset: target.kind === 'image' ? 'image' : `${target.os === 'darwin' ? 'macos' : target.os}-${target.arch}` })); }
+            if (state.selectedBuild === '1049' && state.createdBuild) {
+                const build = state.createdBuild;
+                Object.assign(wizard, build, { instructions: build.instructions ?? build.requirements ?? '' });
+                if (build.targetRequirements) wizard.choice = restoreTargetChoice(build.targetRequirements);
+            }
             else if (original) {
                 wizard.project = original[1]; wizard.version = original[2]; wizard.ref = original[4];
-                if (original[0] === '#1048') wizard.targets.splice(1, 0, 'macOS amd64');
+                if (original[0] === '#1048') wizard.choice.nativeKeys.push('darwin-amd64', 'windows-amd64', 'linux-amd64');
             }
-            wizard.step = 4;
+            wizard.step = reviewStep;
             showWizard();
             break;
         case 'view-manifest':
@@ -460,7 +440,6 @@ async function action(name, el) {
             notify('项目归档流程已演示。可在生命周期设置中恢复。');
             break;
         case 'dismiss-notify': document.getElementById('notify').innerHTML=''; break;
-        case 'material-replay': replayMaterial(); break;
         case 'sample-notify':
             notify('操作已完成，反馈位于顶部中央，不占页面布局。');
             break;
@@ -468,7 +447,7 @@ async function action(name, el) {
             showModal('sample', '确认操作对象', '<p>危险操作需单独确认，并始终提供返回路径。</p>', btn('取消', 'close-modal', 'ghost') + btn('确认演示', 'sample-notify', 'danger'));
             break;
         case 'tour':
-            showModal('tour', '一条完整的交付路径', `<div class="stack">${[['onboarding', '从零开始', '创建账户、加入团队、连接第一个项目。'], ['project/orbital', '连接源码与版本', '查看项目资源，再为交付创建版本。'], ['build', '跟随一次构建', '阅读过程、执行日志和 AI 方案。'], ['release', '交付一个确定版本', '选择完整成功构建，确认正式发布。'], ['nodes', '准备构建能力', '查看设备资源、工具链和演示终端。'], ['design', '浏览设计系统', '检查玻璃材质、字体和组件状态。']].map(([r, t, d], i) => `<a class="list-row" href="#${r}" data-route="${r}"><div class="row"><div class="step-circle">${i + 1}</div><div><h3>${t}</h3><p>${d}</p></div></div>${icon('arrow', 17)}</a>`).join('')}</div>`, btn('开始浏览', '', 'primary', 'arrow', 'data-route="onboarding"'), { wide: true });
+            showModal('tour', '一条完整的交付路径', `<div class="stack">${[['onboarding', '从零开始', '创建账户、加入团队、连接第一个项目。'], ['project/orbital', '连接源码与版本', '查看项目资源，再为交付创建版本。'], ['build', '跟随一次构建', '阅读过程、执行日志和 AI 方案。'], ['release', '交付一个确定版本', '选择完整成功构建，确认正式发布。'], ['nodes', '准备构建能力', '查看设备资源、工具链和演示终端。'], ['design', '浏览设计系统', '检查主题、排版和组件状态。']].map(([r, t, d], i) => `<a class="list-row" href="#${r}" data-route="${r}"><div class="row"><div class="step-circle">${i + 1}</div><div><h3>${t}</h3><p>${d}</p></div></div>${icon('arrow', 17)}</a>`).join('')}</div>`, btn('开始浏览', '', 'primary', 'arrow', 'data-route="onboarding"'), { wide: true });
             break;
         default: notify('此操作在当前演示中保留设计说明。');
     }
@@ -489,10 +468,7 @@ const to = e.target.closest('[data-route]'); if (to) {
     return;
 } const choice = e.target.closest('[data-select]'); if (choice) {
     const details = choice.closest('.select'), value = choice.dataset.value;
-    details.querySelector('summary span').textContent = choice.textContent.trim();
-    details.querySelector('input[type=hidden]').value = value;
-    details.querySelector('input[type=hidden]').dispatchEvent(new Event('input', { bubbles: true }));
-    details.querySelectorAll('[role=option]').forEach(x => x.setAttribute('aria-selected', String(x === choice)));
+    updateSelect(details, choice).dispatchEvent(new Event('input', { bubbles: true }));
     details.open = false;
     details.querySelector('summary').focus();
     const name = choice.dataset.select;
@@ -518,7 +494,7 @@ const to = e.target.closest('[data-route]'); if (to) {
     if (name === 'overview-range') { state.range = value; render(); }
     if (['noticeTenant','noticeType','noticeMode','noticeProject','auditRange'].includes(name)) { state[name] = value; state.noticePages = 1; persist(); render(); if (modal === 'notifications') action('notifications', choice); }
     if (name === 'accountTheme' || name === 'authTheme') {
-        changeTheme(value === '跟随系统' ? 'system' : value === '深色' ? 'dark' : 'light', details.querySelector('summary'));
+        changeTheme(value === '跟随系统' ? 'system' : value === '深色' ? 'dark' : 'light');
     }
     return;
 } const a = e.target.closest('[data-action]'); if (a) {
@@ -566,7 +542,7 @@ document.addEventListener('submit', e => { const form = e.target.closest('[data-
     notify('已进入演示账户，未发送或保存登录信息。');
     return;
 } if (id === 'wizard') {
-    wizardAdvance(wizard.step === 4);
+    wizardAdvance(wizard.step === reviewStep);
     return;
 } if (id === 'new-project') {
     const result = createEntryProject(state, d);

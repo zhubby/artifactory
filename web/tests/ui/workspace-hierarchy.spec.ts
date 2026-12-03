@@ -73,12 +73,12 @@ test("directories keep row heights stable and truncate long titles and subtitles
   }
 
   await page.goto(tenantURL("/projects"));
-  const projectGrid = page.locator(".prism-project-grid");
+  const projectGrid = page.locator(".project-grid");
   await expect(projectGrid).toHaveClass(/is-list/);
   await expectEqualRowHeights(projectGrid.getByRole("article"));
   await expectTruncated(".project-card-title > span", projectName);
   await expectTruncated(".project-card-repository > span", repository);
-  await expectTruncated(".prism-feature-repo > span", repository);
+  await expectTruncated(".project-feature-repo > span", repository);
   await expect(projectGrid.locator(".project-card-repository").filter({ hasText: repository })).toHaveAttribute("title", repository);
   await page.getByRole("button", { name: "卡片视图", exact: true }).click();
   await expect(projectGrid).not.toHaveClass(/is-list/);

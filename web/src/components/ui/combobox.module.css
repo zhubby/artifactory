@@ -14,7 +14,7 @@
   min-height: 30px;
   padding: 4px 10px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: var(--muted-foreground);
   font-size: 12px;
   cursor: pointer;
@@ -31,7 +31,7 @@
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: var(--radius-menu);
-  background: var(--card);
+  background: var(--popover);
   color: var(--foreground);
   box-shadow: var(--shadow);
 }
@@ -46,7 +46,7 @@
   width: 100%;
   padding-inline: 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   text-align: start;
   font-size: 12px;
   cursor: pointer;

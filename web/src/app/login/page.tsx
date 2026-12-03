@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖认证 API、邮箱返回地址校验、Prism 认证框架和密码显隐控件。
+ * [INPUT]: 依赖认证 API、邮箱返回地址校验和共享认证表单控件。
  * [OUTPUT]: 提供 Login 登录页面。
  * [POS]: 保留登录草稿；验证返回地址经白名单校验，GET 不消费令牌。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,7 +8,6 @@
 
 import { Link } from "@/lib/tenant";
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, UserRound } from "lucide-react";
 import { AuthShell } from "@/components/auth-shell";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
@@ -57,7 +56,6 @@ export default function Login() {
   }
   return (
     <AuthShell
-      variant="login"
       title={t("login.title")}
       description={t(
         registrationEnabled ? "register.loginDescription" : "login.description",
@@ -65,22 +63,19 @@ export default function Login() {
       notice={t(registrationEnabled ? "register.notice" : "login.notice")}
     >
       <ErrorBox message={error || config.error} />
-      <form onSubmit={submit} className="form-stack prism-auth-form" aria-busy={busy}>
-        <div className="prism-auth-field">
+      <form onSubmit={submit} className="form-stack" aria-busy={busy}>
+        <div className="auth-field">
           <label htmlFor="login-username">{t("login.username")}</label>
-          <div className="prism-auth-input-wrap">
-            <UserRound size={18} aria-hidden="true" />
-            <Input
-              id="login-username"
-              name="username"
-              autoComplete="username"
-              required
-              autoFocus
-              placeholder={t("login.usernamePlaceholder")}
-            />
-          </div>
+          <Input
+            id="login-username"
+            name="username"
+            autoComplete="username"
+            required
+            autoFocus
+            placeholder={t("login.usernamePlaceholder")}
+          />
         </div>
-        <div className="prism-auth-field">
+        <div className="auth-field">
           <label htmlFor="login-password">{t("login.password")}</label>
           <PasswordInput
             id="login-password"
@@ -90,13 +85,12 @@ export default function Login() {
             placeholder={t("login.passwordPlaceholder")}
           />
         </div>
-        <Button className="prism-auth-submit mt-2 w-full" disabled={busy}>
-          <span>{busy ? t("login.verifying") : t("login.submit")}</span>
-          <ArrowRight aria-hidden="true" />
+        <Button className="w-full" type="submit" disabled={busy}>
+          {busy ? t("login.verifying") : t("login.submit")}
         </Button>
       </form>
       {registrationEnabled && (
-        <p className="prism-auth-switch mt-5 text-center text-sm text-muted-foreground">
+        <p className="mt-4 text-center text-sm text-muted-foreground">
           {t("register.noAccount")}{" "}
           <Link
             className="text-primary underline underline-offset-4"
@@ -106,7 +100,7 @@ export default function Login() {
                 : "/register"
             }
           >
-            {t("register.createAccount")}<ArrowRight size={14} aria-hidden="true" />
+            {t("register.createAccount")}
           </Link>
         </p>
       )}

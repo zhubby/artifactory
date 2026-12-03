@@ -1,10 +1,12 @@
 <!--
 [INPUT]: 120 项组件源码、Apple 最高准则与浏览器复验。
 [OUTPUT]: 记录逐项材质、原问题、设计改动与状态契约。
-[POS]: 组件库精修的审查地图；不代表产品实现验收。
+[POS]: 旧版 Prism 组件目录的审查记录。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
-# 120 项组件逐项审查
+# 历史设计记录 · 120 项组件逐项审查
+
+本文记录旧版 Prism。当前视觉与交互规范见 [设计基准](MASTER.md)。
 
 此记录对应组件库精修阶段。该阶段保留产品的 Apple 版本。
 后续产品复核独立记录于 [PRODUCT-REVIEW.md](PRODUCT-REVIEW.md)。

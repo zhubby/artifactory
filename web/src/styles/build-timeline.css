@@ -26,8 +26,8 @@
   place-items: center;
   width: 36px;
   height: 36px;
-  border-radius: var(--radius-control);
-  background: var(--quiet);
+  border-radius: var(--radius-md);
+  background: var(--muted);
   color: var(--muted-foreground);
 }
 .build-timeline-duration > div { display: grid; gap: 2px; }
@@ -44,8 +44,8 @@
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--quiet);
+  border-radius: var(--radius-md);
+  background: var(--muted);
 }
 .build-timeline-zoom {
   flex: none;
@@ -79,7 +79,7 @@
   --timeline-row: var(--card);
 }
 .build-timeline-row:nth-child(even) {
-  --timeline-row: color-mix(in srgb, var(--card) 50%, var(--quiet));
+  --timeline-row: color-mix(in srgb, var(--card) 50%, var(--muted));
 }
 .build-timeline-row:last-child { border-bottom: 0; }
 .build-timeline-ruler {
@@ -115,7 +115,7 @@
 .build-timeline-ruler .build-timeline-name { padding-block: 13px; }
 .build-timeline-row[data-active="true"] .build-timeline-name {
   color: var(--foreground);
-  background: var(--primary-soft);
+  background: var(--accent);
 }
 .build-timeline-row[data-active="true"] .build-timeline-name > svg { color: var(--primary); }
 

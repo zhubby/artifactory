@@ -1,10 +1,12 @@
 <!--
 [INPUT]: xiaojiaenen/liquid-glass 的 README、折射算法与指针高光源码。
 [OUTPUT]: 记录参考证据、Prism 吸收的设计原则与实现边界。
-[POS]: 光学实验的研究记录；不是外部组件库的安装说明。
+[POS]: 旧版 Prism 光学实验的研究记录。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
-# 液态玻璃参考研究
+# 历史设计记录 · 液态玻璃参考研究
+
+本文记录旧版 Prism。当前视觉与交互规范见 [设计基准](MASTER.md)。
 
 参考项目：[xiaojiaenen/liquid-glass](https://github.com/xiaojiaenen/liquid-glass)。
 本次读取的仓库首页显示最新提交 `d61ba11`。

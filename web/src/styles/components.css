@@ -16,25 +16,24 @@
 .project-follow-star:hover { color: var(--foreground); }
 .page-title .page-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .page-title p { overflow-wrap: anywhere; }
-.panel { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-content); background: var(--card); box-shadow: var(--content-shadow); overflow: clip; }
+.panel { @apply min-w-0 overflow-clip rounded-xl border border-border bg-card text-card-foreground shadow-xs; }
 .section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
 .section-title h2 { font-size: 15px; font-weight: 600; }
-.input { width: 100%; min-width: 0; min-height: 40px; padding: 8px 12px; border: 1px solid var(--control-border); border-radius: var(--radius-input); background: var(--card); color: var(--foreground); font: inherit; font-size: 13px; transition: border-color .15s, box-shadow .15s; }
-.input:hover:not(:disabled):not(:read-only) { border-color: var(--placeholder); }
-.input:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.input { @apply min-h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-base text-foreground shadow-xs transition-[color,box-shadow] md:text-sm disabled:cursor-not-allowed disabled:opacity-50; }
+.input:focus-visible { border-color: var(--ring); outline: 2px solid var(--ring); outline-offset: -2px; }
 .input[aria-invalid=true] { border-color: var(--destructive); }
-[data-slot=button][data-variant=default]:focus-visible { outline-color: var(--primary-foreground); }
+[data-slot=button]:is([data-variant=default],[data-variant=destructive]):focus-visible { outline-color: var(--background); }
 .input::placeholder { color: var(--placeholder); }
-.input:disabled, .input:read-only { background: var(--quiet); color: var(--muted-foreground); }
+.input:read-only:not(button) { background: var(--muted); color: var(--muted-foreground); }
 textarea.input { resize: vertical; line-height: 1.7; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); width: 16px; height: 16px; flex-shrink: 0; }
 .form-stack { display: grid; gap: 20px; }
 .form-footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--border); padding-top: 16px; margin-top: 4px; }
 .table-scroll { min-width: 0; max-width: 100%; overflow: auto; }
 .table-scroll:focus-visible { outline-offset: -3px; }
-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
-th { height: 40px; padding: 8px 16px; color: var(--muted-foreground); background: var(--table-header); font-size: 11px; font-weight: 500; white-space: nowrap; }
-td { height: 56px; padding: 10px 16px; border-top: 1px solid var(--table-border); vertical-align: middle; }
+table { @apply w-full border-collapse text-left text-sm; }
+th { @apply h-10 px-4 text-left align-middle font-medium whitespace-nowrap text-muted-foreground; }
+td { @apply h-14 border-t border-border px-4 py-2 align-middle; }
 tr:hover td { background: var(--row-hover); }
 td:first-child { min-width: 160px; }
 td a:not([data-slot="button"]):hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -75,14 +74,14 @@ td a:not([data-slot="button"]):hover { text-decoration: underline; text-underlin
 @media (prefers-reduced-motion: no-preference) { .status-spin { animation: status-spin 1.15s linear infinite; } }
 @media (prefers-contrast: more) { .status { border-color: currentColor; } }
 @media (forced-colors: active) { .status { border-color: CanvasText; } }
-.tag { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 6px; border: 1px solid var(--border); border-radius: 8px; color: var(--muted-foreground); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
-.notice { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--quiet); color: var(--muted-foreground); font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.tag { @apply inline-flex max-w-full items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs font-medium text-foreground; overflow-wrap: anywhere; }
+.notice { @apply rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground; overflow-wrap: anywhere; }
 .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 56px 24px; text-align: center; color: var(--muted-foreground); }
 .loading-state { min-width: 0; padding: 16px; }
 .skeleton-layout { display: grid; min-width: 0; gap: 0; }
 .skeleton-row { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 68px; padding: 14px 0; border-bottom: 1px solid var(--border); }
 .skeleton-row:last-child { border-bottom: 0; }
-.skeleton-block { display: block; flex-shrink: 0; height: 10px; max-width: 100%; border-radius: 999px; background: var(--secondary); animation: skeleton-pulse 1.6s ease-in-out infinite; }
+.skeleton-block { display: block; flex-shrink: 0; height: 10px; max-width: 100%; border-radius: var(--radius-md); background: var(--muted); animation: skeleton-pulse 1.6s ease-in-out infinite; }
 .skeleton-icon { width: 34px; height: 34px; border-radius: var(--radius-input); }
 .skeleton-copy { display: grid; flex: 1; min-width: 0; gap: 10px; }
 .skeleton-title { width: 54%; height: 12px; }
@@ -119,20 +118,20 @@ td a:not([data-slot="button"]):hover { text-decoration: underline; text-underlin
 .list-toolbar-controls { flex: 1 1 auto; }
 .list-toolbar-controls .workspace-filter { flex: 1 1 280px; min-width: 160px; max-width: 280px; width: auto; }
 .list-count { flex-shrink: 0; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.workspace-filter { display: flex; align-items: center; gap: 8px; width: min(100%, 280px); min-height: 40px; padding: 8px 12px; border: 1px solid var(--control-border); border-radius: var(--radius-input); color: var(--muted-foreground); background: var(--card); }
+.workspace-filter { @apply flex min-h-9 w-full max-w-[280px] items-center gap-2 rounded-md border border-input bg-background px-3 py-1 text-muted-foreground shadow-xs; }
 .workspace-filter > svg { flex-shrink: 0; }
 .workspace-filter:focus-within { outline: 2px solid var(--ring); outline-offset: -2px; }
 .workspace-filter input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 13px; }
 .workspace-filter input::placeholder { color: var(--placeholder); }
-.ui-tabs { display: flex; gap: 4px; width: fit-content; max-width: 100%; padding: 4px; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-input); background: var(--secondary); margin-bottom: 20px; }
-.ui-tab { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex-shrink: 0; min-height: 36px; padding: 7px 13px; color: var(--muted-foreground); border-radius: 9px; font-size: 13px; transition: background var(--motion-fast), color var(--motion-fast); }
+.ui-tabs { @apply mb-5 flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-lg bg-muted p-1 text-muted-foreground; }
+.ui-tab { @apply inline-flex min-h-7 shrink-0 items-center justify-center gap-2 rounded-md border border-transparent px-2.5 py-1 text-sm font-medium transition-[color,box-shadow]; }
 .ui-tab:hover { background: var(--accent); color: var(--foreground); }
-.ui-tab[aria-selected="true"] { color: var(--primary); background: var(--card); font-weight: 600; }
+.ui-tab[aria-selected="true"] { @apply bg-background text-foreground shadow-sm dark:border-input dark:bg-input/30; }
 .modal-overlay, .account-overlay { position: fixed; inset: 0; z-index: 40; background: var(--scrim); }
-.modal-panel { border-radius: var(--radius-glass); background: var(--card); box-shadow: var(--shadow-high); }
+.modal-panel { @apply rounded-lg bg-background text-foreground shadow-lg; }
 .modal-panel[data-state="open"], .account-panel[data-state="open"] { animation: panel-enter var(--motion-normal) var(--ease); }
 .discard-dialog-icon { background: var(--danger-bg); }
-.modal-panel.drawer-panel { top: 0; bottom: 0; right: 0; left: auto; width: min(760px, 100%); height: 100dvh; max-height: 100dvh; max-width: none; transform: none; border-radius: var(--radius-glass) 0 0 var(--radius-glass); border-width: 0 0 0 1px; }
+.modal-panel.drawer-panel { top: 0; bottom: 0; right: 0; left: auto; width: min(760px, 100%); height: 100dvh; max-height: 100dvh; max-width: none; transform: none; border-radius: 0; border-width: 0 0 0 1px; }
 .modal-panel.drawer-panel[data-state="open"] { animation-name: drawer-enter; }
 @media (min-width: 768px) {
   .modal-panel-wide:not(.drawer-panel) {

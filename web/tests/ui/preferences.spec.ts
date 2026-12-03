@@ -29,8 +29,8 @@ test("login preferences keep icons clear of text on a compact laptop", async ({ 
     expect(Math.abs(iconBox!.y + iconBox!.height / 2 - valueBox!.y - valueBox!.height / 2)).toBeLessThanOrEqual(1);
     expect(await value.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   }
-  await expect(page.locator(".prism-auth-submit")).toBeInViewport({ ratio: 1 });
-  await expect(page.locator(".prism-auth-footer")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('form button[type="submit"]')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("contentinfo")).toBeInViewport({ ratio: 1 });
 });
 
 test("language preference preserves a login draft and renders the saved locale on the server", async ({

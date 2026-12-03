@@ -203,7 +203,7 @@ export function WorkspaceManagement({
         title={t(selected?.label || (project ? "workspace.manageProject" : "workspace.manageTenant"))}
         description={project?.name || context.tenant.name}
       />
-      <div className="management-content prism-settings" data-settings-section={section} data-settings-scope={project ? "project" : "workspace"}>{content}</div>
+      <div className="management-content settings-workspace" data-settings-section={section} data-settings-scope={project ? "project" : "workspace"}>{content}</div>
     </>
   );
 }

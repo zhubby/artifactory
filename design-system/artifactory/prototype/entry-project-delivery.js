@@ -20,7 +20,7 @@ function listHeading(state, project, title, description) {
     return `<a class="ep-back-link" href="#project/${U.esc(project.id)}" data-route="project/${U.esc(project.id)}">${U.icon('arrowLeft', 15)}返回项目概览</a>${U.pageHeader(U.esc(projectName(state, project)), title, description)}`;
 }
 function toolbar(state, placeholder, count, status = '') {
-    return `<div class="ep-delivery-toolbar glass toolbar-panel"><label class="search-field">${U.icon('search', 18)}<input class="input" data-search aria-label="${placeholder}" placeholder="${placeholder}" value="${U.esc(state.query || '')}"></label>${status}${U.select('project-delivery-order', state.projectDeliveryOrder || orderOptions[0], orderOptions)}<span class="small muted" role="status">${count} 条</span></div>`;
+    return `<div class="ep-delivery-toolbar toolbar-panel"><label class="search-field">${U.icon('search', 18)}<input class="input" data-search aria-label="${placeholder}" placeholder="${placeholder}" value="${U.esc(state.query || '')}"></label>${status}${U.select('project-delivery-order', state.projectDeliveryOrder || orderOptions[0], orderOptions)}<span class="small muted" role="status">${count} 条</span></div>`;
 }
 function localBuild(state, project) {
     const build = state.createdBuild;

@@ -7,28 +7,18 @@
 import { expect, test } from "@playwright/test";
 import { fixtureAPI, openNavigation, project, tenantId, tenantSlug, tenantURL } from "./fixtures";
 
-test("hall account menu stays above the delivery illustration", async ({ page }, info) => {
+test("hall account menu stays above the workspace directory", async ({ page }, info) => {
   await fixtureAPI(page);
   await page.goto("/tenants");
   const trigger = page.getByRole("button", { name: "个人菜单", exact: true });
   await trigger.click();
   const menu = page.getByRole("menu", { name: "个人菜单", exact: true });
-  await expect(menu).toHaveCSS("background-color", /^rgb\(/);
+  await expect(menu).toHaveCSS("background-color", /^(rgb|oklch|lab)\(/);
   await expect(menu).toHaveCSS("backdrop-filter", "none");
-  const sceneTile = page.locator(".ph-node-layers");
-  if (info.project.name === "desktop") {
-    await expect.poll(async () => {
-      const box = (await menu.boundingBox())!;
-      const tile = (await sceneTile.boundingBox())!;
-      const left = Math.max(box.x, tile.x);
-      const top = Math.max(box.y, tile.y);
-      const right = Math.min(box.x + box.width, tile.x + tile.width);
-      const bottom = Math.min(box.y + box.height, tile.y + tile.height);
-      if (right <= left || bottom <= top) return "no overlap";
-      return page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest(".account-menu, .ph-scene")?.className,
-        { x: (left + right) / 2, y: (top + bottom) / 2 });
-    }).toBe("account-menu");
-  }
+  await expect.poll(() => menu.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  })).toBe(true);
   await page.screenshot({ path: info.outputPath("hall-account-menu.png"), animations: "disabled" });
   await menu.getByRole("menuitem", { name: "个人设置", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "个人设置", exact: true })).toBeVisible();

@@ -91,7 +91,7 @@ for (const locale of ["zh-CN", "en"] as const)
       for (const [name, path, heading] of routes) {
         await page.goto(path);
         await expect(
-          page.getByRole("heading", { name: heading, level: name === "hall" ? 2 : 1, exact: true }),
+          page.getByRole("heading", { name: heading, level: 1, exact: true }),
         ).toBeVisible();
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         await expect(page.locator('[data-notify][data-kind="error"]')).toHaveCount(0);

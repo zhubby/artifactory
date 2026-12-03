@@ -66,7 +66,7 @@ function DiscardConfirmation({ open, onKeepEditing, onDiscard, depth }: {
           }}
         >
           <div className="flex items-start gap-4">
-            <span className="discard-dialog-icon grid size-10 shrink-0 place-items-center rounded-xl text-destructive">
+            <span className="discard-dialog-icon grid size-10 shrink-0 place-items-center rounded-md text-destructive">
               <TriangleAlert size={20} aria-hidden="true" />
             </span>
             <div className="min-w-0">
@@ -155,7 +155,7 @@ export function Modal({
             style={{ zIndex: 50 + depth * 20 }}
             ref={setContent}
             className={cn(
-              "modal-panel fixed z-50 max-h-[90dvh] w-[calc(100%-2rem)] rounded-xl border border-border bg-card shadow-2xl",
+              "modal-panel fixed z-50 max-h-[90dvh] w-[calc(100%-2rem)] rounded-lg border border-border bg-background shadow-lg",
               placement === "side" ? "drawer-panel" : "top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2",
               size === "wide"
                 ? "modal-panel-wide flex h-[90dvh] max-w-[960px] flex-col overflow-hidden sm:h-[min(760px,90dvh)]"
@@ -199,7 +199,7 @@ export function Modal({
             </div>
             <Dialog.Close
               disabled={!dismissible}
-              className="modal-close absolute top-3 right-3 flex size-8 items-center justify-center rounded text-muted-foreground hover:text-foreground max-md:size-11"
+              className="modal-close absolute top-3 right-3 flex size-8 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-11"
               aria-label={t("dialog.close")}
             >
               <X size={18} />

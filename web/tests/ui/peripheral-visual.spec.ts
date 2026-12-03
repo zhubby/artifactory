@@ -26,19 +26,14 @@ for (const locale of ["zh-CN", "en"] as const)
         await current.evaluate(() => document.fonts.ready);
         await current.evaluate(() => window.scrollTo(0, 0));
         expect(await current.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-        const authHeader = current.locator(".prism-auth-header");
+        const authHeader = current.locator(".auth-header");
         if (new URL(current.url()).pathname.startsWith("/join/")) {
           const account = authHeader.locator(".account-slot-header .account-trigger");
           await expect(account).toBeVisible();
           await expect(current.locator(".account-trigger")).toHaveCount(1);
-          const note = authHeader.locator(".prism-auth-header-end > p");
-          if (await note.isVisible()) {
-            const noteBox = await note.boundingBox();
-            const accountBox = await account.boundingBox();
-            expect(noteBox).not.toBeNull();
-            expect(accountBox).not.toBeNull();
-            expect(noteBox!.x + noteBox!.width).toBeLessThanOrEqual(accountBox!.x);
-          }
+          const brand = (await authHeader.getByRole("link", { name: "Artifactory", exact: true }).boundingBox())!;
+          const accountBox = (await account.boundingBox())!;
+          expect(brand.x + brand.width).toBeLessThanOrEqual(accountBox.x);
         }
         await current.screenshot({ path: resolve(directory, `${locale}-${theme}-${name}.png`), fullPage: true, animations: "disabled" });
       };

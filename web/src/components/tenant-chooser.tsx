@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖账户、租户 API、共享幂等键、表单、通知与玻璃材质。
+ * [INPUT]: 依赖账户、租户 API、共享幂等键、表单、通知与 Neutral 主题。
  * [OUTPUT]: 提供紧凑的工作空间卡片、项目入口、创建与邀请入口。
  * [POS]: 账户入口展示真实工作空间；进入空间后直接显示项目。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -15,10 +15,7 @@ import { Modal } from "@/components/ui/dialog";
 import { useRef, useState } from "react";
 import {
   ArrowRight,
-  Box,
   Building2,
-  GitBranch,
-  Layers3,
   Plus,
   Search,
   X,
@@ -35,25 +32,6 @@ import { notify } from "@/lib/notify";
 import { createIdempotencyKey } from "@/lib/idempotency";
 import type { Account, Tenant } from "@/lib/types";
 
-function DeliveryScene() {
-  return (
-    <div className="ph-scene" aria-hidden="true">
-      <div className="ph-scene-pane ph-pane-back" data-glass="">
-        <GitBranch size={28} strokeWidth={1.5} />
-      </div>
-      <div className="ph-scene-pane ph-pane-front" data-glass="">
-        <BrandMark />
-      </div>
-      <span className="ph-scene-node ph-node-box" data-glass="">
-        <Box size={25} strokeWidth={1.5} />
-      </span>
-      <span className="ph-scene-node ph-node-layers" data-glass="">
-        <Layers3 size={25} strokeWidth={1.5} />
-      </span>
-    </div>
-  );
-}
-
 export function TenantChooser() {
   const { t } = useUI();
   const account = useAccount();
@@ -67,8 +45,8 @@ export function TenantChooser() {
   );
   if (!account.data) {
     return (
-      <div className="authenticated-spaces prism-hall">
-        <main className="hall-main ph-session-loading">
+      <div className="authenticated-spaces">
+        <main className="hall-main">
           <ErrorBox message={account.error} />
           {account.error ? (
             <Button variant="secondary" onClick={() => void account.reload()}>
@@ -89,47 +67,38 @@ export function TenantChooser() {
     search.current?.focus();
   }
   return (
-    <div className="tenant-hall prism-hall">
-      <a className="ph-skip" href="#workspace-directory">
-        {t("prismSpace.skipToSpaces")}
+    <div className="tenant-hall min-h-dvh">
+      <a className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:rounded-md focus:bg-primary focus:p-3 focus:text-primary-foreground" href="#workspace-directory">
+        {t("workspace.skipToSpaces")}
       </a>
-      <header className="hall-header">
+      <header className="hall-header sticky top-0 z-20 flex min-h-16 items-center justify-between gap-2 border-b bg-background px-4 md:px-6">
         <Link href="/tenants" className="brand">
           <span className="brand-mark">
             <BrandMark />
           </span>
           Artifactory
         </Link>
-        <HeaderTools glass notification={<NotificationBell />} />
+        <HeaderTools notification={<NotificationBell />} />
       </header>
       <main className="hall-main">
-        <section className="ph-hero" aria-labelledby="workspace-hall-title">
-          <div className="ph-hero-copy">
-            <p className="ph-eyebrow">{t("workspace.welcome", { name: account.data.display_name })}</p>
-            <h1 id="workspace-hall-title">
-              {t("prismSpace.heroLineOne")}<br />
-              <span>{t("prismSpace.heroLineTwo")}</span>
-            </h1>
-            <p className="ph-hero-description">{t("prismSpace.description")}</p>
-            <Button className="ph-create-button" onClick={beginCreate}>
+        <div className="hall-title mb-6 flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 id="tenant-list-title" className="text-2xl font-semibold tracking-tight sm:text-3xl">{t("tenants.choose")}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{t("tenants.chooseDetail")}</p>
+          </div>
+            <Button onClick={beginCreate}>
               <Plus aria-hidden="true" />
               {t("tenants.create")}
             </Button>
-          </div>
-          <DeliveryScene />
-        </section>
+        </div>
         <section
           id="workspace-directory"
-          className="ph-directory"
+          className="min-w-0"
           aria-labelledby="tenant-list-title"
           tabIndex={-1}
         >
-          <div className="ph-directory-heading">
-            <div className="ph-directory-title">
-              <h2 id="tenant-list-title">{t("tenants.choose")}</h2>
-              <span className="ph-directory-count">{tenants.data?.length ?? "—"}</span>
-            </div>
-            <div className="ph-search">
+          <div className="mb-4 flex justify-between gap-3">
+            <div className="hall-search workspace-filter">
               <Search size={18} aria-hidden="true" />
               <input
                 ref={search}
@@ -143,9 +112,9 @@ export function TenantChooser() {
               {query && (
                 <button
                   type="button"
-                  className="ph-clear"
+                  className="hall-clear"
                   onClick={clearSearch}
-                  aria-label={t("prismSpace.clearSearch")}
+                  aria-label={t("workspace.clearSearch")}
                 >
                   <X size={17} aria-hidden="true" />
                 </button>
@@ -154,7 +123,7 @@ export function TenantChooser() {
           </div>
           {filtered && (
             <p className="sr-only" role="status" aria-atomic="true">
-              {t("prismSpace.searchResults", {
+              {t("workspace.searchResults", {
                 count: filtered.length,
                 total: tenants.data?.length ?? 0,
               })}
@@ -163,7 +132,7 @@ export function TenantChooser() {
           <ErrorBox message={account.error || tenants.error} />
           {!filtered ? (
             tenants.error ? (
-              <div className="ph-retry">
+              <div className="py-6">
                 <Button
                   variant="secondary"
                   onClick={() => void tenants.reload()}
@@ -173,9 +142,9 @@ export function TenantChooser() {
               </div>
             ) : <Loading variant="cards" />
           ) : !filtered.length ? (
-            <div className="ph-empty">
-              <span className="ph-empty-symbol" aria-hidden="true">
-                {tenants.data?.length ? <Search size={27} /> : <Building2 size={27} />}
+            <div className="hall-empty">
+              <span className="grid size-10 place-items-center rounded-lg bg-muted" aria-hidden="true">
+                {tenants.data?.length ? <Search size={20} /> : <Building2 size={20} />}
               </span>
               <h3>
                 {t(
@@ -193,40 +162,38 @@ export function TenantChooser() {
               </p>
               {tenants.data?.length ? (
                 <Button variant="secondary" onClick={clearSearch}>
-                  {t("prismSpace.clearSearch")}
+                  {t("workspace.clearSearch")}
                 </Button>
               ) : null}
             </div>
           ) : (
-            <div className="ph-workspace-grid">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {filtered.map((tenant) => (
-                <article key={tenant.id} className="ph-workspace-card">
-                  <div className="ph-card-top">
-                    <span className="ph-space-avatar" aria-hidden="true">
+                <article key={tenant.id} className="hall-workspace-card">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-md border bg-muted text-sm font-semibold" aria-hidden="true">
                       {Array.from(tenant.name.trim())[0]?.toLocaleUpperCase() || "A"}
                     </span>
-                    <Link
-                      className="ph-enter-space"
-                      href={`/tenants/${tenant.slug}/projects`}
-                      aria-label={t("prismSpace.enterNamed", { name: tenant.name })}
-                    >
-                      {t("prismSpace.enter")}
-                      <ArrowRight size={16} aria-hidden="true" />
-                    </Link>
+                    <Button asChild size="sm" variant="ghost" className="relative z-10">
+                      <Link
+                        href={`/tenants/${tenant.slug}/projects`}
+                        aria-label={t("workspace.enterNamed", { name: tenant.name })}
+                      >
+                        {t("workspace.enter")}
+                        <ArrowRight aria-hidden="true" />
+                      </Link>
+                    </Button>
                   </div>
-                  <h3><Link className="ph-workspace-name" href={`/tenants/${tenant.slug}/projects`} title={tenant.name}><span>{tenant.name}</span></Link></h3>
-                  <div className="ph-space-address">
+                  <h2 className="mt-2 text-sm font-semibold"><Link className="hall-workspace-name" href={`/tenants/${tenant.slug}/projects`} title={tenant.name}><span className="block truncate">{tenant.name}</span></Link></h2>
+                  <div className="mt-1 flex min-w-0 items-center gap-1.5 text-muted-foreground">
                     <Building2 size={14} aria-hidden="true" />
-                    <code title={tenant.slug}>{tenant.slug}</code>
+                    <code className="truncate text-xs" title={tenant.slug}>{tenant.slug}</code>
                   </div>
                 </article>
               ))}
             </div>
           )}
         </section>
-        <footer className="ph-footer">
-          © Artifactory
-        </footer>
       </main>
       <Modal
         open={creating}
@@ -254,7 +221,7 @@ export function TenantChooser() {
               required
               maxLength={100}
               autoComplete="organization"
-              placeholder={t("prismSpace.namePlaceholder")}
+              placeholder={t("workspace.namePlaceholder")}
             />
           </Field>
         </SubmitForm>

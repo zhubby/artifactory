@@ -188,7 +188,7 @@ export function ImageBuildersWorkspace() {
         </ul> : <Empty
           title={t(!page.enabled ? "imageBuilders.disabled" : needle ? "workspace.noResults" : "imageBuilders.empty")}
           detail={t(!page.enabled ? "imageBuilders.disabledDetail" : needle ? "imageBuilders.searchEmpty" : "imageBuilders.emptyDetail")}
-          action={needle && <Button variant="secondary" onClick={() => setQuery("")}>{t("prismSpace.clearSearch")}</Button>}
+          action={needle && <Button variant="secondary" onClick={() => setQuery("")}>{t("workspace.clearSearch")}</Button>}
         />}
       </div>
     )}

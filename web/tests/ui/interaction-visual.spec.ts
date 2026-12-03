@@ -75,7 +75,7 @@ test("both space menus cover underlying text in light and dark themes", async ({
       await selector.locator("summary").click();
       const menu = selector.locator(".space-selector-menu");
       await expect(menu).toBeVisible();
-      await expect(menu).toHaveCSS("background-color", /^rgb\(/);
+      await expect(menu).toHaveCSS("background-color", /^(rgb|oklch|lab)\(/);
       await expect(menu).toHaveCSS("backdrop-filter", "none");
       await expect(menu.getByRole("textbox")).toBeFocused();
       await page.screenshot({ path: info.outputPath(`${kind}-${theme}.png`), animations: "disabled" });

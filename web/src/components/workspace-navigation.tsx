@@ -79,7 +79,7 @@ export function WorkspaceSidebar({
   return (
     <aside ref={navigationRef} id="workspace-navigation"
       role={mobile ? "dialog" : undefined} aria-modal={mobile ? true : undefined}
-      className={cn("sidebar", mobile && "open")} data-glass="" aria-label={t("navigation.main")}>
+      className={cn("sidebar", mobile && "open")} aria-label={t("navigation.main")}>
       <Button variant="ghost" size="icon" className="mobile-menu sidebar-close"
         aria-label={t("navigation.close")} onClick={onClose}><X /></Button>
       <Link href="/tenants" className="brand">

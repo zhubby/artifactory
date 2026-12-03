@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 Playwright 设备配置和可选浏览器通道。
  * [OUTPUT]: 提供桌面、平板和手机的控制台验收配置。
- * [POS]: 普通回归使用默认浏览器，光学用例可指定硬件加速通道。
+ * [POS]: 普通回归使用默认浏览器，可通过环境变量指定浏览器通道。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { defineConfig, devices } from "@playwright/test";

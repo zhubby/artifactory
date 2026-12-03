@@ -26,7 +26,7 @@ export function PasswordInput({ id, className, disabled, ...props }: Omit<Compon
         type="button"
         className="password-input-toggle absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
         disabled={disabled}
-        aria-label={t(visible ? "prismAuth.hidePassword" : "prismAuth.showPassword")}
+        aria-label={t(visible ? "passwordField.hidePassword" : "passwordField.showPassword")}
         aria-pressed={visible}
         aria-controls={inputId}
         onClick={() => setVisible((value) => !value)}

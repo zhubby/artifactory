@@ -1,10 +1,12 @@
 <!--
 [INPUT]: 独立原型的浏览器检查、交互验证与设计文档。
 [OUTPUT]: 记录已验证范围、设计取舍与演示边界。
-[POS]: 设计交付证据；不作为现有生产系统验收记录。
+[POS]: 旧版 Prism 原型评审证据。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
-# Prism 原型评审记录
+# 历史设计记录 · Prism 原型评审
+
+本文记录旧版 Prism。当前视觉与交互规范见 [设计基准](MASTER.md)。
 
 ## 已完成
 

@@ -60,6 +60,7 @@ const paths = {
     cpu: '<rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4"/><rect x="9" y="9" width="6" height="6"/>',
     apple: '<path d="M12 7c-5-4-10 1-8 7 2 6 4 8 8 6 4 2 6 0 8-6-4-2-4-5-1-7-2-2-5-1-7 0Zm0-2c0-3 2-4 4-4 0 3-2 5-4 4Z"/>',
     windows: '<path d="m2 5 8-1v7H2V5Zm10-1 10-2v9H12V4ZM2 13h8v7l-8-1v-6Zm10 0h10v9l-10-2v-7Z"/>',
+    android: '<path d="M3 18h18a9 9 0 0 0-18 0Zm4-8L5 6m12 4 2-4m-11 8h.01m8 0h.01"/>',
     linux: '<path d="M8 9V6a4 4 0 0 1 8 0v3l4 10-5 2-3-2-3 2-5-2 4-10Z"/><path d="m9 10 3 2 3-2M10 6h.01M14 6h.01"/>',
     cube: '<path d="m12 2 10 5v10l-10 5-10-5V7l10-5Zm0 10v10M2 7l10 5 10-5"/>',
     arrowLeft: '<path d="M19 12H5m6-6-6 6 6 6"/>'
@@ -69,7 +70,7 @@ export const btn = (label, action = '', kind = 'secondary', glyph = '', extra = 
 export const link = (label, route, cls = 'text-link') => `<a class="${cls}" href="#${route}" data-route="${route}">${label}</a>`;
 export const badge = (text, kind = 'neutral') => `<span class="badge ${kind}"><span class="status-dot" aria-hidden="true"></span>${esc(text)}</span>`;
 export const panel = (content, cls = '') => `<section class="panel content-surface ${cls}">${content}</section>`;
-export const pageHeader = (eyebrow, title, description = '', actions = '') => `<div class="page-heading"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1>${description ? `<p>${description}</p>` : ''}</div>${actions ? `<div class="page-actions">${actions}</div>` : ''}</div>`;
+export const pageHeader = (eyebrow, title, description = '', actions = '') => `<div class="page-heading"><div>${eyebrow ? '<div class="eyebrow">' + eyebrow + '</div>' : ''}<h1>${title}</h1>${description ? `<p>${description}</p>` : ''}</div>${actions ? `<div class="page-actions">${actions}</div>` : ''}</div>`;
 export const tabs = (items, active) => `<div class="tabs" role="tablist">${items.map(i => `<button type="button" role="tab" aria-selected="${i.id === active}" tabindex="${i.id === active ? '0' : '-1'}" class="tab ${i.id === active ? 'active' : ''}" ${i.route ? `data-route="${i.route}"` : `data-action="${i.action || 'tab'}" data-value="${i.id}"`}>${i.label}</button>`).join('')}</div>`;
 export const field = (label, control, help = '') => `<div class="field"><label>${label}${control}</label>${help ? `<p class="field-help">${help}</p>` : ''}</div>`;
 export const input = (name, value = '', placeholder = '', type = 'text') => `<input class="input" name="${esc(name)}" type="${type}" value="${esc(value)}" placeholder="${esc(placeholder)}" autocomplete="off">`;

@@ -1,10 +1,12 @@
 /**
- * [INPUT]: 依赖控制台主题、Glass HQ 工具区和 xterm 结构。
+ * [INPUT]: 依赖控制台主题、任务与终端操作和 xterm 结构。
  * [OUTPUT]: 提供操作栏、实底终端及窄屏局部滚动。
  * [POS]: 为独立设备终端定义工具和画布的布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .terminal-workspace { min-width: 0; }
+.terminal-surface { --terminal-selection: #17171733; }
+[data-theme=dark] .terminal-surface { --terminal-selection: #fafafa33; }
 
 .terminal-controls {
   display: flex;
@@ -12,11 +14,7 @@
   align-items: end;
   gap: 8px;
   margin: 0 0 16px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-glass);
-  background: var(--card);
-  box-shadow: var(--content-shadow);
+  padding-block: 8px;
 }
 .terminal-controls > label {
   flex: 1 1 160px;
@@ -31,7 +29,7 @@
   margin: 12px 0 16px;
   padding: 12px 16px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-content);
+  border-radius: var(--radius-xl);
   background: var(--card);
   color: var(--muted-foreground);
   font-size: 13px;
@@ -42,7 +40,7 @@
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--radius-content);
+  border-radius: var(--radius-xl);
   background: var(--log-background);
   box-shadow: var(--content-shadow);
 }
@@ -88,7 +86,7 @@
 .terminal-footer > span { overflow-wrap: anywhere; }
 .terminal-footer > button { margin-left: auto; }
 .terminal-account-hint { color: var(--muted-foreground); margin: 10px 0 0; max-width: 76ch; font-size: 12px; line-height: 1.65; }
-.terminal-paste-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-input); padding: 12px; background: var(--quiet); font-size: 12px; }
+.terminal-paste-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; background: var(--muted); font-size: 12px; }
 
 @media (max-width: 640px) {
   .terminal-controls > label { flex: 1 1 100%; max-width: none; }

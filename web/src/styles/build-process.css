@@ -7,7 +7,7 @@
 .build-process { min-width: 0; container: build-process / inline-size; }
 .build-process-summary,
 .build-process-stages,
-.build-process-preparation { border: 1px solid var(--border); border-radius: var(--radius-content); background: var(--card); }
+.build-process-preparation { border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
 .build-process-summary { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; padding: 16px; }
 .build-process-summary-icon { display: grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; }
 .build-process-summary-copy { flex: 1; min-width: 0; }

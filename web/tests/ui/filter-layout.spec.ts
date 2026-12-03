@@ -89,8 +89,8 @@ test("delivery lists share directory filters and center their row contents", asy
     ["/artifacts", 2, [".delivery-artifact-table", ".delivery-image-table"]],
   ] as const) {
     await page.goto(tenantURL(`/projects/${project.slug}${path}`));
-    const toolbar = page.locator(".prism-project-toolbar");
-    await expect(toolbar.locator("+ .prism-project-count")).toHaveText(/\d/);
+    const toolbar = page.locator(".directory-toolbar");
+    await expect(toolbar.locator("+ .directory-count")).toHaveText(/\d/);
     await expectDeliveryFilters(toolbar, count);
     for (const table of tables) {
       const rows = page.locator(`${table} tbody tr:not(.record-detail)`);
@@ -123,8 +123,8 @@ test("native node and pool directory controls fit in the viewport", async ({ pag
   await fixtureAPI(page);
   for (const [path, count] of [["/nodes", 6], ["/pools", 3]] as const) {
     await page.goto(tenantURL(path));
-    const toolbar = page.locator(".prism-project-toolbar");
-    const controls = toolbar.locator(".workspace-filter, .select-trigger, .prism-project-view button");
+    const toolbar = page.locator(".directory-toolbar");
+    const controls = toolbar.locator(".workspace-filter, .select-trigger, .directory-view button");
     await expect(controls).toHaveCount(count);
     for (const control of await controls.all()) await expect(control).toBeInViewport({ ratio: 1 });
     await expectNoPageOverflow(page);
@@ -156,8 +156,8 @@ test("scrolling filters keep keyboard focus and the dropdown visible", async ({ 
   await expect(sort).toHaveAttribute("data-value", "oldest");
   await page.getByRole("textbox", { name: "筛选当前列表", exact: true }).fill("no-result");
   await expect(page.locator("tbody tr")).toHaveCount(0);
-  await expect(page.locator(".prism-project-count")).toHaveText(/0/);
-  await expectDeliveryFilters(page.locator(".prism-project-toolbar"), 3);
+  await expect(page.locator(".directory-count")).toHaveText(/0/);
+  await expectDeliveryFilters(page.locator(".directory-toolbar"), 3);
 });
 
 test("notification scope filters remain aligned with long project names", async ({ page }, info) => {
@@ -181,9 +181,9 @@ test("standalone searches and dashboard ranges share control sizing", async ({ p
   const height = page.viewportSize()!.width < 768 ? 44 : 40;
   for (const path of [tenantURL("/projects"), "/tenants"]) {
     await page.goto(path);
-    const search = page.locator(path === "/tenants" ? ".ph-search" : ".workspace-filter").first();
+    const search = page.locator(path === "/tenants" ? ".hall-search" : ".workspace-filter").first();
     await expect(search).toBeVisible();
-    expect((await search.boundingBox())!.height).toBe(path === "/tenants" ? 48 : height);
+    expect((await search.boundingBox())!.height).toBe(path === "/tenants" ? 44 : height);
     await expectNoPageOverflow(page);
   }
   await page.goto(tenantURL("/"));

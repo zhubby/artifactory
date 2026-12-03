@@ -157,7 +157,7 @@ export function TerminalWorkspace({ nodeId, user, readOnly }: { nodeId: string; 
     {!permitted ? <p className="terminal-unavailable" role="status">{unavailable}</p> : !capabilities.data ? (
       capabilities.error ? <Button variant="secondary" onClick={() => void capabilities.reload()}>{t("common.retry")}</Button> : <Loading variant="detail" />
     ) : <>
-      <div className="terminal-controls" data-glass="">
+      <div className="terminal-controls">
         <Field label={t("terminal.profile")}>
           <Select aria-label={t("terminal.profile")} value={selectedProfile} disabled={active || busy || !enabled}
             onChange={event => { setProfile(event.target.value); idempotency.current = ""; }}>

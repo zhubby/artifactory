@@ -4,9 +4,10 @@
  * [POS]: 统一业务与设置侧栏；手机工具同排，面包屑独立换行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-/* One workspace frame, shared by every business page. */
+/* --- 工作台侧栏与页首 --- */
 .authenticated-spaces, .app-shell { min-height: 100dvh; }
-.sidebar { position: fixed; inset: 16px auto 16px 16px; z-index: 30; display: flex; flex-direction: column; width: 236px; padding: 18px 14px 14px; border: 1px solid var(--border); border-radius: var(--radius-glass); background: var(--card); box-shadow: var(--content-shadow); }
+.workspace-shell { --workspace-sidebar-width: 15rem; }
+.sidebar { @apply fixed inset-y-0 left-0 z-30 flex flex-col border-r border-sidebar-border bg-sidebar p-3 text-sidebar-foreground; width: var(--workspace-sidebar-width); }
 .brand { display: inline-flex; align-items: center; gap: 9px; padding: 4px 8px 20px; font-size: 15px; font-weight: 600; letter-spacing: -.45px; }
 .brand-mark { display: inline-grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 10px; color: var(--primary-foreground); background: var(--primary); }
 .brand-mark svg { width: 22px; height: 22px; }
@@ -21,16 +22,16 @@
 .sidebar-navigation > .workspace-settings-navigation { display: grid; gap: 16px; padding-bottom: 8px; }
 .workspace-settings-group { display: grid; gap: 3px; }
 .workspace-settings-group .nav-label { padding-top: 4px; }
-.nav-item { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 42px; padding: 8px 10px; border-radius: var(--radius-control); color: var(--muted-foreground); font-size: 13px; line-height: 1.5; transition: background .12s, color .12s; }
+.nav-item { @apply flex min-h-9 min-w-0 items-center gap-2 rounded-md px-2.5 py-2 text-sm leading-5 transition-colors; }
 .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; }
 .nav-item:hover { background: var(--secondary); color: var(--foreground); }
-.nav-item.active { background: var(--primary-soft); color: var(--primary); font-weight: 650; }
+.nav-item.active { @apply bg-sidebar-accent font-medium text-sidebar-accent-foreground; }
 .sidebar-bottom { display: grid; flex-shrink: 0; gap: 3px; margin-top: auto; padding-top: 12px; }
 .sidebar-back { display: flex; flex-shrink: 0; align-items: center; gap: 7px; min-height: 36px; margin-bottom: 8px; padding: 8px 9px; border-radius: var(--radius-control); color: var(--muted-foreground); font-size: 12px; }
 .sidebar-back svg { flex-shrink: 0; }
 .sidebar-back:hover { background: var(--secondary); color: var(--foreground); }
-.workspace { min-width: 0; margin-left: 268px; }
-.workspace-topbar { position: sticky; top: 16px; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; margin: 16px 24px 0 0; padding: 8px 18px; border: 1px solid var(--border); border-radius: var(--radius-glass); background: var(--card); box-shadow: var(--content-shadow); }
+.workspace { min-width: 0; margin-left: var(--workspace-sidebar-width); }
+.workspace-topbar { @apply sticky top-0 z-20 flex min-h-14 items-center justify-between gap-3 border-b border-border bg-background px-6 py-2; }
 .workspace-breadcrumb { display: flex; flex: 1; gap: 8px; align-items: center; min-width: 0; color: var(--muted-foreground); font-size: 12px; }
 .header-tools { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .header-docs { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 4px 8px; border-radius: var(--radius-control); color: var(--muted-foreground); font-size: 12px; font-weight: 400; white-space: nowrap; }
@@ -75,16 +76,16 @@
 .workspace-breadcrumb .space-selector.tenant summary { gap: 7px; min-height: 36px; padding: 6px 8px; }
 .workspace-breadcrumb .space-selector.tenant summary strong { line-height: 1.5; }
 .sidebar-context .space-selector.project summary small { display: block; margin-bottom: 3px; color: var(--muted-foreground); font-size: 10px; }
-.space-selector-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; display: flex; flex-direction: column; width: 292px; max-width: calc(100vw - 32px); max-height: var(--space-menu-height,calc(100dvh - 224px)); padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-menu); background: var(--card); box-shadow: var(--shadow); overflow: clip; }
+.space-selector-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; display: flex; flex-direction: column; width: 292px; max-width: calc(100vw - 32px); max-height: var(--space-menu-height,calc(100dvh - 224px)); padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-menu); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow); overflow: clip; }
 .space-search { display: flex; flex-shrink: 0; align-items: center; gap: 8px; min-height: 40px; padding: 8px 10px; border: 1px solid var(--control-border); border-radius: var(--radius-input); background: var(--card); color: var(--muted-foreground); }
 .space-search:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
 .space-search input:focus { outline: none; }
 .space-search input { width: 100%; min-width: 0; background: transparent; outline: 0; font-size: 12px; color: var(--foreground); }
 .workspace-breadcrumb .space-selector-menu { max-height: var(--space-menu-height,calc(100dvh - 112px)); }
 .space-selector-options { flex: 1; min-height: 0; max-height: 340px; overflow-y: auto; overscroll-behavior: contain; padding: 4px; }
-.space-option { display: flex; align-items: center; gap: 8px; block-size: 44px; padding: 9px; border-radius: 9px; font-size: 12px; }
+.space-option { display: flex; align-items: center; gap: 8px; block-size: 44px; padding: 9px; border-radius: var(--radius-sm); font-size: 12px; }
 .space-option:hover { background: var(--accent); }
-.space-option[aria-current="true"] { background: var(--primary-soft); }
+.space-option[aria-current="true"] { background: var(--accent); }
 .space-option > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .space-selector.tenant .space-option { block-size: 56px; }
 .space-option-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -138,25 +139,25 @@
 .account-trigger:hover { background: var(--secondary); }
 .account-trigger-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .account-trigger > svg { color: var(--muted-foreground); flex-shrink: 0; }
-.account-avatar { display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 50%; background: var(--primary-soft); color: var(--primary); font-size: 10px; font-weight: 500; text-transform: uppercase; }
+.account-avatar { display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 50%; background: var(--accent); color: var(--accent-foreground); font-size: 10px; font-weight: 500; text-transform: uppercase; }
 .account-avatar.large { width: 42px; height: 42px; font-size: 14px; }
 .account-dismiss { position: fixed; inset: 0; z-index: -1; }
-.account-menu { position: absolute; left: 0; bottom: calc(100% + 8px); width: 260px; max-width: calc(100vw - 24px); padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-menu); background: var(--card); box-shadow: var(--shadow); }
+.account-menu { position: absolute; left: 0; bottom: calc(100% + 8px); width: 260px; max-width: calc(100vw - 24px); padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-menu); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow); }
 .global-account .account-menu { left: auto; right: 0; top: calc(100% + 8px); bottom: auto; }
 .account-menu-identity { padding: 10px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
 .account-menu-identity strong { display: block; font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
 .account-menu-identity span { display: block; margin-top: 4px; color: var(--muted-foreground); font-size: 11px; }
-.account-menu button[role="menuitem"] { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 8px 10px; border-radius: 9px; font-size: 12px; text-align: left; }
+.account-menu button[role="menuitem"] { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 8px 10px; border-radius: var(--radius-sm); font-size: 12px; text-align: left; }
 .account-menu button[role="menuitem"]:hover { background: var(--secondary); }
 .account-menu button svg { width: 15px; height: 15px; color: var(--muted-foreground); }
 .account-overlay { z-index: 70; }
-.account-panel { position: fixed; left: 50%; top: 50%; z-index: 80; display: grid; grid-template-columns: 172px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); width: min(840px, calc(100% - 32px)); height: min(600px, 88dvh); translate: -50% -50%; border: 1px solid var(--border); border-radius: var(--radius-glass); background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
+.account-panel { position: fixed; left: 50%; top: 50%; z-index: 80; display: grid; grid-template-columns: 172px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); width: min(840px, calc(100% - 32px)); height: min(600px, 88dvh); translate: -50% -50%; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
 .account-panel > header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 20px 24px; border-bottom: 1px solid var(--border); }
 .account-panel > header h2 { margin-top: 4px; font-size: 22px; font-weight: 650; }
 .account-panel > header p:last-child { margin-top: 6px; color: var(--muted-foreground); font-size: 12px; }
 .account-sections { display: flex; flex-direction: column; gap: 4px; padding: 16px 10px; border-right: 1px solid var(--border); background: var(--quiet); }
 .account-sections button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 9px 10px; border-radius: var(--radius-control); font-size: 12px; text-align: left; color: var(--muted-foreground); }
-.account-sections button.active { background: var(--primary-soft); color: var(--primary); }
+.account-sections button.active { background: var(--accent); color: var(--accent-foreground); }
 .account-panel-content { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 24px; }
 .account-profile-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
 .account-profile-heading h3 { font-size: 14px; font-weight: 500; }
@@ -179,9 +180,7 @@
 .error-page h1 { font-size: 24px; font-weight: 550; }
 .error-page p { color: var(--muted-foreground); font-size: 13px; }
 @media (1024px <= width <= 1500px) {
-  .sidebar { inset: 12px auto 12px 12px; width: 220px; }
-  .workspace { margin-left: 244px; }
-  .workspace-topbar { top: 12px; margin: 12px 16px 0 0; min-height: 56px; }
+  .workspace-shell { --workspace-sidebar-width: 14rem; }
   .main { padding: 24px 24px 48px; }
 }
 @media (768px <= width <= 1500px) {
@@ -210,7 +209,7 @@
   .mobile-menu { display: inline-flex; flex-shrink: 0; }
   .sidebar-close { position: absolute; top: 10px; right: 10px; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
   .workspace-nav-dismiss { display: block; position: fixed; inset: 0; z-index: 40; background: var(--scrim); }
-  .workspace-topbar { top: 12px; margin: 12px 16px 0; padding: 6px 10px; gap: 8px; min-height: 56px; }
+  .workspace-topbar { padding: 6px 12px; gap: 8px; }
   .workspace-breadcrumb { flex: 1; }
   .workspace-tools > .account-slot-header { display: block; }
   .workspace-topbar > .mobile-menu { min-width: 44px; min-height: 44px; }
@@ -225,7 +224,7 @@
   .workspace-breadcrumb .space-selector-menu { max-width: calc(100vw - 84px); }
 }
 @media (max-width: 767px) {
-  .workspace-topbar { flex-wrap: wrap; top: 8px; margin: 8px 12px 0; padding-block: 6px; }
+  .workspace-topbar { flex-wrap: wrap; padding-block: 6px; }
   .workspace-topbar > .workspace-tools { margin-left: auto; }
   .workspace-topbar > .workspace-breadcrumb { order: 3; flex-basis: 100%; }
   .main { padding: 24px 16px 48px; }

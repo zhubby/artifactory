@@ -319,7 +319,7 @@ for (const locale of ["zh-CN", "en"] as const) for (const theme of ["light", "da
   });
 }
 
-// 连续相同值形成水平路径，渐变坐标不得依赖零高包围盒。
+// 连续相同值形成使用主题颜色绘制的水平路径。
 test("constant turnaround samples retain a visible horizontal trend", async ({ page }) => {
   await fixtureAPI(page);
   await page.route("**/api/v1/dashboard?**", route => {
@@ -331,8 +331,7 @@ test("constant turnaround samples retain a visible horizontal trend", async ({ p
   const curve=page.locator(".dashboard-turnaround-line .recharts-line-curve");
   await expect(curve).toHaveCount(1);
   await expect(curve).toHaveCSS("visibility", "visible");
-  await expect(curve).toHaveCSS("stroke-width", "3px");
-  const gradientId=(await curve.getAttribute("stroke"))!.slice(5,-1);
-  await expect(page.locator(`[id="${gradientId}"]`)).toHaveAttribute("gradientUnits","userSpaceOnUse");
+  await expect(curve).toHaveCSS("stroke-width", "2px");
+  await expect(curve).toHaveAttribute("stroke", "var(--chart-turnaround)");
   expect((await curve.getAttribute("d"))?.length).toBeGreaterThan(20);
 });

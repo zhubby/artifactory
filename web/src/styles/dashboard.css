@@ -14,18 +14,15 @@
 /* --- 指标和活动共用实体内容面 --- */
 .dashboard-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 :is(.dashboard-metric, .dashboard-chart-panel, .dashboard-activity) {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-content);
-  background: var(--card);
-  box-shadow: var(--content-shadow);
+  @apply rounded-xl border bg-card text-card-foreground shadow-xs;
 }
 .dashboard-metric { min-width: 0; padding: 14px 16px; }
 .dashboard-metric dt { color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
-.dashboard-metric dd { margin: 6px 0 4px; font-size: 29px; font-weight: 650; letter-spacing: -.035em; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dashboard-metric dd { margin: 6px 0 4px; font-size: 28px; font-weight: 600; letter-spacing: -.025em; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .dashboard-metric dd > span { margin-left: 8px; color: var(--muted-foreground); font-size: 15px; font-weight: 400; letter-spacing: 0; }
 .dashboard-metric > p { color: var(--muted-foreground); font-size: 11px; line-height: 1.8; }
 
-/* --- 等宽图表共享绘图区与说明位置，渐变只作用于数据图元 --- */
+/* --- 等宽图表共享绘图区与说明位置 --- */
 .dashboard-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; min-width: 0; }
 .dashboard-chart-loading { display: block; min-height: 390px; }
 .dashboard-chart-panel {
@@ -41,14 +38,14 @@
 .dashboard-chart-panel header p { margin-top: 7px; color: var(--muted-foreground); font-size: 12px; line-height: 1.7; }
 .dashboard-section-heading p { margin-top: 7px; color: var(--muted-foreground); font-size: 12px; line-height: 1.7; }
 .dashboard-chart { position: relative; height: 244px; min-width: 0; margin-inline: -7px; font-variant-numeric: tabular-nums; }
-.dashboard-chart .recharts-wrapper:focus-visible, .dashboard-chart .recharts-surface:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 12px; }
+.dashboard-chart .recharts-wrapper:focus-visible, .dashboard-chart .recharts-surface:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: var(--radius-lg); }
 .dashboard-chart .recharts-tooltip-wrapper { z-index: 1; outline: none; }
-.dashboard-chart .recharts-default-tooltip { box-shadow: var(--content-shadow); }
+.dashboard-chart .recharts-default-tooltip { @apply shadow-md; }
 .dashboard-result-bar { stroke-linejoin: round; }
 .dashboard-result-bar[data-active] { filter: brightness(1.08); }
 .dashboard-turnaround-line .recharts-line-curve { stroke-linecap: round; stroke-linejoin: round; }
 .dashboard-charts[data-empty="true"] .dashboard-chart { height: 150px; }
-.dashboard-chart-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; height: 100%; padding: 14px; border: 1px dashed var(--border); border-radius: var(--radius-control); background: var(--quiet); color: var(--muted-foreground); text-align: center; font-size: 13px; line-height: 1.7; }
+.dashboard-chart-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; height: 100%; padding: 14px; border: 1px dashed var(--border); border-radius: var(--radius-md); background: var(--muted); color: var(--muted-foreground); text-align: center; font-size: 13px; line-height: 1.7; }
 .dashboard-chart-footer { display: grid; align-content: start; gap: 10px; margin-top: 14px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 11px; line-height: 1.8; }
 .dashboard-chart-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; list-style: none; padding: 0; }
 .dashboard-chart-legend li { display: inline-flex; align-items: center; gap: 7px; }
@@ -57,12 +54,12 @@
 /* --- 活动清单保留真实状态、时间与直接导航 --- */
 .dashboard-activity { min-width: 0; padding: 16px 16px 6px; }
 .dashboard-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; }
-.dashboard-section-heading > a { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-control); color: var(--muted-foreground); background: var(--card); font-size: 12px; }
-.dashboard-section-heading > a:hover { color: var(--primary); background: var(--primary-soft); }
+.dashboard-section-heading > a { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--muted-foreground); background: var(--card); font-size: 12px; }
+.dashboard-section-heading > a:hover { color: var(--primary); background: var(--accent); }
 .dashboard-activity-list { padding: 0; margin: 0; list-style: none; border-top: 1px solid var(--border); }
 .dashboard-activity-list > li { display: flex; align-items: center; gap: 10px; min-width: 0; block-size: 62px; border-bottom: 1px solid var(--border); }
 .dashboard-activity-list > li:last-child { border-color: transparent; }
-.dashboard-activity-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 9px; color: var(--primary); background: var(--primary-soft); }
+.dashboard-activity-icon { @apply grid size-8 flex-none place-items-center rounded-md border bg-muted text-muted-foreground; }
 .dashboard-activity-identity { flex: 1; min-width: 0; }
 .dashboard-activity-identity > a:first-child { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 21px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .dashboard-activity-identity > a:first-child svg { flex-shrink: 0; color: var(--muted-foreground); }
@@ -71,7 +68,7 @@
 .dashboard-activity-list > li > .status { flex-shrink: 0; margin-left: 12px; }
 .dashboard-activity-list time { width: 126px; flex-shrink: 0; color: var(--muted-foreground); text-align: right; font-size: 11px; line-height: 1.8; }
 .dashboard-activity-footer { display: flex; justify-content: flex-end; padding: 6px 0 2px; border-top: 1px solid var(--border); }
-.dashboard-activity-footer a { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding-inline: 10px; border-radius: var(--radius-control); color: var(--muted-foreground); font-size: 12px; }
+.dashboard-activity-footer a { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding-inline: 10px; border-radius: var(--radius-md); color: var(--muted-foreground); font-size: 12px; }
 .dashboard-activity-footer a:hover { color: var(--primary); }
 .dashboard :is(.dashboard-activity-identity a, .dashboard-section-heading > a, .dashboard-activity-footer a):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 
@@ -102,7 +99,7 @@
   .dashboard-section-heading { align-items: flex-start; gap: 12px; }
   .dashboard-section-heading > a { padding-inline: 10px; font-size: 11px; }
   .dashboard-activity-list > li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-rows: 72px 18px; align-content: center; gap: 0 8px; block-size: 96px; }
-  .dashboard-activity-icon { grid-row: span 2; }
+  .dashboard-activity-icon { @apply grid size-8 flex-none place-items-center rounded-md border bg-muted text-muted-foreground; }
   .dashboard-activity-identity > a:first-child { font-size: 13px; }
   .dashboard-activity-list > li > .status { margin: 0; }
   .dashboard-activity-list time { grid-column: 2 / -1; width: auto; text-align: left; font-size: 10px; }
@@ -117,5 +114,5 @@
   .dashboard-turnaround-line .recharts-line-curve { stroke: Highlight; }
   .dashboard-chart-sample { fill: Highlight; stroke: Canvas; }
   .dashboard-chart-swatch { border: 1px solid CanvasText; background: Canvas !important; box-shadow: none; }
-  .dashboard-activity-icon { color: CanvasText; background: Canvas; border-color: CanvasText; }
+  .dashboard-activity-icon { @apply grid size-8 flex-none place-items-center rounded-md border bg-muted text-muted-foreground; }
 }

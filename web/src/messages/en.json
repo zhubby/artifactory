@@ -955,6 +955,12 @@
     "selectedDevices": "{count} devices selected"
   },
   "workspace": {
+    "skipToSpaces": "Skip to workspaces",
+    "clearSearch": "Clear search",
+    "searchResults": "Showing {count} of {total} workspaces.",
+    "enter": "Enter workspace",
+    "enterNamed": "Open projects in {name}",
+    "namePlaceholder": "For example: Design & Engineering",
     "tenantHall": "WORKSPACE HALL",
     "welcome": "Welcome, {name}",
     "hallDescription": "Choose your team’s space and pick up your projects.",
@@ -1884,35 +1890,11 @@
     "observed": "Latest probe observation",
     "resendSame": "Retry the same request"
   },
-  "prismAuth": {
-    "headerNote": "Your next delivery starts here.",
-    "headlineFirst": "Great ideas",
-    "headlineLead": "deserve ",
-    "headlineAccent": "to go further.",
-    "descriptionFirst": "Connect one source. Open new possibilities.",
-    "descriptionSecond": "Bring builds, signing and delivery together.",
-    "storyNote": "Every delivery has a clear origin.",
-    "account": "Account",
-    "privateNote": "Your work, thoughtfully connected",
-    "productName": "Prism workspace",
-    "footerNote": "From your account to your workspace, connect every delivery.",
+  "passwordField": {
     "showPassword": "Show password",
     "hidePassword": "Hide password"
   },
-  "prismSpace": {
-    "skipToSpaces": "Skip to workspaces",
-    "heroLineOne": "Every idea deserves",
-    "heroLineTwo": "a space of its own.",
-    "description": "Bring your team, projects, and deliveries together. Turn the next idea into your next release.",
-    "hierarchy": "Where projects, releases, and builds connect.",
-    "clearSearch": "Clear search",
-    "searchResults": "Showing {count} of {total} workspaces.",
-    "enter": "Enter workspace",
-    "enterNamed": "Open projects in {name}",
-    "footer": "Your space. A world of possibility.",
-    "namePlaceholder": "For example: Design & Engineering"
-  },
-  "prismProjects": {
+  "projectDirectory": {
     "description": "Browse repositories and their build history.",
     "projectCount": "projects",
     "buildCount": "Total builds",
@@ -1936,7 +1918,7 @@
     "allOs": "All systems",
     "allArch": "All architectures"
   },
-  "prismDevices": {
+  "deviceDirectory": {
     "deviceCount": "Devices",
     "onlineCount": "Online devices"
   }

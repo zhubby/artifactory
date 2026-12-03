@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享内容组件、本地构建状态与独立 AI 审计视图。
- * [OUTPUT]: 导出五标签构建详情、隔离日志分页与连接状态。
+ * [OUTPUT]: 导出构建详情、横向时间线与隔离日志状态。
  * [POS]: 构建 #1048 的项目内演示；历史缺失证据由 flows.js 保持空态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -57,6 +57,38 @@ function executionLines(target,attempt) {
     return content.map((text,index)=>({step,text:`[${target.id}] ${platformLine(text,target)}`,id:`${step}-${index}`}));
   });
 }
+
+function timeline(state, view) {
+  const paused = view.scenario === 'needs_input';
+  const lanes = [
+    { label: '固定源码', start: 0, end: 12, status: 'success', description: '已完成' },
+    { label: 'AI 规划', start: 12, end: 94, status: paused ? 'waiting' : 'success', description: paused ? '需要澄清' : '已完成' },
+    { label: '调度目标', start: 94, end: 190, status: 'success', description: '已调度可用目标' },
+    { label: '原生执行', start: 112, end: 522, status: state.buildCancelled ? 'canceled' : 'running', description: state.buildCancelled ? '已取消' : '进行中' },
+    { label: '归档制品', start: 440, end: 488, status: 'success', description: '部分目标完成' },
+    { label: 'ARM 镜像', status: 'waiting', description: '排队中' },
+  ];
+  const displayed = paused ? lanes.slice(0, 2) : lanes;
+  const axis = paused ? 120 : 540;
+  const time = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  return U.panel(
+    U.sectionTitle('阶段与目标') +
+    '<p>时间相对构建开始。条形表示样例记录的阶段起止，未开始的目标保留空轨。</p>' +
+    `<div class="df-timeline-scroll" role="region" aria-label="横向构建时间线" tabindex="0" data-flow-scroll="build-timeline">
+      <div class="df-timeline-chart">
+        <div class="df-timeline-row df-timeline-ruler" aria-hidden="true">
+          <span>阶段</span><div>${[0, 1, 2, 3].map(tick => `<span>${time(tick * axis / 3)}</span>`).join('')}</div><span>耗时</span>
+        </div>
+        ${displayed.map(({ label, start, end, status, description }) => `<div class="df-timeline-row">
+          <strong>${label}<small>${description}</small></strong>
+          <div class="df-timeline-track">${end === undefined ? '' : `<span class="df-timeline-bar" data-status="${status}" style="--start:${start / axis * 100}%;--length:${(end - start) / axis * 100}%" title="${label} ${time(start)}–${time(end)}"><span class="sr-only">${time(start)} 至 ${time(end)}</span></span>`}</div>
+          <span>${end === undefined ? '—' : time(end - start)}</span>
+        </div>`).join('')}
+      </div>
+    </div>`
+  );
+}
+
 function process(state, view) {
   const cancelled = !!state.buildCancelled;
   const needsInput = view.scenario === 'needs_input' && !cancelled;
@@ -100,6 +132,25 @@ function plan(view) {
 export function renderBuildWorkspace(state, artifacts) {
   const view=buildView(state);
   const tab=view.tab==='logs'?'execution':view.tab;
-  const tabs=[['process','构建过程'],['execution','执行'],['plan','计划'],['audit','AI 审计'],['artifacts','制品']];
-  return `<div class="df-build" data-flow-view="build" data-flow-state-key="${U.esc(view.key)}"><div class="breadcrumb-inline">${U.link('项目构建','project/orbital/builds')}${U.icon('chevron',13)}<span>#1048</span></div>${U.pageHeader('ORBITAL / BUILD','构建 <span class="mono">#1048</span>',`Orbital Desktop · Release 2.4.0 ${U.badge(state.buildCancelled?'已取消':view.scenario==='needs_input'?'需要澄清':'执行中',state.buildCancelled?'neutral':view.scenario==='needs_input'?'warning':'running')}`,!state.buildCancelled?U.btn('取消构建','cancel-build','ghost','stop'):'')}<div class="build-source-bar"><span class="mono">${U.icon('branch',14)} release/2.4 · e7a2c91</span><span class="muted small">静态执行证据 · 本地交互演示</span></div><div class="tabs df-build-tabs" role="tablist" aria-label="构建详情">${tabs.map(([id,label])=>`<button type="button" class="tab ${tab===id?'active':''}" id="df-tab-${id}" role="tab" aria-controls="df-build-panel" aria-selected="${tab===id}" tabindex="${tab===id?0:-1}" data-flow-action="build-tab" data-flow-value="${id}">${label}</button>`).join('')}</div><section id="df-build-panel" role="tabpanel" aria-labelledby="df-tab-${tab}">${tab==='execution'?execution(state,view):tab==='plan'?plan(view):tab==='audit'?renderBuildAudit(view):tab==='artifacts'?artifacts():process(state,view)}</section></div>`;
+  const tabs=[['process','构建过程'],['timeline','时间线'],['execution','执行'],['plan','计划'],['audit','AI 审计'],['artifacts','制品']];
+  const panels = {
+    timeline: () => timeline(state, view),
+    execution: () => execution(state, view),
+    plan: () => plan(view),
+    audit: () => renderBuildAudit(view),
+    artifacts,
+  };
+  const content = panels[tab]?.() ?? process(state, view);
+  const status = state.buildCancelled ? U.badge('已取消') : view.scenario === 'needs_input'
+    ? U.badge('需要澄清', 'warning') : U.badge('执行中', 'running');
+  const cancel = state.buildCancelled ? '' : U.btn('取消构建', 'cancel-build', 'ghost', 'stop');
+  return `<div class="df-build" data-flow-view="build" data-flow-state-key="${U.esc(view.key)}">
+    <div class="breadcrumb-inline">${U.link('项目构建', 'project/orbital/builds')}${U.icon('chevron', 13)}<span>#1048</span></div>
+    ${U.pageHeader('', '构建 <span class="mono">#1048</span>', `Orbital Desktop · 版本 2.4.0 ${status}`, cancel)}
+    <div class="build-source-bar"><span class="mono">${U.icon('branch', 14)} release/2.4 · e7a2c91</span><span class="muted small">静态执行证据 · 本地交互演示</span></div>
+    <div class="tabs df-build-tabs" role="tablist" aria-label="构建详情">
+      ${tabs.map(([id, label]) => `<button type="button" class="tab ${tab === id ? 'active' : ''}" id="df-tab-${id}" role="tab" aria-controls="df-build-panel" aria-selected="${tab === id}" tabindex="${tab === id ? 0 : -1}" data-flow-action="build-tab" data-flow-value="${id}">${label}</button>`).join('')}
+    </div>
+    <section id="df-build-panel" role="tabpanel" aria-labelledby="df-tab-${tab}">${content}</section>
+  </div>`;
 }

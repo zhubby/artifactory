@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖工作空间标识、导航边界、项目索引与入口范围数据。
  * [OUTPUT]: 导出唯一分组设置导航、范围命令、面包屑与范围外空态。
- * [POS]: 对齐生产工作空间和项目层级；由 app.js 组合玻璃外壳。
+ * [POS]: 对齐生产工作空间和项目层级；由 app.js 组合导航外壳。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { projects, builds } from './data.js';
@@ -22,6 +22,8 @@ export function entryNavigation(route, state) {
     if (p) return [{ group: '项目', items: [
         [`project/${p.id}`, 'grid', '项目概览'],
         [`project/${p.id}/releases`, 'layers', '版本'],
+        [`project/${p.id}/builds`, 'play', '构建'],
+        [`project/${p.id}/artifacts`, 'box', '制品'],
         [`project-settings/${p.id}`, 'settings', '管理项目'],
     ] }];
     return [
@@ -54,7 +56,7 @@ export function entryCommands(route, state) {
     const items = [...navigation.flatMap(group => group.items), ...settings.flatMap(group => group.items)].map(([id, glyph, label]) => ({ id, glyph, label, group: scope }));
     items.push(...getWorkspaceProjects(state).map(item => ({ id: `project/${item.id}`, glyph: 'folder', label: state.projectSettings?.[item.id]?.name || item.name, group: '当前工作空间的项目' })));
     if (project && !['archived','draining','deleting'].includes(state.demoLifecycle?.[`project:${project.id}`])) items.push({ id: `project/${project.id}/releases/new`, glyph: 'plus', label: '新建版本', group: scope });
-    items.push({ id: 'projects', glyph: 'arrowLeft', label: '返回项目目录', group: state.workspace }, { id: 'tenants', glyph: 'grid', label: '所有工作空间', group: '账户' }, { id: 'notifications', glyph: 'bell', label: '通知中心', group: '账户' }, { id: 'docs', href: '../README.md', glyph: 'book', label: '文档', group: 'Artifactory' });
+    items.push({ id: 'projects', glyph: 'arrowLeft', label: '返回项目目录', group: state.workspace }, { id: 'tenants', glyph: 'grid', label: '所有工作空间', group: '账户' }, { id: 'notifications', glyph: 'bell', label: '通知中心', group: '账户' }, { id: 'design', glyph: 'book', label: '设计规范', group: 'Artifactory' });
     return items.filter((item, index) => items.findIndex(other => other.id === item.id) === index);
 }
 
@@ -63,7 +65,9 @@ export function entryNavActive(id, value, route, state) {
     if (['settings', 'project-settings'].includes(route)) return id === `${route}${p ? `/${p.id}` : ''}/${p ? state.projectSettingsSection : state.managementSection}`;
     if (!p) return route === id || (['node', 'terminal'].includes(route) && id === 'nodes');
     if (id.startsWith('project-settings/')) return route === 'project-settings';
-    return id.endsWith('/releases') ? ['release', 'build'].includes(route) || (route === 'project' && state.projectTab === 'releases') : route === 'project' && state.projectTab !== 'releases';
+    const section = route === 'build' ? 'builds' : route === 'release' ? 'releases' : state.projectTab;
+    const active = ['builds', 'releases', 'artifacts'].includes(section) ? `project/${p.id}/${section}` : `project/${p.id}`;
+    return id === active;
 }
 
 export function entryScope(route, state) {
@@ -83,7 +87,6 @@ export function entryBreadcrumb(route, state, title) {
         parts.push(`<strong>#${esc(state.selectedBuild || '1048')}</strong>`);
     } else if (route === 'release') parts.push(`<strong>${esc(state.selectedRelease || '2.4.0')}</strong>`);
     else if (['settings','project-settings'].includes(route)) { const base = p ? `project-settings/${p.id}` : 'settings', section = p ? state.projectSettingsSection : state.managementSection; parts.push(`<a href="#${base}" data-route="${base}">${p ? '管理项目' : '管理工作空间'}</a>`); parts.push(`<strong>${esc(entrySettingsGroups(state,p).flatMap(group=>group.items).find(([id])=>id===`${base}/${section}`)?.[2] || '设置')}</strong>`); }
-    else if (route === 'project' && state.releaseCreating && p) { parts.push(`<a href="#project/${p.id}/releases" data-route="project/${p.id}/releases">版本</a>`); parts.push('<strong>新建版本</strong>'); }
     else parts.push(`<strong>${esc(route === 'project' ? ({ releases: '版本', builds: '构建记录', artifacts: '制品' }[state.projectTab] || title || '工作台') : title || '工作台')}</strong>`);
     return parts.join(`<span aria-hidden="true">${icon('chevron', 12)}</span>`);
 }

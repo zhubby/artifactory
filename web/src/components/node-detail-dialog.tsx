@@ -82,7 +82,7 @@ export function NodeDetailDialog({
       ].filter(Boolean).join(" · ")}
       navigation={
         <div
-          className="node-detail-tabs" data-glass=""
+          className="node-detail-tabs"
           role="tablist"
           aria-label={t("nodes.detailTabs")}
         >

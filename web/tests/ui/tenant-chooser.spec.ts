@@ -52,8 +52,7 @@ test("the home entry offers retry when the session check fails", async ({ page }
   await expect(page.getByRole("link", { name: "Build Team", exact: true })).toBeVisible();
 });
 
-for (const entry of ["ph-hero"]) {
-  test(`${entry}: tenant creation works on an ordinary HTTP origin and keeps retries idempotent`, async ({ page, context, baseURL }) => {
+test("tenant creation works on an ordinary HTTP origin and keeps retries idempotent", async ({ page, context, baseURL }) => {
     const origin = "http://artifactory-http.test";
     await context.route(`${origin}/**`, async route => {
       const url = new URL(route.request().url());
@@ -70,7 +69,7 @@ for (const entry of ["ph-hero"]) {
     await page.goto(`${origin}/tenants`);
     expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
     expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe("undefined");
-    await page.locator(`.${entry}`).getByRole("button", { name: "创建工作空间", exact: true }).click();
+    await page.getByRole("main").getByRole("button", { name: "创建工作空间", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "创建工作空间", exact: true });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("textbox", { name: "工作空间名称", exact: true }).fill("HTTP Team");
@@ -82,8 +81,7 @@ for (const entry of ["ph-hero"]) {
     expect(keys).toHaveLength(2);
     expect(keys[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(keys[1]).toBe(keys[0]);
-  });
-}
+});
 
 test("tenant hall uses compact responsive cards with entry at the top right", async ({ page }, info) => {
   await fixtureAPI(page);
@@ -94,7 +92,7 @@ test("tenant hall uses compact responsive cards with entry at the top right", as
     error: null, created_at: "2026-11-20T00:00:00Z", updated_at: "2026-11-20T00:00:00Z",
   }] }));
   await page.goto("/tenants");
-  const cards = page.locator(".ph-workspace-card");
+  const cards = page.locator(".hall-workspace-card");
   await expect(cards).toHaveCount(2);
   await expect(cards.locator(".status")).toHaveCount(0);
   await expect(cards.getByText(/^(所有者|成员)$/)).toHaveCount(0);

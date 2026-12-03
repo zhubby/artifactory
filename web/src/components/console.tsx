@@ -212,7 +212,7 @@ function Workspace({
         onClose={() => setMobile(false)}
       />
       <div className={settingsPage ? "workspace workspace-settings" : "workspace"}>
-        <header className="workspace-topbar" data-glass="">
+        <header className="workspace-topbar">
           <Button
             variant="ghost"
             size="icon"
@@ -434,7 +434,7 @@ function ProjectWorkspace({
               <option value="newest">{t(column === "releases" ? "releaseFlow.versionDescending" : "redesign.newest")}</option><option value="oldest">{t(column === "releases" ? "releaseFlow.versionAscending" : "redesign.oldest")}</option>
             </Select>
           </DirectoryToolbar>
-          <p className="prism-project-count" role="status">
+          <p className="directory-count" role="status">
             {resultCount !== undefined && t("redesign.results", { count: number(resultCount) })}
           </p>
           <ErrorBox

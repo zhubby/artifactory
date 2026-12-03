@@ -10,7 +10,7 @@ const sectorMotions = new WeakMap();
 let sequence = 0, observer;
 const bound = (n, min, max) => Math.max(min, Math.min(max, Number(n) || 0));
 const number = n => Number(n.toFixed(3));
-const key = id => String(id || `prism-chart-${++sequence}`).replace(/[^a-zA-Z0-9_-]/g, '-');
+const key = id => String(id || `prototype-chart-${++sequence}`).replace(/[^a-zA-Z0-9_-]/g, '-');
 const toneTokens = {
     blue: ['--chart-start', '--chart-end'],
     danger: ['--chart-danger-start', '--chart-danger-end'],

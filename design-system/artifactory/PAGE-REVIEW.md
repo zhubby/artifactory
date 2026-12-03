@@ -1,10 +1,12 @@
 <!--
 [INPUT]: 页面家族、选择动效、辅助偏好和交付回归证据。
 [OUTPUT]: 记录本轮改动、覆盖范围和验收边界。
-[POS]: 衔接同步矩阵与生产发布记录。
+[POS]: 旧版 Prism 页面与审计验收证据。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
-# 页面精修与 AI 审计复核
+# 历史设计记录 · 页面精修与 AI 审计复核
+
+本文记录旧版 Prism。当前视觉与交互规范见 [设计基准](MASTER.md)。
 
 本轮按 Apple Liquid Glass 准则精修。
 导航与筛选保留 Regular 材质。

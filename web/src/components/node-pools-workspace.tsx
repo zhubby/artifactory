@@ -33,19 +33,19 @@ export function NodePoolsWorkspace({ user, readOnly }: { user: User; readOnly: b
   const visible = pools.data?.filter(pool =>
     pool.name.toLowerCase().includes(needle) || pool.id.toLowerCase().includes(needle),
   );
-  return <section className="prism-node-pools-workspace">
+  return <section className="node-pools-directory">
     <PageTitle eyebrow={t("workspace.tenantWorkbench")} title={t("nodePools.title")} description={t("nodePools.description")}>
       {canManage && <Button onClick={() => setAction({ kind: "create" })}><Plus />{t("nodePools.create")}</Button>}
     </PageTitle>
     <DirectoryToolbar query={query} onQueryChange={setQuery} searchLabel={t("nodePools.search")}
       view={view} onViewChange={setView} />
-    {visible && <p className="prism-project-count" role="status">{t("redesign.results", { count: number(visible.length) })}</p>}
+    {visible && <p className="directory-count" role="status">{t("redesign.results", { count: number(visible.length) })}</p>}
     <ErrorBox message={pools.error} />
     {pools.error && <Button variant="secondary" onClick={() => void pools.reload()}>{t("common.retry")}</Button>}
     {!pools.data ? !pools.error && <Loading variant="cards" /> : !visible?.length ? (
       <section className="panel">
         <Empty title={t("nodePools.empty")} detail={t(needle ? "nodePools.noMatches" : "nodePools.emptyHint")} />
-        {needle && <div className="prism-project-empty-action">
+        {needle && <div className="directory-empty-action">
           <Button variant="secondary" onClick={() => setQuery("")}>{t("nodePools.clearSearch")}</Button>
         </div>}
       </section>
@@ -60,8 +60,8 @@ export function NodePoolsWorkspace({ user, readOnly }: { user: User; readOnly: b
           {pool.is_default && <span className="shrink-0 rounded border border-border px-2 py-1 text-xs text-muted-foreground">{t("nodePools.default")}</span>}
         </div>
         <dl className="node-pool-metrics">
-          <div><dt><Monitor size={15} aria-hidden="true" /><span className="truncate">{t("prismDevices.deviceCount")}</span></dt><dd title={pool.node_count == null ? t("nodePools.countUnavailable") : number(pool.node_count)}>{pool.node_count == null ? t("nodes.unknown") : number(pool.node_count)}</dd></div>
-          <div data-known={pool.online_count != null}><dt><Activity size={15} aria-hidden="true" /><span className="truncate">{t("prismDevices.onlineCount")}</span></dt><dd title={pool.online_count == null ? t("nodePools.countUnavailable") : number(pool.online_count)}>{pool.online_count == null ? t("nodes.unknown") : number(pool.online_count)}</dd></div>
+          <div><dt><Monitor size={15} aria-hidden="true" /><span className="truncate">{t("deviceDirectory.deviceCount")}</span></dt><dd title={pool.node_count == null ? t("nodePools.countUnavailable") : number(pool.node_count)}>{pool.node_count == null ? t("nodes.unknown") : number(pool.node_count)}</dd></div>
+          <div data-known={pool.online_count != null}><dt><Activity size={15} aria-hidden="true" /><span className="truncate">{t("deviceDirectory.onlineCount")}</span></dt><dd title={pool.online_count == null ? t("nodePools.countUnavailable") : number(pool.online_count)}>{pool.online_count == null ? t("nodes.unknown") : number(pool.online_count)}</dd></div>
         </dl>
         <div className="node-pool-actions">
           <Button asChild variant="secondary" size="sm"><Link href={`/nodes?pool=${encodeURIComponent(pool.id)}`}>{t("nodePools.viewDevices")}<ArrowUpRight aria-hidden="true" /></Link></Button>

@@ -6,8 +6,8 @@
  */
 
 /* --- 目录共用实底、分隔线和身份图标 --- */
-.prism-devices-workspace,
-.prism-node-pools-workspace {
+.devices-directory,
+.node-pools-directory {
   min-width: 0;
   container-type: inline-size;
 }
@@ -21,12 +21,7 @@
 
 .node-card,
 .node-pool-card {
-  min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-content);
-  background: var(--card);
-  box-shadow: var(--content-shadow);
+  @apply min-w-0 rounded-xl border bg-card p-4 text-card-foreground shadow-xs;
 }
 
 .node-identity {
@@ -43,14 +38,10 @@
   place-items: center;
   width: 40px;
   height: 40px;
-  border-radius: var(--radius-input);
-  background: var(--primary-soft);
-  color: var(--primary);
-}
-
-[data-node-platform=linux] .node-icon {
-  background: var(--success-bg);
-  color: var(--success);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .node-card h2,
@@ -73,9 +64,8 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius-content);
+  border-radius: var(--radius-xl);
   background: var(--card);
-  box-shadow: var(--content-shadow);
 }
 
 .is-list > :is(.node-card, .node-pool-card) {
@@ -103,7 +93,7 @@
 
 @media (hover: hover) {
   .is-list > :is(.node-card, .node-pool-card):hover {
-    background: var(--quiet);
+    background: var(--muted);
   }
 }
 
@@ -177,8 +167,8 @@
 }
 
 .node-pool-card > div:first-child > span:last-child:not(.node-pool-icon) {
-  border-radius: var(--radius-input);
-  background: var(--quiet);
+  border-radius: var(--radius-md);
+  background: var(--muted);
 }
 
 .node-pool-metrics {

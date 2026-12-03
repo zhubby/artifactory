@@ -1,10 +1,12 @@
 <!--
 [INPUT]: Apple Liquid Glass 技术概览、采用指南与 HIG 材质和颜色指南。
 [OUTPUT]: 提供最高设计准则、证据来源和 Prism 的 Web 解释。
-[POS]: Prism 规范的优先级入口；MASTER 与组件分册据此定义细节。
+[POS]: 旧版 Prism 的视觉设计依据与来源记录。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
-# Apple Liquid Glass · 最高设计准则
+# 历史设计记录 · Apple Liquid Glass
+
+本文记录旧版 Prism。当前视觉与交互规范见 [设计基准](MASTER.md)。
 
 研读日期：2026-11-27。
 

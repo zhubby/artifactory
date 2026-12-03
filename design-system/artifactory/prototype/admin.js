@@ -37,7 +37,7 @@ function resourceChart(title, unit, values, color = 'var(--primary)') {
     const minutes = [15, 16, 18, 19, 20, 22, 23, 25, 26, 27, 29, 30];
     const samples = values.map((value, i) => ({ value, time: `14:${minutes[i]}`, x: 40 + (minutes[i] - 15) / 15 * 407, y: 170 - value * 1.5 }));
     const last = samples.at(-1);
-    return panel(sectionTitle(title, `<span class="muted small">14:15–14:30 · ${unit}</span>`) + `<svg viewBox="0 0 480 210" class="chart-svg resource-chart" role="img" aria-label="${title}，14:15 至 14:30，最新 ${last.value} ${unit}，完整采样见下表"><g stroke="var(--line)" stroke-dasharray="3 6"><path d="M40 20h407M40 70h407M40 120h407M40 170h407"/></g><g fill="var(--muted)" font-size="12"><text x="8" y="24">100</text><text x="16" y="74">67</text><text x="16" y="124">33</text><text x="22" y="174">0</text><text x="40" y="199">14:15</text><text x="230" y="199" text-anchor="middle">14:22</text><text x="447" y="199" text-anchor="end">14:30</text></g><path d="${smoothPath(samples)}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round"/><circle cx="${last.x}" cy="${last.y}" r="4" fill="${color}"/></svg><details class="small"><summary>查看全部 ${samples.length} 次采样</summary>${table(['采样时间 · UTC+08:00', `${title} · ${unit}`], samples.map(s => [s.time, `${s.value} ${unit}`]))}</details>`);
+    return panel(sectionTitle(title, `<span class="muted small">14:15–14:30 · ${unit}</span>`) + `<svg viewBox="0 0 480 210" class="chart-svg resource-chart" role="img" aria-label="${title}，14:15 至 14:30，最新 ${last.value} ${unit}，完整采样见下表"><g stroke="var(--line)" stroke-dasharray="3 6"><path d="M40 20h407M40 70h407M40 120h407M40 170h407"/></g><g fill="var(--chart-canceled)" font-size="12"><text x="8" y="24">100</text><text x="16" y="74">67</text><text x="16" y="124">33</text><text x="22" y="174">0</text><text x="40" y="199">14:15</text><text x="230" y="199" text-anchor="middle">14:22</text><text x="447" y="199" text-anchor="end">14:30</text></g><path d="${smoothPath(samples)}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round"/><circle cx="${last.x}" cy="${last.y}" r="4" fill="${color}"/></svg><details class="small"><summary>查看全部 ${samples.length} 次采样</summary>${table(['采样时间 · UTC+08:00', `${title} · ${unit}`], samples.map(s => [s.time, `${s.value} ${unit}`]))}</details>`);
 }
 
 function node(state) { return nodes(state) + renderDeviceDrawer(state); }
@@ -62,7 +62,7 @@ function observation() {
     { day: '周三', success: 57, failed: 2, cancelled: 0 },
     { day: '周四', success: 54, failed: 0, cancelled: 1 }
   ];
-  const kinds = [['success', '成功', 'var(--success)'], ['failed', '失败', 'var(--danger)'], ['cancelled', '取消', 'var(--muted)']];
+  const kinds = [['success', '成功', 'var(--success)'], ['failed', '失败', 'var(--destructive)'], ['cancelled', '取消', 'var(--chart-canceled)']];
   const totals = Object.fromEntries(kinds.map(([key]) => [key, results.reduce((sum, d) => sum + d[key], 0)]));
   const bars = results.map((day, i) => {
     let base = 170;
@@ -73,7 +73,7 @@ function observation() {
     }).join('') + `<text x="${79 + i * 55}" y="199" text-anchor="middle" class="result-axis">${day.day}</text>`;
   }).join('');
   const resultChart = `<p class="field-help">构建次数 / 天 · 完整 7 日窗口</p><svg class="chart-svg result-chart" viewBox="0 0 480 215" role="img" aria-label="近7天共312次构建：成功305次、失败5次、取消2次。完整逐日数据见下表。"><defs>${kinds.map(([key, , color]) => `<linearGradient id="result-${key}" x1="0" y1="1" x2="0" y2="0"><stop stop-color="${color}" stop-opacity=".72"/><stop offset="1" stop-color="${color}"/></linearGradient>`).join('')}</defs>${[0, 20, 40, 60].map(n => `<path d="M40 ${170 - n * 2.1}H447" class="result-grid"/><text x="28" y="${174 - n * 2.1}" text-anchor="end" class="result-axis">${n}</text>`).join('')}${bars}</svg><div class="result-legend">${kinds.map(([key, label, color]) => `<span><i style="background:${color}"></i>${label} ${totals[key]}</span>`).join('')}</div><details class="small"><summary>查看逐日结果数据</summary>${table(['日期', '成功', '失败', '取消', '合计'], results.map(d => [d.day, d.success, d.failed, d.cancelled, d.success + d.failed + d.cancelled]))}</details>`;
-  const stages = [['源码准备', '12秒', 12, 'var(--primary)'], ['AI 规划', '38秒', 38, 'var(--purple)'], ['排队等待', '8秒', 8, 'var(--muted)'], ['编译与打包', '3分06秒', 186, 'var(--primary)'], ['签名与校验', '28秒', 28, 'var(--success)']];
+  const stages = [['源码准备', '12秒', 12, 'var(--primary)'], ['AI 规划', '38秒', 38, 'var(--muted-foreground)'], ['排队等待', '8秒', 8, 'var(--chart-canceled)'], ['编译与打包', '3分06秒', 186, 'var(--primary)'], ['签名与校验', '28秒', 28, 'var(--success)']];
   return pageHeader('OBSERVABILITY', '让每次交付，都更从容。', '近 7 天 · Orbital 全部已授权项目 · 演示统计窗口', btn('导出报告', 'export', 'secondary', 'download')) +
     `<div class="metric-grid">${metric('构建成功率', '97.8%', '较上周 +2.4 个百分点', 'up')}${metric('构建耗时 P50', '4m 32s', '较上周缩短 18%', 'up')}${metric('队列等待 P95', '42s', '较上周缩短 12%', 'up')}${metric('交付版本', '24', '本周新增 6 个', 'up')}</div>` +
     `<div class="grid-2">${panel(sectionTitle('构建结果', '<span class="chip">最近 7 天</span>') + resultChart)}${resourceChart('设备平均 CPU', '%', [24, 22, 31, 45, 40, 56, 42, 50, 36, 34, 28, 32])}</div>` +

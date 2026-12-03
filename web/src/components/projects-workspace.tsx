@@ -36,46 +36,46 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
     (Date.parse(b.last_build?.created_at || "") || 0) - (Date.parse(a.last_build?.created_at || "") || 0));
   const recent = projects?.filter(project => project.last_build).toSorted((a, b) =>
     Date.parse(b.last_build!.created_at) - Date.parse(a.last_build!.created_at))[0];
-  return <div className="prism-projects">
-    <PageTitle eyebrow={context.tenant.name} title={t("navigation.projects")} description={t("prismProjects.description")}>
+  return <div className="projects-directory">
+    <PageTitle eyebrow={context.tenant.name} title={t("navigation.projects")} description={t("projectDirectory.description")}>
       {canCreate && <Button aria-haspopup="dialog" onClick={() => setCreating(true)}><Plus aria-hidden="true" />{t("projects.add")}</Button>}
     </PageTitle>
-    <div className="prism-project-summary">
-      <span><strong>{projects ? number(projects.length) : "—"}</strong>{t("prismProjects.projectCount")}</span>
-      <span><strong>{projects ? number(projects.reduce((sum, project) => sum + project.build_count, 0)) : "—"}</strong>{t("prismProjects.buildCount")}</span>
+    <div className="project-summary">
+      <span><strong>{projects ? number(projects.length) : "—"}</strong>{t("projectDirectory.projectCount")}</span>
+      <span><strong>{projects ? number(projects.reduce((sum, project) => sum + project.build_count, 0)) : "—"}</strong>{t("projectDirectory.buildCount")}</span>
     </div>
-    {recent && <section className="prism-project-feature panel" aria-label={t("prismProjects.latestActivity")}>
-      <div className="prism-project-feature-copy"><p className="eyebrow">{t("prismProjects.latestActivity")}</p>
+    {recent && <section className="project-feature panel" aria-label={t("projectDirectory.latestActivity")}>
+      <div className="project-feature-copy"><p className="eyebrow">{t("projectDirectory.latestActivity")}</p>
         <h2 className="truncate"><Link href={projectPath(recent.slug)} title={recent.name}>{recent.name}</Link></h2>
-        <p className="prism-feature-repo" title={recent.repository_url}>
+        <p className="project-feature-repo" title={recent.repository_url}>
           <GitBranch size={16} aria-hidden="true" /><span>{recent.repository_url}</span>
         </p>
-        <div className="prism-feature-facts"><Status value={recent.last_build!.status} /><span>#{recent.last_build!.number}</span><time>{date(recent.last_build!.created_at)}</time></div>
-        <Link className="prism-project-continue" href={projectPath(recent.slug)}>{t("prismProjects.continue")}<ArrowRight size={16} aria-hidden="true" /></Link>
+        <div className="project-feature-facts"><Status value={recent.last_build!.status} /><span>#{recent.last_build!.number}</span><time>{date(recent.last_build!.created_at)}</time></div>
+        <Link className="project-continue" href={projectPath(recent.slug)}>{t("projectDirectory.continue")}<ArrowRight size={16} aria-hidden="true" /></Link>
       </div>
     </section>}
-    <div className="workspace-section-heading prism-project-heading"><h2>{t("workspace.allProjects")}</h2></div>
+    <div className="workspace-section-heading project-heading"><h2>{t("workspace.allProjects")}</h2></div>
     <DirectoryToolbar query={query} onQueryChange={setQuery} searchLabel={t("workspace.searchProject")}
       view={view} onViewChange={setView}>
-      <Select value={filter} onChange={event => setFilter(event.target.value)} aria-label={t("prismProjects.filter")}><option value="all">{t("prismProjects.all")}</option><option value="active">{t("lifecycle.active")}</option><option value="archived">{t("lifecycle.archived")}</option><option value="deleting">{t("lifecycle.deleting")}</option></Select>
-      <Select value={sort} onChange={event => setSort(event.target.value)} aria-label={t("prismProjects.sort")}><option value="recent">{t("prismProjects.recent")}</option><option value="name">{t("prismProjects.name")}</option></Select>
+      <Select value={filter} onChange={event => setFilter(event.target.value)} aria-label={t("projectDirectory.filter")}><option value="all">{t("projectDirectory.all")}</option><option value="active">{t("lifecycle.active")}</option><option value="archived">{t("lifecycle.archived")}</option><option value="deleting">{t("lifecycle.deleting")}</option></Select>
+      <Select value={sort} onChange={event => setSort(event.target.value)} aria-label={t("projectDirectory.sort")}><option value="recent">{t("projectDirectory.recent")}</option><option value="name">{t("projectDirectory.name")}</option></Select>
     </DirectoryToolbar>
-    <p className="prism-project-count" role="status">{t("prismProjects.results", { count: filtered?.length || 0 })}</p>
-    {!filtered ? <Loading variant="cards" /> : !filtered.length ? <section className="panel"><Empty title={projects?.length ? t("workspace.noResults") : t(user.role === "admin" ? "projects.first" : "tenants.noProjects")} detail={projects?.length ? t("workspace.trySearch") : t(user.role === "admin" ? "projects.firstDetail" : "tenants.requestAccess")} />{(needle || filter !== "all") && <div className="prism-project-empty-action"><Button variant="secondary" onClick={() => { setQuery(""); setFilter("all"); }}>{t("prismProjects.clear")}</Button></div>}</section> :
-      <div className={`project-grid prism-project-grid ${view === "list" ? "is-list" : ""}`}>{filtered.map(project => <article className="project-card prism-project-card" key={project.id}>
+    <p className="directory-count" role="status">{t("projectDirectory.results", { count: filtered?.length || 0 })}</p>
+    {!filtered ? <Loading variant="cards" /> : !filtered.length ? <section className="panel"><Empty title={projects?.length ? t("workspace.noResults") : t(user.role === "admin" ? "projects.first" : "tenants.noProjects")} detail={projects?.length ? t("workspace.trySearch") : t(user.role === "admin" ? "projects.firstDetail" : "tenants.requestAccess")} />{(needle || filter !== "all") && <div className="directory-empty-action"><Button variant="secondary" onClick={() => { setQuery(""); setFilter("all"); }}>{t("projectDirectory.clear")}</Button></div>}</section> :
+      <div className={`project-grid ${view === "list" ? "is-list" : ""}`}>{filtered.map(project => <article className="project-card" key={project.id}>
         <div className="project-card-identity">
           <span className="project-glyph"><FolderGit2 size={24} aria-hidden="true" /></span>
           <div className="project-card-copy">
-            <span className="prism-project-slug" title={project.slug}>{project.slug}</span>
+            <span className="project-slug" title={project.slug}>{project.slug}</span>
             <h2><Link className="project-card-title" href={projectPath(project.slug)} title={project.name}><span className="truncate">{project.name}</span><ArrowUpRight aria-hidden="true" /></Link></h2>
             <p className="project-card-repository" title={project.repository_url}><GitBranch size={15} aria-hidden="true" /><span>{project.repository_url}</span></p>
           </div>
         </div>
         <div className="project-card-latest"><Status value={project.last_build?.status || project.status} /><span className="truncate">{project.last_build ? `#${project.last_build.number} · ${date(project.last_build.created_at)}` : t("projects.noBuilds")}</span></div>
-        <footer><span className="project-card-count"><span>{t("prismProjects.buildCount")}</span><strong>{number(project.build_count)}</strong></span>
-          <div>{project.effective_role === "admin" && <Link href={projectPath(project.slug) + "/settings"} className="prism-project-settings" aria-label={t("projects.settingsNamed", { name: project.name })}><Settings2 size={18} aria-hidden="true" /></Link>}<Link href={projectPath(project.slug)} className="prism-project-enter" aria-label={t("prismProjects.enter", { name: project.name })}><ArrowRight size={19} aria-hidden="true" /></Link></div></footer>
+        <footer><span className="project-card-count"><span>{t("projectDirectory.buildCount")}</span><strong>{number(project.build_count)}</strong></span>
+          <div>{project.effective_role === "admin" && <Link href={projectPath(project.slug) + "/settings"} className="project-settings" aria-label={t("projects.settingsNamed", { name: project.name })}><Settings2 size={18} aria-hidden="true" /></Link>}<Link href={projectPath(project.slug)} className="project-enter" aria-label={t("projectDirectory.enter", { name: project.name })}><ArrowRight size={19} aria-hidden="true" /></Link></div></footer>
       </article>)}</div>}
-    <Link className="prism-project-switch" href="/tenants">{t("workspace.switchTenant")}<ArrowRight size={16} aria-hidden="true" /></Link>
+    <Link className="project-switch" href="/tenants">{t("workspace.switchTenant")}<ArrowRight size={16} aria-hidden="true" /></Link>
     {creating && <ProjectForm onCancel={() => setCreating(false)} done={() => { setCreating(false); void reload(); }} />}
   </div>;
 }

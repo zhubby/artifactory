@@ -188,7 +188,7 @@ test("status and text filters compose, and the empty result does not hide the to
   await expect(page.locator("tbody")).toContainText("#127");
   await page.getByRole("textbox", { name: "筛选当前列表", exact: true }).fill("no-result");
   await expect(page.locator("tbody tr")).toHaveCount(0);
-  await expect(page.locator(".prism-project-toolbar")).toBeVisible();
+  await expect(page.locator(".directory-toolbar")).toBeVisible();
   await page.getByRole("textbox", { name: "筛选当前列表", exact: true }).clear();
   await expect(page.locator("tbody tr")).toHaveCount(1);
 });

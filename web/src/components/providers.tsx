@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖服务端语言、系统偏好、主题、账户、Liquid Glass 和反馈。
- * [OUTPUT]: 提供本地化、主题、玻璃材质、顶部进度与通知出口。
+ * [INPUT]: 依赖服务端语言、系统偏好、主题、账户 和反馈。
+ * [OUTPUT]: 提供本地化、主题、顶部进度与通知出口。
  * [POS]: 根布局的客户端上下文边界，响应系统动效偏好。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -26,7 +26,6 @@ import {
 import { date as formatDate } from "@/lib/utils";
 import { AccountProvider } from "@/components/account";
 import { Notifications } from "@/components/notifications";
-import { LiquidGlass } from "@/components/liquid-glass";
 import { TopProgress } from "@/components/top-progress";
 
 const PreferencesContext = createContext<{
@@ -100,7 +99,6 @@ export function Providers({
           timeZone="UTC"
         >
           <AccountProvider>{children}</AccountProvider>
-          <LiquidGlass />
           <TopProgress />
           <Notifications />
         </NextIntlClientProvider>

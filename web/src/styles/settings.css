@@ -5,8 +5,8 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 /* --- 全宽正文与底部操作 --- */
-.prism-settings { container-type: inline-size; }
-.prism-settings > fieldset { min-width: 0; }
+.settings-workspace { container-type: inline-size; }
+.settings-workspace > fieldset { min-width: 0; }
 .workspace-settings { display: flex; flex-direction: column; min-height: 100dvh; }
 .workspace-settings .settings-main {
   display: flex;
@@ -27,28 +27,28 @@
   --settings-inset: 24px;
   gap: 16px;
 }
-.prism-settings .management-section { padding: var(--settings-inset); }
-.prism-settings .management-section > h2 { margin-bottom: 8px; }
-.prism-settings .management-description { max-width: 64ch; margin-bottom: 20px; line-height: 1.65; }
-.prism-settings .settings-editor {
+.settings-workspace .management-section { padding: var(--settings-inset); }
+.settings-workspace .management-section > h2 { margin-bottom: 8px; }
+.settings-workspace .management-description { max-width: 64ch; margin-bottom: 20px; line-height: 1.65; }
+.settings-workspace .settings-editor {
   padding: var(--settings-inset) var(--settings-inset) 0;
   overflow: visible;
 }
-.prism-settings .settings-editor .form-stack {
+.settings-workspace .settings-editor .form-stack {
   max-width: none;
   scroll-margin-bottom: 72px;
 }
-.prism-settings .settings-editor :is(input, textarea, button, [tabindex]) {
+.settings-workspace .settings-editor :is(input, textarea, button, [tabindex]) {
   scroll-margin-block-end: 72px;
 }
 .settings-editor-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-.prism-settings .settings-editor > .form-stack > .form-footer {
+.settings-workspace .settings-editor > .form-stack > .form-footer {
   position: sticky;
   bottom: 0;
   z-index: 1;
   margin: auto calc(-1 * var(--settings-inset)) 0;
   padding: 10px var(--settings-inset);
-  border-radius: 0 0 var(--radius-content) var(--radius-content);
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
   background: var(--card);
 }
 .settings-editor .form-footer > button { min-height: 44px; }
@@ -60,10 +60,10 @@
   flex-direction: column;
   min-width: 0;
 }
-.prism-settings .settings-installation > .section-title {
+.settings-workspace .settings-installation > .section-title {
   margin: calc(-1 * var(--settings-inset)) calc(-1 * var(--settings-inset)) 24px;
   padding-inline: var(--settings-inset);
-  border-radius: var(--radius-content) var(--radius-content) 0 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
 }
 .settings-installation > .settings-installation-readonly { padding-bottom: var(--settings-inset); }
 .settings-heading { align-items: center; gap: 16px; margin-bottom: 20px; }
@@ -101,7 +101,7 @@
   font-weight: 600;
 }
 .settings-model-name:hover { text-decoration: underline; text-underline-offset: 4px; }
-.settings-model-name:focus-visible { border-radius: var(--radius-input); }
+.settings-model-name:focus-visible { border-radius: var(--radius-md); }
 .settings-model-id { font-family: var(--font-mono); font-size: 12px; }
 .settings-retry { padding: 24px; }
 .settings-form-group {
@@ -111,7 +111,7 @@
   margin: 0;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-content);
+  border-radius: var(--radius-xl);
   background: var(--card);
 }
 .settings-form-group > legend { padding-inline: 6px; font-size: 14px; font-weight: 600; line-height: 1.6; }
@@ -122,7 +122,7 @@
   margin: 0;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-content);
+  border-radius: var(--radius-xl);
   background: var(--card);
 }
 .settings-choice-group > legend { padding-inline: 6px; font-size: 14px; font-weight: 600; line-height: 1.6; }
@@ -135,7 +135,7 @@
   min-width: 0;
   padding: 9px 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-input);
+  border-radius: var(--radius-md);
   font-size: 13px;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -143,7 +143,7 @@
 }
 :is(.settings-project-choices, .settings-scope-choices, .settings-model-options) > label:has(input:checked) {
   color: var(--primary);
-  background: var(--primary-soft);
+  background: var(--accent);
 }
 :is(.settings-project-choices, .settings-scope-choices, .settings-model-options) > label:has(:focus-visible) {
   outline: 2px solid var(--ring);
@@ -151,7 +151,7 @@
 }
 .settings-scope-choices,.settings-model-options { display: flex; flex-wrap: wrap; gap: 10px; }
 .settings-model-options { display: grid; grid-template-columns: minmax(0,1fr); }
-.settings-compatibility { padding: 0 16px; border-radius: var(--radius-content); }
+.settings-compatibility { padding: 0 16px; border-radius: var(--radius-xl); }
 .settings-compatibility > summary { min-height: 48px; display: flex; align-items: center; }
 .settings-compatibility[open] { padding-bottom: 20px; }
 
@@ -204,7 +204,7 @@
 .account-panel-content .preference-fields { gap: 20px; }
 
 @container (max-width: 600px) {
-  .prism-settings .management-section { --settings-inset: 16px; }
+  .settings-workspace .management-section { --settings-inset: 16px; }
   .settings-heading { align-items: flex-start; flex-direction: column; gap: 16px; }
   .settings-heading h2 { font-size: 18px; }
   .settings-member-section > .section-title { padding: 16px; }

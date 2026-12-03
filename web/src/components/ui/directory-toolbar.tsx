@@ -25,14 +25,14 @@ export function DirectoryToolbar({ query, onQueryChange, searchLabel, placeholde
   | { view?: never; onViewChange?: never }
 )) {
   const { t } = useUI();
-  return <div className="prism-project-toolbar" data-glass="">
+  return <div className="directory-toolbar">
     <label className="workspace-filter">
       <Search size={18} aria-hidden="true" />
       <input value={query} onChange={event => onQueryChange(event.target.value)}
         aria-label={searchLabel} placeholder={placeholder ?? searchLabel} />
     </label>
     {children}
-    {view && <div className="prism-project-view" role="group" aria-label={t("directory.view")}>
+    {view && <div className="directory-view" role="group" aria-label={t("directory.view")}>
       <Button variant="ghost" size="icon" aria-label={t("directory.grid")}
         aria-pressed={view === "grid"} onClick={() => onViewChange("grid")}><LayoutGrid aria-hidden="true" /></Button>
       <Button variant="ghost" size="icon" aria-label={t("directory.list")}

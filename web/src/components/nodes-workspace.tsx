@@ -76,7 +76,7 @@ export function NodesWorkspace({
 
   const filtering = Boolean(query.trim() || pool || os || arch);
   return (
-    <section className="prism-devices-workspace">
+    <section className="devices-directory">
       <PageTitle
         eyebrow={t("workspace.tenant")}
         title={t("workspace.sharedDevices")}
@@ -101,7 +101,7 @@ export function NodesWorkspace({
           onOsChange={value => changeFilter("os", value)}
           onArchChange={value => changeFilter("arch", value)} />
       </DirectoryToolbar>
-      {nodes.data && <p className="prism-project-count" role="status">{t("redesign.results", { count: number(nodes.data.length) })}</p>}
+      {nodes.data && <p className="directory-count" role="status">{t("redesign.results", { count: number(nodes.data.length) })}</p>}
       <ErrorBox message={nodes.error || pools.error} />
       {!nodes.data ? (
         !nodes.error && <Loading />
@@ -109,11 +109,11 @@ export function NodesWorkspace({
         <section className="panel">
           <Empty title={t(filtering ? "workspace.noResults" : "nodes.empty")}
             detail={t(filtering ? "workspace.trySearch" : "nodes.emptyDetail")} />
-          {filtering && <div className="prism-project-empty-action">
+          {filtering && <div className="directory-empty-action">
             <Button variant="secondary" onClick={() => {
               setQuery("");
               router.replace("/nodes", { scroll: false });
-            }}>{t("prismProjects.clear")}</Button>
+            }}>{t("projectDirectory.clear")}</Button>
           </div>}
         </section>
       ) : (

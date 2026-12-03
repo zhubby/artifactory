@@ -28,10 +28,10 @@
   min-width: 0;
   padding: 12px 10px 12px 14px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-content);
+  border-radius: var(--radius-lg);
   background: var(--card);
   color: var(--foreground);
-  box-shadow: var(--shadow-high);
+  box-shadow: var(--shadow);
   pointer-events: auto;
   animation: notification-enter .18s ease-out;
 }
@@ -43,7 +43,7 @@
 .notification-content { flex: 1; min-width: 0; max-height: min(30dvh, 240px); overflow: auto; overflow-wrap: anywhere; font-size: 13px; line-height: 1.6; }
 .notification-content strong { display: block; margin-bottom: 2px; font-weight: 500; }
 .notification-content p { margin: 0; white-space: pre-wrap; }
-.notification-close { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin: -3px 0; border-radius: var(--radius-control); color: var(--muted-foreground); }
+.notification-close { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin: -3px 0; border-radius: var(--radius-md); color: var(--muted-foreground); }
 .notification-close:hover { background: var(--secondary); color: var(--foreground); }
 @media (max-width: 640px) {
   .notification-viewport { --notification-top: max(72px, calc(env(safe-area-inset-top) + 64px), var(--notification-clearance, 0px)); width: calc(100vw - 24px); }

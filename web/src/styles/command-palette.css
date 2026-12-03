@@ -12,10 +12,8 @@
   max-block-size: none;
   overflow: clip;
   border-color: var(--border);
-  border-radius: 20px;
-  background: var(--card);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  border-radius: var(--radius-lg);
+  background: var(--popover);
   box-shadow: var(--shadow-high);
 }
 .modal-panel.modal-panel-compact::before,
@@ -55,15 +53,13 @@
   padding: 0 12px;
   min-block-size: 44px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--quiet);
   color: var(--muted-foreground);
 }
 .command-input:focus-within {
   background: var(--quiet);
   border-color: var(--control-border);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
   box-shadow: none;
 }
 .command-input svg { flex-shrink: 0; }

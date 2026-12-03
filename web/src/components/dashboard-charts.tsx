@@ -24,7 +24,7 @@ function RoundedResultBar({ x, y, width, height, fill, isActive }: BarShapeProps
   const barWidth = Math.abs(width);
   const barHeight = Math.abs(height);
   // 圆角收敛到实际高度；不使用最小高度放大小比重。
-  const radius = Math.min(8, barWidth / 2, barHeight / 2);
+  const radius = Math.min(4, barWidth / 2, barHeight / 2);
   return <rect
     x={width < 0 ? x + width : x}
     y={height < 0 ? y + height : y}
@@ -45,8 +45,6 @@ export default function DashboardCharts({ data }: { data: DashboardData }) {
   const id = useId();
   const resultTitle = `${id}-results`;
   const turnaroundTitle = `${id}-turnaround`;
-  const gradientId = id.replace(/:/g, "");
-  const lineGradient = `${gradientId}-turnaround-gradient`;
   const dateFormat = new Intl.DateTimeFormat(locale, {
     month: "short", day: "numeric", timeZone: "UTC",
   });
@@ -64,7 +62,7 @@ export default function DashboardCharts({ data }: { data: DashboardData }) {
   const axis = { tickLine: false, axisLine: false, tick: axisTick, tickMargin: 8 };
   const dateAxis = { ...axis, dataKey: "date", tickFormatter: date, minTickGap: 24, height: 30, interval: "preserveStartEnd" as const };
   const tooltip = {
-    contentStyle: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 16, padding: "12px 15px", fontSize: 12 },
+    contentStyle: { background: "var(--popover)", border: "1px solid var(--border)", borderRadius: "var(--radius-md)", padding: "8px 12px", fontSize: 12 },
     labelStyle: { color: "var(--foreground)", fontWeight: 600 },
     itemStyle: { color: "var(--foreground)", padding: "2px 0" },
     labelFormatter: (label: unknown) => typeof label === "string" ? date(label) : "",
@@ -85,10 +83,6 @@ export default function DashboardCharts({ data }: { data: DashboardData }) {
       <div className="dashboard-chart">
         {hasBuilds ? <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <BarChart data={data.daily} accessibilityLayer margin={chartMargin} barCategoryGap="38%">
-            <defs>{series.map(item => <linearGradient key={item.key} id={`${gradientId}-${item.key}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={`color-mix(in srgb, ${item.color} 82%, white)`} />
-              <stop offset="100%" stopColor={item.color} />
-            </linearGradient>)}</defs>
             <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 5" vertical={false} />
             <XAxis {...dateAxis} />
             <YAxis {...axis} width="auto" tickCount={5} allowDecimals={false} tickFormatter={number} />
@@ -96,7 +90,7 @@ export default function DashboardCharts({ data }: { data: DashboardData }) {
               itemSorter={entry => series.findIndex(item => item.key === entry.dataKey)}
               formatter={value => typeof value === "number" ? number(value) : "—"} />
             {series.map(item => <Bar key={item.key} dataKey={item.key} name={item.label} stackId="results"
-              fill={`url(#${gradientId}-${item.key})`} shape={RoundedResultBar} activeBar={RoundedResultBar}
+              fill={item.color} shape={RoundedResultBar} activeBar={RoundedResultBar}
               isAnimationActive={false} maxBarSize={30} />)}
           </BarChart>
         </ResponsiveContainer> : <div className="dashboard-chart-empty">
@@ -120,11 +114,6 @@ export default function DashboardCharts({ data }: { data: DashboardData }) {
       <div className="dashboard-chart">
         {hasDuration ? <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <LineChart data={data.daily} accessibilityLayer margin={chartMargin}>
-            <defs><linearGradient id={lineGradient} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="640" y2="0">
-              <stop offset="0%" stopColor={`color-mix(in srgb, ${turnaroundColor} 84%, white)`} />
-              <stop offset="55%" stopColor={turnaroundColor} />
-              <stop offset="100%" stopColor={`color-mix(in srgb, ${turnaroundColor} 88%, var(--primary))`} />
-            </linearGradient></defs>
             <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 5" vertical={false} />
             <XAxis {...dateAxis} padding={{ left: 4, right: 4 }} />
             <YAxis {...axis} width="auto" tickCount={5} domain={[0, "auto"]}
@@ -132,7 +121,7 @@ export default function DashboardCharts({ data }: { data: DashboardData }) {
             <Tooltip {...tooltip} cursor={{ stroke: "var(--chart-turnaround)", strokeDasharray: "3 3" }}
               formatter={value => typeof value === "number" ? seconds(value) : "—"} />
             <Line dataKey="median_turnaround_seconds" name={t("dashboard.median")} type="monotoneX"
-              stroke={`url(#${lineGradient})`} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"
+              stroke={turnaroundColor} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"
               className="dashboard-turnaround-line"
               dot={({ cx, cy, index }) => {
                 if (data.daily[index]?.median_turnaround_seconds == null) return null;

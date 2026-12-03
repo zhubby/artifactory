@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖真实 Prism 控件、授权项目快照与隔离 API 夹具。
- * [OUTPUT]: 验证项目目录对齐、响应式阅读、材质降级与主题同步。
+ * [INPUT]: 依赖shadcn/ui 控件、授权项目快照与隔离 API 夹具。
+ * [OUTPUT]: 验证项目目录对齐、响应式阅读、多视口目录与筛选对齐。
  * [POS]: 原型设计语言进入生产界面后的跨页面回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,15 +16,15 @@ test("project search, lifecycle, ordering and views preserve authorized snapshot
   ];
   await page.route("**/api/v1/projects", route => route.fulfill({ json: projects }));
   await page.goto(tenantURL("/projects"));
-  const cards = page.locator(".prism-project-card");
+  const cards = page.locator(".project-card");
   await expect(cards).toHaveCount(2);
   await expect(cards.first()).toContainText("Zeta Service");
   await expect(cards.first().getByRole("link", { name: /设置/ })).toHaveCount(0);
   await expect(cards.last().getByRole("link", { name: "管理项目 Alpha Desktop", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "列表视图", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".prism-project-grid")).toHaveClass(/\bis-list\b/);
+  await expect(page.locator(".project-grid")).toHaveClass(/\bis-list\b/);
   await page.getByRole("button", { name: "卡片视图", exact: true }).click();
-  await expect(page.locator(".prism-project-grid")).not.toHaveClass(/\bis-list\b/);
+  await expect(page.locator(".project-grid")).not.toHaveClass(/\bis-list\b/);
   await chooseOption(page.getByRole("combobox", { name: "项目排序", exact: true }), "name");
   await expect(cards.first()).toContainText("Alpha Desktop");
   await page.getByRole("textbox", { name: "搜索项目", exact: true }).fill("ZETA");
@@ -50,15 +50,15 @@ test("project directory keeps a shared content edge and room beside the sidebar"
     const titleBounds = (await title.boundingBox())!;
     const sidebarBounds = (await page.locator(".sidebar").boundingBox())!;
     const topbarBounds = (await page.locator(".workspace-topbar").boundingBox())!;
-    expect(titleBounds.x - (sidebarBounds.x + sidebarBounds.width), `${width}px sidebar gap`).toBeGreaterThanOrEqual(36);
+    expect(titleBounds.x - (sidebarBounds.x + sidebarBounds.width), `${width}px sidebar gap`).toBeGreaterThanOrEqual(24);
     expect(titleBounds.x - topbarBounds.x, `${width}px title inset`).toBeGreaterThanOrEqual(24);
-    for (const section of [activity, page.getByRole("heading", { name: "全部项目", exact: true }), page.locator(".prism-project-toolbar")]) {
+    for (const section of [activity, page.getByRole("heading", { name: "全部项目", exact: true }), page.locator(".directory-toolbar")]) {
       expect((await section.boundingBox())!.x).toBeCloseTo(titleBounds.x, 0);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     if (width === 1280) {
       await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
-      await page.screenshot({ path: info.outputPath("prism-projects-1280.png") });
+      await page.screenshot({ path: info.outputPath("neutral-projects-1280.png") });
     }
   }
 });
@@ -75,38 +75,12 @@ test("entry, projects and devices remain readable on a small phone and in landsc
       if (path.endsWith("/projects")) {
         const search = page.getByRole("textbox", { name: "搜索项目", exact: true });
         expect((await search.boundingBox())!.width).toBeGreaterThan(120);
-        const filters=await page.locator('.prism-project-toolbar .select-trigger').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()));
+        const filters=await page.locator('.directory-toolbar .select-trigger').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()));
         expect(Math.abs(filters[0].y-filters[1].y)).toBeLessThanOrEqual(1);
         expect(filters[1].x).toBeGreaterThan(filters[0].x+filters[0].width);
         await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
-        await page.screenshot({ path: info.outputPath(`prism-projects-${viewport.width}.png`), fullPage: true });
+        await page.screenshot({ path: info.outputPath(`neutral-projects-${viewport.width}.png`), fullPage: true });
       }
     }
   }
-});
-
-test("glass follows the console theme and releases its surfaces when transparency is reduced", async ({ page }) => {
-  test.skip(!process.env.ARTIFACTORY_UI_CHANNEL, "Run with a hardware-accelerated Chromium channel");
-  await fixtureAPI(page);
-  await page.context().addInitScript(() => localStorage.setItem("artifactory-theme", "dark"));
-  await page.goto(tenantURL("/projects"));
-  const glass = page.locator(".workspace-topbar");
-  const layer = glass.locator(".liquid-glass-layer");
-  const content = page.locator(".prism-project-feature");
-  await expect(layer).toHaveAttribute("data-lg-appearance", "dark");
-  await expect(content.locator(":scope > .liquid-glass-layer")).toHaveCount(0);
-  await expect(glass).toHaveCSS("backdrop-filter", "none");
-  await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
-  await expect(layer).toHaveAttribute("data-lg-appearance", "light");
-  await page.evaluate(() => { document.documentElement.dataset.transparency = "reduce"; });
-  await expect(page.locator("[data-lg-canvas]")).toHaveCount(0);
-  await expect(layer).toHaveCount(0);
-  await page.evaluate(() => { delete document.documentElement.dataset.transparency; });
-  await expect(layer).toHaveAttribute("data-lg-surface", "");
-  await page.emulateMedia({ contrast: "more" });
-  await expect(page.locator("[data-lg-canvas]")).toHaveCount(0);
-  await page.emulateMedia({ contrast: "no-preference", forcedColors: "active" });
-  await expect(layer).toHaveCount(0);
-  await expect(glass).toHaveCSS("box-shadow", "none");
-  await expect(page.getByRole("button", { name: "接入项目", exact: true })).toBeVisible();
 });
