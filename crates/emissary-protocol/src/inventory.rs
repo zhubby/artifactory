@@ -1,5 +1,5 @@
 // [INPUT]: 不可变Inventory v1、启动身份与原始观察时间。
-// [OUTPUT]: 校验独立清单、固定交付摘要与旧批次迁移身份。
+// [OUTPUT]: 固定清单内容摘要、交付摘要与旧批次迁移身份。
 // [POS]: 清单持久记录和接收事务之间的共享身份边界。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -13,6 +13,12 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 pub const MAX_INVENTORY_BYTES: usize = 256 << 10;
+
+/// 使用按键排序的 JSON 计算存储指纹，兼容已保存的清单。
+pub fn inventory_fingerprint(value: &mut serde_json::Value) -> serde_json::Result<String> {
+    value.sort_all_objects();
+    Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(value)?)))
+}
 
 impl InventoryObservation {
     pub fn new(

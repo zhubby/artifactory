@@ -248,8 +248,8 @@ test("build history distinguishes icon-only statuses by shape", async ({ page },
 test("settings reuse the sidebar with canonical groups and alias selection", async ({ page }) => {
   test.setTimeout(120000);
   const events = await fixtureAPI(page);
-  const tenantSections = ["general", "members", "ai", "emissary", "integrations", "signing", "tokens", "credentials", "audit", "lifecycle"];
-  const projectSections = ["general", "members", "resources", "credentials", "signing", "integrations", "lifecycle"];
+  const tenantSections = ["general", "members", "ai", "emissary", "acp", "integrations", "signing", "tokens", "credentials", "audit", "lifecycle"];
+  const projectSections = ["general", "members", "resources", "credentials", "acp", "signing", "integrations", "lifecycle"];
   for (const [scope, sections] of [["", tenantSections], ["/projects/desktop-client", projectSections]] as const) {
     const aliases = scope ? [] : [["security", "tokens"], ["resources", "ai"]];
     for (const [section, canonical] of [["", "general"], ...sections.map(value => [value, value]), ...aliases]) {

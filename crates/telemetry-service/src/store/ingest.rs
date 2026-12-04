@@ -6,7 +6,7 @@
 use super::models;
 use crate::internal;
 use artifactory_database::{params, sql};
-use artifactory_emissary_protocol::telemetry::Batch;
+use artifactory_emissary_protocol::{inventory::inventory_fingerprint, telemetry::Batch};
 use artifactory_service_transport::crypto;
 use chrono::{DateTime, Utc};
 use serde_json::json;
@@ -129,8 +129,8 @@ pub async fn ingest(
             .map_err(internal)?;
     }
     if let Some(inventory) = &b.inventory {
-        let value = serde_json::to_value(inventory).map_err(internal)?;
-        let fingerprint = crypto::hash(serde_json::to_vec(&value).map_err(internal)?);
+        let mut value = serde_json::to_value(inventory).map_err(internal)?;
+        let fingerprint = inventory_fingerprint(&mut value).map_err(internal)?;
         models::InventoryVersion::upsert_by_node_id_and_digest(node, &fingerprint)
             .first_seen(sql::timestamp(b.sampled_at).map_err(internal)?)
             .inventory(toasty::Json(value))
