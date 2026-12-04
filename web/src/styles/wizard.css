@@ -5,6 +5,9 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .guide-navigation { padding: 0 20px; }
+@media (min-width: 640px) {
+  .guide-navigation { padding-inline: 24px; }
+}
 .wizard-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 8px; border-radius: var(--radius-md); background: var(--muted); list-style: none; }
 .wizard-steps li { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted-foreground); font-size: 12px; }
 .wizard-steps li[aria-current="step"] { color: var(--primary); font-weight: 650; }
@@ -46,7 +49,6 @@
 .wizard-advanced { padding: 14px 0; border-block: 1px solid var(--border); }
 .wizard-advanced > summary { cursor: pointer; font-size: 12px; font-weight: 500; }
 @media (max-width: 639px) {
-  .guide-navigation { padding-inline: 14px; }
   .wizard-steps { gap: 6px; }
   .wizard-steps li { gap: 5px; font-size: 11px; }
   .guide-options { grid-template-columns: minmax(0, 1fr); }

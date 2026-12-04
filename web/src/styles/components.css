@@ -25,6 +25,7 @@
 [data-slot=button]:is([data-variant=default],[data-variant=destructive]):focus-visible { outline-color: var(--background); }
 .input::placeholder { color: var(--placeholder); }
 .input:read-only:not(button) { background: var(--muted); color: var(--muted-foreground); }
+.password-input > .input { padding-inline: 2.5rem 3.5rem; }
 textarea.input { resize: vertical; line-height: 1.7; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); width: 16px; height: 16px; flex-shrink: 0; }
 .form-stack { display: grid; gap: 20px; }

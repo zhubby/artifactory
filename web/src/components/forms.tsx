@@ -575,7 +575,7 @@ export function ProjectForm({
   ] : [];
 
   return (
-    <Modal open size="wide" title={t("projects.dialogTitle")} description={t("projects.dialogDetail")}
+    <Modal open size="wizard" title={t("projects.dialogTitle")} description={t("projects.dialogDetail")}
       initialFocus={question} dismissible={!pending}
       onOpenChange={(open) => { if (!open) (onCancel ?? done)(); }}
       navigation={<div className="guide-navigation">

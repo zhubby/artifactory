@@ -50,6 +50,21 @@
 .build-detail-contract > pre { max-height: 360px; min-height: 0; margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); white-space: pre; overflow-wrap: normal; }
 .build-detail-tabs-wrap { min-width: 0; }
 .build-detail .ui-tabs { margin-bottom: 16px; }
+@media (max-width: 639px) {
+  .build-detail .ui-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    overflow: visible;
+  }
+  .build-detail .ui-tab {
+    min-height: 44px;
+    padding-inline: 4px;
+    font-size: 12px;
+    white-space: normal;
+    text-align: center;
+  }
+}
 .build-detail .build-layout { grid-template-columns: 240px minmax(0, 1fr); gap: 24px; }
 .build-detail .build-layout > *, .build-detail .build-layout > div > * { min-width: 0; }
 .build-detail .build-layout > div:first-child > .panel { padding: 12px; }

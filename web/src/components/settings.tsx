@@ -101,30 +101,22 @@ export function Settings({
         ]
       : []),
   ];
+  const sectionTitle = tabs.find((entry) => entry.id === tab)?.label || t("security.tokens");
   return (
     <>
-      <div className="management-section-heading settings-heading">
-        <div>
-          <h2 id="security-section-title">{tabs.find((entry) => entry.id === tab)?.label}</h2>
-          <p>{t("security.description")}</p>
-        </div>
-        {tab !== "audit" && (
-          <Button ref={addButton} disabled={readOnly} aria-haspopup="dialog" onClick={() => setAdding(true)}>
-            <Plus />
-            {t(
-              tab === "tokens"
-                ? "security.createToken"
-                : "security.addCredential",
-            )}
-          </Button>
-        )}
-      </div>
+      {tab !== "audit" && <div className="management-section-heading settings-heading">
+        <p>{t("security.description")}</p>
+        <Button ref={addButton} disabled={readOnly} aria-haspopup="dialog" onClick={() => setAdding(true)}>
+          <Plus />
+          {t(tab === "tokens" ? "security.createToken" : "security.addCredential")}
+        </Button>
+      </div>}
       <ErrorBox message={error || remote.error} />
       {!entries && remote.error && <Button variant="secondary" onClick={() => void remote.reload()}>{t("common.retry")}</Button>}
       <div
         id="settings-panel"
         role="region"
-        aria-labelledby="security-section-title"
+        aria-label={sectionTitle}
       >
         {tab === "credentials" && (
           <div className="notice mb-5 flex gap-3">
@@ -135,10 +127,7 @@ export function Settings({
         {
           <section className="panel settings-records">
             <SectionTitle
-              title={
-                tabs.find((entry) => entry.id === tab)?.label ||
-                t("security.tokens")
-              }
+              title={sectionTitle}
               detail={
                 entries
                   ? t("common.recordCount", { count: entries.length })
@@ -158,7 +147,7 @@ export function Settings({
               />
             ) : (
               <div className="table-scroll record-table settings-record-table" tabIndex={0} role="region"
-                aria-label={tabs.find((entry) => entry.id === tab)?.label || t("security.tokens")}>
+                aria-label={sectionTitle}>
                 <table>
                   <thead>
                     <tr>
@@ -432,10 +421,10 @@ export function Settings({
         title={t("security.saveToken")}
         close={() => setSecret(undefined)}
       />
-      <div className="settings-footnote">
+      {tab === "tokens" && <div className="settings-footnote">
         <KeyRound size={15} aria-hidden="true" />
         {t("security.notice")}
-      </div>
+      </div>}
     </>
   );
 }

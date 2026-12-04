@@ -9,7 +9,7 @@ import { useRef, useState, type RefObject } from "react";
 import { ErrorBox, Field } from "@/components/common";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
-import { Modal } from "@/components/ui/dialog";
+import { Modal, ModalClose } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { mutation } from "@/lib/api";
 import { asError, LocalizedError } from "@/lib/errors";
@@ -70,6 +70,11 @@ export function ReleaseForm({ project, release, done, versionInput, onPendingCha
     <ErrorBox message={error} />
     <Field label={t("releaseFlow.version")}><Input ref={versionInput} aria-label={t("releaseFlow.version")} name="version" value={version} readOnly={!!release} required maxLength={100} placeholder="1.2.0-rc.1" onChange={event => setVersion(event.target.value)} /><p className="mt-2 text-xs text-muted-foreground">{t("releaseFlow.versionHint")}</p></Field>
     <Field label={t("releaseFlow.notes")}><Textarea aria-label={t("releaseFlow.notes")} name="notes" value={notes} onChange={event => setNotes(event.target.value)} placeholder={t("releaseFlow.notesPlaceholder")} /><p className="mt-2 text-xs text-muted-foreground">{t("releaseFlow.notesHint")}</p></Field>
-    <Button type="submit" disabled={pending}>{pending ? t("common.processing") : t(release ? "releaseFlow.saveNotes" : "releaseFlow.create")}</Button>
+    <div className="form-footer">
+      <ModalClose asChild>
+        <Button type="button" variant="outline" disabled={pending}>{t("common.cancel")}</Button>
+      </ModalClose>
+      <Button type="submit" disabled={pending}>{pending ? t("common.processing") : t(release ? "releaseFlow.saveNotes" : "releaseFlow.create")}</Button>
+    </div>
   </form>;
 }

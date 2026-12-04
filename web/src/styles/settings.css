@@ -67,8 +67,7 @@
 }
 .settings-installation > .settings-installation-readonly { padding-bottom: var(--settings-inset); }
 .settings-heading { align-items: center; gap: 16px; margin-bottom: 20px; }
-.settings-heading > div { min-width: 0; }
-.settings-heading h2 { font-size: 20px; line-height: 1.4; letter-spacing: -.02em; }
+.settings-heading > p { min-width: 0; margin: 0; }
 .settings-heading p,
 .settings-description { max-width: 64ch; color: var(--muted-foreground); font-size: 13px; line-height: 1.65; }
 .settings-heading > [data-slot=button] { flex-shrink: 0; min-height: 44px; }
@@ -206,7 +205,6 @@
 @container (max-width: 600px) {
   .settings-workspace .management-section { --settings-inset: 16px; }
   .settings-heading { align-items: flex-start; flex-direction: column; gap: 16px; }
-  .settings-heading h2 { font-size: 18px; }
   .settings-member-section > .section-title { padding: 16px; }
   .settings-member-list { padding-inline: 16px; }
   .settings-member-row .select-trigger { flex-basis: min(112px, 32%); }

@@ -10,6 +10,7 @@
 .auth-field > label { @apply text-sm leading-none font-medium; }
 
 @media (max-width: 767px) {
+  .auth-field .input { min-height: 44px; }
   .auth-header .account-trigger-name,
   .auth-header .account-trigger > svg { display: none; }
 }

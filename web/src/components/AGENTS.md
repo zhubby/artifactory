@@ -49,7 +49,7 @@ notifications.tsx: 顶部居中显示通知，避开手机顶栏与抽屉导航�
 preferences-controls.tsx: 为认证页与个人设置提供带行内图标的语言和主题下拉。
 providers.tsx: 组合账户、语言、主题、顶部进度和全局通知，动效适配系统偏好。
 release-detail.tsx: 从版本工作台打开三步构建向导，轮询保留草稿与发布候选。已发布镜像使用固定版本标签分发。
-release-form.tsx: 在弹窗创建版本和编辑多行说明。版本号创建后只读。
+release-form.tsx: 在弹窗创建版本和编辑说明。共用底部操作和草稿保护。
 release-table.tsx: 以等高表格行展示版本和构建次数，在独立展开行显示完整说明。
 settings.tsx: 列出令牌和源码凭据。弹窗新增和删除 Git 凭据，审计记录可查看完整身份。
 signing-settings.tsx: 在弹窗导入签名凭据或添加版本，按项目身份保留默认签名方案草稿。
@@ -69,7 +69,7 @@ image-credentials.tsx: 在弹窗中新增镜像凭据和 BuildKit Secret。列�
 notification-provider.tsx: 在账户边界维护单 SSE 连接，合并失效并静默补读摘要。
 notification-center.tsx: 顶栏铃铛与独立页面共用抽屉和未读数，后台重验保留原阅读窗口及滚动。
 notification-settings.tsx: 配置站内偏好、邮箱订阅及项目名称旁的关注星标，保存失败保留既有状态。
-notification-webhooks.tsx: 创建与编辑端点时用多选配置事件。创建弹窗显示一次性签名密钥，端点支持测试和投递重试。
+notification-webhooks.tsx: 创建与编辑端点时用多选配置事件。创建弹窗提供取消和一次性签名密钥，端点支持测试和投递重试。
 
 terminal-workspace.tsx: 提供独立设备终端、显式创建结束、权限状态和粘贴确认。
 terminal-view.tsx: 按需加载 xterm，读取主题色，反馈字节消费并隔离终端键盘。关闭后清除屏幕及播报缓存。

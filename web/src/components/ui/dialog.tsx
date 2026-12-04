@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 Radix Dialog、通知焦点与导航边界、UI 词条及 cn 工具。
  * [OUTPUT]: 提供 Modal、关闭控件和应用内草稿确认，关闭后恢复或转交焦点。
- * [POS]: 统一焦点恢复与弹窗布局。宽弹窗滚动正文，紧凑弹窗由内容指定滚动区。
+ * [POS]: 统一焦点恢复与弹窗布局。向导随内容收缩，长正文独立滚动。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -112,7 +112,7 @@ export function Modal({
   title: ReactNode;
   description: string;
   children: ReactNode;
-  size?: "default" | "wide" | "compact";
+  size?: "default" | "wide" | "compact" | "wizard";
   navigation?: ReactNode;
   placement?: "center" | "side";
   initialFocus?: RefObject<HTMLElement | null>;
@@ -121,6 +121,7 @@ export function Modal({
   dismissible?: boolean;
 }) {
   const { t } = useUI();
+  const scrollBody = size === "wide" || size === "wizard";
   const depth = useContext(ModalDepth);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const previousFocus = useRef<HTMLElement | null>(null);
@@ -157,9 +158,11 @@ export function Modal({
             className={cn(
               "modal-panel fixed z-50 max-h-[90dvh] w-[calc(100%-2rem)] rounded-lg border border-border bg-background shadow-lg",
               placement === "side" ? "drawer-panel" : "top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2",
-              size === "wide"
-                ? "modal-panel-wide flex h-[90dvh] max-w-[960px] flex-col overflow-hidden sm:h-[min(760px,90dvh)]"
-                : size === "compact" ? "modal-panel-compact" : "max-w-xl overflow-auto p-6",
+              scrollBody && "flex flex-col overflow-hidden",
+              size === "wide" && "modal-panel-wide h-[90dvh] max-w-[960px] sm:h-[min(760px,90dvh)]",
+              size === "wizard" && "max-w-[720px]",
+              size === "compact" && "modal-panel-compact",
+              size === "default" && "max-w-xl overflow-auto p-6",
             )}
             onInteractOutside={(event) => {
               if (isNotificationTarget(event.target)) event.preventDefault();
@@ -186,7 +189,7 @@ export function Modal({
             <div
               data-notification-heading={placement === "side" ? "" : undefined}
               className={cn(
-                size === "wide" && "modal-wide-heading shrink-0 px-5 pt-5 pb-4 sm:px-6",
+                scrollBody && "modal-wide-heading shrink-0 px-5 pt-5 pb-4 sm:px-6",
                 size === "compact" && "modal-compact-heading",
               )}
             >
@@ -208,7 +211,7 @@ export function Modal({
             <div
               data-modal-scroll=""
               className={cn(
-                size === "wide"
+                scrollBody
                   ? "min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6"
                   : size === "compact" ? "min-h-0" : "mt-6",
               )}

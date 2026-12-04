@@ -1,10 +1,11 @@
 /**
  * [INPUT]: 依赖租户或项目 Webhook API、统一表单与弹窗。
  * [OUTPUT]: 提供端点配置、事件多选、投递摘要、密钥轮换、测试和失败重试。
- * [POS]: 设置内的外部通知边界。创建弹窗仅显示一次签名密钥。
+ * [POS]: 设置的外部通知入口。创建弹窗集中显示表单操作和一次性签名密钥。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
+import { Plus } from "lucide-react";
 import { useEffect, useRef, useState, type Ref } from "react";
 import { useUI } from "@/components/providers";
 import { CopyButton, ErrorBox, Field, Loading, Status } from "@/components/common";
@@ -53,15 +54,19 @@ export function NotificationWebhooks({
     setSecret("");
   }, [path]);
   return (
-    <section className="notification-webhooks">
-      <h2>{c("webhooks")}</h2>
-      <p className="management-description">{c("webhookHint")}</p>
-      <CreateWebhook
-        key={path}
-        path={path}
-        readOnly={readOnly}
-        reload={() => endpoints.reload({ progress: "background" })}
-      />
+    <section className="panel notification-webhooks">
+      <header className="section-title flex-wrap py-4">
+        <div className="min-w-0">
+          <h2>{c("webhooks")}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{c("webhookHint")}</p>
+        </div>
+        <CreateWebhook
+          key={path}
+          path={path}
+          readOnly={readOnly}
+          reload={() => endpoints.reload({ progress: "background" })}
+        />
+      </header>
       <ErrorBox message={endpoints.error} />
       {secret && (
         <aside className="notification-secret">
@@ -75,7 +80,7 @@ export function NotificationWebhooks({
       {!endpoints.data && !endpoints.error ? (
         <Loading variant="list" />
       ) : endpoints.data?.length === 0 ? (
-        <p className="notice">{c("noEndpoints")}</p>
+        <p className="notification-webhook-empty">{c("noEndpoints")}</p>
       ) : (
         endpoints.data?.map((endpoint) => (
           <WebhookRow
@@ -117,7 +122,8 @@ function CreateWebhook({
 
   return (
     <>
-      <Button className="mb-4" disabled={readOnly} onClick={() => setOpen(true)}>
+      <Button disabled={readOnly} onClick={() => setOpen(true)}>
+        <Plus aria-hidden="true" />
         {c("create")}
       </Button>
       <Modal
@@ -143,9 +149,10 @@ function CreateWebhook({
             </div>
           </>
         ) : (
-          <fieldset disabled={readOnly}>
+          <fieldset className="webhook-create" disabled={readOnly}>
             <SubmitForm
               label={c("create")}
+              modalCancel
               onSubmit={async (form, markSaved) => {
                 setSubmitting(true);
                 try {

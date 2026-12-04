@@ -127,7 +127,7 @@ export function BuildWizard({release,project,onClose,canBuild=true}:{release:Rel
     <span className="text-xs text-muted-foreground">{t("wizard.progress",{current:stepIndex+1,total:stepNames.length})}</span>
     <Button type="submit" form={formID} disabled={pending||(step==="source"&&!validSource(source))||(step==="review"&&!available)}>{pending?t("common.processing"):t(step==="review"?"buildGuide.confirm":returnToReview?"buildGuide.returnToReview":"wizard.continue")}{step==="review"?<Play />:<ArrowRight />}</Button>
   </div>;
-  return <Modal open onOpenChange={open=>{if(!open)onClose();}} dismissible={!pending} initialFocus={question} size="wide" title={t("builds.start")} description={t("wizard.description")} footer={footer} navigation={
+  return <Modal open onOpenChange={open=>{if(!open)onClose();}} dismissible={!pending} initialFocus={question} size="wizard" title={t("builds.start")} description={t("wizard.description")} footer={footer} navigation={
     <div className="guide-navigation"><div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"><strong>{project.name}</strong><span className="text-muted-foreground">{t("releaseFlow.version")} {release.version}</span></div>
       <ol className="wizard-steps" aria-label={t("redesign.wizardSteps")}>{stepNames.map((name,index)=><li key={name} aria-current={step===name?"step":undefined}><span className="wizard-step-dot">{index<stepIndex?<Check size={12} aria-hidden="true" />:index+1}</span>{t(`buildGuide.steps.${name}`)}</li>)}</ol>
     </div>

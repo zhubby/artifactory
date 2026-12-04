@@ -224,7 +224,7 @@
   .workspace-breadcrumb .space-selector-menu { max-width: calc(100vw - 84px); }
 }
 @media (max-width: 767px) {
-  .workspace-topbar { flex-wrap: wrap; padding-block: 6px; }
+  .workspace-topbar { flex-wrap: wrap; gap: 0 8px; padding-block: 6px; }
   .workspace-topbar > .workspace-tools { margin-left: auto; }
   .workspace-topbar > .workspace-breadcrumb { order: 3; flex-basis: 100%; }
   .main { padding: 24px 16px 48px; }
@@ -233,9 +233,10 @@
   .space-selector summary, .space-option, .space-menu-actions a { min-height: 44px; }
   .workspace-breadcrumb > a, .project-shortcuts a, .latest-release a { display: inline-flex; align-items: center; min-height: 44px; }
   .main summary, .space-search { min-height: 44px; }
-  .workspace-breadcrumb { flex-wrap: wrap; font-size: 11px; gap: 0 5px; padding-block: 4px; }
-  .workspace-breadcrumb > .space-selector.tenant { flex: 0 0 100%; min-width: 0; max-width: 100%; }
-  .workspace-breadcrumb > .space-selector.tenant + svg { display: none; }
+  .workspace-breadcrumb { min-height: 44px; font-size: 11px; gap: 0 2px; }
+  .workspace-breadcrumb > .space-selector.tenant { flex: 0 1 auto; min-width: 65px; max-width: 40%; }
+  .workspace-breadcrumb > a { display: block; min-width: 24px; padding: 0 4px; line-height: 44px; }
+  .workspace-breadcrumb > :last-child { max-width: 34%; }
   .command-trigger { min-width: 44px; min-height: 44px; border: 0; justify-content: center; }
   .command-trigger span, .command-trigger kbd { display: none; }
   .management-section { padding: 16px; }

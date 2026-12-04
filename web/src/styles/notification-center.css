@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖中性主题、共享顶栏、单行筛选和账户设置类名。
- * [OUTPUT]: 提供未读数、单行筛选、紧凑行和通知抽屉布局。
+ * [OUTPUT]: 提供未读数、单行筛选、紧凑行、通知抽屉和 Webhook 表单布局。
  * [POS]: 定义共享顶栏铃铛的尺寸和通知中心布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -304,8 +304,7 @@
   margin-bottom: 24px;
   border-bottom: 1px solid var(--border);
 }
-.notification-settings h2,
-.notification-webhooks > h2 {
+.notification-settings h2 {
   font-size: 14px;
   font-weight: 600;
   margin-bottom: 10px;
@@ -359,9 +358,8 @@
   accent-color: var(--foreground);
 }
 .notification-verify {
-  max-width: 500px;
-  margin: 12vh auto;
-  padding: 24px;
+  @apply mx-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-xs;
+  margin-block: clamp(24px, 12vh, 96px);
 }
 .notification-verify h1 {
   font-size: 24px;
@@ -373,14 +371,14 @@
   margin-bottom: 24px;
 }
 .notification-verify > a {
-  display: block;
-  margin-top: 24px;
-  font-size: 12px;
+  @apply mt-4 inline-flex min-h-11 items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline;
 }
+.notification-webhook-empty { padding: 24px 18px; color: var(--muted-foreground); font-size: 13px; }
 .notification-webhook-row {
   border-top: 1px solid var(--border);
-  padding: 20px 0;
+  padding: 12px 18px;
 }
+.notification-webhook-row:first-of-type { border-top: 0; }
 .notification-webhook-row header {
   display: flex;
   align-items: center;
@@ -617,6 +615,12 @@
 }
 
 .webhook-event-types .webhook-event-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 639px) {
+  .webhook-create > .form-stack { gap: 12px; }
+  .webhook-create .form-footer > button { min-height: 44px; }
+  .webhook-create .webhook-event-types { padding: 8px; }
+  .webhook-create .webhook-event-options > label { gap: 6px; padding-inline: 8px; }
+}
 @media (max-width: 360px) {
   .webhook-event-types .webhook-event-options { grid-template-columns: minmax(0, 1fr); }
 }

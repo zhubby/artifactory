@@ -10,7 +10,6 @@ import { useId, useState, type ComponentProps } from "react";
 import { Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useUI } from "@/components/providers";
-import { cn } from "@/lib/utils";
 
 export function PasswordInput({ id, className, disabled, ...props }: Omit<ComponentProps<"input">, "type">) {
   const generatedId = useId();
@@ -20,11 +19,11 @@ export function PasswordInput({ id, className, disabled, ...props }: Omit<Compon
 
   return (
     <div className="password-input relative">
-      <LockKeyhole className="password-input-lock pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-      <Input {...props} id={inputId} disabled={disabled} type={visible ? "text" : "password"} className={cn("pl-11 pr-14", className)} />
+      <LockKeyhole className="password-input-lock pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+      <Input {...props} id={inputId} disabled={disabled} type={visible ? "text" : "password"} className={className} />
       <button
         type="button"
-        className="password-input-toggle absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+        className="password-input-toggle absolute end-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 max-md:size-11"
         disabled={disabled}
         aria-label={t(visible ? "passwordField.hidePassword" : "passwordField.showPassword")}
         aria-pressed={visible}
