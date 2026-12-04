@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 节点启动快照、心跳诊断、独立遥测和规划工具通道。
-[OUTPUT]: 定义节点识别、网络诊断、元数据查询与选机围栏。
+[OUTPUT]: 定义节点识别、网络诊断、ACP 能力查询与选机围栏。
 [POS]: 节点协议与 AI 选机之间的授权契约。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -39,6 +39,18 @@ Emissary 在进程启动时探测一次静态信息，控制平面持久化快�
 Windows 的地址来源使用 IP Helper 完整单播枚举。无 MAC 或零链路速率的 VPN 接口仍进入诊断；严格网络计数继续使用 sysinfo。hello 的完整信封预算为 96 KiB，容纳启动快照、网络诊断与运行状态；两份快照各自的 64 KiB 和 8 KiB 上限不变。
 
 此扩展只使用启动元数据和心跳诊断。Telemetry Batch、Inventory、NetworkSample 及既有离线队列的原始字节与摘要保持不变。
+
+## ACP 能力注册
+
+Emissary 启动时检查本机配置的 ACP 适配器。握手成功的适配器写入 `emissary.acp`。目录最多 8 项，记录 ID、版本、协议版本和规范化 HTTPS 模型来源。配置变更需要重启 Emissary，新的启动快照固定新目录。
+
+首次 hello 可携带 `diagnostics.acp`。后续心跳在当前连接收到 `acp-diagnostics-v1` 确认后发送健康。模型认证与合成推理在后台复核。Emissary 每次只为探测或诊断保留一个执行槽。
+
+Emissary 启动适配器前在设备数据目录的 `acp-sessions/` 下创建会话目录，确认进程树退出后删除。启动时发现遗留目录会关闭 ACP 调度。节点管理员在确认旧适配器及其后代退出后，清理遗留目录并重启 Emissary。
+
+控制平面为健康写入当前设备会话、启动 ID 和服务端观测时间。观测超过 30 秒或会话被替换后失效。设备在线、证书有效且未排空时，就绪适配器的空闲槽可供调度。
+
+`query_nodes` 和 `get_node` 对有权读取的节点投影 `acp.adapters`。每项包括 ID、版本、协议版本、状态和可用性。模型来源包含域名与端口。控制平面根据工作空间允许的来源决定是否派发诊断。
 
 ## 资源与 MCP 查询
 

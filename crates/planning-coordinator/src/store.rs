@@ -1,8 +1,9 @@
 //! [INPUT]: 依赖固定运行意图、数据库事务和执行身份。
-//! [OUTPUT]: 持久化生命周期与故障，查询运行用量并输出权威累计统计。
+//! [OUTPUT]: 持久化生命周期与故障，查询累计用量并验证诊断授权。
 //! [POS]: Coordinator 操作状态边界；审计记录不用于恢复会话。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 mod conversations;
+mod diagnostics;
 mod execution_failures;
 mod model_requests;
 pub(crate) mod preparation;
@@ -62,7 +63,7 @@ pub struct ModelRequest<'a> {
 pub enum ModelReservation {
     Duplicate,
     Reserved {
-        config: artifactory_planning_protocol::ModelConfiguration,
+        config: Box<artifactory_planning_protocol::ModelConfiguration>,
         deadline_ms: i64,
         wait_ms: i64,
         endpoint: String,
@@ -486,6 +487,11 @@ impl PlanningStore {
         let mut tx_db = self.pool.clone();
         let mut tx = tx_db.transaction().await?;
         let row = locked(&mut tx, lease.run_id).await?;
+        if matches!(name, "acp_start_diagnostic" | "acp_get_diagnostic") {
+            let result = self.diagnostic_tool(&row, lease, name, proposal, &v["arguments"])?;
+            tx.commit().await?;
+            return Ok(result);
+        }
         let prior = sql::optional_record(
             &mut tx,
             "SELECT input_hash,result FROM planning_proposals WHERE id=$1 AND run_id=$2",

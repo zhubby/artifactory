@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖项目权限、项目路由和 Lucide 图标。
- * [OUTPUT]: 提供租户与项目业务导航，以及独立的项目资源和凭据入口。
+ * [OUTPUT]: 提供租户与项目业务导航、项目资源与凭据入口，以及 ACP 设置入口。
  * [POS]: 统一侧栏与命令面板；租户概览和项目目录使用独立地址。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {
-  Archive, BookOpen, Container, Cpu, FileClock, FolderKanban, Hammer, KeyRound, Layers3,
+  Archive, BookOpen, Bot, Container, Cpu, FileClock, FolderKanban, Hammer, KeyRound, Layers3,
   LayoutDashboard, Package, Settings, ShieldCheck, SlidersHorizontal,
   Sparkles, Users, Workflow, Webhook, type LucideIcon,
 } from "lucide-react";
@@ -65,6 +65,7 @@ export function settingsNavigation(context: NavigationContext): NavigationGroup[
     { label: "workspace.settingsDelivery", items: [
       item("resources", "workspace.settingsProjectResources", Cpu),
       item("credentials", "workspace.settingsProjectCredentials", KeyRound),
+      item("acp", "acp.title", Bot),
       item("signing", "workspace.settingsSigningDefaults", ShieldCheck),
       item("integrations", "workspace.settingsIntegrations", Webhook),
     ] },
@@ -77,6 +78,7 @@ export function settingsNavigation(context: NavigationContext): NavigationGroup[
     { label: "workspace.settingsDelivery", items: [
       item("ai", "ai.settings", Sparkles),
       item("emissary", "ota.settingsTitle", Workflow),
+      item("acp", "acp.title", Bot),
       item("integrations", "workspace.settingsIntegrations", Webhook),
       item("signing", "workspace.settingsSigningManagement", ShieldCheck),
     ] },

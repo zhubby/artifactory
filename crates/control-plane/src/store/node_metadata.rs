@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 Emissary 元数据快照和当前设备会话。
-//! [OUTPUT]: 持久化节点能力和不可变启动元数据。
+//! [OUTPUT]: 持久化启动元数据，读取节点快照与 ACP 观测摘要。
 //! [POS]: 数据库拒绝退役会话覆盖节点当前快照。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -82,6 +82,30 @@ impl ControlStore {
     }
 
     pub async fn node_metadata(&self, node: Uuid) -> anyhow::Result<Option<Value>> {
-        Ok(sql::optional_scalar(&mut self.pool.clone(),"SELECT jsonb_build_object('node_id',id,'startup_id',startup_id,'digest',metadata_digest,'received_at',metadata_received_at,'metadata',metadata) FROM nodes WHERE id=$1",params![node]).await?)
+        let mut snapshot: Option<Value> = sql::optional_scalar(
+            &mut self.pool.clone(),
+            "SELECT jsonb_build_object('node_id',id,'startup_id',startup_id,
+                'digest',metadata_digest,'received_at',metadata_received_at,'metadata',metadata) ||
+                CASE WHEN capabilities @> $2 AND startup_id IS NOT NULL THEN jsonb_build_object(
+                    'online',coalesce(NOT revoked AND last_seen>clock_timestamp()-interval '30 seconds'
+                        AND active_session IS NOT NULL AND connection_owner IS NOT NULL
+                        AND certificate_expires_at>clock_timestamp(),false),
+                    'draining',draining OR ota_draining,
+                    'acp',jsonb_build_object('catalog',metadata->'emissary.acp',
+                        'observation',diagnostics->'acp','control_session',active_session,
+                        'now_ms',floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+                ) ELSE '{}'::jsonb END
+             FROM nodes WHERE id=$1",
+            params![node, json!([artifactory_emissary_protocol::acp::CAPABILITY])],
+        )
+        .await?;
+        if let Some(snapshot) = &mut snapshot {
+            crate::node_query::project_acp(snapshot);
+            if let Some(fields) = snapshot.as_object_mut() {
+                fields.remove("online");
+                fields.remove("draining");
+            }
+        }
+        Ok(snapshot)
     }
 }

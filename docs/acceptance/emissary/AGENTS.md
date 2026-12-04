@@ -2,6 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 AGENTS.md: 定义Emissary验收记录及证据边界。
+2026-12-04-acp-pilot.md: 记录本机 ACP 隔离回归和真实适配器试点状态。
 2026-11-13.md: 记录Rust执行节点的早期协议与平台验证。
 2026-11-13-six-platforms.md: 记录六平台二进制、服务与硬件验收差异。
 2026-11-26-evolution.md: 记录Uplink启发的协议、操作、遥测与本地边界。

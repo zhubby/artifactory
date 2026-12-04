@@ -3,7 +3,7 @@
 
 fixture.rs: 初始化新数据库，提供版本元数据、创建时固定要求和目标的构建、固定源码夹具。
 dashboard.rs: 验证概览租户与项目授权、撤权后的统计及非法参数拒绝。
-build_activity.rs: 验证构建过程的权限、源码历史与秘密字段隔离。
+build_activity.rs: 验证构建过程的权限、源码历史、ACP 摘要与秘密字段隔离。
 release_contract.rs: 验证版本元数据、平台授权查询和原生构建设备准入。
 planning_basics.rs: 验证模型兼容配置持久化、密钥脱敏、注册和规划状态边界。
 account_settings.rs: 验证个人设置和项目资源权限。
@@ -12,6 +12,8 @@ ota_manual.rs: 验证手动授权、池并发、续签冻结资产、进度序�
 node_installation.rs: 验证全局设备地址、Emissary 目标安装、签名与跨租户拒绝。
 build_logs.rs: 验证历史日志分页、过滤、授权和终态流结束。
 device_load.rs: 验证三个控制平面的设备群连接、续租和调度预算。
+acp_capabilities.rs: 验证 ACP 能力协商、启动与会话围栏、健康时效和项目授权。
+acp_policy.rs: 验证 ACP 默认策略、授权、规范模型来源与冲突写入。
 node_metadata.rs: 验证启动、心跳和重连保留名称及节点查询范围。
 node_identity.rs: 验证注册改名、识别摘要、任务租约、平台筛选与列表预算。
 node_pools.rs: 验证池写入权限、删除保护、注册锁序、审计及授权计数和设备筛选。

@@ -52,18 +52,17 @@ impl ServerClock {
             received,
         })
     }
-    fn valid(&self, envelope: &OperationEnvelope) -> bool {
+    pub(crate) fn upper_bound_ms(&self) -> Option<i64> {
         let elapsed = self.received.elapsed().as_millis();
-        let Ok(elapsed) = i64::try_from(elapsed) else {
-            return false;
-        };
         self.upper_at_receive_ms
-            .checked_add(elapsed)
-            .is_some_and(|now| {
-                envelope.expires_at_ms > now
-                    && envelope.issued_at_ms <= now
-                    && envelope.expires_at_ms - now <= RECEIVE_WINDOW_MS
-            })
+            .checked_add(i64::try_from(elapsed).ok()?)
+    }
+    fn valid(&self, envelope: &OperationEnvelope) -> bool {
+        self.upper_bound_ms().is_some_and(|now| {
+            envelope.expires_at_ms > now
+                && envelope.issued_at_ms <= now
+                && envelope.expires_at_ms - now <= RECEIVE_WINDOW_MS
+        })
     }
 }
 struct Inner {

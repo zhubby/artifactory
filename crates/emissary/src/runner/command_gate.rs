@@ -3,11 +3,12 @@
 //! [POS]: Runner入口；重连清除确认，进程内计数保留。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::protocol as pb;
-use artifactory_emissary_protocol::commands::{self, DecodedCommand};
+use artifactory_emissary_protocol::commands::{self, AcpCommand, DecodedCommand};
 use std::time::Instant;
 
 pub(super) enum Admission {
     Proceed,
+    Acp(AcpCommand),
     Consumed,
     Ignored,
     Rejected(Option<pb::EmissaryEvent>),
@@ -16,6 +17,7 @@ pub(super) enum Admission {
 pub(super) struct Gate {
     accepted: bool,
     pub ota_observability: bool,
+    pub acp_diagnostics: bool,
     pub started: Option<Instant>,
     pub received: Option<Instant>,
     pub server_time_ms: Option<i64>,
@@ -46,7 +48,22 @@ impl Gate {
                 self.server_time_ms = Some(ack.server_time_ms);
                 self.received = Some(Instant::now());
                 self.control_session = uuid::Uuid::parse_str(&command.signing_session_id).ok();
+                self.acp_diagnostics =
+                    self.control_session
+                        .is_some_and(|session| !session.is_nil())
+                        && ack.responses.iter().any(|response| {
+                            response == artifactory_emissary_protocol::acp::CAPABILITY
+                        });
                 Admission::Consumed
+            }
+            Ok(DecodedCommand::Acp(command)) => {
+                if self.acp_diagnostics
+                    && self.control_session == Some(command.grant().control_session)
+                {
+                    Admission::Acp(command)
+                } else {
+                    Admission::Rejected(None)
+                }
             }
             Ok(_) => Admission::Proceed,
             Err(rejection) => Admission::Rejected(self.accepted.then(|| pb::EmissaryEvent {

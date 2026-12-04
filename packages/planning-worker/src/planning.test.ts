@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖规划核心与本地 HTTP 模型桩。
- * [OUTPUT]: 验证协议能力、Android APK ABI、预算收敛、工具权限与凭据隔离。
+ * [OUTPUT]: 验证协议能力、预算、工具权限、凭据隔离与诊断回退。
  * [POS]: 规划核心的行为回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -260,6 +260,67 @@ test("budget reminders do not extend the configured call limit", async () => {
     assert.equal(requests, 2);
   } finally { server.close(); server.closeAllConnections(); }
 });
+
+test("Pi can submit a revision after a successful or unavailable ACP diagnosis", async (t) => {
+  for (const state of ["succeeded", "unavailable"]) {
+    await t.test(state, () => submitAfterDiagnostic(state));
+  }
+});
+
+async function submitAfterDiagnostic(state: string) {
+  const attempt_id = "db393ade-154a-4a0d-957a-3b6397069739";
+  const plan = { summary: "Select the installed SDK", recipe: { version: 1, targets: {} } };
+  const task_id = "8e8c3b54-8364-491d-ba41-7807d7f4eaab";
+  const evidence_ids = ["node-tools"];
+  const submission = state === "succeeded" ? { plan, diagnostic_evidence: { task_id, evidence_ids } } : { plan };
+  const requests: Record<string, unknown>[] = [];
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const part of request) body += part;
+    requests.push(JSON.parse(body));
+    const name = requests.length === 1 ? "diagnose_native_build" : "submit_plan";
+    const args = requests.length === 1 ? { attempt_id, kind: "sdk" } : submission;
+    const chunk = (delta: unknown, finish_reason: string | null = null) => response.write(
+      `data: ${JSON.stringify({ id: "diag", object: "chat.completion.chunk", created: 1, model: "gpt-4.1", choices: [{ index: 0, delta, finish_reason }] })}\n\n`,
+    );
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    chunk({ role: "assistant", tool_calls: [{ index: 0, id: `diag-${requests.length}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] });
+    chunk({}, "tool_calls");
+    response.end("data: [DONE]\n\n");
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const task: Task = {
+    context: { purpose: "revision", source_manifest: manifest, acp_diagnostics: [{ attempt_id, target: "macos", summary: "SDK mismatch" }] },
+    model: { api: "openai-completions", base_url: `http://127.0.0.1:${address.port}/v1`, model: "gpt-4.1", api_key: "test-secret", parameters: {} },
+    timeout_seconds: 60,
+    max_calls: 3,
+  };
+  const calls: string[] = [];
+  try {
+    await runTask(task, async (method, payload) => {
+      if (method !== "tool") return { ok: true };
+      calls.push(String(payload.name));
+      if (payload.name === "acp_start_diagnostic") {
+        assert.equal(payload.tool_call_id, "diag-1");
+        return state === "succeeded"
+          ? { state, task_id, deadline_ms: Date.now() + 20_000, result: { summary: "Use SDK 15", evidence_ids, recommendations: [] } }
+          : { state, reason: "node_busy" };
+      }
+      assert.equal(payload.name, "submit_plan");
+      assert.deepEqual(JSON.parse(String(payload.arguments_json)), submission);
+      return { accepted: true };
+    }, new AbortController().signal);
+    assert.deepEqual(calls, ["acp_start_diagnostic", "submit_plan"]);
+    assert.match(JSON.stringify(requests[0]?.tools), /diagnose_native_build/);
+    assert.match(JSON.stringify(requests[1]?.messages), state === "succeeded" ? /Use SDK 15/ : /node_busy/);
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+}
 
 test("placement inference resumes and corrects prose using only placement completion tools", async () => {
   const node = "00000000-0000-0000-0000-000000000001";

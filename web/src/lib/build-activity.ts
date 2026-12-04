@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖构建协议版本、本代源码记录和安全规划历史。
- * [OUTPUT]: 提供过程响应类型与基于实际证据的阶段状态。
+ * [OUTPUT]: 提供过程响应类型、ACP 摘要与基于实际证据的阶段状态。
  * [POS]: 观察视图的数据边界；未发生阶段保持未开始。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,6 +21,7 @@ export interface ActivityEvent {
     commit_sha?: string | null; path?: string; sha256?: string; digest?: string;
     attempt_id?: string; execution_id?: string; run_id?: string; plan_id?: string | null;
     generation?: number;
+    task_id?: string; adapter_id?: string; summary?: string; evidence_ids?: string[];
   };
 }
 export interface BuildActivity {

@@ -70,6 +70,7 @@
 - [控制平面 HA 与 Toasty · 2026-11-14](acceptance/control-ha/2026-11-14-toasty.md)
 - [控制平面 HA · SQLx 阶段归档](acceptance/control-ha/2026-11-14.md)
 - [Toasty 数据访问迁移 · 2026-11-13](toasty-acceptance-2026-11-13.md)
+- [Emissary 本机 ACP 诊断 · 2026-12-04](acceptance/emissary/2026-12-04-acp-pilot.md)
 - [Emissary 演进本地实施 · 2026-11-26](acceptance/emissary/2026-11-26-evolution.md)
 - [Emissary 遥测冲突与积压验收 · 2026-11-26](acceptance/emissary/2026-11-26-telemetry-conflicts.md)
 - [Emissary OTA请求可靠性验收 · 2026-11-26](acceptance/emissary/2026-11-26-ota-requests.md)
@@ -92,6 +93,8 @@
 
 # 设计与计划归档
 
+- [Emissary 接入本机 ACP Agent · 2026-12-04](plans/2026-12-04-001-feat-emissary-acp-agents-plan.md)
+- [Emissary 本机 ACP Agent 实施计划 · 2026-12-04](superpowers/plans/2026-12-04-emissary-acp-agents.md)
 - [Emissary 演进路线 · 2026-11-25](plans/2026-11-25-001-feat-emissary-evolution-plan.md)
 - [Uplink 与 Emissary 固定源码评估 · 2026-11-25](plans/2026-11-25-emissary-uplink-assessment.md)
 - [Emissary 协议、数据与有限操作契约](plans/2026-11-25-emissary-protocol-data-contracts.md)

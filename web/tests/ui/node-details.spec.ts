@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具。
- * [OUTPUT]: 验证节点详情布局、折叠细节、分区查询、通知及管理操作。
+ * [OUTPUT]: 验证节点详情布局、分区查询、ACP 状态和管理操作。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -216,6 +216,43 @@ test("detail requests are lazy and stop when their tabs or dialog close", async 
   const stopped = { ...queries };
   await page.clock.fastForward(35000);
   expect(queries).toEqual(stopped);
+});
+
+test("toolchain shows registered ACP adapters with icon-only health and observation time", async ({
+  page,
+}) => {
+  await fixtureAPI(page);
+  await english(page);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.route("**/api/v1/nodes?*", (route) =>
+    route.fulfill({ json: [{ ...nodes[0], capabilities: ["acp-diagnostics-v1"] }] }),
+  );
+  const observedAt = "2026-12-04T18:00:00Z";
+  await page.route("**/api/v1/nodes/*/metadata", (route) =>
+    route.fulfill({ json: {
+      startup_id: "start",
+      received_at: null,
+      metadata: {},
+      acp: {
+        observed_at: observedAt,
+        adapters: [
+          { id: "codex", adapter_version: "2.13.0", protocol_version: 1, state: "ready", available: true },
+          { id: "pi", adapter_version: "0.3.2", protocol_version: 1, state: "authentication_required", available: false },
+        ],
+      },
+    } }),
+  );
+  await page.goto(tenantURL("/nodes"));
+  const dialog = await openDetails(page);
+  await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
+  const adapters = dialog.getByRole("heading", { name: "ACP adapters" }).locator("..");
+  await expect(adapters.getByRole("heading", { name: "codex", exact: true })).toBeVisible();
+  await expect(adapters.getByText("2.13.0", { exact: true })).toBeVisible();
+  await expect(adapters.getByRole("img", { name: "Available", exact: true })).toHaveAttribute("title", "Available");
+  await expect(adapters.getByRole("img", { name: "Authentication required", exact: true })).toBeVisible();
+  await expect(adapters.getByText("Authentication required", { exact: true })).toHaveCount(0);
+  await expect(adapters.locator("time")).toHaveAttribute("datetime", observedAt);
+  await noOverflow(page);
 });
 
 test("arrow keys switch tabs and the revoke dialog restores focus", async ({

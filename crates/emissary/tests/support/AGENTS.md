@@ -1,6 +1,7 @@
 # support/
 > L2 | Parent: ../AGENTS.md
 
+acp_fixture.rs: 实现 ACP stdio 假适配器的会话、错误及取消响应。
 mod.rs: 共享控制与终端流、HTTP Git和首连诊断，连接发布前等待Hello事务回调。
 tls.rs: 为Control与Telemetry生成同源mTLS材料，显式进程测试私有落盘服务证书。
 live_protocol.rs: 传递会话租户，创建固定清单任务，使用行锁验证事件授权。

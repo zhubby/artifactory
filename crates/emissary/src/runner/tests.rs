@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 Runner 状态夹具与节点协议元数据。
-//! [OUTPUT]: 验证主机识别、组合诊断、OTA邮箱与健康保存故障及租约边界。
+//! [OUTPUT]: 验证主机识别、ACP 心跳、OTA 保存故障与租约边界。
 //! [POS]: Runner 状态机的本地回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -66,11 +66,101 @@ fn confirmed_connection_emits_invalid_terminal_payload_rejection_before_executio
 }
 
 #[test]
+fn acp_heartbeat_requires_current_connection_confirmation() {
+    use artifactory_emissary_protocol::acp::CAPABILITY;
+    let root = tempfile::tempdir().unwrap();
+    let mut state = test_state(root.path());
+    state.ota_directory = None;
+    let heartbeat = |state: &mut State, kind| {
+        serde_json::from_str::<Value>(&state.heartbeat(kind).payload_json).unwrap()
+    };
+    assert!(
+        heartbeat(&mut state, "hello")["diagnostics"]
+            .get("acp")
+            .is_none()
+    );
+    state.acp = acp_health::ready_fixture();
+    let mut snapshot = heartbeat_fixture::maximum_startup();
+    snapshot.metadata.remove("custom.payload");
+    state.acp.add_metadata(&mut snapshot).unwrap();
+    assert!(
+        snapshot
+            .capabilities
+            .iter()
+            .any(|value| value == CAPABILITY)
+    );
+    state.startup = Some(snapshot);
+    let first = heartbeat(&mut state, "hello");
+    assert_eq!(
+        first["diagnostics"]["acp"]["adapters"]
+            .as_array()
+            .unwrap()
+            .len(),
+        8
+    );
+    assert!(
+        heartbeat(&mut state, "heartbeat")["diagnostics"]
+            .get("acp")
+            .is_none()
+    );
+
+    let ack = pb::Command {
+        kind: "capabilities_ack".into(),
+        signing_session_id: uuid::Uuid::new_v4().to_string(),
+        payload_json: json!({"schema_version":1,"server_time_ms":1,"responses":[CAPABILITY]})
+            .to_string(),
+        ..Default::default()
+    };
+    assert!(matches!(
+        state.command_gate.admit(&ack, "node"),
+        command_gate::Admission::Consumed
+    ));
+    let ready = heartbeat(&mut state, "heartbeat");
+    assert_eq!(ready["diagnostics"]["acp"]["adapters"][0]["free_slots"], 1);
+    assert!(ready["startup"].is_null());
+
+    state.command_gate.reset(Instant::now());
+    assert!(!state.command_gate.acp_diagnostics);
+    assert!(
+        heartbeat(&mut state, "heartbeat")["diagnostics"]
+            .get("acp")
+            .is_none()
+    );
+    assert_eq!(heartbeat(&mut state, "hello")["startup"], first["startup"]);
+}
+
+#[tokio::test]
+async fn acp_startup_preserves_workspace_when_previous_cleanup_is_unconfirmed() {
+    let root = tempfile::tempdir().unwrap();
+    let mut state = test_state(root.path());
+    let leftover = root.path().join("acp-sessions/session-previous/workspace");
+    std::fs::create_dir_all(&leftover).unwrap();
+
+    state.acp =
+        acp_health::Health::startup(root.path(), &state.cfg.acp, &CancellationToken::new()).await;
+    assert!(state.acp.is_busy());
+    assert!(leftover.is_dir());
+    let mut snapshot = heartbeat_fixture::maximum_startup();
+    state.acp.add_metadata(&mut snapshot).unwrap();
+    assert!(!snapshot.metadata.contains_key("emissary.acp"));
+}
+
+#[test]
 fn maximum_hello_and_same_startup_reconnect_pass_the_receiver_decoder() {
     use artifactory_emissary_protocol::nodes::{MAX_HEARTBEAT_BYTES, decode_heartbeat};
     let root = tempfile::tempdir().unwrap();
     let mut state = test_state(root.path());
-    state.startup = Some(heartbeat_fixture::maximum_startup());
+    state.acp = acp_health::ready_fixture();
+    let mut snapshot = heartbeat_fixture::maximum_startup();
+    snapshot.metadata.insert("custom.payload".into(), json!(""));
+    state.acp.add_metadata(&mut snapshot).unwrap();
+    let padding = artifactory_emissary_protocol::nodes::MAX_METADATA_BYTES
+        - serde_json::to_vec(&snapshot).unwrap().len();
+    snapshot
+        .metadata
+        .insert("custom.payload".into(), json!("x".repeat(padding)));
+    snapshot.validate().unwrap();
+    state.startup = Some(snapshot);
     state.diagnostics = json!({"hostname":"build-host.local","emissary_version":"0.2.0"});
     state.spool.bytes = u64::MAX;
     let network = heartbeat_fixture::maximum_network();
@@ -90,8 +180,10 @@ fn maximum_hello_and_same_startup_reconnect_pass_the_receiver_decoder() {
     state.ota_cached.observation = Some(heartbeat_fixture::ota_observability());
     let ack = pb::Command {
         kind: "capabilities_ack".into(),
+        signing_session_id: uuid::Uuid::new_v4().to_string(),
         payload_json: json!({"schema_version":1,"server_time_ms":1,
-            "responses":["command_rejected",artifactory_emissary_protocol::ota::CAPABILITY]})
+            "responses":["command_rejected",artifactory_emissary_protocol::ota::CAPABILITY,
+                artifactory_emissary_protocol::acp::CAPABILITY]})
         .to_string(),
         ..Default::default()
     };
@@ -125,6 +217,13 @@ fn maximum_hello_and_same_startup_reconnect_pass_the_receiver_decoder() {
             decode_heartbeat(&event.payload_json).expect("真实发送结果必须通过接收解码器");
         assert_eq!(received["active_attempts"].as_array().unwrap().len(), 32);
         assert_eq!(received["diagnostics"]["network_interfaces"], network);
+        assert_eq!(
+            received["diagnostics"]["acp"]["adapters"]
+                .as_array()
+                .unwrap()
+                .len(),
+            8
+        );
         assert_eq!(
             received["diagnostics"]["command_notifications_ignored"],
             u64::MAX

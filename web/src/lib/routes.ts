@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户、项目 slug 和页面段。
- * [OUTPUT]: 提供含节点池、设备终端、镜像构建器和项目目录的路由校验及邮箱返回地址。
+ * [OUTPUT]: 提供业务与 ACP 设置的路由校验及邮箱返回地址。
  * [POS]: 设置、业务页面与邮件确认的公开地址边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -61,6 +61,7 @@ export function validTenantRoute(segments: string[]) {
       "credentials",
       "signing",
       "emissary",
+      "acp",
       "ai",
       "audit",
       "lifecycle",
@@ -78,6 +79,7 @@ export function validTenantRoute(segments: string[]) {
         "members",
         "resources",
         "credentials",
+        "acp",
         "signing",
         "lifecycle",
         "integrations",

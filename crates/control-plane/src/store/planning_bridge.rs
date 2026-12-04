@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖规划运行时回执、源码清单和任务状态。
-//! [OUTPUT]: 读取冻结镜像默认池，持久化回执与统计，按锁后时钟投影终态。
+//! [OUTPUT]: 读取冻结镜像默认池和诊断资格，持久化回执与统计。
 //! [POS]: 业务状态与独立 Coordinator 之间的事务边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -61,6 +61,52 @@ fn cumulative_usage(current: Value, incoming: &Value) -> Value {
         usage.insert("cost".into(), json!(cost));
     }
     Value::Object(usage)
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct DiagnosticEvidence {
+    task_id: Uuid,
+    evidence_ids: Vec<String>,
+}
+
+async fn validate_diagnostic_evidence(
+    tx: &mut toasty::db::Transaction<'_>,
+    run: Uuid,
+    build: Uuid,
+    payload: &Value,
+) -> Result<Option<DiagnosticEvidence>> {
+    let Some(value) = payload["payload"].get("diagnostic_evidence") else {
+        return Ok(None);
+    };
+    let evidence: DiagnosticEvidence =
+        serde_json::from_value(value.clone()).context("invalid diagnostic evidence")?;
+    let generation = payload["generation"]
+        .as_i64()
+        .context("invalid diagnostic evidence")?;
+    let ids: Option<Value> = sql::optional_scalar(
+        tx,
+        "
+        SELECT d.result->'evidence_ids' FROM acp_diagnostic_tasks d
+        JOIN builds b ON b.id=d.build_id AND b.tenant_id=d.tenant_id
+        JOIN source_manifests s ON s.id=b.source_manifest_id AND s.digest=d.source_digest
+        JOIN planning_runs r ON r.id=d.run_id AND r.build_id=b.id
+        WHERE d.id=$1 AND d.run_id=$2 AND d.build_id=$3 AND d.generation=$4
+          AND d.state='succeeded' AND r.purpose='revision'",
+        params![evidence.task_id, run, build, generation],
+    )
+    .await?;
+    let mut unique = std::collections::HashSet::new();
+    anyhow::ensure!(
+        (1..=64).contains(&evidence.evidence_ids.len())
+            && ids.as_ref().and_then(Value::as_array).is_some_and(|ids| {
+                evidence.evidence_ids.iter().all(|id| {
+                    unique.insert(id) && ids.iter().any(|value| value.as_str() == Some(id))
+                })
+            }),
+        "invalid diagnostic evidence"
+    );
+    Ok(Some(evidence))
 }
 
 impl ControlStore {
@@ -185,6 +231,7 @@ impl ControlStore {
             )
             .await?;
         }
+        let mut diagnostic_evidence = None;
         let result = if let Some(plan) = existing {
             json!({"accepted":true,"plan_revision_id":plan})
         } else if stale_generation {
@@ -306,14 +353,18 @@ impl ControlStore {
         } else if payload["kind"] == "submit_plan" {
             let mut savepoint = tx.transaction().await?;
             let result = async {
+                let evidence =
+                    validate_diagnostic_evidence(&mut savepoint, run, build, payload).await?;
                 let context = super::planning::submission_context(&mut savepoint, &row).await?;
                 let plan = prepare(context).await?;
-                super::planning::persist_plan(&mut savepoint, &row, plan).await
+                let value = super::planning::persist_plan(&mut savepoint, &row, plan).await?;
+                Ok::<_, anyhow::Error>((value, evidence))
             }
             .await;
             match result {
-                Ok(value) => {
+                Ok((value, evidence)) => {
                     savepoint.commit().await?;
+                    diagnostic_evidence = evidence;
                     value
                 }
                 Err(error) => {
@@ -332,10 +383,14 @@ impl ControlStore {
             .generation(payload["generation"].as_i64())
             .exec(&mut tx)
             .await?;
+        let mut audit = result.clone();
+        if let Some(evidence) = diagnostic_evidence {
+            audit["diagnostic_evidence"] = serde_json::to_value(evidence)?;
+        }
         super::models::PlanningEvent::create()
             .run_id(run)
             .kind("planning_result")
-            .payload(toasty::Json(result.clone()))
+            .payload(toasty::Json(audit))
             .exec(&mut tx)
             .await?;
         tx.commit().await?;
@@ -391,9 +446,36 @@ impl ControlStore {
         let build: Uuid = row.decode("build_id")?;
         let current:Option<Value>=sql::optional_scalar(&mut self.pool.clone(), "SELECT contents FROM plan_revisions WHERE id=(SELECT current_plan_id FROM builds WHERE id=$1)", params![build]).await?;
         let failed:Vec<Value>=sql::scalars(&mut self.pool.clone(), &format!("WITH failures AS ({}) SELECT jsonb_strip_nulls(jsonb_build_object('target',target,'error',error,'failure_kind',failure_kind,'attempt_id',attempt_id,'image_execution_id',image_execution_id)) FROM failures WHERE build_id=$1 ORDER BY target", super::failures::LATEST_FAILURES), params![build]).await?;
-        let placement = row.decode::<String>("purpose")? == "placement";
+        let purpose: String = row.decode("purpose")?;
+        let placement = purpose == "placement";
         let source_manifest_id: Option<Uuid> = row.decode("source_manifest_id")?;
-        let context = json!({"purpose":row.decode::<String>("purpose")?,"placement_task":self.placement_context(run).await?,"build_id":build,"goal":row.decode::<Option<String>>("goal")?,"ref":row.decode::<String>("requested_ref")?,"commit":row.decode::<Option<String>>("commit_sha")?,"parameters":row.decode::<Value>("parameters")?,"target_requirements":row.decode::<Value>("target_requirements")?,"project_context":row.decode::<Value>("planning_context")?,"source_manifest":if placement{None}else{row.decode::<Option<Value>>("manifest")?},"revision":row.decode::<i32>("revision_count")?,"current_plan":current,"failed_targets":failed,"nodes":self.planning_nodes(build).await?});
+        let mut context = json!({"purpose":purpose,"placement_task":self.placement_context(run).await?,"build_id":build,"goal":row.decode::<Option<String>>("goal")?,"ref":row.decode::<String>("requested_ref")?,"commit":row.decode::<Option<String>>("commit_sha")?,"parameters":row.decode::<Value>("parameters")?,"target_requirements":row.decode::<Value>("target_requirements")?,"project_context":row.decode::<Value>("planning_context")?,"source_manifest":if placement{None}else{row.decode::<Option<Value>>("manifest")?},"revision":row.decode::<i32>("revision_count")?,"current_plan":current,"failed_targets":failed,"nodes":self.planning_nodes(build).await?});
+        if purpose == "revision" && source_manifest_id.is_some() {
+            let now = chrono::Utc::now().timestamp_millis();
+            let diagnostics: Vec<Value> = self
+                .acp_candidates(run, None)
+                .await?
+                .into_iter()
+                .filter(|candidate| candidate.ready_adapter(now).is_some())
+                .map(|candidate| {
+                    let failure = failed.iter().find(|failure| {
+                        failure["attempt_id"]
+                            .as_str()
+                            .and_then(|id| Uuid::parse_str(id).ok())
+                            == Some(candidate.attempt_id)
+                    });
+                    json!({
+                        "attempt_id": candidate.attempt_id,
+                        "target": candidate.target,
+                        "summary": failure.and_then(|value| value["error"].as_str())
+                            .map(|summary| summary.chars().take(240).collect::<String>()),
+                    })
+                })
+                .collect();
+            if !diagnostics.is_empty() {
+                context["acp_diagnostics"] = json!(diagnostics);
+            }
+        }
         Ok(PlanningIntentContext {
             tenant_id: row.decode("tenant_id")?,
             build_id: build,

@@ -1,7 +1,8 @@
 //! [INPUT]: 依赖租户 HTTP 处理器、统一鉴权和请求限制。
-//! [OUTPUT]: 组合业务路由，包括节点池、Git 凭据、设备操作和通知。
+//! [OUTPUT]: 组合业务路由，包括节点池、Git 凭据、设备操作、通知与 ACP 策略。
 //! [POS]: 控制平面 HTTP 接口入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
+mod acp_policy;
 pub(crate) mod ai_management;
 mod artifact_gateway;
 mod build_logs;
@@ -72,6 +73,14 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/tenant/lifecycle",
             get(lifecycle::tenant_impact).post(lifecycle::tenant),
+        )
+        .route(
+            "/api/v1/tenant/acp-policy",
+            get(acp_policy::workspace).patch(acp_policy::update_workspace),
+        )
+        .route(
+            "/api/v1/projects/{id}/acp-policy",
+            get(acp_policy::project).patch(acp_policy::update_project),
         )
         .route(
             "/api/v1/projects/{id}/lifecycle",

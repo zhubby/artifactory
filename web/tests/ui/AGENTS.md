@@ -1,6 +1,9 @@
 # web/tests/ui/
 > L2 | Parent: ../AGENTS.md
 
+acp-policy.spec.ts: 验证 ACP 策略保存、并发冲突后的草稿及项目适配器顺序。
+
+acp-diagnostics.spec.ts: 验证构建时间线的诊断区间、状态图标、受权摘要和 320px 键盘交互。
 ai-builds.spec.ts: 验证应用与宿主分类、规划、具名消息、澄清和切回审计标签的终态补读。
 accessibility.spec.ts: 验证租户卡片、业务页面与覆盖面板的 WCAG 自动检查。
 browser-audit.spec.ts: 验证侧栏设置草稿保护与退出重试。

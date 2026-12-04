@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 固定源码身份、Worker 报告和规划协调器事务。
-[OUTPUT]: 定义准备、预算引导、故障脱敏和提案围栏。
+[OUTPUT]: 定义准备、预算、故障脱敏、诊断授权和提案围栏。
 [POS]: 控制平面内嵌的规划协调器协议入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -98,7 +98,7 @@ Control 的 `/internal/planning/event`、`/internal/planning/tool` 和 `/interna
 | `/v1/acquire` | Kubernetes 投射令牌 | 获取 run grant 并启动首次模型 deadline |
 | `/v1/heartbeat`、`/v1/report` | run grant | 续租、累计 usage、完成消息审计和安全终态错误 |
 | `/model/{run}/{generation}/{uid}/v1/...` | run grant | 原子预留预算并代理模型 SSE |
-| `/v1/tool`、`/v1/proposal` | run grant | 转发只读工具、保存提案与读取原回执 |
+| `/v1/tool`、`/v1/proposal` | run grant | 转发查询和诊断、保存提案与读取原回执 |
 | `/v1/conversations` | 服务身份及 run/tenant/project | 列出 generation 会话摘要 |
 | `/v1/conversation/messages` | 服务身份及 run/tenant/project/generation | 按 sequence 增量分页读取消息 |
 
@@ -126,6 +126,25 @@ Worker 失败报告必须通过当前租约、generation 和事件顺序校验�
 丢失回报包含 `run_id`、`generation`、`execution` 和 `reason`。`reason=pod_missing` 用于 Pod 消失或开始删除，要求完整执行身份与规划协调器登记完全一致；事务撤销 grant，结束旧会话，并在预算允许时重新排队到下一 generation。重试最多三个 generation，累计调用与原 deadline 不重置。`reason=resource_deleted` 结束被删除 CR 对应的活动任务；仅规划协调器尚未登记执行时允许 execution 为空。已有终态和持久提案不被覆盖。成功恢复后，重复旧 generation 回报被 fencing 拒绝；Operator 重新读取当前运行状态。旧 Pod 必须停止并完成清理后，Operator 才创建新 generation 的 Pod。未知旧 Pod 的停止证据仍由 Operator 保存，不能据此释放实际执行容量。
 
 ## 对话与故障恢复
+
+原生失败修订含可诊断 attempt 时，Pi 可调用 `diagnose_native_build`。
+Worker 从固定 checkout 读取最多四段源码，每段最多 40 行。
+Worker 将源码摘要与片段加入 `acp_start_diagnostic`。
+开始请求丢失响应时，Worker 重试同一请求 ID。
+
+Worker 通过 `acp_get_diagnostic` 轮询任务 ID。
+两个调用均经过 `/v1/tool`。
+规划协调器验证当前代次、Pod UID、令牌和时限。
+开始诊断还要求源码摘要匹配，并至少保留一次模型调用。
+控制平面接收服务认证的诊断授权并复核运行与节点权限。
+
+诊断最多等待 90 秒，为计划提交保留 15 秒。
+节点不可用时，Pi 继续读取构建日志和固定源码。
+诊断结果提供建议与证据 ID。
+Pi 通过 `submit_plan` 提交修订，现有校验决定是否接纳。
+Pi 可用提案的 `diagnostic_evidence` 记录采纳的任务 ID 与证据 ID。
+控制平面验证构建、源码、规划运行、代次和诊断结果中的证据 ID。
+接纳计划时，同一事务保存该引用。
 
 完成的 system、user、assistant、tool 调用和 tool result 消息按 generation 保存。凭据精确值脱敏，代码片段保留。消息不写入可恢复执行状态。浏览器经项目读取权限校验后访问：
 

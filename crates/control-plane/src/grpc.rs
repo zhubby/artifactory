@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 mTLS 身份、共享名称和心跳预算校验与持久化授权。
-//! [OUTPUT]: 提供节点注册、任务、有限操作结果与材料 RPC。
+//! [OUTPUT]: 提供节点注册、ACP 能力协商、任务、有限操作结果与材料 RPC。
 //! [POS]: 节点与控制平面的认证传输边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -8,6 +8,7 @@ use crate::{
     recipe::safe_relative_path,
     state::{AppState, Connection},
 };
+use artifactory_emissary_protocol::acp_capabilities::AdapterCatalog;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
@@ -17,6 +18,10 @@ use tonic::{
     transport::server::{TcpConnectInfo, TlsConnectInfo},
 };
 use uuid::Uuid;
+
+#[path = "grpc_capabilities.rs"]
+mod capabilities;
+use capabilities::{advertised_acp_catalog, capability_ack, validate_acp_health};
 
 #[cfg(test)]
 #[path = "grpc_tests.rs"]
@@ -259,6 +264,8 @@ impl protocol::control_server::Control for EmissaryService {
                 .map_err(|_| Status::invalid_argument("invalid startup metadata"))
             })
             .transpose()?;
+        let acp_catalog = advertised_acp_catalog(startup.as_ref())?;
+        let acp_health = validate_acp_health(&payload, acp_catalog.as_ref())?;
         if let Some(snapshot) = &startup {
             self.0
                 .store
@@ -276,6 +283,7 @@ impl protocol::control_server::Control for EmissaryService {
                     node,
                     session,
                     &payload,
+                    acp_health.as_ref(),
                     crate::store::SessionUpdate::Current,
                 )
                 .await?;
@@ -286,6 +294,7 @@ impl protocol::control_server::Control for EmissaryService {
                     node,
                     session,
                     &payload,
+                    None,
                     crate::store::SessionUpdate::Register {
                         owner: self.0.coordination.id,
                         certificate_hash,
@@ -304,6 +313,19 @@ impl protocol::control_server::Control for EmissaryService {
             return Err(Status::unavailable("control replica is draining"));
         }
         let (sender, receiver) = mpsc::channel(128);
+        let capabilities_ack = startup
+            .as_ref()
+            .and_then(|snapshot| capability_ack(snapshot, session, acp_catalog.is_some()));
+        // A scheduler reading the hello's ACP observation can dispatch as soon as
+        // this connection is published. The current session's ACK must arrive first.
+        if acp_catalog.is_some()
+            && let Some(ack) = &capabilities_ack
+        {
+            sender
+                .send(Ok(ack.clone()))
+                .await
+                .map_err(|_| Status::unavailable("connection closed"))?;
+        }
         let connection = Connection {
             session,
             sender: sender.clone(),
@@ -330,11 +352,8 @@ impl protocol::control_server::Control for EmissaryService {
                 );
                 drop(admission);
                 initialized?;
-                if startup.as_ref().is_some_and(|snapshot|snapshot.capabilities.iter().any(|value|value==artifactory_emissary_protocol::commands::CAPABILITY)) {
-                    let mut responses=vec!["command_rejected".into(),"node_operation_update".into()];
-                    if startup.as_ref().is_some_and(|snapshot|snapshot.capabilities.iter().any(|value|value=="emissary-ota-observability-v2")) {responses.push("emissary-ota-observability-v2".into());}
-                    let ack=artifactory_emissary_protocol::commands::CapabilitiesAck {schema_version:1,server_time_ms:chrono::Utc::now().timestamp_millis(),responses};
-                    sender.send(Ok(Command {kind:"capabilities_ack".into(),signing_session_id:session.to_string(),payload_json:serde_json::to_string(&ack).map_err(internal)?,..Default::default()})).await.map_err(|_|Status::unavailable("connection closed"))?;
+                if acp_catalog.is_none() && let Some(ack) = capabilities_ack {
+                    sender.send(Ok(ack)).await.map_err(|_|Status::unavailable("connection closed"))?;
                 }
                 if let Some(snapshot)=&startup { metadata_ack(&state,node,session,snapshot,&sender).await?; }
                 loop {
@@ -351,9 +370,16 @@ impl protocol::control_server::Control for EmissaryService {
                         return Err(Status::permission_denied("node ID mismatch"));
                     }
                     if event.kind == "heartbeat" {
-                        heartbeat(&state, node, session, &event, &sender).await?;
+                        heartbeat(&state, node, session, &event, &sender, acp_catalog.as_ref()).await?;
                     } else if event.kind == "node_operation_update" {
                         node_operation_update(&state,node,session,&event,&sender).await?;
+                    } else if event.kind == "acp_update" {
+                        if acp_catalog.is_none() {
+                            return Err(Status::failed_precondition("ACP capability not negotiated"));
+                        }
+                        if let Err(error) = crate::acp::accept_update(&state,node,session,&event).await {
+                            tracing::debug!(%node,%error,"ACP diagnostic update deferred");
+                        }
                     } else if event.kind == "command_rejected" {
                         if event.payload_json.len()>4096 {return Err(Status::invalid_argument("oversized command rejection"))}
                         let rejection:artifactory_emissary_protocol::commands::CommandRejected=serde_json::from_str(&event.payload_json).map_err(|_|Status::invalid_argument("invalid command rejection"))?;
@@ -556,14 +582,17 @@ async fn heartbeat(
     session: Uuid,
     event: &EmissaryEvent,
     sender: &mpsc::Sender<Result<Command, Status>>,
+    acp_catalog: Option<&AdapterCatalog>,
 ) -> Result<(), Status> {
     let payload = heartbeat_payload(event)?;
+    let acp_health = validate_acp_health(&payload, acp_catalog)?;
     state
         .store
         .record_heartbeat(
             node,
             session,
             &payload,
+            acp_health.as_ref(),
             crate::store::SessionUpdate::Current,
         )
         .await?;

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖节点诊断、库存工具快照和共享状态图标。
- * [OUTPUT]: 提供 NodeTools 的能力、工具列表与签名授权信息。
+ * [INPUT]: 依赖节点诊断、库存工具快照、授权 ACP 观测和共享状态图标。
+ * [OUTPUT]: 展示节点能力、ACP 适配器、工具列表和签名授权。
  * [POS]: 节点详情的环境分区；库存字段覆盖同名诊断字段。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,12 +8,53 @@
 
 import {
   NodeDisclosure,
+  NodeDataError,
   NodeFacts,
   NodeSection,
+  NodeTimestamp,
 } from "@/components/node-detail-parts";
-import { Status } from "@/components/common";
+import { Loading, Status } from "@/components/common";
 import { useUI } from "@/components/providers";
-import type { Node, NodeInventory } from "@/lib/types";
+import { useRemote } from "@/lib/api";
+import type { Node, NodeInventory, NodeMetadataSnapshot } from "@/lib/types";
+
+function AcpAdapters({ id }: { id: string }) {
+  const { t } = useUI();
+  const snapshot = useRemote<NodeMetadataSnapshot>(`/nodes/${id}/metadata`, 10000);
+  const observation = snapshot.data?.acp;
+  return (
+    <NodeSection title={t("nodes.acpAdapters")}>
+      <NodeDataError error={snapshot.error} retry={snapshot.reload} />
+      {!snapshot.data && !snapshot.error && <Loading variant="detail" />}
+      {observation && (
+        <>
+          {observation.observed_at && (
+            <NodeFacts entries={[[t("nodes.acpObservedAt"), <NodeTimestamp key="observed" value={observation.observed_at} />]]} />
+          )}
+          <div className="node-tool-list">
+            {observation.adapters.map((adapter) => {
+              const state = adapter.available ? "ready" : adapter.state === "ready" ? "unavailable" : adapter.state;
+              return (
+                <div className="node-tool" key={adapter.id}>
+                  <div className="node-tool-heading">
+                    <h4 className="record-line" title={adapter.id}>{adapter.id}</h4>
+                    <span className="node-tool-version record-line" title={adapter.adapter_version}>
+                      {adapter.adapter_version}
+                    </span>
+                    <span className="node-tool-availability">
+                      <Status small value={state} label={t(`nodes.acpState.${state}`)} />
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {snapshot.data && !observation && <p className="node-empty">{t("nodes.notReported")}</p>}
+    </NodeSection>
+  );
+}
 
 function Tags({ values }: { values: string[] }) {
   const { t } = useUI();
@@ -55,6 +96,7 @@ export function NodeTools({
           ]}
         />
       </NodeSection>
+      {node.capabilities.includes("acp-diagnostics-v1") && <AcpAdapters id={node.id} />}
       <NodeSection title={t("nodes.tools")}>
         {tools.length ? (
           <div className="node-tool-list">

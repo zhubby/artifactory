@@ -1,11 +1,14 @@
 //! [INPUT]: 依赖节点资源契约、项目授权和遥测查询接口。
-//! [OUTPUT]: 提供规划工具的节点筛选与能力查询。
+//! [OUTPUT]: 提供规划节点筛选、ACP 可用性和资源查询。
 //! [POS]: 控制平面将项目权限转换为只读节点查询的边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Project-scoped node discovery and bounded bulk resource reads for planning and admission.
 use crate::state::AppState;
 use anyhow::{Result, ensure};
-use artifactory_emissary_protocol::nodes::{MAX_QUERY_BYTES, ResourceIdentity, Resources};
+use artifactory_emissary_protocol::{
+    acp_capabilities::{AcpObservation, AdapterCatalog, AdapterState},
+    nodes::{MAX_QUERY_BYTES, ResourceIdentity, Resources},
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -48,6 +51,54 @@ impl Query {
         );
         Ok(())
     }
+}
+
+pub(crate) fn project_acp(node: &mut Value) {
+    if let Some(metadata) = node.get_mut("metadata").and_then(Value::as_object_mut) {
+        metadata.remove(artifactory_emissary_protocol::acp_capabilities::METADATA_KEY);
+    }
+    let Some(raw) = node.as_object_mut().and_then(|fields| fields.remove("acp")) else {
+        return;
+    };
+    let Ok(catalog) = serde_json::from_value::<AdapterCatalog>(raw["catalog"].clone()) else {
+        return;
+    };
+    let startup = serde_json::from_value::<Uuid>(node["startup_id"].clone()).ok();
+    let observation = serde_json::from_value::<AcpObservation>(raw["observation"].clone())
+        .ok()
+        .filter(|observation| Some(observation.startup_id) == startup);
+    let observed_at = observation.as_ref().and_then(|observation| {
+        chrono::DateTime::from_timestamp_millis(observation.observed_at_ms)
+    });
+    let now = raw["now_ms"].as_i64();
+    let session = serde_json::from_value::<Uuid>(raw["control_session"].clone()).ok();
+    let observation = observation.filter(|observation| {
+        matches!((now, startup, session), (Some(now), Some(startup), Some(session))
+            if observation.is_current(now, startup, session))
+    });
+    let node_available = node["online"] == true && node["draining"] == false;
+    let adapters: Vec<_> = catalog
+        .adapters
+        .into_iter()
+        .map(|adapter| {
+            let health = observation.as_ref().and_then(|observation| {
+                observation
+                    .adapters
+                    .iter()
+                    .find(|health| health.id == adapter.id)
+            });
+            json!({
+                "id": adapter.id,
+                "adapter_version": adapter.adapter_version,
+                "protocol_version": adapter.protocol_version,
+                "state": health.map_or(AdapterState::Unavailable, |health| health.state),
+                "available": node_available && health.is_some_and(|health| {
+                    health.state == AdapterState::Ready && health.free_slots > 0
+                }),
+            })
+        })
+        .collect();
+    node["acp"] = json!({"adapters": adapters, "observed_at": observed_at});
 }
 
 pub(crate) async fn resources(

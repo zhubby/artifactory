@@ -2,6 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 mod.rs: 组合平台健康版本、Emissary 手动升级与业务路由，保持各自请求约束。
+acp_policy.rs: 校验管理员会话、规范 HTTPS 模型来源和项目适配器优先级。
 ai_management.rs: 提供模型兼容校验、澄清与受权规划运行摘要查询。
 builds.rs: 校验构建权限，提供过程、构建查询与制品下载。
 dashboard.rs: 校验概览范围与会话权限，返回完整窗口的租户和项目统计。

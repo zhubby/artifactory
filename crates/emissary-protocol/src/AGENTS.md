@@ -2,7 +2,9 @@
 > L2 | Parent: ../AGENTS.md
 
 lib.rs: 组合节点 JSON 契约并保留生成 RPC 的根导出。
-commands.rs: 固定目录与执行器策略，解码显式空执行通知并分类拒收。
+acp.rs: 固定诊断证据、任务状态及共享字节预算。
+acp_capabilities.rs: 校验适配器目录、模型来源、心跳与服务端观测。
+commands.rs: 固定目录与执行器策略，校验 ACP 工单信封并分类拒收。
 inventory.rs: 校验独立清单观察，固定长度前缀摘要和旧批次迁移身份。
 operations.rs: 固定只读操作目录、身份截止、类型结果与摘要确认。
 ota.rs: 定义有界真实升级进度、启动器能力和排空计数，不授予执行权限。

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖构建活动快照、时间区间和共享状态图标。
- * [OUTPUT]: 提供横向时间刻度、阶段泳道、缩放与事件详情。
+ * [OUTPUT]: 提供横向刻度、阶段泳道、缩放与 ACP 诊断摘要。
  * [POS]: 构建详情的时间线标签，保留当前缩放与选中事件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -122,6 +122,7 @@ export function BuildTimeline({ build, activity, failed, retry }: {
     const action = item.event.action;
     if (item.end !== undefined) {
       if (action === "planning_finished") return t("process.stages.planning");
+      if (action === "acp_diagnostic_finished") return t("timeline.acpDiagnostic");
       if (action === "execution_finished") return t("process.stages.execution");
       if (action === "image_finished") return t("timeline.imageBuild");
     }
@@ -230,7 +231,10 @@ export function BuildTimeline({ build, activity, failed, retry }: {
               </>}
               {active.event.details.target && <div><dt>{t("buildDetail.targetsTab")}</dt><dd>{active.event.details.target}</dd></div>}
               {active.event.details.actor && <div><dt>{t("process.actor")}</dt><dd>{active.event.details.actor}</dd></div>}
+              {active.event.details.adapter_id && <div><dt>{t("timeline.acpAdapter")}</dt><dd>{active.event.details.adapter_id}</dd></div>}
+              {!!active.event.details.evidence_ids?.length && <div><dt>{t("timeline.acpEvidence")}</dt><dd>{active.event.details.evidence_ids.join(", ")}</dd></div>}
             </dl>
+            {active.event.details.summary && <p className="mt-3 whitespace-pre-wrap wrap-anywhere text-foreground">{active.event.details.summary}</p>}
           </>
         ) : <p className="build-timeline-detail-hint"><MousePointer2 size={16} aria-hidden="true" />{t("timeline.selectEvent")}</p>}
       </div>

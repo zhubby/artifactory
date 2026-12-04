@@ -15,6 +15,8 @@ use std::sync::Arc;
 use uuid::Uuid;
 #[path = "database/conversation_chunks.rs"]
 mod conversation_chunks;
+#[path = "database/diagnostics.rs"]
+mod diagnostics;
 #[path = "database/execution_failure.rs"]
 mod execution_failure;
 #[path = "database/source_payload.rs"]
@@ -184,6 +186,7 @@ async fn owner(s: &TestCoordinator, run: Uuid) -> Lease {
     sql::execute(&mut s.pool.clone(), "UPDATE planning_outbox SET delivered=true WHERE run_id=$1 AND kind IN ('source_local_ready','planning_started')", params![run]).await.unwrap();
     serde_json::from_value(acquired["lease"].clone()).unwrap()
 }
+
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL"]
 async fn intents_are_idempotent_conflicting_payloads_fail_and_cancel_before_create_cannot_resurrect()

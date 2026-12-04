@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Lucide 图标、语义配色和双语状态名称。
- * [OUTPUT]: 提供具名状态图标，统一图形、颜色与动效。
+ * [OUTPUT]: 提供具名状态图标，涵盖 ACP 不可用和诊断超时。
  * [POS]: 表格、卡片和详情共用同一套状态表达。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -43,6 +43,11 @@ const appearances = {
   running: [LoaderCircle, "info", true],
   succeeded: [Check, "success"],
   failed: [X, "danger"],
+  unavailable: [CirclePause, "warning"],
+  authentication_required: [ShieldAlert, "warning"],
+  checking: [Search, "info"],
+  busy: [Cog, "info"],
+  timed_out: [TimerOff, "warning"],
   canceled: [CircleSlash, "neutral"],
   cancelled: [CircleSlash, "neutral"],
   canceling: [Square, "warning"],

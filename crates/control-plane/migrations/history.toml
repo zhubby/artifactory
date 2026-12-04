@@ -63,3 +63,8 @@ snapshot_name = "0010_snapshot.toml"
 id = 2026120101
 name = "0011_image_platforms.sql"
 snapshot_name = "0011_snapshot.toml"
+
+[[migrations]]
+id = 2026120402
+name = "0013_node_acp.sql"
+snapshot_name = "0013_snapshot.toml"

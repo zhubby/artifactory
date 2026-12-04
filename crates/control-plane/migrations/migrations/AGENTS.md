@@ -15,5 +15,6 @@
 
 0010_node_operations.sql: 保存有限操作、单节点准入锁、结果摘要与有界保留。
 0011_image_platforms.sql: 扩展镜像任务约束，保留 RISC-V 和两种 ARM 变体。
+0013_node_acp.sql: 保存诊断策略及绑定原节点的 ACP 工单和回执。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

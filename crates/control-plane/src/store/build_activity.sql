@@ -1,9 +1,9 @@
--- [INPUT]: 依赖受权构建、源码阶段及既有规划、设备和归档历史。
--- [OUTPUT]: 投影有界过程事件与独立于时间线截断的源码准备摘要。
+-- [INPUT]: 依赖受权构建、源码阶段、ACP 工单及既有规划、设备和归档历史。
+-- [OUTPUT]: 投影有界过程事件、ACP 摘要和独立于时间线截断的源码准备摘要。
 -- [POS]: 只读取业务事实；不重建已丢失的历史日志。
 -- [PROTOCOL]: Update this header on change, then check AGENTS.md
 WITH build AS MATERIALIZED (
-    SELECT id,status,created_at,finished_at,source_manifest_id,source_preparation_version FROM builds WHERE id=$1 AND tenant_id=$2
+    SELECT id,tenant_id,status,created_at,finished_at,source_manifest_id,source_preparation_version FROM builds WHERE id=$1 AND tenant_id=$2
 ), source AS MATERIALIZED (
     SELECT s.id,s.status,s.created_at,s.progress,s.source_execution,s.result,s.pinned_ref_oid,
            CASE WHEN b.source_preparation_version=2 AND s.status='succeeded' THEN
@@ -80,6 +80,19 @@ WITH build AS MATERIALIZED (
     SELECT 'planning/'||r.id||'/finished','planning','planning_finished',r.state,r.finished_at,
            jsonb_build_object('actor','planner','purpose',r.purpose,'model',r.model,'calls',r.calls,'run_id',r.id)
     FROM runs r WHERE r.finished_at IS NOT NULL
+    UNION ALL
+    SELECT 'acp/'||d.id||'/'||e.phase,'planning','acp_diagnostic_'||e.phase,e.status,e.at,
+           jsonb_build_object('task_id',d.id,'adapter_id',d.adapter_id,'state',e.status) ||
+           CASE WHEN e.phase='finished' AND d.state='succeeded' THEN
+               jsonb_strip_nulls(jsonb_build_object('summary',d.result->'summary','evidence_ids',d.result->'evidence_ids'))
+           ELSE '{}'::jsonb END
+    FROM acp_diagnostic_tasks d JOIN build b ON d.build_id=b.id AND d.tenant_id=b.tenant_id
+    CROSS JOIN LATERAL (VALUES
+        ('queued','queued',d.created_at),
+        ('started','running',d.started_at),
+        ('finished',d.state,d.finished_at)
+    ) e(phase,status,at)
+    WHERE e.at IS NOT NULL
     UNION ALL
     SELECT 'plan/'||p.id,'planning','plan_accepted','succeeded',p.created_at,
            jsonb_build_object('actor','control','revision',p.revision,'plan_id',p.id)

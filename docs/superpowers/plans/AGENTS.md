@@ -11,5 +11,6 @@
 2026-11-24-build-observability.md: 跟踪源码诊断、构建过程和 Kubernetes 验收。
 
 2026-11-25-source-planning-reuse.md: 定义同 Pod 源码准备、清单绑定、阶段展示与排空交付。
+2026-12-04-emissary-acp-agents.md: 定义本机 ACP 会话、能力注册、诊断调度、Pi 衔接和试点验收。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

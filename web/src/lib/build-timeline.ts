@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖构建时间和有界活动记录。
  * [OUTPUT]: 将成对的事件映射为区间，将独立事件映射为标记。
- * [POS]: 时间线的数据边界，按运行代次、尝试和步骤身份配对。
+ * [POS]: 时间线的数据边界，按运行代次、尝试、步骤和 ACP 工单配对。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import type { ActivityEvent, BuildActivity } from "@/lib/build-activity";
@@ -18,6 +18,8 @@ export type TimelineItem = {
 const pairs: Record<string, readonly [string, "start" | "end"]> = {
   planning_started: ["planning", "start"],
   planning_finished: ["planning", "end"],
+  acp_diagnostic_started: ["acp", "start"],
+  acp_diagnostic_finished: ["acp", "end"],
   execution_started: ["execution", "start"],
   execution_finished: ["execution", "end"],
   step_started: ["step", "start"],
@@ -38,6 +40,7 @@ function pairing(event: ActivityEvent): readonly [string, "start" | "end"] | und
   if (!pair) return;
   const [kind, edge] = pair;
   const identity = kind === "planning" ? details.run_id
+    : kind === "acp" ? details.task_id
     : kind === "image" ? details.execution_id
     : kind === "execution" ? details.attempt_id
     : id.startsWith("step/") && details.attempt_id ? id.slice(0, id.lastIndexOf("/")) : undefined;

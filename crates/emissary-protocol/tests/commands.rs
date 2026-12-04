@@ -10,6 +10,33 @@ use serde_json::json;
 use uuid::Uuid;
 
 #[test]
+fn acp_renew_requires_task_and_session_in_envelope() {
+    let task_id = Uuid::new_v4();
+    let control_session = Uuid::new_v4();
+    let mut command = Command {
+        kind: "acp_renew".into(),
+        command_id: task_id.to_string(),
+        signing_session_id: control_session.to_string(),
+        payload_json: json!({
+            "task_id": task_id,
+            "node_id": Uuid::new_v4(),
+            "startup_id": Uuid::new_v4(),
+            "control_session": control_session,
+            "grant_id": Uuid::new_v4(),
+            "expires_at_ms": 15_000,
+        })
+        .to_string(),
+        ..Default::default()
+    };
+    assert!(commands::decode(&command).is_ok());
+    command.signing_session_id = Uuid::new_v4().to_string();
+    assert_eq!(
+        commands::decode(&command).unwrap_err().code,
+        RejectionCode::InvalidPayload
+    );
+}
+
+#[test]
 fn only_explicit_empty_execution_envelope_can_ignore_unknown_notification() {
     let notification = Command {
         kind: "future_notice".into(),

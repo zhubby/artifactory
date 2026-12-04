@@ -109,6 +109,20 @@ pub fn start(state: AppState) {
             }
         }
     });
+    let diagnostics = state.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(1));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                _ = diagnostics.coordination.stop.cancelled() => break,
+                _ = interval.tick() => {}
+            }
+            if let Err(error) = crate::acp::deliver(&diagnostics).await {
+                tracing::warn!(%error,"ACP diagnostic delivery deferred");
+            }
+        }
+    });
     // Cleanup may wait on external services. Reconcile its durable queue on
     // every replica without blocking admission, commands or housekeeping.
     let lifecycle = state.clone();

@@ -28,14 +28,14 @@ image-builds-kubernetes-128-acceptance-2026-11-18.md: 记录 1.28 生命周期�
 local-macmini-acceptance-2026-11-11.md: 记录本机和 Mac mini 的验收。
 module-layout.md: 定义模块命名和依赖边界。
 multitenancy.md: 定义租户权限和设备共享边界。
-node-placement.md: 定义节点识别、网络诊断、能力查询与 AI 选机。
+node-placement.md: 定义节点识别、网络诊断、ACP 能力查询与 AI 选机。
 node-installation.md: 定义全局设备地址、固定 Emissary 目标的安装弹窗和签名材料。
 notifications.md: 定义顶栏收件箱、项目星标、事务事件、渠道订阅和通知运维。
-operations.md: 定义部署、迁移、备份恢复和节点诊断保留。
+operations.md: 定义部署、迁移、备份恢复、ACP 配置和节点诊断保留。
 operator-operations.md: 定义临时源码、池级出口代理、内部直连和任务收尾。
 protocol.md: 定义设备会话、有限操作、心跳预算与 OTA 状态迁移。
 registration-acceptance-2026-11-11.md: 记录用户注册的本地验收。
-planning-protocol.md: 定义源码提交固定、空值安全 CR 身份、规划接口与预算围栏。
+planning-protocol.md: 定义固定源码、CR 身份、规划租约与原生失败诊断。
 ephemeral-source-acceptance-2026-11-18.md: 记录临时源码验证、存储回收与正式切换。
 substrate-scheduling-assessment-2026-11-12.md: 评估可选调度后端的适用边界。
 tasknotes-application-acceptance-2026-11-18.md: 记录 TaskNotes 真实应用的构建、网关下载、运行证据和环境阻塞。

@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖统一设置导航、项目 API、Webhook 与签名配置。
+ * [INPUT]: 依赖统一设置导航、项目 API、Webhook、签名与 ACP 配置。
  * [OUTPUT]: 提供独立资源和凭据分区、全宽表单及页面操作栏。
  * [POS]: 按分区隔离设置状态，将归档只读状态传给弹窗和 Emissary 设置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 import { NotificationWebhooks } from "@/components/notification-webhooks";
+import { AcpPolicySettings } from "@/components/acp-policy-settings";
 import { useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { useUI } from "@/components/providers";
@@ -97,6 +98,8 @@ export function WorkspaceManagement({
     content = <p className="notice">{t("workspace.adminRequired")}</p>;
   else if (section === "integrations")
     content = <fieldset disabled={readOnly}><NotificationWebhooks projectId={project?.id} readOnly={readOnly} /></fieldset>;
+  else if (section === "acp")
+    content = <AcpPolicySettings key={project?.id || context.tenant.id} projectId={project?.id} readOnly={readOnly} />;
   else if (section === "lifecycle")
     content = (
       <LifecycleSettings

@@ -1,11 +1,12 @@
 //! [INPUT]: 依赖节点 session、任务租约和制品登记。
-//! [OUTPUT]: 提供兼容取消外键的执行写锁、上传校验和签名完成约束。
+//! [OUTPUT]: 提供 ACP 健康观测、执行写锁、上传校验和签名完成约束。
 //! [POS]: 节点执行状态的事务边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Node identity, execution leases, events and upload persistence.
 use super::ControlStore;
 use crate::{crypto, pki};
 use artifactory_database::{params, sql};
+use artifactory_emissary_protocol::acp_capabilities::AcpHealth;
 use chrono::{Duration as ChronoDuration, Utc};
 use serde_json::{Value, json};
 use toasty::stmt::Type;
@@ -391,6 +392,7 @@ impl ControlStore {
         node: Uuid,
         session: Uuid,
         payload: &Value,
+        acp_health: Option<&AcpHealth>,
         update: SessionUpdate,
     ) -> Result<(), Status> {
         let (new_owner, certificate_hash) = match update {
@@ -401,11 +403,51 @@ impl ControlStore {
             } => (Some(owner), Some(certificate_hash)),
         };
         let ordinary_health = crate::grpc::ordinary_health(payload);
+        let mut diagnostics = payload.get("diagnostics").cloned().unwrap_or(json!({}));
+        if let Some(fields) = diagnostics.as_object_mut() {
+            fields.remove(artifactory_emissary_protocol::acp_capabilities::HEALTH_KEY);
+        }
+        let acp_health = acp_health
+            .map(serde_json::to_value)
+            .transpose()
+            .map_err(internal)?;
         // Health is a replaceable snapshot: a database crash may discard its latest
         // samples. Avoid a WAL flush for every idle heartbeat. The materialized CTE
         // confines this policy to this implicit transaction; session registration
         // and the separate lease/command transactions retain the configured policy.
-        let updated=sql::execute(&mut self.pool.clone(), "WITH durability AS MATERIALIZED (SELECT set_config('synchronous_commit',CASE WHEN $8::uuid IS NULL THEN 'off' ELSE current_setting('synchronous_commit') END,true)) UPDATE nodes SET active_session=$2,connection_owner=coalesce($8,connection_owner),last_seen=now(),capabilities=CASE WHEN startup_id IS NULL THEN coalesce($3,capabilities) ELSE capabilities END,diagnostics=$4,emissary_ota_status=coalesce($5,emissary_ota_status),emissary_current_version=CASE WHEN $5::jsonb IS NULL THEN emissary_current_version ELSE $6 END,emissary_launcher_version=CASE WHEN $5::jsonb IS NULL THEN emissary_launcher_version ELSE $7 END FROM durability WHERE id=$1 AND (($8::uuid IS NULL AND active_session=$2) OR ($8::uuid IS NOT NULL AND certificate_hash=$9 AND startup_id IS NULL)) AND NOT revoked AND certificate_expires_at>clock_timestamp()", params![node, session, payload.get("capabilities").cloned(), payload.get("diagnostics").cloned().unwrap_or(json!({})), ordinary_health, payload["diagnostics"]["emissary_version"].as_str().unwrap_or(""), ordinary_health.and_then(|status|status["launcher_version"].as_str()), new_owner, certificate_hash]).await.map_err(internal)?;
+        let updated = sql::execute(
+            &mut self.pool.clone(),
+            "WITH durability AS MATERIALIZED (
+                SELECT set_config('synchronous_commit', CASE WHEN $8::uuid IS NULL THEN 'off'
+                    ELSE current_setting('synchronous_commit') END, true)
+            )
+            UPDATE nodes SET
+                active_session=$2,
+                connection_owner=coalesce($8,connection_owner),
+                last_seen=now(),
+                capabilities=CASE WHEN startup_id IS NULL THEN coalesce($3,capabilities) ELSE capabilities END,
+                diagnostics=CASE WHEN $10::jsonb IS NULL THEN $4::jsonb
+                    ELSE jsonb_set($4::jsonb, '{acp}', $10::jsonb || jsonb_build_object(
+                        'observed_at_ms',floor(extract(epoch FROM clock_timestamp())*1000)::bigint,
+                        'startup_id',startup_id,'control_session',$2::uuid
+                    ))
+                END,
+                emissary_ota_status=coalesce($5,emissary_ota_status),
+                emissary_current_version=CASE WHEN $5::jsonb IS NULL THEN emissary_current_version ELSE $6 END,
+                emissary_launcher_version=CASE WHEN $5::jsonb IS NULL THEN emissary_launcher_version ELSE $7 END
+            FROM durability
+            WHERE id=$1 AND (($8::uuid IS NULL AND active_session=$2)
+                OR ($8::uuid IS NOT NULL AND certificate_hash=$9 AND startup_id IS NULL))
+                AND NOT revoked AND certificate_expires_at>clock_timestamp()",
+            params![
+                node, session, payload.get("capabilities").cloned(), diagnostics, ordinary_health,
+                payload["diagnostics"]["emissary_version"].as_str().unwrap_or(""),
+                ordinary_health.and_then(|status| status["launcher_version"].as_str()),
+                new_owner, certificate_hash, acp_health
+            ],
+        )
+        .await
+        .map_err(internal)?;
         if updated == 0 {
             return Err(if new_owner.is_some() {
                 Status::permission_denied("node authorization expired")

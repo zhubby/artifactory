@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖固定启动快照、构建任务、当前会话命令与OTA邮箱。
-//! [OUTPUT]: 提供心跳、租约、OTA排空投影及保存失败后的安全重试。
+//! [OUTPUT]: 提供 ACP 心跳、构建租约、OTA 排空投影和保存重试。
 //! [POS]: Runner的内存状态机；进程执行交由独立Worker。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -26,6 +26,7 @@ impl State {
             metadata_acked: false,
             terminal_workers: 0,
             command_gate: command_gate::Gate::default(),
+            acp: acp_health::Health::default(),
             operation_active: Default::default(),
             operation_expired: Default::default(),
             ota_cached: Default::default(),
@@ -60,6 +61,12 @@ impl State {
         if let Some(network_interfaces) = network_interfaces {
             diagnostics["network_interfaces"] = network_interfaces;
         }
+        if (kind == "hello" || self.command_gate.acp_diagnostics)
+            && let Some(health) = self.acp.health(now, self.terminal_draining())
+        {
+            diagnostics[artifactory_emissary_protocol::acp_capabilities::HEALTH_KEY] =
+                serde_json::to_value(health).expect("typed ACP health");
+        }
         diagnostics["metrics"] = metrics;
         diagnostics["buffered_log_bytes"] = json!(self.spool.bytes);
         diagnostics["command_notifications_ignored"] =
@@ -90,7 +97,7 @@ impl State {
             operations: u32::from(
                 self.operation_active
                     .load(std::sync::atomic::Ordering::Relaxed),
-            ),
+            ) + u32::from(self.acp.is_busy()),
             waiting_ids: ids.into_iter().take(8).collect(),
             remaining_objects: count.saturating_sub(8) as u32,
         }
@@ -119,6 +126,7 @@ impl State {
             && self.workers == 0
             && self.spool.bytes == 0
             && self.terminal_workers == 0
+            && !self.acp.is_busy()
             && !self
                 .operation_active
                 .load(std::sync::atomic::Ordering::Relaxed)

@@ -1,16 +1,18 @@
 //! [INPUT]: 依赖 Coordinator 授权、源码清单和持久业务状态。
-//! [OUTPUT]: 传递规划意图与回执；缺池可修正，查池故障保留事件重试。
+//! [OUTPUT]: 传递规划意图、材料、诊断调用与提案回执。
 //! [POS]: Coordinator 的业务授权边界；集群等待不占构建行锁。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{crypto, state::AppState};
 use anyhow::{Context, Result, ensure};
-use artifactory_planning_protocol::{ModelConfiguration, RunIntent};
+use artifactory_emissary_protocol::acp::{Evidence, StartDiagnostic, StartReply};
+use artifactory_planning_protocol::{ModelConfiguration, PlanningGrant, RunIntent};
 use artifactory_service_transport::service::{self, Client};
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, State},
     routing::post,
 };
+use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -83,6 +85,12 @@ async fn tool(
     State(s): State<AppState>,
     Json(v): Json<Value>,
 ) -> artifactory_service_transport::error::Result<Json<Value>> {
+    if matches!(
+        v["name"].as_str(),
+        Some("acp_start_diagnostic" | "acp_get_diagnostic")
+    ) {
+        return Ok(Json(diagnostic_tool(&s, v).await?));
+    }
     let build = s.store.planning_tool_build(id(&v, "run_id")?).await?;
     Ok(Json(match v["name"].as_str() {
         Some(name @ ("node_capabilities" | "summarize_nodes" | "query_nodes" | "get_node")) => {
@@ -91,6 +99,57 @@ async fn tool(
         Some("read_logs") => crate::planning::read_logs(&s, build, &v["arguments"]).await?,
         _ => json!({"error":"tool not permitted"}),
     }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StartDiagnosticArguments {
+    attempt_id: Uuid,
+    kind: artifactory_emissary_protocol::acp::DiagnosticKind,
+    #[serde(default)]
+    source_ranges: Vec<artifactory_emissary_protocol::acp::SourceRange>,
+    source_digest: String,
+    excerpts: Vec<Evidence>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GetDiagnosticArguments {
+    task_id: Uuid,
+}
+
+async fn diagnostic_tool(s: &AppState, v: Value) -> Result<Value> {
+    let grant: PlanningGrant = serde_json::from_value(v["grant"].clone())?;
+    ensure!(id(&v, "run_id")? == grant.run_id, "diagnostic run changed");
+    let reply = match v["name"].as_str() {
+        Some("acp_start_diagnostic") => {
+            let request_id = id(&v, "request_id")?;
+            let args: StartDiagnosticArguments = serde_json::from_value(v["arguments"].clone())?;
+            let request = StartDiagnostic {
+                attempt_id: args.attempt_id,
+                kind: args.kind,
+                source_ranges: args.source_ranges,
+            };
+            crate::acp::start_diagnostic(
+                s,
+                &grant,
+                request_id,
+                &request,
+                &args.source_digest,
+                &args.excerpts,
+            )
+            .await?
+        }
+        Some("acp_get_diagnostic") => {
+            let args: GetDiagnosticArguments = serde_json::from_value(v["arguments"].clone())?;
+            crate::acp::get_diagnostic(s, &grant, args.task_id).await?
+        }
+        _ => anyhow::bail!("diagnostic tool not permitted"),
+    };
+    Ok(match reply {
+        StartReply::Task(status) => serde_json::to_value(status)?,
+        StartReply::Unavailable { reason } => json!({"state":"unavailable","reason":reason}),
+    })
 }
 pub async fn accept_event(s: &AppState, v: Value) -> Result<Value> {
     let event = id(&v, "event_id")?;

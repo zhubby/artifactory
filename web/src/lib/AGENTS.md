@@ -3,8 +3,8 @@
 
 api.ts: 发送独立账户、租户与 CSRF 请求，前台计数覆盖授权解析和响应，后台轮询静默，显式重试清除错误。
 build-state.ts: 定义日志事件类型与构建终态判断。
-build-activity.ts: 依据协议版本和当前 Pod 的 ready、started 记录投影阶段，隔离旧代源码状态。
-build-timeline.ts: 按运行、代次、尝试和步骤配对实际时间记录，保留单点事件。
+build-activity.ts: 定义 ACP 摘要和阶段响应。按当前 Pod 的 ready、started 记录投影阶段。
+build-timeline.ts: 按运行、代次、尝试、步骤和 ACP 工单配对实际时间记录，保留单点事件。
 planning-audit.ts: 合并完整分片，按调用与提案身份关联结果，隔离平台提示并保留原文。
 dashboard-types.ts: 定义完整窗口、成功率、周转中位数、自然日序列和近期构建活动契约。
 errors.ts: 转换本地化错误并判定轮询错误等价。
@@ -20,13 +20,13 @@ build-platforms.ts: 查询项目授权原生平台，优先在线默认并隔离
 releases.ts: 校验严格 SemVer，按 SemVer 比较版本。
 emissary-version.ts: 规范化设备历史标签与构建元数据，比较 Emissary 目标版本。
 build-targets.ts: 校验构建目标合同，汇总宿主、Android APK ABI、制品格式与 OCI 平台。
-routes.ts: 校验节点池、设备终端、镜像构建器、项目目录和设置地址；邮箱返回只接受确认页和单个令牌。
+routes.ts: 校验业务页面与设置地址，包括 ACP 策略；邮箱返回只接受确认页和单个令牌。
 tenant.tsx: 提供租户作用域和请求头，以 Next 导航状态连接顶部进度并保留未保存保护。
 node-operation-types.ts: 定义有限操作、白名单探测结果和清单交付分页契约。
-types.ts: 定义交付与审计模型、OCI 平台、Android APK ABI、节点池计数及 ImageBuild 和 Pod 观测契约。
+types.ts: 定义交付与审计模型、OCI 平台、Android APK ABI、节点池和 ACP 观测、ImageBuild 和 Pod 契约。
 unsaved.tsx: 保护未保存编辑。
 utils.ts: 格式化日期、摘要和制品大小。
-workspace-navigation.ts: 定义租户与项目业务导航，按权限提供设置入口和独立项目资源、凭据分区。
+workspace-navigation.ts: 定义租户与项目业务导航，按权限提供设置入口和项目资源、凭据及 ACP 分区。
 
 notification-types.ts: 声明账户收件箱、完整授权范围、修订、偏好与外部投递合同。
 notification-copy.ts: 共享通知中心、关注星标、Webhook 事件与投递的中英文文案。

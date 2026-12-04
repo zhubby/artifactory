@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖序列化、规划身份与源码提交身份。
-//! [OUTPUT]: 提供待准备或固定清单的规划意图与执行围栏。
+//! [OUTPUT]: 提供源码身份、规划意图、执行围栏与诊断授权。
 //! [POS]: 控制平面、规划协调器与 Operator 的纯数据边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use serde::{Deserialize, Serialize};
@@ -102,6 +102,17 @@ pub struct Lease {
     pub generation: i64,
     pub uid: String,
     pub token: String,
+}
+
+/// 规划协调器验证当前 Worker 租约后签发的诊断授权。
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanningGrant {
+    pub run_id: Uuid,
+    pub generation: i64,
+    pub execution_uid: String,
+    pub deadline_ms: i64,
+    pub lease_until_ms: i64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

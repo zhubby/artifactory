@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前服务拓扑、持久身份和独立部署脚本。
-[OUTPUT]: 定义安装、备份、节点注册和故障处理边界，并关联设备终端契约。
+[OUTPUT]: 定义安装、备份、节点注册、ACP 配置和故障处理边界。
 [POS]: 运维入口；区分初始化基线与基线内兼容升级。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -242,3 +242,33 @@ doctor 报告路径、版本命令是否成功、实际 OS/CPU、可发现工具
 设备重启后，在途操作为 interrupted，不能自动重跑。网络中断时等待重新连接与状态授权；outcome_unknown 只表示平台没有得到终态，不能据此判断设备是否执行。需要新采样时使用新 request_id。不要删除 operations/journal.json 来绕过去重或未确认结果。
 
 节点操作正文在服务端保留 24 小时，元数据保留 90 天。节点或租户删除通过数据库外键清除操作记录。设备本地 journal 最多 64 项、8 MiB，摘要确认后释放正文；未确认结果最多保留 7 天。空间不足时拒绝新操作并保留既有证据。
+
+## 本机 ACP 构建诊断
+
+工作空间和项目的「ACP 诊断」默认关闭。首版用于原生构建失败修订。Pi 在原节点上运行一次诊断，最长 90 秒，为计划提交预留 15 秒。节点不可用时，Pi 使用现有日志和固定源码继续规划。[规划协议](planning-protocol.md)
+
+节点管理员预装 ACP 适配器和隔离启动器。在 Emissary 的 JSON 配置中加入以下结构。路径和模型地址使用试点环境的值。
+
+```json
+{
+  "acp": {
+    "adapters": {
+      "codex": {
+        "id": "codex",
+        "executable": "/opt/artifactory/bin/codex-acp",
+        "args": [],
+        "model_endpoints": ["https://model.example/v1"],
+        "isolation": {
+          "executable": "/opt/artifactory/bin/launch-isolated-acp"
+        }
+      }
+    }
+  }
+}
+```
+
+隔离启动器由节点管理员提供。它接收 `--workspace`、每个 `--model-endpoint` 和 `--adapter`，随后接收适配器参数。启动器须限制适配器及其后代的文件访问、进程和网络出口。模型认证使用独立服务账户。验证隔离、认证与取消后，在工作空间加入获准的 HTTPS 来源，如 `https://model.example`。项目按本机注册的适配器 ID 配置优先级。
+
+重启 Emissary 后，在原生节点的「工具链」确认适配器版本、就绪状态和最近检查时间。在隔离项目制造可重复的 SDK 版本错误，检查构建时间线以及 Pi 提交的修订。工作空间或项目关闭诊断后，控制平面停止授权并取消在途工单。确认工单终态及节点槽位恢复后，再重启节点或移除适配器配置。
+
+业务迁移 `2026120402` 增加策略与诊断工单。部署时使用同一平台版本的 Control 与 Telemetry。Emissary 独立升级，旧节点继续使用现有构建协议。[节点能力与会话恢复](node-placement.md#acp-能力注册)

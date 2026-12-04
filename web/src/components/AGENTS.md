@@ -2,12 +2,13 @@
 > L2 | Parent: ../AGENTS.md
 
 account.tsx: 保持单实例账户菜单、设置草稿和焦点，退出后发出活动会话清理信号。
+acp-policy-settings.tsx: 编辑 ACP 启用策略、模型来源或适配器顺序。保存复核读取版本。
 ai-settings.tsx: 模型目录单行显示标题、标识和 API 类型，编辑弹窗提供连接、预算和兼容字段。
 auth-shell.tsx: 登录、注册和邀请共用居中表单卡片及顶栏账户插槽。
 brand-mark.tsx: 渲染 Artifactory 品牌标记。
 build-detail.tsx: 展示构建元信息与详情标签，过程与时间线共用活动请求。
 build-process.tsx: 展示当前 Pod 的源码子步骤、只读阶段和结构化源码诊断。
-build-timeline.tsx: 按可用宽度绘制统一时间刻度，分轨避让事件命中区，保留缩放与事件选中。
+build-timeline.tsx: 按可用宽度绘制统一时间刻度，分轨避让事件命中区，显示选中事件和 ACP 摘要。
 build-log-history.tsx: 首读显示日志骨架，按 attempt 和步骤分页，追加旧日志时保留输出与阅读锚点。
 build-planning.tsx: 组合当前计划、稳定历史选择与澄清草稿，保留实时统计回退。
 build-plan-target.tsx: 结构化呈现原生顺序步骤与 OCI 参数，按计划身份对齐执行并标明沿用成功来源。
@@ -33,7 +34,7 @@ node-detail-dialog.tsx: 组合固定身份标题、五个详情标签和遥测�
 node-overview.tsx: 先展示四项设备摘要，再展示接口与标签，按需展开完整硬件和连接信息。
 node-resources.tsx: 展示当前资源采样，按需加载分钟趋势，按设备 ID 查找图形设备型号。
 node-resource-trends.tsx: 读取分钟历史，以实色曲线呈现 CPU 和已用内存，保留缺失断点。
-node-tools.tsx: 以单列工具行展示版本和可用状态，路径按需展开，签名配置独立分组。
+node-tools.tsx: 展示工具版本与状态，按需读取 ACP 适配器观测，分组列出签名配置。
 node-operations.tsx: 组合链路观测、有限操作、终端、升级与授权吊销。
 finite-node-operations.tsx: 按当前管理员权限发起有限探测，保留幂等请求、取消和分页结果。
 node-telemetry-status.tsx: 从心跳缓存解释队列进展、持久清单冲突、永久拒收、采样裁剪、磁盘占用与未知值。
@@ -57,7 +58,7 @@ space-switcher.tsx: 提供可搜索的工作空间与项目切换菜单。项目
 tenant-chooser.tsx: 会话确认后展示紧凑的工作空间目录和顶栏工具。支持搜索、项目入口和幂等创建。
 top-progress.tsx: 根据并发前台计数延迟显示顶部细进度条，最后请求结束后淡出。
 tenant-members.tsx: 直接呈现完整成员列表和邀请历史，在弹窗添加成员或生成邀请链接。
-workspace-management.tsx: 按权限拆分项目资源和凭据，承载全宽编辑与右下操作栏。
+workspace-management.tsx: 按权限拆分项目资源、凭据与 ACP 策略，承载全宽编辑与右下操作栏。
 workspace-navigation.tsx: 渲染作用域侧栏与面包屑，依导航项生成权限首读骨架并提供失败重试。
 ui/: 提供统一基础控件。
 

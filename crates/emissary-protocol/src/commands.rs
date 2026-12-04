@@ -4,6 +4,7 @@
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
     Assignment, Command,
+    acp::{StartTask, TaskGrant},
     operations::{OperationAck, OperationCancel, OperationEnvelope, OperationResume},
     terminal::OpenTerminal,
 };
@@ -26,6 +27,7 @@ pub enum DeliveryPolicy {
     NodeOperation,
     NodeOperationResume,
     NodeOperationResultAck,
+    AcpGrant,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +45,7 @@ pub enum AuthorizationPolicy {
     TenantAdminSessionAndLocalOptIn,
     TenantAdminSession,
     NodeControlSession,
+    AcpTaskGrant,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +58,7 @@ pub enum DeadlinePolicy {
     TerminalOpenAndLease,
     /// 共享operations接收窗口与执行预算。
     OperationReceiveAndExecution,
+    AcpGrantExpiry,
     CurrentConnection,
     HeartbeatAnchor,
     None,
@@ -68,6 +72,7 @@ pub enum DeduplicationPolicy {
     TerminalIdAndControlSession,
     OperationIdAndInputDigest,
     OperationIdAndResultDigest,
+    AcpTaskIdAndInputDigest,
     StartupId,
     CurrentConnection,
     HeartbeatAnchor,
@@ -79,6 +84,7 @@ pub enum CancellationPolicy {
     UpdateGenerationAndId,
     TerminalCloseOrLeaseExpiry,
     OperationIdWithDurableTerminal,
+    AcpGrantRevocation,
     None,
 }
 
@@ -99,6 +105,30 @@ pub struct CommandDescriptor {
 }
 
 const CATALOG: &[CommandDescriptor] = &[
+    descriptor(
+        "acp_start",
+        Some(crate::acp::CAPABILITY),
+        DeliveryPolicy::AcpGrant,
+        true,
+        "acp_start_task",
+        Some("acp_task_update"),
+    ),
+    descriptor(
+        "acp_renew",
+        Some(crate::acp::CAPABILITY),
+        DeliveryPolicy::AcpGrant,
+        false,
+        "acp_task_grant",
+        None,
+    ),
+    descriptor(
+        "acp_cancel",
+        Some(crate::acp::CAPABILITY),
+        DeliveryPolicy::AcpGrant,
+        false,
+        "acp_task_grant",
+        Some("acp_task_update"),
+    ),
     descriptor(
         "node_operation_resume",
         Some(crate::operations::CAPABILITY),
@@ -298,6 +328,12 @@ const fn descriptor(
             DeduplicationPolicy::CurrentConnection,
             CancellationPolicy::None,
         ),
+        DeliveryPolicy::AcpGrant => (
+            AuthorizationPolicy::AcpTaskGrant,
+            DeadlinePolicy::AcpGrantExpiry,
+            DeduplicationPolicy::AcpTaskIdAndInputDigest,
+            CancellationPolicy::AcpGrantRevocation,
+        ),
     };
     CommandDescriptor {
         kind,
@@ -339,6 +375,22 @@ pub enum DecodedCommand<'a> {
     NodeOperationCancel(OperationCancel),
     NodeOperationAck(OperationAck),
     NodeOperationResume(OperationResume),
+    Acp(AcpCommand),
+}
+
+pub enum AcpCommand {
+    Start(StartTask),
+    Renew(TaskGrant),
+    Cancel(TaskGrant),
+}
+
+impl AcpCommand {
+    pub fn grant(&self) -> &TaskGrant {
+        match self {
+            Self::Start(task) => &task.grant,
+            Self::Renew(grant) | Self::Cancel(grant) => grant,
+        }
+    }
 }
 
 impl std::fmt::Debug for DecodedCommand<'_> {
@@ -362,6 +414,7 @@ impl std::fmt::Debug for DecodedCommand<'_> {
                 .finish_non_exhaustive(),
             Self::NodeOperationAck(_) => f.debug_struct("NodeOperationAck").finish_non_exhaustive(),
             Self::CapabilitiesAck(ack) => f.debug_tuple("CapabilitiesAck").field(ack).finish(),
+            Self::Acp(_) => f.debug_struct("Acp").finish_non_exhaustive(),
         }
     }
 }
@@ -458,6 +511,34 @@ pub fn decode(command: &Command) -> Result<DecodedCommand<'_>, CommandRejected> 
         return Err(reject(RejectionCode::InvalidPayload));
     }
     match entry.kind {
+        "acp_start" | "acp_renew" | "acp_cancel" => {
+            let decoded = match entry.kind {
+                "acp_start" => AcpCommand::Start(json(command).map_err(reject)?),
+                "acp_renew" => AcpCommand::Renew(json(command).map_err(reject)?),
+                _ => AcpCommand::Cancel(json(command).map_err(reject)?),
+            };
+            let grant = decoded.grant();
+            if grant.task_id.is_nil()
+                || grant.node_id.is_nil()
+                || grant.startup_id.is_nil()
+                || grant.control_session.is_nil()
+                || grant.grant_id.is_nil()
+                || grant.expires_at_ms <= 0
+                || command.command_id.parse() != Ok(grant.task_id)
+                || command.signing_session_id.parse() != Ok(grant.control_session)
+                || command.ignorable_notification
+                || command.assignment.is_some()
+                || !command.attempt_id.is_empty()
+                || !command.lease_token.is_empty()
+                || command.lease_seconds != 0
+                || !command.request_id.is_empty()
+                || command.ack_sequence != 0
+                || !command.message.is_empty()
+            {
+                return Err(reject(RejectionCode::InvalidPayload));
+            }
+            Ok(DecodedCommand::Acp(decoded))
+        }
         "node_operation_resume" => {
             let resume: OperationResume = json(command).map_err(reject)?;
             resume

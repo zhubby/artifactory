@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖时间线泳道、相对时间坐标和主题令牌。
- * [OUTPUT]: 提供实体表面、固定刻度、阶段列与事件选中反馈。
+ * [OUTPUT]: 提供实体表面、固定刻度、阶段列和事件语义色。
  * [POS]: 只约束构建详情的时间线标签。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -166,7 +166,7 @@
   text-align: start;
 }
 .build-timeline-event:is([data-state="failed"], [data-state="lost"], [data-state="error"]) { --event-ink: var(--destructive); }
-.build-timeline-event[data-state="queued"] { --event-ink: var(--warning); }
+.build-timeline-event:is([data-state="queued"], [data-state="unavailable"], [data-state="timed_out"]) { --event-ink: var(--warning); }
 .build-timeline-event:is([data-state="succeeded"], [data-state="completed"]) { --event-ink: var(--success); }
 .build-timeline-event[data-state="canceled"] { --event-ink: var(--muted-foreground); }
 .build-timeline-bar {

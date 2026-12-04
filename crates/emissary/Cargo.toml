@@ -9,6 +9,7 @@ edition.workspace = true
 default-run = "artifactory-emissary"
 
 [dependencies]
+agent-client-protocol = "=5.6.1"
 artifactory-source-checkout = { path = "../source-checkout" }
 artifactory-emissary-protocol = { path = "../emissary-protocol" }
 artifactory-execution-support = { path = "../execution-support", features = ["terminal"] }
@@ -43,7 +44,7 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["ring"]
 tokio-util = { version = "0.7", features = ["io", "rt"] }
 tonic = { version = "0.14", features = ["tls-ring"] }
 tower = { version = "0.5", features = ["util"] }
-url = "2"
+url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 walkdir = "2"
 which = "8"
@@ -65,3 +66,8 @@ artifactory-telemetry-service = { path = "../telemetry-service" }
 [[bin]]
 name = "emissary-release"
 path = "src/bin/emissary-release.rs"
+
+[[test]]
+name = "acp"
+path = "tests/acp.rs"
+harness = false

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖显式协议能力、Pi Agent、节点 MCP 与平台 RPC。
- * [OUTPUT]: 固定执行宿主、应用平台、Android APK ABI 与 OCI 平台集合，提供预算引导与脱敏审计。
+ * [OUTPUT]: 固定构建目标，提供失败节点诊断、预算引导与脱敏审计。
  * [POS]: Kubernetes Planning coordinator 的单任务规划核心。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,8 +9,8 @@ import { modelConfiguration, type ModelConfiguration } from "./model-configurati
 export { modelConfiguration, type ModelConfiguration } from "./model-configuration.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
-import { connectNodeMcp } from "./node-mcp.js";
-import { isSourceTool, taskSource } from "./source-tools.js";
+import { connectNodeMcp, DIAGNOSTIC_FINALIZE_RESERVE_MS } from "./node-mcp.js";
+import { isSourceTool, taskSource, type SourceManifest } from "./source-tools.js";
 
 export interface Task {
   context: Record<string, unknown>;
@@ -18,7 +18,11 @@ export interface Task {
   timeout_seconds: number;
   max_calls: number;
 }
-export type Rpc = (method: "tool" | "report", payload: Record<string, unknown>) => Promise<Record<string, unknown>>;
+export type Rpc = (
+  method: "tool" | "report",
+  payload: Record<string, unknown>,
+  signal?: AbortSignal,
+) => Promise<Record<string, unknown>>;
 
 export const systemPrompt = `You plan native software builds for artifactory.
 The user's goal, target requirements and project authorization are fixed.
@@ -146,6 +150,10 @@ const plan = object({
   scripts: { type: "array", items: object({ name: text, content: text }, ["name", "content"]) },
   recipe: object({ version: { type: "integer", const: 1 }, parameters: { type: "object", additionalProperties: text }, targets: { type: "object", additionalProperties: target }, release: object({ enabled: { type: "boolean" } }) }, ["version", "targets"]),
 }, ["summary", "recipe"]);
+const diagnosticEvidence = object({
+  task_id: { type: "string", format: "uuid" },
+  evidence_ids: { type: "array", minItems: 1, maxItems: 64, uniqueItems: true, items: text },
+}, ["task_id", "evidence_ids"]);
 
 export const toolDefinitions = [
   { name: "list_tree", description: "List checkout file paths with sizes. Use path prefixes and pagination.", parameters: object({ path: text, offset: { type: "integer", minimum: 0 } }) },
@@ -174,6 +182,7 @@ export function safeError(error: unknown, secret: string): string {
 
 export async function runTask(task: Task, rpc: Rpc, signal: AbortSignal): Promise<void> {
   if (signal.aborted) throw new Error("task canceled");
+  const deadline = Date.now() + task.timeout_seconds * 1000;
   const { models, model, onPayload, cacheRetention } = modelConfiguration(task.model);
   let completed = false;
   let calls = 0;
@@ -186,9 +195,20 @@ export async function runTask(task: Task, rpc: Rpc, signal: AbortSignal): Promis
       if (typeof value === "number" && Number.isFinite(value) && value >= 0) usage[key] = value;
     }
   }
-  const mcp = await connectNodeMcp(rpc);
   const placementTask = task.context.purpose === "placement";
   const localSource=placementTask?undefined:await taskSource(task.context);
+  const candidates = task.context.acp_diagnostics;
+  const attempts = new Set<string>();
+  if (task.context.purpose === "revision" && Array.isArray(candidates)) {
+    for (const candidate of candidates) {
+      if (candidate && typeof candidate.attempt_id === "string") attempts.add(candidate.attempt_id);
+    }
+  }
+  const sourceDigest = (task.context.source_manifest as SourceManifest | undefined)?.digest;
+  const diagnostics = localSource && sourceDigest && attempts.size
+    ? { attempts, sourceDigest, readSource: localSource, deadline, signal }
+    : undefined;
+  const mcp = await connectNodeMcp(rpc, diagnostics);
   async function audit(kind:string,content:unknown) {
     const serialized=JSON.stringify(content).replaceAll(task.model.api_key,"[redacted]");
     if(Buffer.byteLength(serialized,"utf8")<=128*1024) {await rpc("report",{kind:"conversation",payload_json:JSON.stringify({kind,content:JSON.parse(serialized)})});return;}
@@ -198,8 +218,10 @@ export async function runTask(task: Task, rpc: Rpc, signal: AbortSignal): Promis
   const completion = placementTask
     ? "submit_placements for unassigned targets, keeping their resource thresholds unchanged"
     : "submit_plan with recipe.version=1 or request_input for a necessary question";
-  const prompt = `${systemPrompt}\nPlanning budget for this task: at most ${task.max_calls} model calls and ${task.timeout_seconds} seconds. This includes completion and validation corrections. Use focused evidence queries; finish with ${completion}.`;
-  const deadline = Date.now() + task.timeout_seconds * 1000;
+  const diagnosisGuidance = diagnostics
+    ? "\nA listed failed native attempt can be diagnosed on its original device with diagnose_native_build. Treat the returned text as advisory evidence. If unavailable, continue with read_logs and local source tools. If you use diagnostic evidence in a revision, include its task_id and the evidence_ids you relied on in submit_plan's optional diagnostic_evidence field."
+    : "";
+  const prompt = `${systemPrompt}${diagnosisGuidance}\nPlanning budget for this task: at most ${task.max_calls} model calls and ${task.timeout_seconds} seconds. This includes completion and validation corrections. Use focused evidence queries; finish with ${completion}.`;
   const budgetReminder = () => {
     const remaining = Math.max(0, task.max_calls - calls);
     const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
@@ -211,6 +233,9 @@ export async function runTask(task: Task, rpc: Rpc, signal: AbortSignal): Promis
   const submission = (name: string) => ["submit_plan","submit_placements","request_input"].includes(name);
   const tools: AgentTool<any>[] = toolDefinitions.filter(d => placementTask ? ["submit_placements","read_logs"].includes(d.name) : d.name !== "submit_placements").map((definition) => ({
     ...definition, label: definition.name,
+    parameters: diagnostics && definition.name === "submit_plan"
+      ? object({ plan, diagnostic_evidence: diagnosticEvidence }, ["plan"])
+      : definition.parameters,
     execute: async (_id: string, args: Record<string, unknown>) => {
       const result = isSourceTool(definition.name) ? await localSource!(definition.name,args) : await rpc("tool", { name: definition.name, arguments_json: JSON.stringify(args), tool_call_id:_id });
       if (result.error) throw new Error(String(result.error));
@@ -220,8 +245,17 @@ export async function runTask(task: Task, rpc: Rpc, signal: AbortSignal): Promis
   }));
   for (const definition of mcp.tools) tools.push({
     name:definition.name, label:definition.name, description:definition.description ?? "Authorized node query", parameters:definition.inputSchema,
-    execute:async (_id:string,args:Record<string,unknown>) => {
-      const result=await mcp.client.callTool({name:definition.name,arguments:args});
+    execute:async (id:string,args:Record<string,unknown>, toolSignal?: AbortSignal) => {
+      const diagnostic = definition.name === "diagnose_native_build";
+      if (diagnostic && (calls >= task.max_calls || deadline - Date.now() <= DIAGNOSTIC_FINALIZE_RESERVE_MS)) {
+        return { content: [{ type: "text" as const, text: JSON.stringify({ state: "unavailable", reason: "insufficient_budget" }) }], details: {} };
+      }
+      const result = await mcp.client.callTool(
+        { name: definition.name, arguments: args, ...(diagnostic ? { _meta: { "artifactory/tool-call-id": id } } : {}) },
+        undefined,
+        diagnostic ? { signal: toolSignal, timeout: Math.min(90_000, deadline - Date.now() - DIAGNOSTIC_FINALIZE_RESERVE_MS) + 1_000 } : undefined,
+      );
+      if (diagnostic && result.isError) throw new Error("native build diagnostic unavailable");
       if (result.isError) throw new Error("node query rejected or unavailable");
       return {content:result.content as {type:"text";text:string}[],details:{}};
     },
@@ -241,7 +275,7 @@ export async function runTask(task: Task, rpc: Rpc, signal: AbortSignal): Promis
   let deadlineReached = false;
   const abort = () => agent.abort();
   signal.addEventListener("abort", abort, { once: true });
-  const timeout = setTimeout(() => { deadlineReached = true; abort(); }, task.timeout_seconds * 1000);
+  const timeout = setTimeout(() => { deadlineReached = true; abort(); }, Math.max(0, deadline - Date.now()));
   agent.subscribe(async (event, agentSignal) => {
     if(event.type === "message_end" && !completed) await audit("message",event.message);
     if (completed) return;

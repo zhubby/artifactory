@@ -409,6 +409,16 @@ export interface NodeMetadataSnapshot {
   digest?: string | null;
   received_at: string | null;
   metadata: Record<string, unknown>;
+  acp?: {
+    observed_at: string | null;
+    adapters: {
+      id: string;
+      adapter_version: string;
+      protocol_version: number;
+      state: "ready" | "unavailable" | "authentication_required" | "checking" | "busy";
+      available: boolean;
+    }[];
+  };
 }
 export interface NodeAccelerator {
   id: string;
