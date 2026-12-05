@@ -75,7 +75,7 @@ test("credential import retains a failed draft and clears it after success", asy
   });
   await page.goto(tenantURL("/settings/general"));
   await openNavigation(page);
-  await page.getByRole("navigation", { name: "管理分区", exact: true })
+  await page.locator(".sidebar")
     .getByRole("link", { name: "签名管理", exact: true }).click();
   await expect(page).toHaveURL(tenantURL("/settings/signing"));
   await expect(page.locator('.sidebar a[href$="/settings/signing"]'))
@@ -144,7 +144,7 @@ test("project defaults save profile names and display the fixed identity preview
   );
   await page.goto(tenantURL(`/projects/${project.slug}/settings/general`));
   await openNavigation(page);
-  await page.getByRole("navigation", { name: "管理分区", exact: true })
+  await page.locator(".sidebar")
     .getByRole("link", { name: "签名默认值", exact: true }).click();
   await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}/settings/signing`));
   await expect(page.locator('.sidebar a[href$="/settings/signing"]'))
@@ -179,8 +179,8 @@ test("artifact evidence separates certificate verification and notarization", as
     }),
   );
   await page.goto(tenantURL(`/projects/${project.slug}/artifacts`));
-  await expect(page.getByRole("img", { name: "签名已验证", exact: true })).toBeVisible();
-  await expect(page.getByRole("img", { name: "未要求公证", exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "签名已验证", exact: true })).toHaveText("签名已验证");
+  await expect(page.getByRole("img", { name: "未要求公证", exact: true })).toHaveText("未要求公证");
 });
 
 test("existing defaults survive an asynchronously loaded profile list", async ({

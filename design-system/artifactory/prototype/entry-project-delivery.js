@@ -44,7 +44,7 @@ export function renderProjectBuildList(state, project) {
     return `<div class="ep-delivery-page">${listHeading(state, scoped, '构建', '只展示当前项目的构建。每次执行保留自己的版本、源码与目标。')}${toolbar(state, '搜索编号、版本、源码或状态', visible.length, status)}${U.panel(visible.length ? U.table(['构建 / 版本', '本次源码', '状态', '目标', '耗时', '开始时间', ''], visible.map(row => [
         `<strong>${routeLink(`#${row[0]}`, `build/${row[0]}`, 'strong-link')}</strong><div class="small mono">${routeLink(U.esc(row[2]), `release/${row[2]}/${scoped.id}`)}</div>`,
         `<div class="row gap small">${U.icon('branch', 13)}${U.esc(row[3])}</div><div class="mono small muted">${U.esc(row[4])}</div>`,
-        U.badge(row[5], row[6]), `<span class="mono small">${U.esc(row[7])}</span>`, `<span class="mono small">${U.esc(row[8])}</span>`, `<span class="small muted">${U.esc(row[9])}</span>`, routeLink(`查看 #${row[0]}`, `build/${row[0]}`),
+        U.badge(row[5], row[6], row[5] === '已取消' ? 'slash' : row[5] === '等待设备' ? 'clock' : undefined), `<span class="mono small">${U.esc(row[7])}</span>`, `<span class="mono small">${U.esc(row[8])}</span>`, `<span class="small muted">${U.esc(row[9])}</span>`, routeLink(`查看 #${row[0]}`, `build/${row[0]}`),
     ]), 'ep-delivery-table') : U.empty(rows.length ? '没有匹配的构建' : '还没有构建快照', rows.length ? '调整搜索或状态后继续查看。' : '从项目的版本目录创建版本，再发起第一次构建。', routeLink('查看版本', `project/${scoped.id}/releases`))) }<p class="ep-delivery-caption">${visible.length} 条本地样例，全部已显示。编号排序对应此组样例的创建顺序，不推算项目统计。</p></div>`;
 }
 function orbitalPublished(state, project) {

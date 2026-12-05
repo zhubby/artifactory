@@ -93,7 +93,11 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
             <p className="project-card-repository" title={project.repository_url}><GitBranch size={15} aria-hidden="true" /><span>{project.repository_url}</span></p>
           </div>
         </div>
-        <div className="project-card-latest"><Status value={project.last_build?.status || project.status} /><span className="truncate">{project.last_build ? `#${project.last_build.number} · ${date(project.last_build.created_at)}` : t("projects.noBuilds")}</span></div>
+        <div className="project-card-latest">
+          {project.status !== "active" ? <Status small value={project.status} />
+            : project.last_build && <Status small value={project.last_build.status} />}
+          <span className="truncate">{project.last_build ? `#${project.last_build.number} · ${date(project.last_build.created_at)}` : t("projects.noBuilds")}</span>
+        </div>
         <footer><span className="project-card-count"><span>{t("projectDirectory.buildCount")}</span><strong>{number(project.build_count)}</strong></span>
           <div>{project.effective_role === "admin" && <Link href={projectPath(project.slug) + "/settings"} className="project-settings" aria-label={t("projects.settingsNamed", { name: project.name })}><Settings2 size={18} aria-hidden="true" /></Link>}<Link href={projectPath(project.slug)} className="project-enter" aria-label={t("projectDirectory.enter", { name: project.name })}><ArrowRight size={19} aria-hidden="true" /></Link></div></footer>
       </article>)}</div>}

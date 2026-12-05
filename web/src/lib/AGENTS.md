@@ -26,7 +26,7 @@ node-operation-types.ts: 定义有限操作、白名单探测结果和清单交�
 types.ts: 定义交付与审计模型、OCI 平台、Android APK ABI、节点池和 ACP 观测、ImageBuild 和 Pod 契约。
 unsaved.tsx: 保护未保存编辑。
 utils.ts: 格式化日期、摘要和制品大小。
-workspace-navigation.ts: 定义租户与项目业务导航，按权限提供设置入口和项目资源、凭据及 ACP 分区。
+workspace-navigation.ts: 将业务与授权设置合并为分组路由目录，供侧栏、设置正文和命令面板使用。
 
 notification-types.ts: 声明账户收件箱、完整授权范围、修订、偏好与外部投递合同。
 notification-copy.ts: 共享通知中心、关注星标、Webhook 事件与投递的中英文文案。

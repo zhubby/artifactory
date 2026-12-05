@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 接收页面传入的纯文本、SVG 名称与 HTML 片段。
- * [OUTPUT]: 导出图标、表单、标准内容面板和信息层级构造函数。
+ * [OUTPUT]: 导出图标、状态标签、表单和标准内容面板。
  * [POS]: 原型无状态视图层；页面依赖此处，事件由 app.js 接收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,6 +23,8 @@ const paths = {
     shield: '<path d="m12 2 9 4v6c0 5-9 10-9 10S3 17 3 12V6l9-4Z"/><path d="m8 12 3 3 5-6"/>',
     check: '<path d="m5 12 4 4L19 6"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    loader: '<path d="M12 3a9 9 0 1 0 9 9"/>',
+    slash: '<circle cx="12" cy="12" r="9"/><path d="m9 15 6-6"/>',
     close: '<path d="m6 6 12 12M6 18 18 6"/>',
     bolt: '<path d="m13 2-9 12h7l-1 8 10-13h-7l1-7Z"/>',
     spark: '<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3ZM20 2v4m-2-2h4"/>',
@@ -68,7 +70,12 @@ const paths = {
 export const icon = (name = 'box', size = 20) => `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.box}</svg>`;
 export const btn = (label, action = '', kind = 'secondary', glyph = '', extra = '') => `<button type="button" class="btn ${kind}" ${action ? `data-action="${esc(action)}"` : ''} ${extra}>${glyph ? icon(glyph, 18) : ''}<span>${label}</span></button>`;
 export const link = (label, route, cls = 'text-link') => `<a class="${cls}" href="#${route}" data-route="${route}">${label}</a>`;
-export const badge = (text, kind = 'neutral') => `<span class="badge ${kind}"><span class="status-dot" aria-hidden="true"></span>${esc(text)}</span>`;
+const statusGlyphs = { success: 'check', running: 'loader', danger: 'close', error: 'close', warning: 'warn' };
+export const badge = (text, kind = 'neutral', glyph = statusGlyphs[kind]) => {
+    const dot = glyph === 'dot';
+    const marker = dot ? '<span class="status-dot" aria-hidden="true"></span>' : glyph ? icon(glyph, 14) : '';
+    return `<span class="badge ${kind}${dot ? ' presence' : ''}">${marker}${esc(text)}</span>`;
+};
 export const panel = (content, cls = '') => `<section class="panel content-surface ${cls}">${content}</section>`;
 export const pageHeader = (eyebrow, title, description = '', actions = '') => `<div class="page-heading"><div>${eyebrow ? '<div class="eyebrow">' + eyebrow + '</div>' : ''}<h1>${title}</h1>${description ? `<p>${description}</p>` : ''}</div>${actions ? `<div class="page-actions">${actions}</div>` : ''}</div>`;
 export const tabs = (items, active) => `<div class="tabs" role="tablist">${items.map(i => `<button type="button" role="tab" aria-selected="${i.id === active}" tabindex="${i.id === active ? '0' : '-1'}" class="tab ${i.id === active ? 'active' : ''}" ${i.route ? `data-route="${i.route}"` : `data-action="${i.action || 'tab'}" data-value="${i.id}"`}>${i.label}</button>`).join('')}</div>`;

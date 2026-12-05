@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖租户 Kubernetes ImageBuild、Pod 观测接口与状态图标。
+ * [INPUT]: 依赖租户 Kubernetes ImageBuild、Pod 观测接口与共享状态。
  * [OUTPUT]: 提供等高资源摘要行、名称搜索与只读实例详情。
  * [POS]: 镜像构建器显示当前集群资源与对应 Pod。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -107,7 +107,7 @@ function PodDetails({ pod }: { pod: ImageBuilderPod }) {
       <ul className="mt-2 divide-y divide-border">
         {pod.conditions.map(condition => <li key={condition.type} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2 font-mono text-xs leading-relaxed">
           <span className="break-all text-foreground">{condition.type}</span>
-          <Status small value={condition.status === "True" ? "ready" : condition.status === "False" ? "not_ready" : "unknown"} label={condition.status} />
+          <Status small appearance="text" value={condition.status === "True" ? "ready" : condition.status === "False" ? "not_ready" : "unknown"} label={condition.status} />
           {condition.reason && <span className="break-all text-muted-foreground">{condition.reason}</span>}
           <span className="text-muted-foreground"><Timestamp value={condition.last_transition_time} /></span>
         </li>)}

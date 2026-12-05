@@ -25,7 +25,7 @@ export function NodeCardSkeleton({ list }: { list: boolean }) {
         <SkeletonBlock className="mt-2 w-4/5" />
       </div>
     </div>
-    <div className="node-status"><SkeletonBlock className="size-4 rounded-full" /></div>
+    <div className="node-status"><SkeletonBlock className="h-3 w-11" /></div>
     <div className="node-pool"><SkeletonBlock className="w-20" /></div>
     <div className="node-capacity">
       <div className="flex justify-between gap-2">

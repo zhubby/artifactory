@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户下载 API、全局通知和带验签证据的制品类型。
- * [OUTPUT]: 提供内容标题、骨架块和状态容器、状态图标及制品验签表。
+ * [OUTPUT]: 提供内容标题、骨架、共享状态入口及制品验签表。
  * [POS]: 业务页面复用的展示与反馈边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -243,18 +243,21 @@ export function ArtifactTable({ artifacts }: { artifacts?: Artifact[] }) {
                 </td>
                 <td>
                   {artifact.signing ? (
-                    <div className="flex items-center gap-2 text-xs">
+                    <div>
+                      <div className="artifact-signature-states">
                         <Status small value="verified" label={t("signing.verified")} />
                         <Status
                           small
+                          appearance="text"
                           value={artifact.signing.notarized ? "notarized" : "not_requested"}
                           label={t(artifact.signing.notarized ? "signing.notarized" : "signing.notarizationNotRequired")}
                         />
-                      <div className="min-w-0">
-                        <p className="record-line" title={artifact.signing.profile}>{artifact.signing.profile}</p>
-                        <p className="record-line font-mono" title={artifact.signing.fingerprint_sha256}>
+                      </div>
+                      <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                        <span className="record-line" title={artifact.signing.profile}>{artifact.signing.profile}</span>
+                        <code className="flex-none font-mono" title={artifact.signing.fingerprint_sha256}>
                           {artifact.signing.fingerprint_sha256.slice(0, 16)}…
-                        </p>
+                        </code>
                       </div>
                     </div>
                   ) : (

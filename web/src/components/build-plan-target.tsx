@@ -92,7 +92,7 @@ export function BuildPlanTarget({ name, target, plan, build, plans, currentView 
       {status && <Status value={status} small />}
     </div>
     {!image && <p className="build-plan-target-meta"><TargetPlatformLabel target={target} /></p>}
-    {retained && <p className="build-plan-retained" role="status"><Status value="succeeded" small />{t("buildDetail.retainedSuccess", { revision: origin?.revision ?? retained.plan_revision_id?.slice(0, 8) ?? "—" })}</p>}
+    {retained && <p className="build-plan-retained" role="status"><span aria-hidden="true"><Status appearance="icon" value="succeeded" /></span>{t("buildDetail.retainedSuccess", { revision: origin?.revision ?? retained.plan_revision_id?.slice(0, 8) ?? "—" })}</p>}
     {image ? <ImageTarget target={target} /> : <>
       <dl className="build-plan-fields">
         {target.timeout_seconds !== undefined && <PlanField label={t("buildDetail.targetTimeout")}>{t("buildDetail.seconds", { count: target.timeout_seconds })}</PlanField>}

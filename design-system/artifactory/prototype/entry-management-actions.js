@@ -12,7 +12,6 @@ const { btn, field, input, esc, select, kv, table } = U;
 const checks = (name, values, checked = []) => `<div class="entry-grants">${values.map(value => `<label><input class="checkbox" type="checkbox" name="${name}" value="${esc(value)}" ${checked.includes(value) ? 'checked' : ''}>${esc(value)}</label>`).join('')}</div>`;
 function form(api, id, title, fields, label = '保存演示') { api.formModal(id, title, fields, label, { wide: true }); }
 export function managementAction(name, el, state, api) {
-    if (name === 'management-section') { const project = el.dataset.projectScope === 'true'; state[project ? 'projectSettingsSection' : 'managementSection'] = el.dataset.value; api.persist(); api.go(`${project ? `project-settings/${state.projectId}` : 'settings'}/${el.dataset.value}`); return true; }
     if (name === 'new-project') { form(api, 'new-project', '连接下一份源码', `<p class="notice mb">项目属于 ${esc(state.workspace)}。标识由系统生成。</p>${projectFields(state)}`, '连接项目'); return true; }
     if (name === 'manage-invitation' || name === 'invite') { form(api, 'manage-invitation', '创建工作空间邀请', field('工作空间角色', select('role', '成员', ['成员', '管理员'])) + field('有效天数', '<input class="input" name="days" type="number" min="1" max="30" value="7" required>') + '<p class="field-help">创建邀请链接，再由你分享给团队成员。此处不填写邮箱，不自动授予项目权限。</p>', '创建演示邀请链接'); return true; }
     if (name === 'manage-project-member') { form(api, 'manage-project-member', '授权项目成员', field('用户名', input('username', '', '已有工作空间成员的用户名')) + field('项目角色', select('role', '操作员', ['管理员', '操作员', '只读成员'])), '保存项目授权'); return true; }

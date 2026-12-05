@@ -39,17 +39,16 @@ export function BuildProcess({ build, activity, navigate }: {
   const outputCount = (build.artifacts?.length || 0) + (build.image_executions?.filter(image => image.operation === "build" && image.status === "succeeded" && image.root_digest).length || 0);
   return <section className="build-process" role="region" aria-label={t("process.title")}>
     <header className="build-process-summary">
-      <div className="build-process-summary-icon"><Status value={failed ? "failed" : build.status} label={t(`process.summary.${summary}`)} /></div>
+      <div className="build-process-summary-icon" aria-hidden="true"><Status appearance="icon" value={failed ? "failed" : build.status} /></div>
       <div className="build-process-summary-copy">
-        {current && <p className="build-process-eyebrow">{t("process.current")}</p>}
-        <h2>{current ? t(`process.stages.${current.key}`) : t("process.current")}</h2>
+        <h2>{t(`process.summary.${summary}`)}</h2>
         {diagnostic && <p>{t("process.failedAction")}: {t(`process.actions.source_${diagnostic.stage}`)}</p>}
         {diagnostic ? <p>{t(`process.diagnostics.${diagnostic.code}`)}</p>
           : build.status === "succeeded" ? <p>{t("process.outputCount", { count: outputCount })} {t("process.releaseHint")}</p>
           : <p>{t(`process.hints.${summary}`)}</p>}
         {sourceFailed && <div className="build-process-downstream">
-          <span><Status small value="not_started" label={t("process.aiNotStarted")} />{t("process.stages.planning")}</span>
-          <span><Status small value="not_started" label={t("process.deviceNotStarted")} />{t("nodes.device")}</span>
+          <Status appearance="text" value="not_started" label={t("process.aiNotStarted")} />
+          <Status appearance="text" value="not_started" label={t("process.deviceNotStarted")} />
         </div>}
         {build.status === "needs_input" && build.clarification && <p>{build.clarification.question}</p>}
         {!!activity?.planning.runs.length && <p className="build-process-counts">{t(run?.runtime_unavailable ? "ai.confirmedCallCount" : "ai.callCount", { count: calls })} · {t("process.planCount", { count: activity.planning.plans.length })}</p>}
@@ -59,8 +58,10 @@ export function BuildProcess({ build, activity, navigate }: {
     </header>
     <ol className="build-process-stages" aria-label={t("process.stageNavigation")} role="list">
       {stages.map(stage => <li key={stage.key} className={`build-process-stage stage-${stage.state}`}>
-        <Status small value={stage.state} label={t(`process.states.${stage.state}`)} />
-        <strong>{t(`process.stages.${stage.key}`)}</strong>
+        <div className="build-process-stage-copy">
+          <strong>{t(`process.stages.${stage.key}`)}</strong>
+          <Status small value={stage.state} label={t(`process.states.${stage.state}`)} />
+        </div>
         <ChevronRight size={14} aria-hidden="true" />
       </li>)}
     </ol>
@@ -70,8 +71,8 @@ export function BuildProcess({ build, activity, navigate }: {
       </header>
       {build.commit_sha && <p className="build-process-pinned"><span>{t("process.commit")}</span><code>{build.commit_sha}</code><small>{t("process.preparation.pinOnly")}</small></p>}
       <ol>{sourceSteps(build, activity).map(step => <li key={step.key} className={`stage-${step.state}`}>
-        <Status small value={step.state} label={t(step.state === "not_started" ? "process.preparation.noRecord" : `process.states.${step.state}`)} />
         <span>{t(`process.preparation.steps.${step.key}`)}</span>
+        <Status small appearance="text" value={step.state} label={t(step.state === "not_started" ? "process.preparation.noRecord" : `process.states.${step.state}`)} />
       </li>)}</ol>
       {preparation?.pod_name && <p>{t("process.actor")}: <code>{preparation.pod_name}</code></p>}
       {preparation?.ready_at && <p>{t("process.preparation.readyAt")}: <time dateTime={preparation.ready_at}>{date(preparation.ready_at)}</time></p>}

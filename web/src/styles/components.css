@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 tokens.css 的语义变量。
- * [OUTPUT]: 提供共享控件、实体内容、等高表格和弹窗布局。
+ * [OUTPUT]: 提供共享控件、状态标签、等高表格和弹窗布局。
  * [POS]: 业务组件共享的视觉基础。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -53,28 +53,50 @@ td a:not([data-slot="button"]):hover { text-decoration: underline; text-underlin
 .record-line { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .record-table .record-link { display: flex; align-items: center; }
 .status {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  inline-size: 30px;
-  block-size: 30px;
+  --status-accent: var(--muted-foreground);
+  --status-fill: var(--secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
   vertical-align: middle;
-  border: 1px solid transparent;
-  border-radius: 50%;
-  color: var(--muted-foreground);
-  background: var(--secondary);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.4;
 }
-.status > svg { inline-size: 17px; block-size: 17px; }
-.status-small { inline-size: 24px; block-size: 24px; }
-.status-small > svg { inline-size: 14px; block-size: 14px; }
-.status[data-tone=success] { color: var(--success); background: var(--success-bg); }
-.status[data-tone=info] { color: var(--info); background: var(--info-bg); }
-.status[data-tone=warning] { color: var(--warning); background: var(--warning-bg); }
-.status[data-tone=danger] { color: var(--destructive); background: var(--danger-bg); }
+.status-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status[data-appearance=badge] {
+  min-block-size: 26px;
+  padding-inline: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--status-fill);
+}
+.status > svg { flex: none; inline-size: 14px; block-size: 14px; color: var(--status-accent); }
+.status-small[data-appearance=badge] { min-block-size: 23px; padding-inline: 6px; }
+.status-small { font-size: 11px; }
+.status-small > svg { inline-size: 13px; block-size: 13px; }
+.status[data-appearance=icon] { flex: none; justify-content: center; inline-size: 24px; block-size: 24px; }
+.status[data-appearance=icon] > svg { inline-size: 17px; block-size: 17px; }
+.status[data-appearance=text] { color: var(--status-accent); }
+.status[data-appearance=text] .status-label { white-space: normal; overflow-wrap: anywhere; }
+.record-table .status .status-label { white-space: nowrap; }
+.status-dot { flex: none; inline-size: 7px; block-size: 7px; border: 1.5px solid var(--status-accent); border-radius: 50%; }
+.status[data-tone=success] .status-dot { background: var(--status-accent); }
+.status[data-tone=success] { --status-accent: var(--success); --status-fill: var(--success-bg); }
+.status[data-tone=info] { --status-accent: var(--info); --status-fill: var(--info-bg); }
+.status[data-tone=warning] { --status-accent: var(--warning); --status-fill: var(--warning-bg); }
+.status[data-tone=danger] { --status-accent: var(--destructive); --status-fill: var(--danger-bg); }
 @keyframes status-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: no-preference) { .status-spin { animation: status-spin 1.15s linear infinite; } }
-@media (prefers-contrast: more) { .status { border-color: currentColor; } }
-@media (forced-colors: active) { .status { border-color: CanvasText; } }
+@media (prefers-contrast: more) { .status[data-appearance=badge] { border-color: currentColor; } }
+@media (forced-colors: active) {
+  .status[data-appearance=badge] { border-color: CanvasText; }
+  .status-dot { border-color: CanvasText; }
+  .status[data-tone=success] .status-dot { forced-color-adjust: none; background: CanvasText; }
+}
 .tag { @apply inline-flex max-w-full items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs font-medium text-foreground; overflow-wrap: anywhere; }
 .notice { @apply rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground; overflow-wrap: anywhere; }
 .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 56px 24px; text-align: center; color: var(--muted-foreground); }
@@ -175,8 +197,6 @@ td a:not([data-slot="button"]):hover { text-decoration: underline; text-underlin
   .build-meta { gap: 12px; }
   .node-card { grid-template-columns: minmax(0, 1fr) auto; gap: 14px; }
   .node-capacity { grid-column: 1; }
-  .node-card > .node-status { grid-column: 2; grid-row: 1; }
-  .node-card > button { grid-column: 2; grid-row: 2; }
   .input { min-height: 44px; font-size: 16px; }
   .workspace-filter { min-height: 44px; }
   .workspace-filter input { font-size: 16px; }

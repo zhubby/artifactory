@@ -77,7 +77,7 @@ test("rejecting an unsaved navigation leaves no progress behind", async ({ page 
   await expect(page.getByRole("progressbar")).toBeHidden();
   await openNavigation(page);
   page.once("dialog", dialog => dialog.dismiss());
-  await page.getByRole("link", { name: "返回项目工作台", exact: true }).click();
+  await page.locator(".sidebar").getByRole("link", { name: "项目概览", exact: true }).click();
   await expect(page).toHaveURL(settings);
   await expect(draft).toHaveValue("Keep the current project draft");
   await page.waitForTimeout(350);

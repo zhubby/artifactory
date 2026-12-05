@@ -6,7 +6,7 @@ ai-settings.tsx: 模型目录单行显示标题、标识和 API 类型。编辑�
 auth-shell.tsx: 登录、注册和邀请共用居中表单卡片及顶栏账户插槽。
 brand-mark.tsx: 渲染 Artifactory 品牌标记。
 build-detail.tsx: 展示构建元信息与详情标签，过程与时间线共用活动请求。
-build-process.tsx: 展示当前 Pod 的源码子步骤、只读阶段和结构化源码诊断。
+build-process.tsx: 以状态标题、只读阶段标签和源码子步骤展示当前记录及诊断。
 build-timeline.tsx: 按可用宽度绘制统一时间刻度，分轨避让事件命中区，保留缩放与事件选中。
 build-log-history.tsx: 首读显示日志骨架，按 attempt 和步骤分页，追加旧日志时保留输出与阅读锚点。
 build-planning.tsx: 组合当前计划、稳定历史选择与澄清草稿，保留实时统计回退。
@@ -16,7 +16,7 @@ planning-audit-content.tsx: 安全渲染任务上下文、正文、源码和日�
 build-table.tsx: 以可键盘滚动的表格展示构建归属、源码、目标和状态。首读复用同一表头和行高。
 build-wizard.tsx: 三步选择源码与平台，确认时补充自然语言要求并创建构建。
 build-target-picker.tsx: 默认勾选可用的原生和 OCI 类型。按实际选中的平台生成目标，保留各组草稿。
-common.tsx: 提供骨架状态容器、占位块、表格占位行、标题动作和状态图标。制品表区分验签与公证。
+common.tsx: 提供骨架、标题动作和共享状态入口。制品表分开显示验签、公证及证书信息。
 command-palette.tsx: 分组搜索授权页面、项目和设置。关闭后将焦点交给版本创建弹窗。
 projects-workspace.tsx: 展示可筛选的项目双视图。首读骨架复用列表与网格的断点。
 console.tsx: 按工作空间与项目隔离状态。权限首读按当前路由呈现目录、概览、详情或设置骨架。
@@ -58,7 +58,7 @@ tenant-chooser.tsx: 确认会话后从根路径跳转到工作空间目录。目
 top-progress.tsx: 根据并发前台计数延迟显示顶部细进度条，最后请求结束后淡出。
 tenant-members.tsx: 直接呈现完整成员列表和邀请历史，在弹窗添加成员或生成邀请链接。
 workspace-management.tsx: 按权限拆分项目资源和凭据，承载全宽编辑与右下操作栏。
-workspace-navigation.tsx: 渲染作用域侧栏与面包屑，依导航项生成权限首读骨架并提供失败重试。
+workspace-navigation.tsx: 按用途排列业务与设置链接，定位当前项并提供权限首读骨架。
 workspace-skeletons.tsx: 复用标题、版本与构建详情、设备趋势的布局类，提供首读骨架。
 ui/: 提供统一基础控件。
 

@@ -94,10 +94,8 @@ test("directories keep row heights stable and truncate long titles and subtitles
   await expectEqualRowHeights(nodeGrid.getByRole("article"));
   await expectTruncated(".node-identity h2", nodeName);
   await expectTruncated(".node-identity-line", hostname);
-  await expect(online.getByRole("img", { name: "在线", exact: true }).locator(".lucide-wifi")).toBeVisible();
-  await expect(offline.getByRole("img", { name: "离线", exact: true }).locator(".lucide-wifi-off")).toBeVisible();
-  await expect(online.locator(".node-status")).toHaveText("");
-  await expect(offline.locator(".node-status")).toHaveText("");
+  await expect(online.locator(".node-status [data-appearance=dot]")).toHaveText("在线");
+  await expect(offline.locator(".node-status [data-appearance=dot]")).toHaveText("离线");
   await expect(details).toHaveText("");
   await expect(details.locator(".lucide-eye")).toBeVisible();
   expect((await online.getByRole("meter").boundingBox())?.width).toBeLessThanOrEqual(132);
@@ -127,11 +125,11 @@ async function otherTenantAPI(page: Page) {
   } }));
 }
 
-test("tenant and project business sidebars expose only their own scope", async ({ page }) => {
+test("tenant and project sidebars group business and settings links within their own scope", async ({ page }, info) => {
   const events = await fixtureAPI(page);
   const sidebar = page.locator(".sidebar");
-  const tenantLabels = ["概览", "项目", "原生节点", "节点池", "镜像构建器", "工作空间设置"];
-  const projectLabels = ["项目概览", "版本", "构建", "制品", "项目设置"];
+  const tenantLabels = ["概览", "项目", "原生节点", "节点池", "镜像构建器", "AI 规划", "Emissary", "ACP 诊断", "基本信息", "成员与邀请", "签名管理", "通知集成", "Git 凭据", "访问令牌", "审计记录", "归档与删除"];
+  const projectLabels = ["项目概览", "构建", "版本", "制品", "基本信息", "成员与邀请", "资源", "凭据", "ACP 诊断", "签名默认值", "通知集成", "归档与删除"];
   for (const [path, labels, active] of [
     ["/", tenantLabels, "概览"],
     ["/projects", tenantLabels, "项目"],
@@ -148,6 +146,16 @@ test("tenant and project business sidebars expose only their own scope", async (
     await expect(sidebar.locator(".nav-item")).toHaveText([...labels]);
     await expect(sidebar.locator('[aria-current="page"]')).toHaveText(active);
     await expect(sidebar.locator(".space-selector.project")).toHaveCount(path.startsWith("/projects/") ? 1 : 0);
+    if (path === "/") {
+      await expect(sidebar.getByRole("group", { name: "构建基础设施" }).getByRole("link"))
+        .toHaveText(["原生节点", "节点池", "镜像构建器", "AI 规划", "Emissary", "ACP 诊断"]);
+      await sidebar.screenshot({ path: info.outputPath("workspace-sidebar.png"), style: "nextjs-portal { visibility: hidden }" });
+    }
+    if (path === "/projects/desktop-client") {
+      await expect(sidebar.getByRole("group", { name: "配置与集成" }).getByRole("link"))
+        .toHaveText(["资源", "凭据", "ACP 诊断", "签名默认值", "通知集成"]);
+      await sidebar.screenshot({ path: info.outputPath("project-sidebar.png"), style: "nextjs-portal { visibility: hidden }" });
+    }
     if (path.startsWith("/projects/")) {
       await expect(sidebar.locator(".sidebar-back")).toHaveText("返回工作空间工作台");
       await expect(sidebar.locator(".sidebar-back")).toHaveAttribute("href", tenantURL("/projects"));
@@ -212,7 +220,8 @@ test("project sidebar opens scoped build history and artifacts for readers", asy
   expect(events.writes).toEqual([]);
 });
 
-test("build history distinguishes icon-only statuses by shape", async ({ page }, info) => {
+test("build history pairs readable labels with distinct status icons", async ({ page }, info) => {
+  if (info.project.name === "mobile") await page.setViewportSize({ width: 320, height: 740 });
   await fixtureAPI(page);
   const statuses = [
     ["running", "执行中"],
@@ -236,26 +245,29 @@ test("build history distinguishes icon-only statuses by shape", async ({ page },
     const indicator = table.getByRole("img", { name, exact: true });
     await expect(indicator).toBeVisible();
     await expect(indicator).toHaveAttribute("title", name);
-    await expect(indicator).toHaveText("");
+    await expect(indicator.locator(".status-label")).toHaveText(name);
+    expect(await indicator.locator(".status-label").evaluate(label => label.scrollWidth <= label.clientWidth + 1)).toBe(true);
     shapes.add(await indicator.locator("svg").innerHTML());
   }
   expect(shapes.size).toBe(statuses.length);
   const running = table.getByRole("img", { name: "执行中", exact: true }).locator("svg");
   await expect(running).toHaveCSS("animation-name", "none");
-  if (info.project.name === "desktop") await table.screenshot({ path: info.outputPath("build-status-icons.png") });
+  await running.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  await table.screenshot({ path: info.outputPath("build-status-labels.png") });
 });
 
-test("settings reuse the sidebar with canonical groups and alias selection", async ({ page }) => {
+test("settings keep the full sidebar and select the canonical link for aliases", async ({ page }) => {
   test.setTimeout(120000);
   const events = await fixtureAPI(page);
-  const tenantSections = ["general", "members", "ai", "emissary", "acp", "integrations", "signing", "tokens", "credentials", "audit", "lifecycle"];
+  const tenantSections = ["ai", "emissary", "acp", "general", "members", "signing", "integrations", "credentials", "tokens", "audit", "lifecycle"];
   const projectSections = ["general", "members", "resources", "credentials", "acp", "signing", "integrations", "lifecycle"];
   for (const [scope, sections] of [["", tenantSections], ["/projects/desktop-client", projectSections]] as const) {
     const aliases = scope ? [] : [["security", "tokens"], ["resources", "ai"]];
     for (const [section, canonical] of [["", "general"], ...sections.map(value => [value, value]), ...aliases]) {
       const path = `${scope}/settings${section ? `/${section}` : ""}`;
       await page.goto(tenantURL(path));
-      const content = page.locator(".management-content");
+      const content = page.locator(`.management-content[data-settings-section="${canonical}"]`);
       await expect(content).toBeVisible();
       const { leftGap, rightGap, overflow } = await content.evaluate(element => {
         const body = element.getBoundingClientRect();
@@ -271,13 +283,15 @@ test("settings reuse the sidebar with canonical groups and alias selection", asy
       expect(overflow, path).toBeLessThanOrEqual(1);
       await openNavigation(page);
       const sidebar = page.locator(".sidebar");
-      const navigation = sidebar.getByRole("navigation", { name: "管理分区", exact: true });
+      const navigation = sidebar.getByRole("navigation", { name: scope ? "项目" : "工作空间", exact: true });
       await expect(navigation).toBeVisible();
-      const hrefs = await navigation.getByRole("link").evaluateAll(links => links.map(link => link.getAttribute("href")));
+      const hrefs = await navigation.locator('a[href*="/settings/"]').evaluateAll(links => links.map(link => link.getAttribute("href")));
       expect(hrefs).toEqual(sections.map(value => tenantURL(`${scope}/settings/${value}`)));
       await expect(sidebar.locator('[aria-current="page"]')).toHaveCount(1);
-      await expect(navigation.locator('[aria-current="page"]')).toHaveAttribute("href", tenantURL(`${scope}/settings/${canonical}`));
-      await expect(sidebar.locator(".sidebar-back")).toHaveAttribute("href", tenantURL(scope || "/projects"));
+      const current = navigation.locator('[aria-current="page"]');
+      await expect(current).toHaveAttribute("href", tenantURL(`${scope}/settings/${canonical}`));
+      await expect(current).toBeInViewport();
+      await expect(navigation.getByRole("link", { name: scope ? "项目概览" : "概览", exact: true })).toBeVisible();
       await expect(page.locator(".management-tabs")).toHaveCount(0);
       await expect(content.locator("nav")).toHaveCount(0);
       await expect(page).toHaveURL(tenantURL(path));
@@ -289,8 +303,8 @@ test("settings reuse the sidebar with canonical groups and alias selection", asy
         await expect(navigation.getByRole("link", { name: "签名管理", exact: true })).toBeVisible();
       }
     }
-    await page.locator(".sidebar-back").click();
-    await expect(page).toHaveURL(tenantURL(scope || "/projects"));
+    await page.locator(".sidebar").getByRole("link", { name: scope ? "项目概览" : "概览", exact: true }).click();
+    await expect(page).toHaveURL(tenantURL(scope || "/"));
     await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");
   }
   expect(events.writes).toEqual([]);
@@ -376,18 +390,18 @@ test("ordinary members retain tokens while project settings require effective ad
   await openNavigation(page);
   const sidebar = page.locator(".sidebar");
   await expect(sidebar.getByRole("link", { name: "访问令牌", exact: true })).toHaveAttribute("href", tenantURL("/settings/tokens"));
-  await expect(sidebar.getByRole("link", { name: "工作空间设置", exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole("link", { name: "基本信息", exact: true })).toHaveCount(0);
   await sidebar.getByRole("link", { name: "访问令牌", exact: true }).click();
   await expect(page).toHaveURL(tenantURL("/settings/tokens"));
   await openNavigation(page);
-  const navigation = sidebar.getByRole("navigation", { name: "管理分区", exact: true });
-  await expect(navigation.getByRole("link")).toHaveText(["访问令牌"]);
+  const navigation = sidebar.getByRole("navigation", { name: "工作空间", exact: true });
+  await expect(navigation.locator('a[href*="/settings/"]')).toHaveText(["访问令牌"]);
   await page.goto(tenantURL("/settings"));
   await openNavigation(page);
   await expect(navigation.locator('[aria-current="page"]')).toHaveAttribute("href", tenantURL("/settings/tokens"));
   await page.goto(tenantURL("/projects/desktop-client"));
   await openNavigation(page);
-  await expect(sidebar.getByRole("link", { name: "项目设置", exact: true })).toHaveCount(0);
+  await expect(sidebar.locator('a[href*="/settings/"]')).toHaveCount(0);
   await expect(sidebar.getByRole("link", { name: "访问令牌", exact: true })).toHaveCount(0);
   await expect(sidebar.getByRole("link", { name: "原生节点", exact: true })).toHaveCount(0);
   await page.route("**/api/v1/tenant", route => route.fulfill({ json: {
@@ -398,8 +412,8 @@ test("ordinary members retain tokens while project settings require effective ad
   await page.route("**/api/v1/projects/by-slug/desktop-client", route => route.fulfill({ json: { ...project, effective_role: "admin" } }));
   await page.reload();
   await openNavigation(page);
-  await expect(sidebar.getByRole("link", { name: "项目设置", exact: true })).toHaveAttribute("href", tenantURL("/projects/desktop-client/settings"));
-  await expect(sidebar.getByRole("link", { name: "工作空间设置", exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole("link", { name: "基本信息", exact: true })).toHaveAttribute("href", tenantURL("/projects/desktop-client/settings/general"));
+  await expect(sidebar.getByRole("link", { name: "访问令牌", exact: true })).toHaveCount(0);
 });
 
 test("the topbar tenant selector resets every workspace scope and is keyboard accessible", async ({ page }) => {
@@ -680,7 +694,7 @@ test("navigation drawer traps focus, closes on Escape and returns focus", async 
   const first = drawer.getByRole("button", { name: "关闭导航", exact: true });
   await first.focus();
   await page.keyboard.press("Shift+Tab");
-  await expect(drawer.getByRole("link", { name: "项目设置", exact: true })).toBeFocused();
+  await expect(drawer.getByRole("link", { name: "归档与删除", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(first).toBeFocused();
   const switcher = drawer.locator(".space-selector.project summary");

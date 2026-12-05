@@ -13,7 +13,7 @@ directory-toolbar.tsx: 共用资源和交付目录的搜索筛选栏及对应骨
 input.tsx: TypeScript；提供 Input、Textarea。
 list-toolbar.tsx: 统一单行筛选和局部滚动，查询伸缩，计数独立对齐。
 select.tsx: 提供行内图标、单行选项和等宽浮层，保留表单与分层关闭。
-status.tsx: 按业务状态选择图标、语义色和动效，提供具名图像与悬停说明，覆盖 ACP 不可用和超时。
+status.tsx: 按业务状态选择语义图标与颜色。支持文字标签、圆点、就地文字和具名图标。
 tabs.tsx: 保留内容节点并统一标签键盘导航。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

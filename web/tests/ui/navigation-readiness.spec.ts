@@ -69,18 +69,18 @@ test("switching projects hides the previous administrator navigation until the n
   try {
     await page.goto(tenantURL(`/projects/${project.slug}`));
     await openNavigation(page);
-    await expect(page.locator(".sidebar").getByRole("link", { name: "项目设置", exact: true })).toBeVisible();
+    await expect(page.locator(".sidebar").getByRole("link", { name: "基本信息", exact: true })).toBeVisible();
     await page.locator(".space-selector.project summary").click();
     await page.locator(".space-selector.project").getByRole("link", { name: /^Viewer App(?:\s|$)/ }).click();
     await expect(page).toHaveURL(tenantURL(`/projects/${other.slug}`));
     await openNavigation(page);
     const sidebar = page.locator(".sidebar");
     await expect(sidebar.locator(".loading-state")).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: "项目设置", exact: true })).toHaveCount(0);
+    await expect(sidebar.locator('a[href*="/settings/"]')).toHaveCount(0);
     await expect(sidebar.locator(".space-selector.project")).toHaveCount(0);
     release();
     await expect(sidebar.getByRole("link", { name: "项目概览", exact: true })).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: "项目设置", exact: true })).toHaveCount(0);
+    await expect(sidebar.locator('a[href*="/settings/"]')).toHaveCount(0);
     await expect(sidebar.locator(".space-selector.project summary")).toContainText(other.name);
   } finally { release(); }
 });

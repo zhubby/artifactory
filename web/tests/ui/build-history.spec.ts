@@ -171,7 +171,7 @@ test("publication polls only while pending and leaves historical logs untouched"
   expect(statuses).toEqual(["pending", "succeeded"]);
   const status = page.locator(".build-detail-heading").getByRole("img", { name: "成功", exact: true });
   await expect(status).toBeVisible();
-  await expect(status).toHaveText("");
+  await expect(status).toHaveText("成功");
   await page.clock.fastForward(65000);
   expect(details).toBe(2);
   expect(logs).toBe(1);

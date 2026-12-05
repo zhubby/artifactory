@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 Emissary API、系统安装配置、设备详情、共享标签与状态图标。
+ * [INPUT]: 依赖 Emissary API、系统安装配置、设备详情及共享状态。
  * [OUTPUT]: 提供节点手动升级、真实进度和工作空间 Emissary 设置。
  * [POS]: 设置标签切换和轮询保留表单草稿。节点确认后发起升级。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -44,7 +44,7 @@ function UpdateActions({ update, version, reload, allowRetry = true }: { update:
 function ReleaseStatus({ version }: { version: EmissaryVersion }) {
   const { t } = useUI();
   return <span data-testid="emissary-release-status">
-    <Status small value={version.release_status} label={t(`ota.releaseStatus.${version.release_status}`, { version: version.product_version })} />
+    <Status appearance="text" value={version.release_status} label={t(`ota.releaseStatus.${version.release_status}`, { version: version.product_version })} />
   </span>;
 }
 

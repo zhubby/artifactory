@@ -141,7 +141,7 @@ export function renderBuildWorkspace(state, artifacts) {
     artifacts,
   };
   const content = panels[tab]?.() ?? process(state, view);
-  const status = state.buildCancelled ? U.badge('已取消') : view.scenario === 'needs_input'
+  const status = state.buildCancelled ? U.badge('已取消', 'neutral', 'slash') : view.scenario === 'needs_input'
     ? U.badge('需要澄清', 'warning') : U.badge('执行中', 'running');
   const cancel = state.buildCancelled ? '' : U.btn('取消构建', 'cancel-build', 'ghost', 'stop');
   return `<div class="df-build" data-flow-view="build" data-flow-state-key="${U.esc(view.key)}">

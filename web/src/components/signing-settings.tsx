@@ -56,10 +56,10 @@ export function SigningSummary({ bindings }: { bindings: SigningBinding[] }) {
             </p>
           </div>
           {binding.notarize && (
-            <Status value="notary_required" label={t("signing.notarizeRequired")} small />
+            <Status appearance="text" value="notary_required" label={t("signing.notarizeRequired")} small />
           )}
           {binding.available === false && (
-            <Status value="degraded" label={t("signing.unavailable")} small />
+            <Status appearance="text" value="degraded" label={t("signing.unavailable")} small />
           )}
         </li>
       ))}
@@ -413,7 +413,7 @@ export function SigningSettings({ readOnly }: { readOnly: boolean }) {
           >
             <span className="flex min-w-0 items-center gap-2">
               <span className="truncate" title={`${profile.profile} · ${profile.platform}`}>{profile.profile} · {profile.platform}</span>
-              {profile.notarize && <Status value="notary_required" label={t("signing.notarizeRequired")} small />}
+              {profile.notarize && <Status appearance="text" value="notary_required" label={t("signing.notarizeRequired")} small />}
             </span>
             <Button
               disabled={busy}

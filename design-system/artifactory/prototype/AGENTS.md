@@ -5,7 +5,7 @@ index.html: 提供应用容器、跳过导航入口和资源声明。
 build.mjs: 使用 Bun 和锁定的 Tailwind 编译离线 HTML。
 theme.css: 导入控制台语义令牌并编译原型工具类。
 tokens.css: 注册离线字体和原型尺寸，映射高对比偏好。
-styles.css: 定义贴边侧栏、顶栏、基础控件和响应式布局。
+styles.css: 定义贴边侧栏、顶栏、状态标签和响应式布局。
 flows.css: 定义阶段时间线、执行日志和发布布局。
 audit.css: 定义轮次、动作筛选和证据阅读面。
 admin.css: 呈现设备目录、侧面板、资源图表与节点池。
@@ -18,7 +18,7 @@ catalog-data.css: 呈现数据组件的布局与状态。
 catalog-feedback.js: 定义反馈、浮层、交付与组织组件标本。
 catalog-feedback.css: 呈现反馈、浮层与业务组件。
 app.js: 组合范围深链、账户设备动作、交付控制器和主题切换。
-ui.js: 提供 SVG、标准内容面板、微图与表单。
+ui.js: 提供 SVG、状态标签、标准内容面板、微图与表单。
 charts.js: 仅为组件展厅提供保形曲线、圆端比例弧与动效。
 charts.css: 仅在组件展厅定义图表色阶、圆角与辅助偏好。
 data.js: 提供明确标记的演示数据。
@@ -30,7 +30,7 @@ entry-actions.js: 分发账户和通知动作，恢复未保存任务草稿。
 entry-lifecycle.js: 演示紧凑影响列表、归档删除确认、等待取消与同一操作重试。
 entry-trust.js: 演示固定虚构材料、公开元数据、版本停用与默认方案。
 entry-webhooks.js: 演示令牌密钥一次清理、端点投递、测试与同一投递重试。
-entry-management.js: 呈现设置分区与项目池或设备模式资源表单。
+entry-management.js: 使用侧栏分区标题，分别呈现项目资源授权与凭据表单。
 entry-management-actions.js: 验证管理表单、范围隔离与本地状态写入。
 entry-management.css: 定义账户、设置、订阅、通知和生命周期影响布局。
 entry-dashboard.js: 按授权项目限定窗口样例、四结果柱和断点周转线。
@@ -47,7 +47,7 @@ flow-wizard.js: 提供源码、目标和确认三步。校验引用与自然语�
 flow-targets.js: 独立选择原生和 OCI 平台。保留各类型的平台和制品格式。
 flow-distribution.js: 演示正式镜像外仓分发，固定凭据、路径、版本与摘要重试。
 entry-data.js: 提供注册、项目源码凭据校验、范围标识与版本草稿。
-entry-shell.js: 按工作空间标识生成导航、设置深链、范围命令与面包屑。
+entry-shell.js: 合并当前范围的业务导航和设置深链。命令与面包屑共用分组定义。
 entry-header.js: 提供大厅、工作空间与账户页共用的顶栏操作。
 entry-shell.css: 定义范围返回、单层头工具、业务控件与移动层级。
 entry-auth.js: 呈现登录、注册开关、确认密码和主题控件。

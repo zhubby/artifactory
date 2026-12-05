@@ -125,7 +125,7 @@ test("short viewports keep the bottom of navigation reachable by scrolling", asy
   if (page.viewportSize()!.width < 1024)
     await page.getByRole("button", { name: "打开导航", exact: true }).click();
   const sidebar = page.locator(".sidebar");
-  const settings = sidebar.getByRole("link", { name: "项目设置", exact: true });
+  const settings = sidebar.getByRole("link", { name: "归档与删除", exact: true });
   await sidebar.getByRole("link", { name: "项目概览", exact: true }).hover();
   await page.mouse.wheel(0, 900);
   await expect(settings).toBeInViewport({ ratio: 1 });
@@ -166,7 +166,7 @@ test("short settings sidebars keep lifecycle links reachable and docs in topbar"
     await page.goto(tenantURL(`${scope}/settings/general`));
     await openNavigation(page);
     const sidebar = page.locator(".sidebar");
-    const navigation = sidebar.getByRole("navigation", { name: "管理分区", exact: true });
+    const navigation = sidebar.getByRole("navigation", { name: scope ? "项目" : "工作空间", exact: true });
     const lifecycle = navigation.getByRole("link", { name: "归档与删除", exact: true });
     await lifecycle.scrollIntoViewIfNeeded();
     await expect(lifecycle).toBeInViewport({ ratio: 1 });
@@ -348,7 +348,7 @@ test("320px settings topbars keep long scope names and navigation controls usabl
     await expect(summary).toBeFocused();
     await toggle.click();
     const drawer = page.getByRole("dialog", { name: "主导航", exact: true });
-    await expect(drawer.getByRole("navigation", { name: "管理分区", exact: true })).toBeVisible();
+    await expect(drawer.getByRole("link", { name: "基本信息", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(toggle).toBeFocused();
     await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");

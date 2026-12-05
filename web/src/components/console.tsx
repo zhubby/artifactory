@@ -468,7 +468,6 @@ function ProjectWorkspace({
                 count: project.signing_profiles.length,
               })}
             </span>
-            <Status small value={project.status} />
           </div>
           <Dashboard project={project} />
         </>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作空间标识、导航边界、项目索引与入口范围数据。
- * [OUTPUT]: 导出唯一分组设置导航、范围命令、面包屑与范围外空态。
+ * [OUTPUT]: 导出业务与设置共用的分组侧栏、范围命令和面包屑。
  * [POS]: 对齐生产工作空间和项目层级；由 app.js 组合导航外壳。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -17,43 +17,56 @@ export function projectContext(route, state) {
 }
 
 export function entryNavigation(route, state) {
-    const p = projectContext(route, state);
-    if (['settings', 'project-settings'].includes(route)) return entrySettingsGroups(state, p);
-    if (p) return [{ group: '项目', items: [
-        [`project/${p.id}`, 'grid', '项目概览'],
-        [`project/${p.id}/releases`, 'layers', '版本'],
-        [`project/${p.id}/builds`, 'play', '构建'],
-        [`project/${p.id}/artifacts`, 'box', '制品'],
-        [`project-settings/${p.id}`, 'settings', '管理项目'],
-    ] }];
-    return [
-        { group: '工作空间', items: [['overview', 'grid', '概览'], ['projects', 'folder', '项目'], ['nodes', 'monitor', '共享设备'], ['pools', 'server', '节点池']] },
-        { group: '设置', items: [[workspaceAdmin(state) ? 'settings/general' : 'settings/tokens', 'settings', workspaceAdmin(state) ? '管理工作空间' : '访问令牌']] },
-    ];
+    return navigationGroups(state, projectContext(route, state));
 }
 
 const workspaceAdmin = state => ['所有者', '管理员'].includes(getWorkspaces(state).find(item => item.id === state.workspaceId)?.role || '所有者');
-export function entrySettingsGroups(state, project = null) {
+function navigationGroups(state, project) {
     const base = project ? `project-settings/${project.id}` : 'settings';
     const rows = values => values.map(([id, glyph, label]) => [`${base}/${id}`, glyph, label]);
-    const basics = { group: '基础设置', items: rows([['general','settings','基本信息'],['members','users','成员与邀请']]) };
-    const danger = { group: '危险操作', items: rows([['lifecycle','folder','生命周期']]) };
-    if (project) return [basics, { group: '构建与交付', items: rows([['resources','monitor','资源与凭据'],['signing','shield','默认签名'],['integrations','external','Webhook']]) }, danger];
+    const basics = rows([['general','settings','基本信息'],['members','users','成员与邀请']]);
+    const danger = { group: '危险操作', items: rows([['lifecycle','folder','归档与删除']]) };
+    if (project) {
+        const path = `project/${project.id}`;
+        return [
+            { group: '项目', items: [[path, 'grid', '项目概览']] },
+            { group: '构建与交付', items: [[`${path}/builds`, 'play', '构建'], [`${path}/releases`, 'layers', '版本'], [`${path}/artifacts`, 'box', '制品']] },
+            { group: '项目管理', items: basics },
+            { group: '配置与集成', items: rows([['resources','monitor','资源'],['credentials','key','凭据'],['signing','shield','签名默认值'],['integrations','external','通知集成']]) },
+            danger,
+        ];
+    }
+    const admin = workspaceAdmin(state);
+    const groups = [
+        { group: '工作空间', items: [['overview', 'grid', '概览'], ['projects', 'folder', '项目']] },
+        { group: '构建基础设施', items: [['nodes', 'monitor', '原生节点'], ['pools', 'server', '节点池']] },
+    ];
+    if (admin) {
+        groups[1].items.push(...rows([['ai','spark','AI 规划'],['emissary','refresh','Emissary']]));
+        groups.push(
+            { group: '工作空间管理', items: basics },
+            { group: '交付与集成', items: rows([['signing','shield','签名管理'],['integrations','external','通知集成']]) },
+        );
+    }
     const tokens = ['tokens','key','访问令牌'];
-    if (!workspaceAdmin(state)) return [{ group: '访问', items: rows([tokens]) }];
-    return [basics, { group: '构建与交付', items: rows([['ai','spark','AI 规划'],['emissary','refresh','Emissary 升级'],['integrations','external','Webhook'],['signing','shield','签名']]) }, { group: '访问', items: rows([tokens,['credentials','book','Git 凭据'],['audit','shield','审计']]) }, danger];
+    groups.push({ group: '访问与安全', items: rows(admin ? [['credentials','book','Git 凭据'], tokens, ['audit','shield','审计记录']] : [tokens]) });
+    if (admin) groups.push(danger);
+    return groups;
+}
+
+export function settingLabel(state, project, section) {
+    const base = project ? `project-settings/${project.id}` : 'settings';
+    return navigationGroups(state, project).flatMap(group => group.items).find(([id]) => id === `${base}/${section}`)?.[2];
 }
 
 export function settingsSection(state, project = null, requested) {
-    const groups = entrySettingsGroups(state, project), fallback = project || workspaceAdmin(state) ? 'general' : 'tokens';
-    return groups.flatMap(group => group.items).some(([id]) => id.split('/').at(-1) === requested) ? requested : fallback;
+    return settingLabel(state, project, requested) ? requested : project || workspaceAdmin(state) ? 'general' : 'tokens';
 }
 
 export function entryCommands(route, state) {
     if (['tenants','notifications','verify','email-verify','unsubscribe'].includes(route)) return [{id:'tenants',glyph:'grid',label:'所有工作空间',group:'账户'}, {id:'notifications',glyph:'bell',label:'通知中心',group:'账户'}];
     const project = projectContext(route, state), scope = project ? state.projectSettings?.[project.id]?.name || project.name : state.workspace;
-    const navigation = entryNavigation(project ? 'project' : 'projects', state), settings = entrySettingsGroups(state, project);
-    const items = [...navigation.flatMap(group => group.items), ...settings.flatMap(group => group.items)].map(([id, glyph, label]) => ({ id, glyph, label, group: scope }));
+    const items = navigationGroups(state, project).flatMap(group => group.items).map(([id, glyph, label]) => ({ id, glyph, label, group: scope }));
     items.push(...getWorkspaceProjects(state).map(item => ({ id: `project/${item.id}`, glyph: 'folder', label: state.projectSettings?.[item.id]?.name || item.name, group: '当前工作空间的项目' })));
     if (project && !['archived','draining','deleting'].includes(state.demoLifecycle?.[`project:${project.id}`])) items.push({ id: `project/${project.id}/releases/new`, glyph: 'plus', label: '新建版本', group: scope });
     items.push({ id: 'projects', glyph: 'arrowLeft', label: '返回项目目录', group: state.workspace }, { id: 'tenants', glyph: 'grid', label: '所有工作空间', group: '账户' }, { id: 'notifications', glyph: 'bell', label: '通知中心', group: '账户' }, { id: 'design', glyph: 'book', label: '设计规范', group: 'Artifactory' });
@@ -64,7 +77,6 @@ export function entryNavActive(id, value, route, state) {
     const p = projectContext(route, state);
     if (['settings', 'project-settings'].includes(route)) return id === `${route}${p ? `/${p.id}` : ''}/${p ? state.projectSettingsSection : state.managementSection}`;
     if (!p) return route === id || (['node', 'terminal'].includes(route) && id === 'nodes');
-    if (id.startsWith('project-settings/')) return route === 'project-settings';
     const section = route === 'build' ? 'builds' : route === 'release' ? 'releases' : state.projectTab;
     const active = ['builds', 'releases', 'artifacts'].includes(section) ? `project/${p.id}/${section}` : `project/${p.id}`;
     return id === active;
@@ -74,7 +86,7 @@ export function entryScope(route, state) {
     const project = projectContext(route, state), workspace = getWorkspaces(state).find(w => state.workspaceId ? w.id === state.workspaceId : w.name === state.workspace);
     const name = (project && state.projectSettings?.[project.id]?.name) || project?.name || state.workspace || 'Orbital';
     const label = project ? '项目' : '工作空间';
-    const settings = ['settings','project-settings'].includes(route), back = settings ? project ? `project/${project.id}` : 'projects' : project ? 'projects' : 'tenants', backLabel = settings ? project ? '返回项目' : '返回项目目录' : project ? '返回工作空间' : '所有工作空间';
+    const back = project ? 'projects' : 'tenants', backLabel = project ? '返回工作空间' : '所有工作空间';
     return `<a class="entry-scope-back text-link" href="#${back}" data-route="${back}">${icon('arrowLeft', 14)}${backLabel}</a><button type="button" class="workspace-switch" data-action="${project ? 'entry-switch-project' : 'workspace'}" title="${esc(name)} · 切换${label}"><span class="avatar ${project?.color || workspace?.color || 'blue'}">${esc(project?.initial || workspace?.initial || name[0])}</span><span><strong>${esc(name)}</strong><small>${label}${project ? ` · ${esc(state.workspace)}` : ` · ${esc(workspace?.role || '所有者')}`}</small></span>${icon('down', 15)}</button>`;
 }
 
@@ -86,7 +98,7 @@ export function entryBreadcrumb(route, state, title) {
         if (version && p) parts.push(`<a href="#release/${esc(version)}/${esc(p.id)}" data-route="release/${esc(version)}/${esc(p.id)}" data-project="${esc(p.id)}" data-release="${esc(version)}">${esc(version)}</a>`);
         parts.push(`<strong>#${esc(state.selectedBuild || '1048')}</strong>`);
     } else if (route === 'release') parts.push(`<strong>${esc(state.selectedRelease || '2.4.0')}</strong>`);
-    else if (['settings','project-settings'].includes(route)) { const base = p ? `project-settings/${p.id}` : 'settings', section = p ? state.projectSettingsSection : state.managementSection; parts.push(`<a href="#${base}" data-route="${base}">${p ? '管理项目' : '管理工作空间'}</a>`); parts.push(`<strong>${esc(entrySettingsGroups(state,p).flatMap(group=>group.items).find(([id])=>id===`${base}/${section}`)?.[2] || '设置')}</strong>`); }
+    else if (['settings','project-settings'].includes(route)) { const section = p ? state.projectSettingsSection : state.managementSection; parts.push(`<strong>${esc(settingLabel(state, p, section) || '设置')}</strong>`); }
     else parts.push(`<strong>${esc(route === 'project' ? ({ releases: '版本', builds: '构建记录', artifacts: '制品' }[state.projectTab] || title || '工作台') : title || '工作台')}</strong>`);
     return parts.join(`<span aria-hidden="true">${icon('chevron', 12)}</span>`);
 }
