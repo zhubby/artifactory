@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖账户 API、顶栏与侧栏插槽、Radix 弹窗和未保存保护。
- * [OUTPUT]: 提供账户上下文、菜单和退出后的会话清理信号。
+ * [OUTPUT]: 检查根路径及账户页面的会话，提供上下文、菜单和退出信号。
  * [POS]: 单实例菜单在插槽间移动；记录宿主焦点以恢复断点隐藏造成的失焦。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -67,7 +67,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     setSlots((current) => current[placement] === element ? current : { ...current, [placement]: element });
   }, []);
   const account = useRemote<Account>(
-    /^\/(tenants|join|notifications)(\/|$)/.test(pathname) &&
+    (pathname === "/" || /^\/(tenants|join|notifications)(\/|$)/.test(pathname)) &&
     !/^\/notifications\/(verify|unsubscribe|email)(\/|$)/.test(pathname)
       ? "/auth/me"
       : null,

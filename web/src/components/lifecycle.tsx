@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/dialog";
 import { SubmitForm } from "@/components/forms";
-import { ErrorBox, Field, Loading, Status } from "@/components/common";
+import { ErrorBox, Field, Loading, SkeletonBlock, Status } from "@/components/common";
 import { asError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
 import { createIdempotencyKey } from "@/lib/idempotency";
@@ -90,8 +90,13 @@ export function LifecycleSettings({
         <Status value={status} />
         <ErrorBox message={impact.error || operations.error || recoveryError} />
         <ErrorBox message={current?.state === "failed" ? current.error || t("common.operationFailed") : undefined} />
-        {allowed && !impact.data && !impact.error && <Loading variant="form" />}
-        {allowed && !operations.data && !operations.error && <Loading variant="detail" />}
+        {allowed && !impact.data && !impact.error && <Loading>
+          <div className="lifecycle-counts">
+            {[0, 1, 2, 3].map(count => <div key={count}>
+              <SkeletonBlock className="mb-2 h-4 w-10" /><SkeletonBlock className="w-16" />
+            </div>)}
+          </div>
+        </Loading>}
         {impact.data && <div className="lifecycle-counts">
           {Object.entries(impact.data).map(([key, value]) => (
             <div key={key}>
@@ -104,6 +109,9 @@ export function LifecycleSettings({
           void impact.reload();
           void operations.reload();
         }}>{t("common.retry")}</Button>}
+        {allowed && !operations.data && !operations.error && <Loading>
+          <div className="lifecycle-actions"><SkeletonBlock className="h-9 w-24" /><SkeletonBlock className="h-9 w-24" /></div>
+        </Loading>}
         {allowed ? actionsReady && (
           <div className="lifecycle-actions">
             {status === "active" && (

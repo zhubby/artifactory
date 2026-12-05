@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖节点快照、身份摘要、状态组件及 UI 词条。
- * [OUTPUT]: 提供单行节点名称和身份摘要、容量、状态与详情入口。
+ * [OUTPUT]: 提供节点身份、容量、状态与详情入口，首读骨架复用节点行布局。
  * [POS]: Standard 设备卡；身份、硬件与容量只消费列表快照。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { Apple, ArrowUpRight, Eye, Layers3, Monitor, Terminal } from "lucide-react";
-import { Status } from "@/components/common";
+import { SkeletonBlock, Status } from "@/components/common";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import type { Node } from "@/lib/types";
@@ -15,6 +15,29 @@ import { nodeHardware, nodeHostname } from "@/lib/node-identity";
 
 export const nodePlatform = (os: string) => ({ darwin: "macOS", linux: "Linux", windows: "Windows" })[os] || os;
 export const nodeStatus = (node: Node) => node.revoked ? "revoked" : node.draining || node.ota_draining ? "draining" : node.online ? "online" : "offline";
+
+export function NodeCardSkeleton({ list }: { list: boolean }) {
+  return <article className="node-card">
+    <div className="node-identity">
+      <SkeletonBlock className="node-icon" />
+      <div className="min-w-0 flex-1">
+        <SkeletonBlock className="h-3.5 w-3/5" />
+        <SkeletonBlock className="mt-2 w-4/5" />
+      </div>
+    </div>
+    <div className="node-status"><SkeletonBlock className="size-4 rounded-full" /></div>
+    <div className="node-pool"><SkeletonBlock className="w-20" /></div>
+    <div className="node-capacity">
+      <div className="flex justify-between gap-2">
+        <SkeletonBlock className="w-16" /><SkeletonBlock className="w-7" />
+      </div>
+      <SkeletonBlock className="node-capacity-track w-full" />
+    </div>
+    <div className="node-detail-placeholder flex h-10 items-center">
+      <SkeletonBlock className={list ? "mx-auto size-4" : "w-20"} />
+    </div>
+  </article>;
+}
 
 export function NodeCard({ node, onDetails, iconOnlyDetails }: {
   node: Node;

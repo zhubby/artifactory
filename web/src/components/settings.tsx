@@ -14,7 +14,7 @@ import {
   Empty,
   ErrorBox,
   Field,
-  Loading,
+  TableSkeleton,
   SectionTitle,
   Status,
 } from "@/components/common";
@@ -134,9 +134,7 @@ export function Settings({
                   : undefined
               }
             />
-            {!entries ? (
-              !remote.error && <Loading variant="table" />
-            ) : entries.length === 0 ? (
+            {!entries && remote.error ? null : entries?.length === 0 ? (
               <Empty
                 title={t("security.empty")}
                 detail={
@@ -178,7 +176,7 @@ export function Settings({
                       {tab === "credentials" && <th className="w-[72px]">{t("common.action")}</th>}
                     </tr>
                   </thead>
-                  <tbody>
+                  {entries ? <tbody>
                     {tab === "tokens"
                       ? (entries as Token[]).map((token) => (
                           <tr key={token.id}>
@@ -273,7 +271,11 @@ export function Settings({
                               </td>
                             </tr>
                           ))}
-                  </tbody>
+                  </tbody> : <TableSkeleton columns={tab === "tokens"
+                    ? ["stacked", "text", "text", "icon", "icon"]
+                    : tab === "credentials"
+                      ? ["text", "text", "text", "text", "icon"]
+                      : ["text", "text", "text", "text"]} />}
                 </table>
               </div>
             )}

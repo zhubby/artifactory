@@ -53,15 +53,15 @@ preferences.spec.ts: 验证语言与主题持久化、登录草稿、笔记本�
 readable-routes.spec.ts: 验证项目目录、概览构建深链接、slug 导航和作用域切换。
 registration.spec.ts: 验证注册交互。
 signing.spec.ts: 验证新增签名弹窗导入与清空秘密、异步默认选择、不可用方案和验签状态。
-skeleton-loading.spec.ts: 验证节点首次读取骨架、失败退出加载和历史日志分页保留输出。
-tenant-chooser.spec.ts: 验证会话、紧凑卡片与右上角入口、创建幂等、搜索和读取重试。
+skeleton-loading.spec.ts: 比对目录骨架与真实行高、交付表格列和概览布局。验证失败退出与日志分页保留。
+tenant-chooser.spec.ts: 验证匿名和失效会话登录跳转、紧凑卡片、创建幂等、搜索和读取重试。
 tenancy.spec.ts: 验证租户隔离、项目权限、接入向导的默认节点池及成员和邀请弹窗。
-workspace-hierarchy.spec.ts: 验证项目导航、目录行高、构建状态图标、设置分区、底部操作栏与草稿恢复。
+workspace-hierarchy.spec.ts: 验证项目导航、目录、设置底栏与长凭据列表的键盘可达性。
 
 navigation-actions.spec.ts: 验证正文动作、账户就绪后的全局工具顺序、320px边界和星标失败恢复。
 navigation-followup.spec.ts: 验证大厅账户菜单层级、跨断点焦点与草稿、星标重试及骨架截图。
 navigation-readiness.spec.ts: 验证权限首读骨架、范围隔离、失败重试与已就绪导航保留。
-settings-first-read.spec.ts: 验证设置首读、分区隔离、Git 凭据弹窗与 Emissary 轮询草稿。
+settings-first-read.spec.ts: 验证设置首读、凭据下拉选项、新增与补登记及 Emissary 轮询草稿。
 
 notification-center.spec.ts: 验证通知抽屉、账户请求、已读、邮箱确认及 Webhook 事件多选。
 

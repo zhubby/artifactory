@@ -6,7 +6,7 @@
  */
 "use client";
 import { useUI } from "@/components/providers";
-import { CopyButton, Empty, ErrorBox, Loading, SectionTitle } from "@/components/common";
+import { CopyButton, Empty, ErrorBox, SectionTitle, TableSkeleton } from "@/components/common";
 import { useRemote } from "@/lib/api";
 import { Link } from "@/lib/tenant";
 import { buildPath, releasePath } from "@/lib/routes";
@@ -20,9 +20,9 @@ export function ImageCatalog({ projectId, query, order }: { projectId: string; q
   return <section className="panel mt-5">
     <SectionTitle title={t("images.results")} />
     <ErrorBox message={remote.error} />
-    {!images ? !remote.error && <Loading variant="table" /> : !images.length ? <Empty title={t("images.empty")} detail={t("images.emptyDetail")} /> : <div className="table-scroll record-table delivery-image-table" tabIndex={0} role="region" aria-label={t("images.results")}><table>
+    {remote.error && !images ? null : images?.length === 0 ? <Empty title={t("images.empty")} detail={t("images.emptyDetail")} /> : <div className="table-scroll record-table delivery-image-table" tabIndex={0} role="region" aria-label={t("images.results")}><table>
       <thead><tr><th>{t("images.name")}</th><th>{t("images.repository")}</th><th>{t("images.platforms")}</th><th>{t("images.sourceBuild")}</th><th>{t("images.createdAt")}</th></tr></thead>
-      <tbody>{images.map(image => {
+      {images ? <tbody>{images.map(image => {
         const ref = `${image.registry ? image.registry.replace(/^https?:\/\//, "").replace(/\/$/, "") + "/" : ""}${image.repository}@${image.digest}`;
         return <tr key={image.id}>
           <td><span className="record-line" title={image.name}>{image.name}</span><Link className="record-link mt-1 text-xs" title={image.release_version} href={releasePath(image.project_slug,image.release_id)}><span className="record-line">{image.release_version}</span></Link></td>
@@ -35,7 +35,7 @@ export function ImageCatalog({ projectId, query, order }: { projectId: string; q
           <td title={image.platforms.map(item => item.platform).join(" · ")}>{image.platforms.map(item => item.platform).join(" · ")}</td>
           <td><Link href={buildPath(image.project_slug, image.build_number,image.release_id)}>#{image.build_number}</Link></td><td>{date(image.created_at)}</td>
         </tr>;
-      })}</tbody>
+      })}</tbody> : <TableSkeleton columns={["stacked", "text", "text", "text", "text"]} />}
     </table></div>}
   </section>;
 }

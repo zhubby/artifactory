@@ -23,20 +23,21 @@ import { useUI } from "@/components/providers";
 import { useAccount } from "@/components/account";
 import { WorkspaceSidebar, WorkspaceBreadcrumb } from "@/components/workspace-navigation";
 import { CommandPalette } from "@/components/command-palette";
-import { DirectoryToolbar } from "@/components/ui/directory-toolbar";
+import { DirectoryToolbar, DirectoryToolbarSkeleton } from "@/components/ui/directory-toolbar";
 import { WorkspaceManagement } from "@/components/workspace-management";
-import { NodesWorkspace } from "@/components/nodes-workspace";
-import { NodePoolsWorkspace } from "@/components/node-pools-workspace";
-import { ImageBuildersWorkspace } from "@/components/image-builders-workspace";
-import { TerminalWorkspace } from "@/components/terminal-workspace";
+import { NodesSkeleton, NodesWorkspace } from "@/components/nodes-workspace";
+import { NodePoolsSkeleton, NodePoolsWorkspace } from "@/components/node-pools-workspace";
+import { ImageBuildersSkeleton, ImageBuildersWorkspace } from "@/components/image-builders-workspace";
+import { TerminalSkeleton, TerminalWorkspace } from "@/components/terminal-workspace";
 import { BuildTable } from "@/components/build-table";
 import { BuildDetail } from "@/components/build-detail";
 import { ReleaseCreateDialog } from "@/components/release-form";
 import { ReleaseTable } from "@/components/release-table";
 import { ReleaseDetail } from "@/components/release-detail";
 import { ImageCatalog } from "@/components/image-catalog";
-import { Dashboard } from "@/components/dashboard";
-import { ProjectsWorkspace } from "@/components/projects-workspace";
+import { Dashboard, DashboardSkeleton } from "@/components/dashboard";
+import { ProjectsSkeleton, ProjectsWorkspace } from "@/components/projects-workspace";
+import { BuildDetailSkeleton, PageTitleSkeleton, ReleaseDetailSkeleton } from "@/components/workspace-skeletons";
 import { Button } from "@/components/ui/button";
 import {
   ArtifactTable,
@@ -44,6 +45,7 @@ import {
   ErrorBox,
   Loading,
   PageTitle,
+  SkeletonBlock,
   Status,
 } from "@/components/common";
 import { useRemote, cancelBusinessRequests } from "@/lib/api";
@@ -240,7 +242,7 @@ function Workspace({
             <Button variant="secondary" onClick={retryWorkspace}>{t("common.retry")}</Button>
           </div>}
           {!user || !context.data || !projects.data || (projectSlug && !project) ? (
-            workspaceError ? null : <Loading variant="detail" />
+            workspaceError ? null : <WorkspaceContentSkeleton path={projectSlug ? pieces.slice(2) : pieces} project={!!projectSlug} />
           ) : (
             <>
               {(readOnly || (project && project.status !== "active")) && (
@@ -320,6 +322,54 @@ function Workspace({
       )}
     </div>
   );
+}
+
+function WorkspaceContentSkeleton({ path, project }: { path: string[]; project: boolean }) {
+  const [section, item, resource] = path;
+  if (project && ((section === "builds" && item) || (section === "releases" && resource === "builds"))) {
+    return <BuildDetailSkeleton />;
+  }
+  if (project && section === "releases" && item) return <ReleaseDetailSkeleton />;
+
+  let body;
+  switch (section) {
+    case "projects": body = <ProjectsSkeleton />; break;
+    case "nodes": body = resource === "terminal" ? <TerminalSkeleton /> : <div className="devices-directory"><NodesSkeleton /></div>; break;
+    case "pools": body = <div className="node-pools-directory"><NodePoolsSkeleton /></div>; break;
+    case "image-builders": body = <ImageBuildersSkeleton />; break;
+    case "releases": body = <section className="panel"><ReleaseTable /></section>; break;
+    case "builds": body = <section className="panel"><BuildTable /></section>; break;
+    case "artifacts": body = <section className="panel"><ArtifactTable /></section>; break;
+    case "settings":
+      body = <div className="management-content settings-workspace">
+        <section className="panel management-section settings-editor">
+          <div className="settings-editor-heading"><SkeletonBlock className="h-4 w-32" /></div>
+          <Loading variant={["general", "resources", "lifecycle"].includes(item || "general") ? "form" : "list"} />
+        </section>
+      </div>;
+      break;
+    default: body = <div className="dashboard"><DashboardSkeleton /></div>;
+  }
+  const directory = ["projects", "nodes", "pools", "image-builders", "releases", "builds", "artifacts"].includes(section) && resource !== "terminal";
+  const views = ["projects", "nodes", "pools"].includes(section);
+  const filterCounts: Record<string, number> = { projects: 2, nodes: 3, builds: 2, releases: 2, artifacts: 1 };
+  return <>
+    <PageTitleSkeleton action={directory} />
+    {section === "projects" && <div aria-hidden="true">
+      <div className="project-summary"><SkeletonBlock className="h-7 w-24" /><SkeletonBlock className="h-7 w-28" /></div>
+      <section className="project-feature panel">
+        <SkeletonBlock className="h-3 w-20" /><SkeletonBlock className="my-2 h-6 w-40" />
+        <SkeletonBlock className="w-4/5" /><SkeletonBlock className="mt-3 h-6 w-24" />
+        <div className="project-continue"><SkeletonBlock className="w-28" /></div>
+      </section>
+      <div className="workspace-section-heading project-heading"><SkeletonBlock className="h-4 w-20" /></div>
+    </div>}
+    {directory && <>
+      <DirectoryToolbarSkeleton filters={filterCounts[section] ?? 0} views={views} />
+      <p className="directory-count" aria-hidden="true" />
+    </>}
+    {body}
+  </>;
 }
 
 
@@ -441,23 +491,10 @@ function ProjectWorkspace({
             message={builds.error || artifacts.error || releases.error}
           />
           <section className="panel">
-            {listRequest.error && !listRequest.data ? <Button variant="secondary" className="m-4" onClick={() => void listRequest.reload()}>{t("common.retry")}</Button> : column === "builds" ? (
-              builds.data ? (
-                <BuildTable
-                  builds={visibleBuilds || []}
-                />
-              ) : (
-                <Loading variant="table" />
-              )
-            ) : column === "artifacts" ? (
-              artifacts.data ? (
-                <ArtifactTable
-                  artifacts={visibleArtifacts || []}
-                />
-              ) : (
-                <Loading variant="table" />
-              )
-            ) : releases.data ? <ReleaseTable releases={visibleReleases || []} /> : <Loading variant="table" />}
+            {listRequest.error && !listRequest.data ? <Button variant="secondary" className="m-4" onClick={() => void listRequest.reload()}>{t("common.retry")}</Button> :
+              column === "builds" ? <BuildTable builds={visibleBuilds} /> :
+              column === "artifacts" ? <ArtifactTable artifacts={visibleArtifacts} /> :
+              <ReleaseTable releases={visibleReleases} />}
           </section>
           {column === "artifacts" && <ImageCatalog projectId={project.id} query={query} order={order} />}
         </>

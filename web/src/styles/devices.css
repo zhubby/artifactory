@@ -116,6 +116,8 @@
 .node-pool { grid-area: pool; }
 .node-pool > svg { color: var(--muted-foreground); }
 .node-capacity { grid-area: capacity; min-width: 0; }
+.node-detail-placeholder { grid-area: detail; }
+.node-card .skeleton-block { background: var(--muted); }
 .node-capacity > div:first-child { margin-bottom: 6px; }
 
 .node-capacity-track {

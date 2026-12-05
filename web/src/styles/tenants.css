@@ -20,7 +20,6 @@
 .hall-empty { @apply grid justify-items-center gap-3 rounded-xl border border-dashed px-4 py-10 text-center; }
 .hall-empty h3 { @apply text-sm font-semibold; }
 .hall-empty p { @apply max-w-sm text-sm text-muted-foreground; }
-.hall-main .skeleton-cards .skeleton-row { @apply min-h-28 rounded-xl px-4 py-3; }
 
 @media (max-width: 767px) {
   .tenant-hall .hall-search { max-width: none; }

@@ -24,7 +24,6 @@
 
 /* --- 等宽图表共享绘图区与说明位置 --- */
 .dashboard-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; min-width: 0; }
-.dashboard-chart-loading { display: block; min-height: 390px; }
 .dashboard-chart-panel {
   display: grid;
   grid-row: span 3;

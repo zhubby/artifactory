@@ -21,7 +21,7 @@ import { useAccount } from "@/components/account";
 import { HeaderTools } from "@/components/header-tools";
 import { useNotificationCenter } from "@/components/notification-provider";
 import { NotificationSettings } from "@/components/notification-settings";
-import { ErrorBox, Loading, Status } from "@/components/common";
+import { ErrorBox, Loading, SkeletonBlock, Status } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { api, mutation, useRemote } from "@/lib/api";
@@ -323,7 +323,20 @@ export function NotificationInbox({ full = false }: { full?: boolean }) {
         </Button>
       )}
       {!result && !error ? (
-        <Loading variant="list" />
+        <Loading>
+          <ul className="inbox-list">
+            {[0, 1, 2].map(row => <li key={row}>
+              <div className="inbox-item">
+                <span className="inbox-dot" />
+                <div className="inbox-item-copy">
+                  <SkeletonBlock className="h-4 w-3/5" />
+                  <SkeletonBlock className="w-4/5" />
+                  <SkeletonBlock className="w-2/5" />
+                </div>
+              </div>
+            </li>)}
+          </ul>
+        </Loading>
       ) : result?.items.length === 0 ? (
         <div className="inbox-empty">
           <Inbox size={28} />
@@ -473,7 +486,12 @@ function NotificationTimeline({ id, back }: { id: string; back: () => void }) {
       </Button>
       <ErrorBox message={detail.error || error} />
       {!item && !detail.error ? (
-        <Loading variant="list" />
+        <Loading>
+          <SkeletonBlock className="my-3 h-6 w-3/5" />
+          <SkeletonBlock className="mb-2 w-4/5" />
+          <SkeletonBlock className="mb-4 w-2/3" />
+          <div className="inbox-timeline-actions"><SkeletonBlock className="h-9 w-24" /></div>
+        </Loading>
       ) : (
         item && (
           <>

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖账户、租户 API、共享幂等键、表单、通知与 Neutral 主题。
  * [OUTPUT]: 提供紧凑的工作空间卡片、项目入口、创建与邀请入口。
- * [POS]: 账户入口展示真实工作空间；进入空间后直接显示项目。
+ * [POS]: 根路径复用会话检查，确认后跳转到工作空间目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -13,6 +13,7 @@ import { useAccount } from "@/components/account";
 import { BrandMark } from "@/components/brand-mark";
 import { Modal } from "@/components/ui/dialog";
 import { useRef, useState } from "react";
+import { redirect } from "next/navigation";
 import {
   ArrowRight,
   Building2,
@@ -22,7 +23,7 @@ import {
 } from "lucide-react";
 import { AuthShell } from "@/components/auth-shell";
 import { useUI } from "@/components/providers";
-import { ErrorBox, Field, Loading } from "@/components/common";
+import { ErrorBox, Field, Loading, SkeletonBlock } from "@/components/common";
 import { SubmitForm } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,10 +33,10 @@ import { notify } from "@/lib/notify";
 import { createIdempotencyKey } from "@/lib/idempotency";
 import type { Account, Tenant } from "@/lib/types";
 
-export function TenantChooser() {
+export function TenantChooser({ homeEntry = false }: { homeEntry?: boolean }) {
   const { t } = useUI();
   const account = useAccount();
-  const tenants = useRemote<Tenant[]>(account.data ? "/tenants" : null, 5000);
+  const tenants = useRemote<Tenant[]>(!homeEntry && account.data ? "/tenants" : null, 5000);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const [key, setKey] = useState("");
@@ -43,6 +44,7 @@ export function TenantChooser() {
   const filtered = tenants.data?.filter((tenant) =>
     `${tenant.name} ${tenant.slug}`.toLowerCase().includes(query.trim().toLowerCase()),
   );
+  if (homeEntry && account.data) redirect("/tenants");
   if (!account.data) {
     return (
       <div className="authenticated-spaces">
@@ -140,7 +142,17 @@ export function TenantChooser() {
                   {t("common.retry")}
                 </Button>
               </div>
-            ) : <Loading variant="cards" />
+            ) : <Loading>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {[0, 1].map(card => <article className="hall-workspace-card" key={card}>
+                  <div className="flex items-center justify-between gap-3">
+                    <SkeletonBlock className="size-9" /><SkeletonBlock className="h-8 w-20" />
+                  </div>
+                  <SkeletonBlock className="mt-2 h-5 w-3/5" />
+                  <SkeletonBlock className="mt-1 h-4 w-2/5" />
+                </article>)}
+              </div>
+            </Loading>
           ) : !filtered.length ? (
             <div className="hall-empty">
               <span className="grid size-10 place-items-center rounded-lg bg-muted" aria-hidden="true">
@@ -258,7 +270,14 @@ export function InvitationJoin({ token }: { token: string }) {
           <Button variant="secondary" onClick={() => void invitation.reload()}>
             {t("common.retry")}
           </Button>
-        ) : <Loading variant="detail" />
+        ) : <Loading>
+          <div className="mb-6 rounded-xl border border-border p-5">
+            <SkeletonBlock className="mb-3 size-6" />
+            <SkeletonBlock className="h-7 w-3/5" />
+            <SkeletonBlock className="mt-2 h-5 w-2/5" />
+          </div>
+          <SkeletonBlock className="h-9 w-full" />
+        </Loading>
       ) : (
         <>
           <div className="mb-6 rounded-xl border border-border p-5">

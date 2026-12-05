@@ -8,7 +8,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Activity, Database, Info, Monitor, ShieldCheck, Terminal } from "lucide-react";
-import { Loading, Status } from "@/components/common";
+import { Loading, SkeletonBlock, Status } from "@/components/common";
 import { nodePlatform, nodeStatus } from "@/components/node-card";
 import { NodeDataError } from "@/components/node-detail-parts";
 import { NodeOverview } from "@/components/node-overview";
@@ -138,8 +138,16 @@ export function NodeDetailDialog({
         {tab !== "metadata" && tab !== "operations" && (
           <div className="mb-5 empty:hidden">
             <NodeDataError error={telemetry.error} retry={telemetry.reload} />
-            {!telemetry.data && !telemetry.error && (
-              <Loading variant="detail" />
+            {tab === "resources" && !telemetry.data && !telemetry.error && (
+              <Loading>
+                <SkeletonBlock className="mb-4 w-32" />
+                <div className="node-resource-grid">
+                  {[0, 1, 2].map(metric => <div className="node-resource-metric" key={metric}>
+                    <SkeletonBlock className="w-24" /><SkeletonBlock className="my-2 h-6 w-16" />
+                    <SkeletonBlock className="h-1 w-full" />
+                  </div>)}
+                </div>
+              </Loading>
             )}
           </div>
         )}

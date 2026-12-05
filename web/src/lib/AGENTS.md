@@ -1,10 +1,10 @@
 # web/src/lib/
 > L2 | Parent: ../AGENTS.md
 
-api.ts: 发送独立账户、租户与 CSRF 请求，前台计数覆盖授权解析和响应，后台轮询静默，显式重试清除错误。
+api.ts: 发送独立账户、租户与 CSRF 请求。会话检查失效时静默跳转登录，后台轮询静默，显式重试清除错误。
 build-state.ts: 定义日志事件类型与构建终态判断。
-build-activity.ts: 定义 ACP 摘要和阶段响应。按当前 Pod 的 ready、started 记录投影阶段。
-build-timeline.ts: 按运行、代次、尝试、步骤和 ACP 工单配对实际时间记录，保留单点事件。
+build-activity.ts: 依据协议版本和当前 Pod 的 ready、started 记录投影阶段，隔离旧代源码状态。
+build-timeline.ts: 按运行、代次、尝试和步骤配对实际时间记录，保留单点事件。
 planning-audit.ts: 合并完整分片，按调用与提案身份关联结果，隔离平台提示并保留原文。
 dashboard-types.ts: 定义完整窗口、成功率、周转中位数、自然日序列和近期构建活动契约。
 errors.ts: 转换本地化错误并判定轮询错误等价。

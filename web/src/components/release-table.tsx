@@ -8,21 +8,21 @@
 import { useUI } from "@/components/providers";
 import { Fragment, useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { Empty, Status } from "@/components/common";
+import { Empty, Status, TableSkeleton } from "@/components/common";
 import { releasePath } from "@/lib/routes";
 import { Link } from "@/lib/tenant";
 import type { Release } from "@/lib/types";
 
-export function ReleaseTable({ releases }: {releases:Release[]}) {
+export function ReleaseTable({ releases }: { releases?: Release[] }) {
   const { t } = useUI();
   const tableId = useId();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  if (!releases.length) return <Empty title={t("releases.empty")} detail={t("releaseFlow.emptyHint")} />;
+  if (releases?.length === 0) return <Empty title={t("releases.empty")} detail={t("releaseFlow.emptyHint")} />;
   return (
     <div className="table-scroll record-table delivery-release-table" tabIndex={0} role="region" aria-label={t("navigation.releases")}>
       <table>
         <thead><tr><th>{t("releaseFlow.version")}</th><th>{t("common.status")}</th><th>{t("releaseFlow.notes")}</th><th>{t("releaseFlow.buildHistory")}</th></tr></thead>
-        <tbody>{releases.map(release => {
+        {releases ? <tbody>{releases.map(release => {
           const open = !!expanded[release.id];
           const notesId = `${tableId}-${release.id}`;
           return <Fragment key={release.id}>
@@ -45,7 +45,7 @@ export function ReleaseTable({ releases }: {releases:Release[]}) {
               <td colSpan={4}><p className="release-notes-body whitespace-pre-wrap text-sm">{release.notes}</p></td>
             </tr>}
           </Fragment>;
-        })}</tbody>
+        })}</tbody> : <TableSkeleton columns={["text", "icon", "text", "text"]} />}
       </table>
     </div>
   );

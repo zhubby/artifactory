@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { useRemote, mutation } from "@/lib/api";
 import { useUI } from "@/components/providers";
-import { Field, ErrorBox, Loading, Status } from "@/components/common";
+import { Field, ErrorBox, Loading, SkeletonBlock, Status } from "@/components/common";
 import { SubmitForm } from "@/components/forms";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -458,7 +458,14 @@ export function ProjectSigning({
           {t("common.retry")}
         </Button>
       )}
-      {!preview.data ? !preview.error && <Loading variant="detail" /> : <SigningSummary bindings={preview.data} />}
+      {!preview.data ? !preview.error && <Loading>
+        <div className="settings-signing-row settings-signing-summary">
+          <div className="min-w-0 flex-1 space-y-2">
+            <SkeletonBlock className="h-4 w-36" /><SkeletonBlock className="w-4/5" />
+            <SkeletonBlock className="w-1/2" /><SkeletonBlock className="w-3/5" />
+          </div>
+        </div>
+      </Loading> : <SigningSummary bindings={preview.data} />}
       {editable &&
         (!profiles.data ? (
           !profiles.error && <Loading variant="form" />

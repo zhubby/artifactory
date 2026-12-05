@@ -8,7 +8,7 @@
 
 import { useState } from "react";
 import { Activity, ArrowUpRight, Layers3, Monitor, Pencil, Plus, Trash2 } from "lucide-react";
-import { Empty, ErrorBox, Field, Loading, PageTitle } from "@/components/common";
+import { Empty, ErrorBox, Field, Loading, PageTitle, SkeletonBlock } from "@/components/common";
 import { SubmitForm } from "@/components/forms";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,35 @@ import { Link } from "@/lib/tenant";
 import type { Pool, User } from "@/lib/types";
 
 type PoolAction = { kind: "create" } | { kind: "rename" | "delete"; pool: Pool };
+
+export function NodePoolsSkeleton({ view = "list", canManage = false }: {
+  view?: DirectoryView;
+  canManage?: boolean;
+}) {
+  return <Loading>
+    <div className={`node-pool-grid${view === "list" ? " is-list" : ""}`}>
+      {[0, 1, 2].map(row => <article key={row} className="panel node-pool-card min-w-0">
+        <div className="flex min-w-0 items-center gap-3">
+          <SkeletonBlock className="node-pool-icon" />
+          <div className="min-w-0 flex-1">
+            <SkeletonBlock className="h-3.5 w-3/5" />
+            <SkeletonBlock className="mt-2 w-4/5" />
+          </div>
+        </div>
+        <dl className="node-pool-metrics">
+          {[0, 1].map(metric => <div key={metric}>
+            <dt><SkeletonBlock className="w-14" /></dt>
+            <dd><SkeletonBlock className="h-5 w-6" /></dd>
+          </div>)}
+        </dl>
+        <div className="node-pool-actions items-center">
+          <SkeletonBlock className="h-10 w-24" />
+          {canManage && <><SkeletonBlock className="h-10 w-16 max-sm:w-11" /><SkeletonBlock className="h-10 w-16 max-sm:w-11" /></>}
+        </div>
+      </article>)}
+    </div>
+  </Loading>;
+}
 
 export function NodePoolsWorkspace({ user, readOnly }: { user: User; readOnly: boolean }) {
   const { t, number } = useUI();
@@ -39,10 +68,10 @@ export function NodePoolsWorkspace({ user, readOnly }: { user: User; readOnly: b
     </PageTitle>
     <DirectoryToolbar query={query} onQueryChange={setQuery} searchLabel={t("nodePools.search")}
       view={view} onViewChange={setView} />
-    {visible && <p className="directory-count" role="status">{t("redesign.results", { count: number(visible.length) })}</p>}
+    <p className="directory-count" role="status">{visible && t("redesign.results", { count: number(visible.length) })}</p>
     <ErrorBox message={pools.error} />
     {pools.error && <Button variant="secondary" onClick={() => void pools.reload()}>{t("common.retry")}</Button>}
-    {!pools.data ? !pools.error && <Loading variant="cards" /> : !visible?.length ? (
+    {!pools.data ? !pools.error && <NodePoolsSkeleton view={view} canManage={canManage} /> : !visible?.length ? (
       <section className="panel">
         <Empty title={t("nodePools.empty")} detail={t(needle ? "nodePools.noMatches" : "nodePools.emptyHint")} />
         {needle && <div className="directory-empty-action">

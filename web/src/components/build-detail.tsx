@@ -33,11 +33,11 @@ import {
   CopyButton,
   Empty,
   ErrorBox,
-  Loading,
   SectionTitle,
   Status,
   TargetPlatformLabel,
 } from "@/components/common";
+import { BuildDetailSkeleton } from "@/components/workspace-skeletons";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { Tabs } from "@/components/ui/tabs";
@@ -181,7 +181,7 @@ export function BuildDetail({
     return (
       <>
         <ErrorBox key="build-feedback" message={remote.error} />
-        {!remote.error && <Loading variant="detail" />}
+        {!remote.error && <BuildDetailSkeleton />}
       </>
     );
   if (releaseId && releaseId !== build.release_id)

@@ -11,7 +11,7 @@ import { api, useRemote } from "@/lib/api";
 import { asError, sameError } from "@/lib/errors";
 import { auditEntries, auditSubject, type AuditEntry } from "@/lib/planning-audit";
 import { useUI } from "@/components/providers";
-import { ErrorBox, Loading, Status } from "@/components/common";
+import { ErrorBox, Loading, SkeletonBlock, Status } from "@/components/common";
 import { AuditInspector, AuditOutcome, auditTitle } from "@/components/planning-audit-content";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -56,7 +56,16 @@ function AuditConversations({ buildId, terminal, active }: { buildId: string; te
     <div className="planning-audit">
       <ErrorBox message={sessions.error} />
       {sessions.error && <Button variant="secondary" size="sm" onClick={() => void sessions.reload()}>{t("common.retry")}</Button>}
-      {!sessions.data && !sessions.error && active && <Loading variant="detail" />}
+      {!sessions.data && !sessions.error && active && <Loading>
+        <div className="audit-intro">
+          <SkeletonBlock className="audit-intro-icon" />
+          <div className="min-w-0 flex-1"><SkeletonBlock className="h-4 w-24" /><SkeletonBlock className="mt-2 w-4/5" /></div>
+          <SkeletonBlock className="w-12" />
+        </div>
+        <div className="audit-rounds">
+          <SkeletonBlock className="h-12 w-36" /><SkeletonBlock className="h-12 w-36" />
+        </div>
+      </Loading>}
       {sessions.data && <>
         <div className="audit-intro"><div className="audit-intro-icon" aria-hidden="true"><Sparkles size={21} /></div><div><h2>{t("audit.title")}</h2><p>{t("audit.hint")}</p></div><span>{t("audit.sessionCount", { count: list.length })}</span></div>
         {!list.length && <div className="audit-empty"><CircleHelp size={28} aria-hidden="true" /><p>{t("ai.noConversations")}</p><span>{t("audit.emptyDetail")}</span></div>}
@@ -158,7 +167,25 @@ function Conversation({ buildId, session, enabled, title }: { buildId: string; s
     <header className="audit-session-header"><div><span className="audit-session-eyebrow">{t("audit.roundNavigation")}</span><h3>{title}</h3><div className="audit-model"><Sparkles size={14} aria-hidden="true" /><span>{session.model || "—"}</span></div></div><div className="audit-session-time"><span><Clock3 size={14} aria-hidden="true" /><time dateTime={session.started_at}>{date(session.started_at)}</time></span>{session.ended_at && <span>{t("audit.endedAt")} <time dateTime={session.ended_at}>{date(session.ended_at)}</time></span>}</div></header>
     {session.status === "interrupted" && <p className="audit-interrupted" role="status">{t("audit.interrupted")}</p>}
     <ErrorBox message={error} />
-    {enabled && !loaded && !error && <Loading variant="list" />}
+    {enabled && !loaded && !error && <Loading>
+      <div className="audit-summary">
+        {[0, 1, 2].map(metric => <div key={metric}><SkeletonBlock className="w-20" /></div>)}
+      </div>
+      <div className="audit-toolbar">
+        <SkeletonBlock className="h-10 w-full" /><SkeletonBlock className="h-10 w-32" />
+      </div>
+      <div className="audit-workspace">
+        <div className="audit-feed space-y-4 p-4">
+          {[0, 1, 2].map(row => <div className="flex items-center gap-3" key={row}>
+            <SkeletonBlock className="size-8" />
+            <div className="min-w-0 flex-1"><SkeletonBlock className="w-3/5" /><SkeletonBlock className="mt-2 w-4/5" /></div>
+          </div>)}
+        </div>
+        <div className="audit-inspector-anchor space-y-4 p-4">
+          <SkeletonBlock className="h-5 w-28" /><SkeletonBlock className="w-4/5" /><SkeletonBlock className="w-3/5" />
+        </div>
+      </div>
+    </Loading>}
     {loaded && !entries.length && <p className="audit-empty">{t("audit.noRecords")}</p>}
     {!!entries.length && <>
       <div className="audit-summary" aria-label={t("audit.loadedSummary")}><div><Layers3 size={17} aria-hidden="true" /><span>{t("audit.recordCount", { count: messages.length })}</span></div><div><Wrench size={17} aria-hidden="true" /><span>{t("audit.loadedTools", { count: toolsCount })}</span></div><div data-attention={attentionCount > 0 || undefined}><CircleHelp size={17} aria-hidden="true" /><span>{t("audit.loadedAttention", { count: attentionCount })}</span></div></div>

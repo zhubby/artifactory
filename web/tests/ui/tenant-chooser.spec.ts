@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、工作空间入口和确定性 API 夹具。
- * [OUTPUT]: 验证会话检查、紧凑工作空间卡片、HTTP 创建与失败重试。
+ * [OUTPUT]: 验证匿名和失效会话登录跳转、工作空间卡片、HTTP 创建与失败重试。
  * [POS]: 工作空间大厅的交互与响应式回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,8 +13,26 @@ const tenants: Tenant[] = [
   { id: "tenant-beta", slug: "beta-library", name: "Beta 团队工作空间".repeat(5), role: "member", status: "archived", archived_at: "2026-11-19T08:30:00Z", owner_id: "other", created_at: "2026-11-10T08:30:00Z" },
 ];
 
+test("the home entry redirects to login before loading account data when there is no session cookie", async ({ page }) => {
+  const response = await page.request.get("/", { maxRedirects: 0 });
+  expect(response.status()).toBe(307);
+  expect(response.headers().location).toBe("/login");
+  await page.route("**/api/v1/auth/config", route => route.fulfill({ json: { registration_enabled: false } }));
+  await page.goto("/");
+  await expect(page).toHaveURL("/login");
+  await expect(page.locator('input[name="username"]')).toBeVisible();
+});
+
 for (const path of ["/", "/tenants"]) {
-  test(`${path}: unconfirmed sessions never show the tenant hall`, async ({ page }) => {
+  test(`${path}: an expired session goes to login without showing the tenant hall or an error`, async ({ page, context, baseURL }) => {
+    await context.addCookies([{ name: "artifactory_session", value: "expired", url: baseURL!, httpOnly: true }]);
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        if (document.querySelector('.tenant-hall, [data-notify][data-kind="error"]')) {
+          sessionStorage.setItem("session-check-flash", "true");
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
     const responseGate = Promise.withResolvers<void>();
     await page.route("**/api/v1/auth/config", route => route.fulfill({ json: { registration_enabled: false } }));
     await page.route("**/api/v1/auth/me", async route => {
@@ -25,7 +43,7 @@ for (const path of ["/", "/tenants"]) {
     await page.goto(path);
     try {
       await checking;
-      await expect(page).toHaveURL("/tenants");
+      await expect(page).toHaveURL(path);
       await expect(page.locator(".loading-state")).toBeVisible();
       await expect(page.locator(".tenant-hall")).toHaveCount(0);
     } finally {
@@ -33,10 +51,12 @@ for (const path of ["/", "/tenants"]) {
     }
     await expect(page).toHaveURL("/login");
     await expect(page.locator('input[name="username"]')).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem("session-check-flash"))).toBeNull();
   });
 }
 
-test("the home entry offers retry when the session check fails", async ({ page }) => {
+test("the home entry offers retry when the session check fails", async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: "artifactory_session", value: "fixture-session", url: baseURL!, httpOnly: true }]);
   await fixtureAPI(page);
   let accountAvailable = false;
   await page.route("**/api/v1/auth/me", route => accountAvailable
@@ -45,9 +65,11 @@ test("the home entry offers retry when the session check fails", async ({ page }
   await page.goto("/");
   const retry = page.getByRole("button", { name: "重试", exact: true });
   await expect(retry).toBeVisible();
+  await expect(page).toHaveURL("/");
   await expect(page.locator(".tenant-hall")).toHaveCount(0);
   accountAvailable = true;
   await retry.click();
+  await expect(page).toHaveURL("/tenants");
   await expect(page.getByRole("heading", { name: "选择工作空间", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Build Team", exact: true })).toBeVisible();
 });

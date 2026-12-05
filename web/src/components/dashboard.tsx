@@ -9,7 +9,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { ArrowRight, ArrowUpRight, Clock3, FolderGit2 } from "lucide-react";
-import { Empty, ErrorBox, Loading, Status } from "@/components/common";
+import { Empty, ErrorBox, Loading, SkeletonBlock, Status } from "@/components/common";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -21,8 +21,51 @@ import type { Project } from "@/lib/types";
 
 const DashboardCharts = dynamic(() => import("@/components/dashboard-charts"), {
   ssr: false,
-  loading: () => <div className="dashboard-charts dashboard-chart-loading"><Loading variant="cards" /></div>,
+  loading: () => <Loading><DashboardChartSkeletons /></Loading>,
 });
+
+function DashboardChartSkeletons() {
+  return <div className="dashboard-charts">
+    {[0, 1].map(chart => <section className="dashboard-chart-panel" key={chart}>
+      <header><SkeletonBlock className="h-4 w-32" /><SkeletonBlock className="mt-2.5 w-3/5" /></header>
+      <div className="dashboard-chart grid content-around gap-4 px-4">
+        {[0, 1, 2, 3, 4].map(line => <div className="border-b border-dashed border-border" key={line} />)}
+      </div>
+      <footer className="dashboard-chart-footer"><SkeletonBlock className="w-3/5" /></footer>
+    </section>)}
+  </div>;
+}
+
+export function DashboardSkeleton() {
+  return <Loading>
+    <div className="grid min-w-0 gap-4" data-skeleton="dashboard">
+      <div className="dashboard-metrics">
+        {[0, 1, 2, 3].map(metric => <div className="dashboard-metric" key={metric}>
+          <SkeletonBlock className="my-1 w-20" />
+          <SkeletonBlock className="my-2 h-7 w-14" />
+          <SkeletonBlock className="my-1 w-4/5" />
+        </div>)}
+      </div>
+      <DashboardChartSkeletons />
+      <div className="dashboard-activity">
+        <header className="dashboard-section-heading">
+          <div><SkeletonBlock className="h-4 w-24" /><SkeletonBlock className="mt-3 w-32" /></div>
+          <SkeletonBlock className="h-9 w-20" />
+        </header>
+        <ul className="dashboard-activity-list">
+          {[0, 1, 2].map(row => <li key={row}>
+            <SkeletonBlock className="dashboard-activity-icon" />
+            <div className="dashboard-activity-identity">
+              <SkeletonBlock className="h-3.5 w-2/5" /><SkeletonBlock className="mt-2 w-1/3" />
+            </div>
+            <SkeletonBlock className="size-4 rounded-full" />
+            <time><SkeletonBlock className="ml-auto w-16" /></time>
+          </li>)}
+        </ul>
+      </div>
+    </div>
+  </Loading>;
+}
 
 function duration(seconds: number | null, locale: string) {
   if (seconds === null) return "—";
@@ -134,7 +177,7 @@ export function Dashboard({ project }: { project?: Project }) {
     </div>
     <ErrorBox message={remote.error} />
     {remote.error && <div className="dashboard-retry"><Button size="sm" variant="secondary" onClick={() => void remote.reload()}>{t("common.retry")}</Button></div>}
-    {!data ? !remote.error && <Loading variant="detail" /> : <>
+    {!data ? !remote.error && <DashboardSkeleton /> : <>
       <DashboardMetrics data={data} project={project} />
       <DashboardCharts data={data} />
       <DashboardActivity data={data} project={project} />

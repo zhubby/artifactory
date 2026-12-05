@@ -10,7 +10,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { EmissaryUpdateProgress } from "@/components/emissary-update-progress";
 import { NodeInstallationSettings } from "@/components/node-installation-settings";
 import { useUI } from "@/components/providers";
-import { Empty, ErrorBox, Field, SectionTitle, Loading, Status } from "@/components/common";
+import { Empty, ErrorBox, Field, SectionTitle, Loading, SkeletonBlock, Status, TableSkeleton } from "@/components/common";
 import { SubmitForm } from "@/components/forms";
 import { NodeFacts } from "@/components/node-detail-parts";
 import { Button } from "@/components/ui/button";
@@ -145,14 +145,18 @@ export function EmissarySettings({ user, readOnly }: { user: User; readOnly: boo
         </div>
         <div hidden={selected !== "versions"} className="space-y-6">
           <section className="panel"><SectionTitle title={t("ota.productVersion")} detail={t("ota.followsProduct")} />
-            <div className="space-y-3 p-5 md:p-6">{!version.data ? !version.error && <Loading /> : <><p className="font-mono text-sm" data-testid="product-version">{version.data.product_version}</p><ReleaseStatus version={version.data} /></>}</div>
+            <div className="space-y-3 p-5 md:p-6">{!version.data ? !version.error && <Loading>
+              <SkeletonBlock className="mb-3 h-4 w-16" /><SkeletonBlock className="h-5 w-28" />
+            </Loading> : <><p className="font-mono text-sm" data-testid="product-version">{version.data.product_version}</p><ReleaseStatus version={version.data} /></>}</div>
           </section>
           <section className="panel"><SectionTitle title={t("ota.releases")} detail={t("ota.importHint")} />
             <div className="space-y-4 p-5 md:p-6">
               {admin && <SubmitForm label={t("ota.import")} onSubmit={async form => { await mutation("/emissary-releases", { tag: form.get("tag") }); await reload(); }}>
                 <Field label={t("ota.tag")}><Input name="tag" required maxLength={100} placeholder={version.data ? `emissary-v${version.data.product_version}` : "emissary-v0.2.0"} /></Field>
               </SubmitForm>}
-              {!releases.data ? !releases.error && <Loading /> : <div className="flex flex-wrap gap-2">{releases.data.map(r => <span className="tag" key={r.id}>{r.version}</span>)}{!releases.data.length && <p className="text-xs text-muted-foreground">{t("ota.noReleases")}</p>}</div>}
+              {!releases.data ? !releases.error && <Loading><div className="flex flex-wrap gap-2">
+                {[0, 1, 2].map(tag => <SkeletonBlock className="h-6 w-16" key={tag} />)}
+              </div></Loading> : <div className="flex flex-wrap gap-2">{releases.data.map(r => <span className="tag" key={r.id}>{r.version}</span>)}{!releases.data.length && <p className="text-xs text-muted-foreground">{t("ota.noReleases")}</p>}</div>}
             </div>
           </section>
         </div>
@@ -172,9 +176,10 @@ export function EmissarySettings({ user, readOnly }: { user: User; readOnly: boo
         </div>
         <div hidden={selected !== "history"}>
           <section className="panel"><SectionTitle title={t("ota.history")} />
-            {!updates.data ? !updates.error && <Loading variant="table" /> : !updates.data.length ? <Empty title={t("ota.noUpdates")} detail={t("ota.noUpdatesHint")} /> : <div className="table-scroll record-table ota-history-table" role="region" tabIndex={0} aria-label={t("ota.history")}><table><thead><tr>{[t("common.name"),t("ota.target"),t("ota.phase"),t("common.time"),t("ota.reason"),""].map((s,i)=><th key={i}>{s}</th>)}</tr></thead><tbody>
+            {!updates.data && updates.error ? null : updates.data?.length === 0 ? <Empty title={t("ota.noUpdates")} detail={t("ota.noUpdatesHint")} /> : <div className="table-scroll record-table ota-history-table" role="region" tabIndex={0} aria-label={t("ota.history")}><table><thead><tr>{[t("common.name"),t("ota.target"),t("ota.phase"),t("common.time"),t("ota.reason"),""].map((s,i)=><th key={i}>{s}</th>)}</tr></thead>
+            {updates.data ? <tbody>
               {updates.data.map(u => <tr key={u.id}><td title={u.node_name}>{u.node_name}</td><td className="font-mono" title={`${u.previous_version} → ${u.version}`}>{u.previous_version} → {u.version}</td><td><Status small value={u.status} label={t(`ota.stages.${u.status}`)} /></td><td className="text-xs">{date(u.updated_at)}</td><td className="text-xs" title={u.error || undefined}>{u.error || "—"}</td><td>{admin && <UpdateActions update={u} version={version.data} reload={reload} />}</td></tr>)}
-            </tbody></table></div>}
+            </tbody> : <TableSkeleton columns={["text", "text", "icon", "text", "text", "icon"]} />}</table></div>}
           </section>
         </div>
       </>}

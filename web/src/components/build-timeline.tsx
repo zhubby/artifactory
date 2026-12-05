@@ -8,7 +8,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Activity, BrainCircuit, Clock3, FolderGit2, Hammer, Maximize, Minus, MousePointer2, PackageCheck, Plus, Workflow } from "lucide-react";
-import { Loading, Status } from "@/components/common";
+import { Loading, SkeletonBlock, Status } from "@/components/common";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import type { BuildActivity } from "@/lib/build-activity";
@@ -100,7 +100,31 @@ export function BuildTimeline({ build, activity, failed, retry }: {
     }
   }, [inset, plotWidth, windowWidth]);
 
-  if (!timeline || !activity) return failed ? <Button variant="secondary" onClick={retry}>{t("common.retry")}</Button> : <Loading variant="detail" />;
+  if (!timeline || !activity) return failed ? <Button variant="secondary" onClick={retry}>{t("common.retry")}</Button> : (
+    <Loading>
+      <div className="build-timeline panel">
+        <div className="build-timeline-toolbar">
+          <div className="build-timeline-duration">
+            <SkeletonBlock className="build-timeline-clock" />
+            <div><SkeletonBlock className="w-12" /><SkeletonBlock className="mt-1 h-4 w-20" /></div>
+          </div>
+          <SkeletonBlock className="h-9 w-32" />
+        </div>
+        <div className="build-timeline-scroll" style={{ "--timeline-label-width": `${labelWidth}px` } as CSSProperties}>
+          <div className="build-timeline-row build-timeline-ruler">
+            <div className="build-timeline-name"><SkeletonBlock className="w-14" /></div>
+            <div className="flex items-center justify-between gap-1 px-3">
+              {[0, 1, 2, 3, 4].map(tick => <SkeletonBlock className="w-8" key={tick} />)}
+            </div>
+          </div>
+          {[0, 1, 2, 3].map(row => <div className="build-timeline-row" key={row}>
+            <div className="build-timeline-name"><SkeletonBlock className="w-16" /></div>
+            <div className="flex items-center px-3"><SkeletonBlock className="h-5 w-2/5" /></div>
+          </div>)}
+        </div>
+      </div>
+    </Loading>
+  );
   if (!hasEvents) return <p className="notice">{t("timeline.empty")}</p>;
 
   const elapsed = Math.max(0, timeline.end - timeline.start);

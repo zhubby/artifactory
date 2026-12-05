@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { useUI } from "@/components/providers";
-import { Empty, ErrorBox, Field, Loading, SectionTitle } from "@/components/common";
+import { Empty, ErrorBox, Field, SectionTitle, TableSkeleton } from "@/components/common";
 import { SubmitForm } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,14 +36,14 @@ export function AISettings() {
     <p className="settings-description">{t("ai.settingsDescription")}</p>
     <section className="panel">
       <SectionTitle title={t("ai.models")} detail={models.data ? t("common.recordCount", { count: models.data.length }) : undefined} live><Button size="sm" onClick={() => setEditing("new")}><Plus />{t("ai.addModel")}</Button></SectionTitle>
-      {!models.data ? models.error ? <div className="settings-retry"><Button variant="secondary" onClick={() => void models.reload()}>{t("common.retry")}</Button></div> : <Loading variant="table" /> : models.data.length === 0 ? <Empty title={t("ai.noModels")} detail={t("ai.noModelsHint")} /> : <div className="table-scroll record-table settings-model-table" tabIndex={0} role="region" aria-label={t("ai.models")}><table>
+      {!models.data && models.error ? <div className="settings-retry"><Button variant="secondary" onClick={() => void models.reload()}>{t("common.retry")}</Button></div> : models.data?.length === 0 ? <Empty title={t("ai.noModels")} detail={t("ai.noModelsHint")} /> : <div className="table-scroll record-table settings-model-table" tabIndex={0} role="region" aria-label={t("ai.models")}><table>
         <thead><tr><th>{t("common.name")}</th><th>{t("ai.model")}</th><th>{t("ai.modelApi")}</th><th /></tr></thead>
-        <tbody>{models.data.map((profile) => <tr key={profile.id}>
+        {models.data ? <tbody>{models.data.map((profile) => <tr key={profile.id}>
           <td><button type="button" className="settings-model-name record-line" title={profile.name} onClick={() => setEditing(profile)}>{profile.name}</button></td>
           <td><span className="settings-model-id record-line" title={profile.model}>{profile.model}</span></td>
           <td><span className="settings-model-id record-line" title={profile.api}>{profile.api}</span></td>
           <td><Button variant="ghost" size="icon" aria-label={t("ai.deleteModel", {name: profile.name})} onClick={() => void action(`/model-profiles/${profile.id}`, {}, "DELETE")}><Trash2 /></Button></td>
-        </tr>)}</tbody>
+        </tr>)}</tbody> : <TableSkeleton columns={["text", "text", "text", "icon"]} />}
       </table></div>}
     </section>
     <Modal open={!!editing} onOpenChange={(open) => {if (!open) setEditing(undefined);}} title={editing === "new" ? t("ai.addModel") : t("ai.editModel")} description={t("ai.modelSecretHint")}>
