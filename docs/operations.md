@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前服务拓扑、持久身份和独立部署脚本。
-[OUTPUT]: 定义安装、备份、节点注册、ACP 配置和故障处理边界。
+[OUTPUT]: 定义安装、备份、节点注册、ACP 诊断、预检与受管维护配置。
 [POS]: 运维入口；区分初始化基线与基线内兼容升级。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -245,7 +245,7 @@ doctor 报告路径、版本命令是否成功、实际 OS/CPU、可发现工具
 
 ## 本机 ACP 构建诊断
 
-工作空间和项目的「ACP 诊断」默认关闭。首版用于原生构建失败修订。Pi 在原节点上运行一次诊断，最长 90 秒，为计划提交预留 15 秒。节点不可用时，Pi 使用现有日志和固定源码继续规划。[规划协议](planning-protocol.md)
+工作空间和项目的「ACP 委派」默认关闭。两处策略都启用后，Pi 可委派失败诊断和初次规划的原生工具链预检。失败诊断派发到原节点。预检派发到符合目标平台的授权节点。 [规划协议](planning-protocol.md)
 
 节点管理员预装 ACP 适配器和隔离启动器。在 Emissary 的 JSON 配置中加入以下结构。路径和模型地址使用试点环境的值。
 
@@ -269,6 +269,24 @@ doctor 报告路径、版本命令是否成功、实际 OS/CPU、可发现工具
 
 隔离启动器由节点管理员提供。它接收 `--workspace`、每个 `--model-endpoint` 和 `--adapter`，随后接收适配器参数。启动器须限制适配器及其后代的文件访问、进程和网络出口。模型认证使用独立服务账户。验证隔离、认证与取消后，在工作空间加入获准的 HTTPS 来源，如 `https://model.example`。项目按本机注册的适配器 ID 配置优先级。
 
-重启 Emissary 后，在原生节点的「工具链」确认适配器版本、就绪状态和最近检查时间。在隔离项目制造可重复的 SDK 版本错误，检查构建时间线以及 Pi 提交的修订。工作空间或项目关闭诊断后，控制平面停止授权并取消在途工单。确认工单终态及节点槽位恢复后，再重启节点或移除适配器配置。
+工具链预检须为目标适配器显式配置 `"preflight_mcp": true`。预检会话启动时，启动器在 `--adapter` 前收到 `--preflight-mcp http://127.0.0.1:<port>/mcp`。只追加本次回环 IP 和端口至既有模型出口规则。Emissary 通过 ACP 会话下发 MCP 认证头，令牌随会话回收。适配器须通过 ACP v1 握手声明 HTTP MCP，并在 Emissary 服务账户下调用本机探针。Emissary 只登记通过启动探测的适配器。 [能力注册](node-placement.md#acp-能力注册)
 
-业务迁移 `2026120402` 增加策略与诊断工单。部署时使用同一平台版本的 Control 与 Telemetry。Emissary 独立升级，旧节点继续使用现有构建协议。[节点能力与会话恢复](node-placement.md#acp-能力注册)
+重启 Emissary 后，在原生节点的「工具链」确认适配器版本、就绪状态、预检工具验证结果和最近检查时间。试点先通过规划 MCP 确认该节点的 `acp.preflight_ready`，再核对构建时间线中的预检和设备实测回执。在隔离项目制造可重复的 SDK 版本错误，检查构建时间线以及 Pi 提交的修订。工作空间或项目关闭 ACP 委派后，控制平面停止授权并取消在途工单。确认工单终态及节点槽位恢复后，再重启节点或移除适配器配置。
+
+### 受管节点维护
+
+节点管理员在 Emissary 配置的 `acp.maintenance` 中登记 `caches` 和 `dependencies`。缓存填写资源 ID 列表。依赖以资源 ID 为键，填写 `project_id`、`version` 和小写十六进制 `sha256`。资源 ID 与版本以小写英文字母开头，可包含小写字母、数字、连字符和下划线，最多 64 个字符。节点最多登记 32 项资源。至少一个适配器通过本机 HTTP MCP 工具验证后，节点公布登记的维护资源。
+
+- 在 `<root>/maintenance/cache/<id>` 放置可回收的普通单文件缓存。使用或替换缓存的进程须持有 `<root>/maintenance/locks/resource-<id>` 的文件锁。Emissary 按同一锁检查资源空闲，在构建卷测量前后可用字节，并保存工单回执。
+- 在 `<root>/maintenance/inbox/<id>-<project_id>-<version>-<sha256>` 放置已登记的单文件依赖。Emissary 核对摘要后将其复制到受管依赖缓存。文件上限为 256 MiB。正式构建仅为登记项目再次验签并复制到本次目录，步骤通过 `ARTIFACTORY_MANAGED_DEPENDENCY_DIR/<id>` 读取。
+- 通过 `emergency_caches` 从已登记缓存中选出可由节点自行释放的资源。设备启动与受管维护会话开始前，若构建卷余量低于 8 MiB，Emissary 按资源锁逐项回收并在服务日志记录前后余量。保留 `<root>/maintenance/journal`，同一 ACP 工单使用原 ID 查验结果。
+
+### 源码试跑与候选制品检查
+
+在 Emissary 的 `acp.source_trials` 登记配方。每项设置绝对路径 `executable`、`args`、隔离启动器 `isolation` 和 `timeout_seconds`。配方最长执行 30 秒。启动器接收 `--workspace`、`--source` 和 `--` 后的程序与参数。启动器限制后代进程的文件访问和网络出口。修订配方设置 `revision_step: true`，最后一个参数填写固定构建步骤文本。
+
+制品检查配方在 `artifact_smoke` 中设置项目 UUID `project_id` 和制品相对路径 `path`。路径使用构建产出登记的原始名称，例如 `dist/app.zip`。Control 只向 Pi 提供匹配当前项目及候选制品路径的配方。配方通过 `ARTIFACTORY_CANDIDATE_ARTIFACT` 读取已核验文件，并在隔离目录执行安装或启动检查。检查通过时返回零退出码。设备须能通过 HTTPS 访问构建网关。 [发布条件](release-delivery.md#正式发布)
+
+业务迁移 `2026120402` 增加策略与诊断工单。`2026120501` 增加预检目标和观测。`2026120502` 保存试跑与维护回执。`2026120503` 登记制品核验。先升级 Control 完成迁移，再升级同一平台版本的 Telemetry 和 Planning Worker。随后独立升级试点 Emissary。旧设备继续提供原有构建与 MCP 能力。回退使用兼容迁移历史的平台版本。 [能力注册](node-placement.md#acp-能力注册)
+
+预检已有本机 ACP 与规划模型夹具覆盖。真实适配器的工具调用、隔离启动器及正式构建链路仍待试点验证。 [实施进度](plans/2026-12-05-001-feat-native-acp-delegation-plan.md#实施进度)

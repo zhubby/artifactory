@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Release 归属、构建快照、规划工作台、审计与日志事件。
- * [OUTPUT]: 提供构建元信息、错误弹窗及包含时间线的详情标签。
+ * [OUTPUT]: 提供构建元信息、错误弹窗、时间线与制品核验详情。
  * [POS]: Release 内的构建详情；首次展示过程，轮询保留用户选择。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -46,9 +46,10 @@ import { BuildPlanning } from "@/components/build-planning";
 import { PlanningConversations } from "@/components/planning-conversations";
 import { BuildProcess } from "@/components/build-process";
 import { BuildTimeline } from "@/components/build-timeline";
+import { BuildArtifactVerification } from "@/components/build-artifact-verification";
 import { BuildLogHistory } from "@/components/build-log-history";
 import { isBuildTerminal, type BuildLog } from "@/lib/build-state";
-import type { BuildActivity } from "@/lib/build-activity";
+import { awaitingArtifactVerification, type BuildActivity } from "@/lib/build-activity";
 import { mutation, useRemote } from "@/lib/api";
 import { asError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
@@ -81,7 +82,12 @@ export function BuildDetail({
   const build = remote.data;
   const id = build?.id;
   const terminalBuild = isBuildTerminal(build?.status);
-  const activity = useRemote<BuildActivity>(id ? `/builds/${id}/activity` : null, terminalBuild ? false : 3000);
+  const release = useRemote<Release>(build?.release_id ? `/releases/${build.release_id}` : null);
+  const activity = useRemote<BuildActivity>(id ? `/builds/${id}/activity` : null, data => {
+    if (!terminalBuild) return 3000;
+    if (data?.artifact_verifications?.some(item => ["queued", "leased", "running"].includes(item.state))) return 3000;
+    return release.data?.status === "draft" && awaitingArtifactVerification(build, data) ? 3000 : false;
+  });
   const previousActivity = useRef({ id, terminalBuild });
   useEffect(() => {
     if (previousActivity.current.id === id && terminalBuild && !previousActivity.current.terminalBuild) {
@@ -89,7 +95,6 @@ export function BuildDetail({
     }
     previousActivity.current = { id, terminalBuild };
   }, [id, terminalBuild, activity.reload]);
-  const release = useRemote<Release>(build?.release_id ? `/releases/${build.release_id}` : null);
   const canMutate = !readOnly && release.data?.status === "draft";
   const role =
     user.role === "admin"
@@ -578,6 +583,14 @@ export function BuildDetail({
             detail={t("builds.noArtifactsDetail")}
           />
         ) : null}
+        <BuildArtifactVerification
+          key={id}
+          build={build}
+          activity={activity.data}
+          waiting={release.data?.status === "draft" && awaitingArtifactVerification(build, activity.data)}
+          retryAllowed={canMutate && role !== "viewer"}
+          refresh={() => activity.reload({ progress: "background" })}
+        />
       </section>
       </>}</Tabs>
 

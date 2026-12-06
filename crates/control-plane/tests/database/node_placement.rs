@@ -1,8 +1,109 @@
 //! [INPUT]: 固定构建要求、节点、资源和规划 Worker 夹具。
-//! [OUTPUT]: 验证候选准入、有限重排和不可变执行脚本。
+//! [OUTPUT]: 验证候选准入、有限重排、资源查询和不可变脚本。
 //! [POS]: 在共享维护锁释放后，按持久轮次验证重排边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
+
+#[tokio::test]
+#[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL and ARTIFACTORY_SERVICE_TOKEN"]
+async fn placement_queries_explain_target_resource_shortfalls() {
+    let mut database = Database::with_tenant().await;
+    let certificates = Certificates::new();
+    let (low, _, mut low_sample) = placement_node(&database).await;
+    let (stale, _, mut stale_sample) = placement_node(&database).await;
+    let (ready, _, ready_sample) = placement_node(&database).await;
+    low_sample["available_memory_bytes"] = Value::Null;
+    low_sample["build_disk_available_bytes"] = json!(4096);
+    stale_sample["sampled_at"] = json!(chrono::Utc::now() - chrono::Duration::seconds(91));
+    let samples = Arc::new(RwLock::new(vec![low_sample, stale_sample, ready_sample]));
+    let (_directory, server) = resource_server(&mut database, &certificates, samples).await;
+
+    let (_, build, job) = database.fixture_with_goal("test").await;
+    rank(&database, build, job, &[low, stale]).await;
+    let run = Uuid::new_v4();
+    let mut connection = database.pool.clone();
+    sql::execute(
+        &mut connection,
+        "INSERT INTO planning_runs(id,build_id,purpose,model_config,deadline_at)
+         VALUES($1,$2,'placement','{}',clock_timestamp()+interval '1 minute')",
+        params![run, build],
+    )
+    .await
+    .unwrap();
+    sql::execute(&mut connection,
+        "INSERT INTO placement_rounds(build_id,round,run_id,versions)
+         SELECT $1,1,$2,jsonb_build_object('app',jsonb_build_object('job_id',$3::uuid,'version',version))
+         FROM job_placements WHERE job_id=$3",
+        params![build, run, job],
+    ).await.unwrap();
+    let reply = node_tool(
+        &mut database.state,
+        run,
+        "query_nodes",
+        json!({"placement_target":"app","os":"linux"}),
+    )
+    .await;
+    assert_eq!(reply["placement_target"], "app", "{reply}");
+    assert_eq!(
+        reply["resource_requirements"]["min_build_disk_available_bytes"],
+        8192
+    );
+    let observation = |id| {
+        reply["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|node| node["node_id"] == json!(id))
+            .expect("authorized node")["placement_resources"]
+            .clone()
+    };
+    assert_eq!(
+        observation(low),
+        json!({
+            "sample_status":"fresh","meets_requirements":false,
+            "checks":{"available_memory_bytes":"unknown","build_disk_available_bytes":"insufficient","cpu_percent":"satisfied"},
+        })
+    );
+    assert_eq!(
+        observation(stale),
+        json!({
+            "sample_status":"stale","meets_requirements":false,
+            "checks":{"available_memory_bytes":"unknown","build_disk_available_bytes":"unknown","cpu_percent":"unknown"},
+        })
+    );
+    assert_eq!(observation(ready)["meets_requirements"], true);
+    let denied = node_tool(
+        &mut database.state,
+        run,
+        "get_node",
+        json!({"placement_target":"other","node_id":ready}),
+    )
+    .await;
+    assert_eq!(
+        denied["error"],
+        "placement target is unavailable in this run"
+    );
+    sql::execute(
+        &mut connection,
+        "UPDATE job_placements SET version=version+1 WHERE job_id=$1",
+        params![job],
+    )
+    .await
+    .unwrap();
+    let stale_round = node_tool(
+        &mut database.state,
+        run,
+        "get_node",
+        json!({"placement_target":"app","node_id":ready}),
+    )
+    .await;
+    assert_eq!(
+        stale_round["error"],
+        "placement target is unavailable in this run"
+    );
+    server.abort();
+    database.close().await;
+}
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]

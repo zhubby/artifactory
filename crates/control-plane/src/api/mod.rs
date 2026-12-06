@@ -186,6 +186,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/dashboard", get(dashboard::dashboard))
         .route("/api/v1/builds/{id}/activity", get(builds::activity))
         .route(
+            "/api/v1/builds/{id}/artifact-verifications/{verification}/retry",
+            post(builds::retry_artifact_verification),
+        )
+        .route(
             "/api/v1/users",
             get(tenants::members).post(tenants::add_member),
         )

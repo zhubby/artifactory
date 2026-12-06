@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖固定运行意图、数据库事务和执行身份。
-//! [OUTPUT]: 持久化生命周期与故障，查询累计用量并验证诊断授权。
+//! [OUTPUT]: 持久化生命周期与故障，查询累计用量并验证 ACP 工单授权。
 //! [POS]: Coordinator 操作状态边界；审计记录不用于恢复会话。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 mod conversations;
@@ -418,7 +418,7 @@ impl PlanningStore {
             Utc::now().timestamp_millis(),
             i64::from(intent.model.timeout_seconds) * 1000,
         )?;
-        if first_acquire {
+        if first_acquire && preparation::source_required(&intent) {
             let mut preparation: Value = row.decode("source_preparation")?;
             preparation["started_at"] = json!(Utc::now());
             sql::execute(
@@ -487,8 +487,16 @@ impl PlanningStore {
         let mut tx_db = self.pool.clone();
         let mut tx = tx_db.transaction().await?;
         let row = locked(&mut tx, lease.run_id).await?;
-        if matches!(name, "acp_start_diagnostic" | "acp_get_diagnostic") {
-            let result = self.diagnostic_tool(&row, lease, name, proposal, &v["arguments"])?;
+        if matches!(
+            name,
+            "acp_start_diagnostic"
+                | "acp_start_preflight"
+                | "acp_start_source_trial"
+                | "acp_start_maintenance"
+                | "acp_start_artifact_smoke"
+                | "acp_get_diagnostic"
+        ) {
+            let result = self.acp_tool(&row, lease, name, proposal, &v["arguments"])?;
             tx.commit().await?;
             return Ok(result);
         }
@@ -515,7 +523,19 @@ impl PlanningStore {
         }
         let mut life = authorized(&row, &lease)?;
         ensure!(!life.pending, "proposal awaiting acceptance");
-        if matches!(name, "submit_plan" | "submit_placements" | "request_input") {
+        if matches!(
+            name,
+            "submit_plan" | "submit_placements" | "submit_artifact_verification" | "request_input"
+        ) {
+            let intent = config(self, &row)?;
+            ensure!(
+                (name == "submit_artifact_verification")
+                    == (intent.context["purpose"] == "artifact_verification"),
+                "artifact verification proposal purpose mismatch"
+            );
+            if name == "submit_artifact_verification" {
+                diagnostics::check_verification_proposal(&intent.context, &v["arguments"])?;
+            }
             life.pending = true;
             conversations::record(&mut tx,lease.run_id,lease.generation,Uuid::new_v4(),"proposal_submitted",&json!({"proposal_id":proposal,"name":name,"tool_call_id":v["tool_call_id"],"arguments":v["arguments"]})).await?;
             models::Proposal::create()
@@ -546,6 +566,14 @@ impl PlanningStore {
                 ),
                 "source tools execute inside the Worker"
             );
+            let intent = config(self, &row)?;
+            if intent.context["purpose"] == "artifact_verification" {
+                ensure!(
+                    intent.context["artifact"]["rule"] == "native-smoke-v1"
+                        && matches!(name, "query_nodes" | "get_node"),
+                    "artifact verification node tool is unavailable"
+                );
+            }
             tx.commit().await?;
             Ok(ToolDisposition::Forward(
                 json!({"run_id":lease.run_id,"name":name,"arguments":v["arguments"]}),
@@ -601,7 +629,7 @@ impl PlanningStore {
         for row in active {
             let intent = config(self, &row)?;
             let lifecycle: Lifecycle = serde_json::from_value(row.decode("lifecycle")?)?;
-            rows.push(json!({"run_id":intent.run_id,"project_id":intent.project_id,"generation":lifecycle.generation,"pool":intent.pool,"source_required":intent.context["purpose"]!="placement","source_manifest_id":row.decode::<Option<Uuid>>("source_manifest_id")?,"source_digest":row.decode::<Option<String>>("source_digest")?}));
+            rows.push(json!({"run_id":intent.run_id,"project_id":intent.project_id,"generation":lifecycle.generation,"pool":intent.pool,"source_required":preparation::source_required(&intent),"source_manifest_id":row.decode::<Option<Uuid>>("source_manifest_id")?,"source_digest":row.decode::<Option<String>>("source_digest")?}));
         }
         tx.commit().await?;
         let queued: i64 = sql::scalar(

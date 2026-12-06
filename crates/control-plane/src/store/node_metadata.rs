@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 Emissary 元数据快照和当前设备会话。
-//! [OUTPUT]: 持久化启动元数据，读取节点快照与 ACP 观测摘要。
+//! [OUTPUT]: 持久化启动元数据，读取节点快照、ACP 观测摘要与已验证的预检能力。
 //! [POS]: 数据库拒绝退役会话覆盖节点当前快照。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -92,11 +92,16 @@ impl ControlStore {
                         AND certificate_expires_at>clock_timestamp(),false),
                     'draining',draining OR ota_draining,
                     'acp',jsonb_build_object('catalog',metadata->'emissary.acp',
+                        'preflight_adapters',metadata->($3::text),
                         'observation',diagnostics->'acp','control_session',active_session,
                         'now_ms',floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
                 ) ELSE '{}'::jsonb END
              FROM nodes WHERE id=$1",
-            params![node, json!([artifactory_emissary_protocol::acp::CAPABILITY])],
+            params![
+                node,
+                json!([artifactory_emissary_protocol::acp::CAPABILITY]),
+                artifactory_emissary_protocol::acp_capabilities::PREFLIGHT_ADAPTERS_KEY
+            ],
         )
         .await?;
         if let Some(snapshot) = &mut snapshot {

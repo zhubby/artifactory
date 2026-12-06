@@ -1,9 +1,10 @@
 # web/tests/ui/
 > L2 | Parent: ../AGENTS.md
 
-acp-policy.spec.ts: 验证 ACP 策略保存、并发冲突后的草稿及项目适配器顺序。
+acp-policy.spec.ts: 验证 ACP 策略保存、冲突草稿、适配器顺序和发布前核验开关。
+artifact-verification.spec.ts: 验证同摘要制品分别核验，以及轮询、重试、成功回执和时间线。
 
-acp-diagnostics.spec.ts: 验证构建时间线的诊断区间、状态图标、受权摘要和 320px 键盘交互。
+acp-diagnostics.spec.ts: 验证构建时间线的 ACP 区间、实测回执和 320px 键盘交互。
 ai-builds.spec.ts: 验证应用与宿主分类、规划、具名消息、澄清和切回审计标签的终态补读。
 accessibility.spec.ts: 验证租户卡片、业务页面与覆盖面板的 WCAG 自动检查。
 browser-audit.spec.ts: 验证侧栏设置草稿保护与退出重试。
@@ -32,12 +33,12 @@ loading-motion.spec.ts: 采样骨架与进度条动画帧，验证系统减少�
 images.spec.ts: 验证正式镜像分发、候选只读、凭据弹窗草稿与秘密清空、完整引用和增量日志阅读。
 monochrome-workspace.spec.ts: 验证快捷导航、平台切换时保留目标要求、草稿保护与日志状态。
 model-compatibility.spec.ts: 验证模型目录列定义、兼容配置回显、协议切换与密钥留空保存。
-planning-feedback.spec.ts: 验证实时与已确认统计、终态优先、旧审计身份和镜像确认说明。
+planning-feedback.spec.ts: 验证主体规划统计、终态优先、旧审计身份和镜像确认说明。
 planning-audit.spec.ts: 验证审计按需加载、工具关联、已加载搜索与异常筛选、复制失败反馈、手机焦点跳转、分页和阅读状态。
 planning-audit-data.spec.ts: 验证调用和提案身份、完整分片、原文保留与预算提示分类。
 motion.spec.ts: 验证默认动效、系统减少动态适配、历史开关忽略及偏好界面无动效控制。
 node-evolution.spec.ts: 验证双语窄屏队列进展、持久清单冲突、永久拒收、采样裁剪、队列和磁盘未知与零值、OTA门禁、请求恢复、取消确认和结果权限。
-node-details.spec.ts: 验证节点详情布局、分区查询和管理操作。
+node-details.spec.ts: 验证节点详情布局、分区查询、ACP 预检状态和管理操作。
 terminal.spec.ts: 验证真实 xterm、字节 ACK、重连、撤权屏幕及播报清除、粘贴与 320px 焦点。
 node-detail-design.spec.ts: 验证设备摘要、图形设备型号、分钟趋势断点、范围、重试和窄屏布局。
 node-identification.spec.ts: 验证身份、重名短 ID、重命名权限、草稿、UTF8、Unicode 空白与边框取整下的溢出。

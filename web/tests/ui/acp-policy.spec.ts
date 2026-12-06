@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作空间、项目和策略 HTTP 夹具。
- * [OUTPUT]: 验证 ACP 设置提交、冲突恢复和作用域切换。
+ * [OUTPUT]: 验证 ACP 设置提交、冲突恢复及发布前制品核验策略。
  * [POS]: 管理员设置页的浏览器回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -28,14 +28,14 @@ test("ACP settings preserve drafts on conflict and reload before another edit", 
   });
 
   await page.goto(tenantURL("/settings/acp"));
-  await expect(page.getByRole("heading", { name: "工作空间诊断策略" })).toBeVisible();
-  const enabled = page.getByRole("checkbox", { name: "启用 ACP 诊断" });
+  await expect(page.getByRole("heading", { name: "工作空间 ACP 策略" })).toBeVisible();
+  const enabled = page.getByRole("checkbox", { name: "启用 ACP 委派" });
   const origins = page.getByRole("textbox", { name: /允许的模型来源/ });
   await expect(enabled).not.toBeChecked();
   await enabled.check();
   await origins.fill("https://updated.example");
   await page.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByText("诊断策略已变更。点击取消可读取最新策略，再重新编辑。")).toBeVisible();
+  await expect(page.getByText("ACP 策略已变更。点击取消可读取最新策略，再重新编辑。")).toBeVisible();
   await expect(origins).toHaveValue("https://updated.example");
   await page.getByRole("button", { name: "取消", exact: true }).click();
   await expect(origins).toHaveValue("https://prior.example");
@@ -49,25 +49,44 @@ test("ACP settings preserve drafts on conflict and reload before another edit", 
   await expect(enabled).not.toBeChecked();
 });
 
-test("project ACP settings save adapter IDs in display order", async ({ page }) => {
+test("project ACP settings save adapter order and the artifact verification rule", async ({ page }) => {
   await fixtureAPI(page);
   const previous = { enabled: false, adapter_priority: [] };
+  let current = previous;
   const updates: unknown[] = [];
   await page.route(`**/api/v1/projects/${project.id}/acp-policy`, route => {
     const request = route.request();
-    if (request.method() === "GET") return route.fulfill({ json: previous });
+    if (request.method() === "GET") return route.fulfill({ json: current });
     const update = request.postDataJSON();
     updates.push(update);
-    return route.fulfill({ json: update.policy });
+    current = update.policy;
+    return route.fulfill({ json: current });
   });
   await page.goto(tenantURL(`/projects/${project.slug}/settings/acp`));
-  await expect(page.getByRole("heading", { name: "项目诊断策略" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "项目 ACP 策略" })).toBeVisible();
   const priority = page.getByRole("textbox", { name: /适配器优先级/ });
-  await page.getByRole("checkbox", { name: "启用 ACP 诊断" }).check();
+  const enabled = page.getByRole("checkbox", { name: "启用 ACP 委派" });
+  const verify = page.getByRole("checkbox", { name: "原生制品通过核验后才能发布" });
+  await expect(verify).toBeDisabled();
+  await enabled.check();
+  await verify.check();
   await priority.fill(" pi\n\ncodex  \nclaude-code");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(priority).toHaveValue("pi\ncodex\nclaude-code");
+  await expect(verify).toBeChecked();
+  await enabled.uncheck();
+  await expect(verify).toBeDisabled();
+  await expect(verify).not.toBeChecked();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(() => updates.length).toBe(2);
   expect(updates).toEqual([
-    { expected: previous, policy: { enabled: true, adapter_priority: ["pi", "codex", "claude-code"] } },
+    {
+      expected: previous,
+      policy: { enabled: true, adapter_priority: ["pi", "codex", "claude-code"], artifact_verification_rule: "identity-v1" },
+    },
+    {
+      expected: { enabled: true, adapter_priority: ["pi", "codex", "claude-code"], artifact_verification_rule: "identity-v1" },
+      policy: { enabled: false, adapter_priority: ["pi", "codex", "claude-code"] },
+    },
   ]);
 });

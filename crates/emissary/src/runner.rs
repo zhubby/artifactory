@@ -12,7 +12,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     path::PathBuf,
     time::{Duration, Instant},
@@ -251,6 +251,7 @@ pub async fn run(cfg: Config, cancel: CancellationToken) -> Result<()> {
         Duration::from_secs(1),
     )
     .await?;
+    crate::acp::maintenance::restore_write_reserve(&cfg, &cancel).await;
     source::sweep(&cfg).await?;
     crate::terminal::sweep(&cfg).await?;
     crate::signing::sweep(&cfg).await?;
@@ -267,7 +268,7 @@ pub async fn run(cfg: Config, cancel: CancellationToken) -> Result<()> {
         capabilities.push(artifactory_emissary_protocol::terminal::CAPABILITY.into());
     }
     let mut state = State::new(cfg.clone(), diagnostics, capabilities)?;
-    state.acp = acp_health::Health::startup(&cfg.root, &cfg.acp, &cancel).await;
+    state.acp = acp_health::Health::startup(&cfg, &cancel).await;
     if cancel.is_cancelled() {
         return Ok(());
     }
@@ -288,6 +289,60 @@ pub async fn run(cfg: Config, cancel: CancellationToken) -> Result<()> {
         );
     }
     state.acp.add_metadata(&mut snapshot)?;
+    if snapshot
+        .capabilities
+        .iter()
+        .any(|capability| capability == artifactory_emissary_protocol::acp::PREFLIGHT_CAPABILITY)
+        && !cfg.acp.source_trials.is_empty()
+    {
+        use artifactory_emissary_protocol::source_trial::{
+            ARTIFACT_CAPABILITY, ARTIFACT_RECIPES_KEY, ArtifactRecipe,
+        };
+        use artifactory_emissary_protocol::{
+            acp::SOURCE_TRIAL_CAPABILITY, source_trial::METADATA_KEY,
+        };
+        let mut trials = BTreeMap::new();
+        let mut checks = BTreeMap::new();
+        for (id, recipe) in &cfg.acp.source_trials {
+            let sha256 = recipe.digest()?;
+            if let Some(scope) = &recipe.artifact_smoke {
+                checks.insert(
+                    id,
+                    ArtifactRecipe {
+                        sha256,
+                        scope: scope.clone(),
+                    },
+                );
+            } else {
+                trials.insert(id, sha256);
+            }
+        }
+        if !trials.is_empty() {
+            snapshot.capabilities.push(SOURCE_TRIAL_CAPABILITY.into());
+            snapshot
+                .metadata
+                .insert(METADATA_KEY.into(), serde_json::to_value(trials)?);
+        }
+        if !checks.is_empty() {
+            snapshot.capabilities.push(ARTIFACT_CAPABILITY.into());
+            snapshot
+                .metadata
+                .insert(ARTIFACT_RECIPES_KEY.into(), serde_json::to_value(checks)?);
+        }
+    }
+    if snapshot
+        .capabilities
+        .iter()
+        .any(|capability| capability == artifactory_emissary_protocol::acp::PREFLIGHT_CAPABILITY)
+        && !cfg.acp.maintenance.is_empty()
+    {
+        use artifactory_emissary_protocol::maintenance::{CAPABILITY, METADATA_KEY};
+        snapshot.capabilities.push(CAPABILITY.into());
+        snapshot.metadata.insert(
+            METADATA_KEY.into(),
+            serde_json::to_value(cfg.acp.maintenance.catalog())?,
+        );
+    }
     snapshot.validate()?;
     let mut terminals =
         crate::terminal::Supervisor::new(cfg.clone(), startup_id, terminal_capabilities.account);

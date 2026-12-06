@@ -6,6 +6,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     tonic_prost_build::configure()
         .build_transport(false)
         .type_attribute(".", "#[derive(serde::Serialize, serde::Deserialize)]")
+        .field_attribute(
+            "artifactory.emissary.v1.Assignment.project_id",
+            "#[serde(default)]",
+        )
         .compile_protos(
             &["../../proto/artifactory/emissary/v1/emissary.proto"],
             &["../../proto"],

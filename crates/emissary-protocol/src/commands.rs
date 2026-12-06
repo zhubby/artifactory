@@ -379,7 +379,7 @@ pub enum DecodedCommand<'a> {
 }
 
 pub enum AcpCommand {
-    Start(StartTask),
+    Start(Box<StartTask>),
     Renew(TaskGrant),
     Cancel(TaskGrant),
 }

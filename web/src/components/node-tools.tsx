@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖节点诊断、库存工具快照、授权 ACP 观测和共享状态图标。
- * [OUTPUT]: 展示节点能力、ACP 适配器、工具列表和签名授权。
+ * [OUTPUT]: 展示节点能力、ACP 适配器的就绪状态和预检能力、工具列表及签名授权。
  * [POS]: 节点详情的环境分区；库存字段覆盖同名诊断字段。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -42,9 +42,12 @@ function AcpAdapters({ id }: { id: string }) {
                       {adapter.adapter_version}
                     </span>
                     <span className="node-tool-availability">
-                      <Status small value={state} label={t(`nodes.acpState.${state}`)} />
+                      <Status small appearance="icon" value={state} label={t(`nodes.acpState.${state}`)} />
                     </span>
                   </div>
+                  <p className="text-xs text-muted-foreground">
+                    {t(adapter.preflight_verified ? "nodes.acpPreflightVerified" : "nodes.acpPreflightUnverified")}
+                  </p>
                 </div>
               );
             })}

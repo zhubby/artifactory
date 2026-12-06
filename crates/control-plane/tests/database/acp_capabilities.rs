@@ -1,9 +1,14 @@
 //! [INPUT]: 依赖真实 mTLS 会话、规划工具入口和独立 PostgreSQL。
-//! [OUTPUT]: 验证 ACP 能力协商、健康时效和授权查询。
+//! [OUTPUT]: 验证 ACP 能力协商、实测预检投影、健康时效和授权查询。
 //! [POS]: 设备握手与项目构建查询的跨服务验收。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
-use artifactory_emissary_protocol::{acp::CAPABILITY, commands, nodes::MetadataSnapshot};
+use artifactory_emissary_protocol::{
+    acp::{CAPABILITY, PREFLIGHT_CAPABILITY},
+    acp_capabilities::{METADATA_KEY, PREFLIGHT_ADAPTERS_KEY},
+    commands,
+    nodes::MetadataSnapshot,
+};
 use std::collections::BTreeMap;
 
 fn health(state: &str, free_slots: u8) -> Value {
@@ -129,11 +134,11 @@ async fn node_acp_details_expose_only_the_authorized_summary() {
     let mut device = Device::new(&database.pool, &replica, &certs).await;
     let snapshot = MetadataSnapshot::new(
         Uuid::new_v4(),
-        BTreeMap::from([(
-            "emissary.acp".into(),
-            json!({"adapters":[{"id":"codex","adapter_version":"2.13.0","protocol_version":1,"model_origins":["https://model.example"]}]}),
-        )]),
-        vec![commands::CAPABILITY.into(), CAPABILITY.into()],
+        BTreeMap::from([
+            (METADATA_KEY.into(), json!({"adapters":[{"id":"codex","adapter_version":"2.13.0","protocol_version":1,"model_origins":["https://model.example"]}]})),
+            (PREFLIGHT_ADAPTERS_KEY.into(), json!(["codex"])),
+        ]),
+        vec![commands::CAPABILITY.into(), CAPABILITY.into(), PREFLIGHT_CAPABILITY.into()],
     )
     .unwrap();
     let (_events, _commands, _session) =
@@ -172,7 +177,7 @@ async fn node_acp_details_expose_only_the_authorized_summary() {
     assert!(chrono::DateTime::parse_from_rfc3339(observed).is_ok());
     assert_eq!(
         body["acp"]["adapters"],
-        json!([{"id":"codex","adapter_version":"2.13.0","protocol_version":1,"state":"ready","available":true}])
+        json!([{"id":"codex","adapter_version":"2.13.0","protocol_version":1,"state":"ready","available":true,"preflight_verified":true}])
     );
     assert_eq!(body["metadata"], json!({}));
     assert!(!body.to_string().contains("model.example"));

@@ -92,7 +92,7 @@ async fn canceled_preparation_cannot_bind_manifest_and_resolving_failure_finishe
    else {let payload=json!({"generation":1,"error":"Source fetch failed","diagnostic":{"stage":"fetch","code":"network"},"execution":pod(run,1)});
     // Use the fixed diagnostic vocabulary rather than raw Git messages.
     let mut payload=payload;payload["diagnostic"]["code"]=json!(artifactory_source_checkout::GitFailureKind::Connection);
-    db.store.commit_planning_event(super::super::planning_bridge::PlanningEventCommit{event:Uuid::new_v4(),run,build,hash:"preparation-failure".into(),kind:"failed",payload:&payload,validation:None}, |_|async{panic!("source failure cannot create plan")}).await?;
+    db.store.commit_planning_event(super::super::planning_bridge::PlanningEventCommit{event:Uuid::new_v4(),run,build,hash:"preparation-failure".into(),kind:"failed",payload:&payload,validation:None,artifact_measurement:None}, |_|async{panic!("source failure cannot create plan")}).await?;
     let row:Value=sql::scalar(&mut db.pool.clone(),"SELECT jsonb_build_object('status',b.status,'diagnostic',r.source_preparation->'diagnostic') FROM builds b JOIN planning_runs r ON r.build_id=b.id WHERE b.id=$1",params![build]).await?;ensure!(row["status"]=="failed"&&row["diagnostic"]["stage"]=="fetch","preparation failure lost safe diagnosis");
    }
    ensure!(db.counts(build).await?.0==0,"stopped preparation wrote source");

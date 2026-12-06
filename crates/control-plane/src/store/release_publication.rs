@@ -2,7 +2,7 @@
 //! [OUTPUT]: 冻结版本交付清单与正式名称，使用明确的 Android APK ABI 命名。
 //! [POS]: Release 发布事务边界；Scheduler 在冻结后验证 Pod 并推广镜像。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
-use super::ControlStore;
+use super::{ControlStore, artifact_verification};
 use anyhow::{Context, Result, ensure};
 use artifactory_database::{params, sql};
 use serde_json::{Value, json};
@@ -20,13 +20,8 @@ impl ControlStore {
         let r:Value=sql::scalar(&mut tx,"SELECT to_jsonb(r)||jsonb_build_object('project_slug',p.slug) FROM releases r JOIN projects p ON p.id=r.project_id WHERE r.id=$1 FOR UPDATE OF r",params![release]).await?;
         sql::execute(
             &mut tx,
-            "SELECT require_active_project($1)",
-            params![
-                r["project_id"]
-                    .as_str()
-                    .context("missing project")?
-                    .parse::<Uuid>()?
-            ],
+            "SELECT require_active_project(project_id) FROM releases WHERE id=$1",
+            params![release],
         )
         .await?;
         if let Some(existing) = sql::optional_scalar::<Uuid>(
@@ -78,7 +73,15 @@ impl ControlStore {
             b["source_manifest_id"].is_string(),
             "build source must be fixed before publication"
         );
-        let active:bool=sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM builds WHERE release_id=$1 AND status NOT IN ('succeeded','failed','lost','canceled')) OR EXISTS(SELECT 1 FROM source_tasks s JOIN builds b ON b.id=s.build_id WHERE b.release_id=$1 AND s.status IN ('queued','running')) OR EXISTS(SELECT 1 FROM planning_runs p JOIN builds b ON b.id=p.build_id WHERE b.release_id=$1 AND p.state IN ('queued','leased')) OR EXISTS(SELECT 1 FROM attempts a JOIN jobs j ON j.id=a.job_id JOIN builds b ON b.id=j.build_id WHERE b.release_id=$1 AND a.status IN ('leased','running')) OR EXISTS(SELECT 1 FROM image_executions e JOIN jobs j ON j.id=e.job_id JOIN builds b ON b.id=j.build_id WHERE b.release_id=$1 AND e.status IN ('preparing','running'))",params![release]).await?;
+        let rule: Option<String> = sql::optional_scalar(
+            &mut tx,
+            "SELECT p.acp_policy->>'artifact_verification_rule'
+             FROM projects p JOIN releases r ON r.project_id=p.id
+             WHERE r.id=$1 AND p.acp_policy->>'artifact_verification_rule' IS NOT NULL",
+            params![release],
+        )
+        .await?;
+        let active:bool=sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM builds WHERE release_id=$1 AND status NOT IN ('succeeded','failed','lost','canceled')) OR EXISTS(SELECT 1 FROM source_tasks s JOIN builds b ON b.id=s.build_id WHERE b.release_id=$1 AND s.status IN ('queued','running')) OR EXISTS(SELECT 1 FROM planning_runs p JOIN builds b ON b.id=p.build_id WHERE b.release_id=$1 AND p.state IN ('queued','leased') AND (p.purpose<>'artifact_verification' OR $2::text IS NOT NULL)) OR EXISTS(SELECT 1 FROM attempts a JOIN jobs j ON j.id=a.job_id JOIN builds b ON b.id=j.build_id WHERE b.release_id=$1 AND a.status IN ('leased','running')) OR EXISTS(SELECT 1 FROM image_executions e JOIN jobs j ON j.id=e.job_id JOIN builds b ON b.id=j.build_id WHERE b.release_id=$1 AND e.status IN ('preparing','running'))",params![release,rule.as_deref()]).await?;
         ensure!(!active, "all release work must stop before publication");
         let jobs: Vec<Value> = sql::scalars(
             &mut tx,
@@ -148,6 +151,12 @@ impl ControlStore {
                     "native target has no verified artifacts"
                 );
                 for artifact in artifacts {
+                    if let Some(rule) = &rule {
+                        artifact_verification::require_verified(
+                            &mut tx, build, key, &artifact, rule,
+                        )
+                        .await?;
+                    }
                     let path = artifact["path"].as_str().context("artifact path missing")?;
                     let suffix = if let Some(s) = requirement["format_suffix"].as_str() {
                         ensure!(path.ends_with(s), "artifact does not match required suffix");

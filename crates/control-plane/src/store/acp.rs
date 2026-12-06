@@ -1,61 +1,46 @@
 //! [INPUT]: 依赖固定源码、失败尝试、租户策略及当前设备会话。
-//! [OUTPUT]: 查询诊断资格并持久化单槽工单和清理回执。
-//! [POS]: 锁定当前授权范围，再提交 ACP 诊断工单变更。
+//! [OUTPUT]: 查询原生任务资格，持久化单槽工单和测量回执。
+//! [POS]: 锁定当前授权范围，再提交 ACP 工单变更。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
-use super::ControlStore;
+use super::{
+    ControlStore,
+    acp_candidates::{candidate_row, own_candidate},
+    acp_maintenance,
+};
 use anyhow::{Result, ensure};
 use artifactory_database::{params, sql};
 use artifactory_emissary_protocol::{
     acp::{DiagnosticState, DiagnosticStatus, StartReply, TaskGrant, TaskUpdate},
     acp_capabilities::{AcpObservation, AdapterCatalog, AdapterState},
+    maintenance::{Action, Receipt},
+    source_trial::{SourceTrialInput, SourceTrialObservation},
 };
 use artifactory_planning_protocol::PlanningGrant;
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use uuid::Uuid;
 
-const CANDIDATES: &str = "
-    SELECT jsonb_build_object(
-        'tenant_id',t.id,'build_id',b.id,'attempt_id',a.id,'target',j.target,
-        'node_id',n.id,'startup_id',n.startup_id,'control_session',n.active_session,
-        'source_digest',s.digest,'catalog',n.metadata->'emissary.acp',
-        'observation',n.diagnostics->'acp','model_origins',t.acp_policy->'model_origins',
-        'adapter_priority',p.acp_policy->'adapter_priority',
-        'tools',(SELECT coalesce(jsonb_object_agg(key, value),'{}') FROM jsonb_each(n.metadata)
-            WHERE key LIKE 'tools.%' AND jsonb_typeof(value)='object'
-              AND octet_length(value::text)<=256)
-    )
-    FROM planning_runs r JOIN builds b ON b.id=r.build_id
-    JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id
-    JOIN jobs j ON j.build_id=b.id
-    JOIN LATERAL (SELECT * FROM attempts WHERE job_id=j.id
-        ORDER BY created_at DESC,id DESC LIMIT 1) a ON true
-    JOIN nodes n ON n.id=a.node_id
-    JOIN source_manifests s ON s.id=b.source_manifest_id
-    WHERE r.id=$1 AND ($2::uuid IS NULL OR a.id=$2)
-      AND r.purpose='revision' AND r.state IN ('queued','leased')
-      AND NOT EXISTS (SELECT 1 FROM planning_runs newer WHERE newer.build_id=b.id
-          AND (newer.created_at,newer.id)>(r.created_at,r.id))
-      AND NOT b.cancel_requested AND b.status='replanning'
-      AND p.status='active' AND t.status='active'
-      AND t.acp_policy->'enabled'='true'::jsonb AND p.acp_policy->'enabled'='true'::jsonb
-      AND j.target=ANY(r.failed_targets) AND j.status='failed'
-      AND j.target_config->>'executor' IS DISTINCT FROM 'buildkit'
-      AND a.status='failed' AND a.failure_kind='execution'
-      AND a.source_manifest_id=b.source_manifest_id
-      AND a.plan_revision_id IS NOT DISTINCT FROM j.plan_revision_id
-      AND build_node_allowed(b.id,n.id)
-      AND NOT n.revoked AND NOT n.draining AND NOT n.ota_draining
-      AND n.startup_id IS NOT NULL AND n.connection_owner IS NOT NULL AND n.active_session IS NOT NULL
-      AND n.last_seen>clock_timestamp()-interval '30 seconds'
-      AND n.certificate_expires_at>clock_timestamp()
-      AND n.capabilities @> '[\"acp-diagnostics-v1\"]'";
+#[derive(Clone, Copy, Default)]
+pub(crate) enum TaskKind<'a> {
+    #[default]
+    Diagnostic,
+    Preflight,
+    Trial(&'a SourceTrialInput),
+    Maintenance(&'a Action),
+}
+
+impl TaskKind<'_> {
+    fn diagnostic(self) -> bool {
+        matches!(self, Self::Diagnostic)
+    }
+}
 
 #[derive(Deserialize)]
 pub(crate) struct Candidate {
     pub tenant_id: Uuid,
     pub build_id: Uuid,
-    pub attempt_id: Uuid,
+    pub attempt_id: Option<Uuid>,
     pub target: String,
     pub node_id: Uuid,
     pub startup_id: Uuid,
@@ -66,10 +51,62 @@ pub(crate) struct Candidate {
     observation: Value,
     model_origins: Value,
     adapter_priority: Value,
+    #[serde(default)]
+    preflight_adapters: Option<Vec<String>>,
+    #[serde(default)]
+    trial_adapters: Option<Vec<String>>,
+    #[serde(default)]
+    trial_recipes: Value,
+    pub(super) base_plan_sha256: Option<String>,
+    #[serde(default)]
+    maintenance_actions: Value,
+    #[serde(default)]
+    project_id: Option<Uuid>,
 }
 
 impl Candidate {
+    pub fn supports_source_trial(&self) -> bool {
+        self.base_plan_sha256.is_some()
+            && self
+                .trial_recipes
+                .as_object()
+                .is_some_and(|recipes| !recipes.is_empty())
+            && self
+                .trial_adapters
+                .as_ref()
+                .is_some_and(|adapters| !adapters.is_empty())
+    }
+
+    pub fn scope_task(&mut self, kind: TaskKind<'_>) -> bool {
+        match kind {
+            TaskKind::Trial(trial) => {
+                if self.preflight_adapters.is_none() {
+                    self.preflight_adapters = Some(self.trial_adapters.clone().unwrap_or_default());
+                }
+                self.trial_recipes[&trial.recipe] == trial.recipe_sha256
+                    && trial.revision.as_ref().is_none_or(|revision| {
+                        self.base_plan_sha256.as_deref() == Some(&revision.base_plan_sha256)
+                    })
+            }
+            TaskKind::Maintenance(action) => self.project_id.is_some_and(|project| {
+                action.valid_for(project)
+                    && serde_json::to_value(action).is_ok_and(|action| {
+                        self.maintenance_actions
+                            .as_array()
+                            .is_some_and(|actions| actions.contains(&action))
+                    })
+            }),
+            _ => true,
+        }
+    }
     pub fn adapter_allowed(&self, id: &str) -> bool {
+        if self
+            .preflight_adapters
+            .as_ref()
+            .is_some_and(|adapters| !adapters.iter().any(|adapter| adapter == id))
+        {
+            return false;
+        }
         let Some(adapter) = self.catalog["adapters"]
             .as_array()
             .and_then(|list| list.iter().find(|item| item["id"] == id))
@@ -127,7 +164,14 @@ pub(crate) struct Task {
     pub run_id: Uuid,
     pub generation: i64,
     pub execution_uid: String,
-    pub attempt_id: Uuid,
+    pub attempt_id: Option<Uuid>,
+    pub preflight_target: Option<String>,
+    pub source_trial: Option<SourceTrialInput>,
+    pub source_trial_observation: Option<SourceTrialObservation>,
+    pub maintenance: Option<Action>,
+    maintenance_observation: Option<Receipt>,
+    preflight_observation:
+        Option<BTreeMap<String, artifactory_emissary_protocol::operations::ProbeReport>>,
     pub node_id: Uuid,
     pub startup_id: Uuid,
     pub control_session: Uuid,
@@ -148,6 +192,17 @@ pub(crate) struct Task {
 }
 
 impl Task {
+    pub fn kind(&self) -> TaskKind<'_> {
+        if let Some(trial) = &self.source_trial {
+            TaskKind::Trial(trial)
+        } else if let Some(action) = &self.maintenance {
+            TaskKind::Maintenance(action)
+        } else if self.preflight_target.is_some() {
+            TaskKind::Preflight
+        } else {
+            TaskKind::Diagnostic
+        }
+    }
     pub fn grant(&self, expires_at_ms: i64) -> TaskGrant {
         TaskGrant {
             task_id: self.id,
@@ -173,6 +228,9 @@ impl Task {
             deadline_ms: self.deadline_ms,
             reason: self.reason.clone(),
             result: self.result.clone(),
+            preflight_observation: self.preflight_observation.clone(),
+            source_trial_observation: self.source_trial_observation.clone(),
+            maintenance_observation: self.maintenance_observation.clone(),
         }
     }
 
@@ -184,6 +242,7 @@ impl Task {
 }
 
 pub(crate) struct Admission<'a> {
+    pub kind: TaskKind<'a>,
     pub candidate: &'a Candidate,
     pub grant: &'a PlanningGrant,
     pub request_id: Uuid,
@@ -208,37 +267,31 @@ fn replay(task: Task, grant: &PlanningGrant, request: Uuid, digest: &str) -> Res
         task.request_digest == digest,
         "diagnostic idempotency conflict"
     );
-    Ok(StartReply::Task(task.status()))
+    Ok(StartReply::Task(Box::new(task.status())))
 }
 
 impl ControlStore {
-    pub(crate) async fn acp_candidates(
-        &self,
-        run: Uuid,
-        attempt: Option<Uuid>,
-    ) -> Result<Vec<Candidate>> {
-        let rows: Vec<Value> = sql::scalars(
-            &mut self.pool.clone(),
-            &format!("{CANDIDATES} ORDER BY j.target LIMIT 32"),
-            params![run, attempt],
-        )
-        .await?;
-        Ok(rows
-            .into_iter()
-            .map(serde_json::from_value)
-            .collect::<serde_json::Result<_>>()?)
-    }
-
     pub(crate) async fn acp_replay(
         &self,
         grant: &PlanningGrant,
         request: Uuid,
         digest: &str,
+        preflight: bool,
     ) -> Result<Option<StartReply>> {
+        if preflight
+            && let Some(reply) =
+                acp_maintenance::lookup(&mut self.pool.clone(), grant, request, Some(digest))
+                    .await?
+        {
+            return Ok(Some(reply));
+        }
         let row: Option<Value> = sql::optional_scalar(
             &mut self.pool.clone(),
-            "SELECT to_jsonb(d) FROM acp_diagnostic_tasks d WHERE run_id=$1",
-            params![grant.run_id],
+            "SELECT to_jsonb(d) FROM acp_diagnostic_tasks d WHERE run_id=$1
+              AND ((NOT $2 AND attempt_id IS NOT NULL AND source_trial IS NULL)
+                OR ($2 AND (preflight_target IS NOT NULL OR source_trial IS NOT NULL)
+                    AND generation=$3 AND request_id=$4))",
+            params![grant.run_id, preflight, grant.generation, request],
         )
         .await?;
         row.map(|row| replay(serde_json::from_value(row)?, grant, request, digest))
@@ -265,13 +318,36 @@ impl ControlStore {
         let mut tx = db.transaction().await?;
         let run = input.grant.run_id;
         let c = input.candidate;
+        let preflight_target = c.attempt_id.is_none().then_some(c.target.as_str());
+        if matches!(input.kind, TaskKind::Maintenance(_)) {
+            acp_maintenance::serialize(&mut tx, c.build_id).await?;
+        }
         if !lock_acp_scope(&mut tx, c.tenant_id, c.build_id, run, true).await? {
             return Ok(unavailable("attempt_not_eligible"));
         }
+        if !input.kind.diagnostic()
+            && let Some(reply) = acp_maintenance::lookup(
+                &mut tx,
+                input.grant,
+                input.request_id,
+                Some(input.request_digest),
+            )
+            .await?
+        {
+            return Ok(reply);
+        }
         let existing: Option<Value> = sql::optional_scalar(
             &mut tx,
-            "SELECT to_jsonb(d) FROM acp_diagnostic_tasks d WHERE run_id=$1",
-            params![run],
+            "SELECT to_jsonb(d) FROM acp_diagnostic_tasks d WHERE run_id=$1
+              AND ((NOT $2 AND attempt_id IS NOT NULL AND source_trial IS NULL)
+                OR ($2 AND (preflight_target IS NOT NULL OR source_trial IS NOT NULL)
+                    AND generation=$3 AND request_id=$4))",
+            params![
+                run,
+                !input.kind.diagnostic(),
+                input.grant.generation,
+                input.request_id
+            ],
         )
         .await?;
         if let Some(row) = existing {
@@ -282,14 +358,41 @@ impl ControlStore {
                 input.request_digest,
             );
         }
+        // 正式 build 的准入使用同一设备行锁。锁后重读活跃 attempt。
+        if matches!(input.kind, TaskKind::Maintenance(_)) {
+            sql::execute(
+                &mut tx,
+                "SELECT id FROM nodes WHERE id=$1 FOR UPDATE",
+                params![c.node_id],
+            )
+            .await?;
+        }
         if !lock_acp_session(&mut tx, c.node_id, c.startup_id, c.control_session, None).await? {
             return Ok(unavailable("adapter_unavailable"));
         }
-        let current: Option<Value> =
-            sql::optional_scalar(&mut tx, CANDIDATES, params![run, c.attempt_id]).await?;
-        let Some(current) = current
-            .map(serde_json::from_value::<Candidate>)
-            .transpose()?
+        if !input.kind.diagnostic() {
+            let count: i64 = sql::scalar(
+                &mut tx,
+                "SELECT (SELECT count(*) FROM acp_diagnostic_tasks WHERE run_id=$1
+                    AND (preflight_target IS NOT NULL OR source_trial IS NOT NULL))
+                    + (SELECT count(*) FROM acp_maintenance_requests WHERE run_id=$1)",
+                params![run],
+            )
+            .await?;
+            if count >= 8 {
+                return Ok(unavailable("preflight_budget_exhausted"));
+            }
+        }
+        let Some(current) = candidate_row(
+            &mut tx,
+            run,
+            c.node_id,
+            c.attempt_id,
+            &c.target,
+            input.kind,
+            true,
+        )
+        .await?
         else {
             return Ok(unavailable("attempt_not_eligible"));
         };
@@ -299,19 +402,30 @@ impl ControlStore {
             || current.source_digest != c.source_digest
             || current.node_id != c.node_id
             || now >= input.grant.lease_until_ms
-            || current.ready_adapter(now) != Some(input.adapter)
             || now >= input.deadline
         {
             return Ok(unavailable("adapter_unavailable"));
         }
+        if let Some(status) = acp_maintenance::attach(&mut tx, &input, &current, now).await? {
+            tx.commit().await?;
+            return Ok(StartReply::Task(Box::new(status)));
+        }
+        if current.ready_adapter(now) != Some(input.adapter) {
+            return Ok(unavailable("adapter_unavailable"));
+        }
         let id = Uuid::new_v4();
+        let (trial, maintenance) = match input.kind {
+            TaskKind::Trial(trial) => (Some(serde_json::to_value(trial)?), None),
+            TaskKind::Maintenance(action) => (None, Some(serde_json::to_value(action)?)),
+            _ => (None, None),
+        };
         let inserted = sql::execute(
             &mut tx,
             "INSERT INTO acp_diagnostic_tasks (
                 id,tenant_id,run_id,build_id,attempt_id,node_id,startup_id,control_session,
                 grant_id,generation,execution_uid,request_id,request_digest,adapter_id,
-                source_digest,input_digest,input_ciphertext,deadline_ms)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+                source_digest,input_digest,input_ciphertext,deadline_ms,preflight_target,source_trial,maintenance)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
              ON CONFLICT DO NOTHING",
             params![
                 id,
@@ -331,7 +445,10 @@ impl ControlStore {
                 &c.source_digest,
                 input.input_digest,
                 input.ciphertext,
-                input.deadline
+                input.deadline,
+                preflight_target,
+                trial,
+                maintenance
             ],
         )
         .await?;
@@ -339,13 +456,43 @@ impl ControlStore {
         if inserted == 0 {
             return Ok(unavailable("node_busy"));
         }
-        Ok(StartReply::Task(DiagnosticStatus {
+        Ok(StartReply::Task(Box::new(DiagnosticStatus {
             task_id: id,
             state: DiagnosticState::Queued,
             deadline_ms: input.deadline,
             reason: None,
             result: None,
-        }))
+            preflight_observation: None,
+            source_trial_observation: None,
+            maintenance_observation: None,
+        })))
+    }
+
+    pub(crate) async fn delegated_candidate(
+        &self,
+        run: Uuid,
+        node: Uuid,
+        target: &str,
+        kind: TaskKind<'_>,
+    ) -> Result<Option<Candidate>> {
+        let attempt = match kind {
+            TaskKind::Trial(trial) => trial.revision.as_ref().map(|revision| revision.attempt_id),
+            _ => None,
+        };
+        candidate_row(
+            &mut self.pool.clone(),
+            run,
+            node,
+            attempt,
+            target,
+            kind,
+            true,
+        )
+        .await
+    }
+
+    pub(crate) async fn acp_task_eligible(&self, task: &Task) -> Result<bool> {
+        current_candidate(&mut self.pool.clone(), task).await
     }
 
     pub(crate) async fn acp_task(&self, id: Uuid) -> Result<Option<Task>> {
@@ -410,18 +557,28 @@ impl ControlStore {
         Ok(())
     }
 
-    pub(crate) async fn expire_acp(&self, id: Uuid, reason: &str) -> Result<()> {
-        sql::execute(&mut self.pool.clone(),
+    pub(crate) async fn expire_acp(&self, task: &Task, reason: &str) -> Result<bool> {
+        let mut db = self.pool.clone();
+        let mut tx = db.transaction().await?;
+        if task.maintenance.is_some()
+            && lock_task_scope(&mut tx, task).await?
+            && task.deadline_ms > chrono::Utc::now().timestamp_millis()
+            && current_candidate(&mut tx, task).await?
+        {
+            return Ok(false);
+        }
+        sql::execute(&mut tx,
             "UPDATE acp_diagnostic_tasks SET state='canceled',reason=$2,input_ciphertext=NULL,
                 finished_at=clock_timestamp(),slot_released_at=CASE WHEN expires_at_ms=0 THEN clock_timestamp() END
-             WHERE id=$1 AND finished_at IS NULL", params![id,reason]).await?;
-        Ok(())
+             WHERE id=$1 AND finished_at IS NULL", params![task.id,reason]).await?;
+        tx.commit().await?;
+        Ok(true)
     }
 
     pub(crate) async fn extend_acp(&self, task: &Task, owner: Uuid, expires: i64) -> Result<bool> {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
-        if !lock_acp_scope(&mut tx, task.tenant_id, task.build_id, task.run_id, false).await?
+        if !lock_task_scope(&mut tx, task).await?
             || !lock_acp_session(
                 &mut tx,
                 task.node_id,
@@ -472,14 +629,7 @@ impl ControlStore {
         }
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
-        if !lock_acp_scope(
-            &mut tx,
-            scope.tenant_id,
-            scope.build_id,
-            scope.run_id,
-            false,
-        )
-        .await?
+        if !lock_task_scope(&mut tx, &scope).await?
             || !lock_acp_session(&mut tx, g.node_id, g.startup_id, g.control_session, None).await?
         {
             return Ok(());
@@ -540,17 +690,23 @@ impl ControlStore {
                 input_ciphertext=CASE WHEN $5 THEN NULL ELSE input_ciphertext END,
                 reason=CASE WHEN $5 THEN $7 ELSE reason END,
                 result=CASE WHEN $6 THEN $8 ELSE result END,
+                preflight_observation=CASE WHEN $6 AND $2='succeeded' THEN $11 ELSE preflight_observation END,
+                source_trial_observation=CASE WHEN $6 AND $2='succeeded' THEN $12 ELSE source_trial_observation END,
+                maintenance_observation=CASE WHEN $6 AND $2='succeeded' THEN $13 ELSE maintenance_observation END,
                 slot_released_at=CASE WHEN $9 THEN coalesce(slot_released_at,clock_timestamp()) ELSE slot_released_at END
              WHERE id=$1",
             params![task.id,status.as_str(),update.sequence as i64,digest,
                 finalize,accept,reason,update.result.as_ref().map(serde_json::to_value).transpose()?,
-                update.cleaned_up,accept && (update.sequence==2 || !finished)]).await?;
+                update.cleaned_up,accept && (update.sequence==2 || !finished),
+                update.preflight_observation.as_ref().map(serde_json::to_value).transpose()?,
+                update.source_trial_observation.as_ref().map(serde_json::to_value).transpose()?,
+                update.maintenance_observation.as_ref().map(serde_json::to_value).transpose()?]).await?;
         tx.commit().await?;
         Ok(())
     }
 }
 
-async fn lock_acp_scope(
+pub(super) async fn lock_acp_scope(
     tx: &mut toasty::db::Transaction<'_>,
     tenant: Uuid,
     build: Uuid,
@@ -606,11 +762,23 @@ async fn lock_acp_session(
     Ok(node.is_some())
 }
 
-async fn current_candidate(tx: &mut toasty::db::Transaction<'_>, task: &Task) -> Result<bool> {
-    let candidate: Option<Value> =
-        sql::optional_scalar(tx, CANDIDATES, params![task.run_id, task.attempt_id]).await?;
-    Ok(candidate
-        .map(serde_json::from_value::<Candidate>)
-        .transpose()?
-        .is_some_and(|candidate| candidate.same_task(task)))
+pub(super) async fn current_candidate(tx: &mut dyn toasty::Executor, task: &Task) -> Result<bool> {
+    if own_candidate(tx, task).await? {
+        return Ok(true);
+    }
+    if task.maintenance.is_some() {
+        return acp_maintenance::has_waiter(tx, task).await;
+    }
+    Ok(false)
+}
+
+async fn lock_task_scope(tx: &mut toasty::db::Transaction<'_>, task: &Task) -> Result<bool> {
+    if task.maintenance.is_some() {
+        acp_maintenance::serialize(tx, task.build_id).await?;
+    }
+    let locked = lock_acp_scope(tx, task.tenant_id, task.build_id, task.run_id, false).await?;
+    if locked {
+        acp_maintenance::lock_waiting_builds(tx, task).await?;
+    }
+    Ok(locked)
 }

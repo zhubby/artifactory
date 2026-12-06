@@ -1,13 +1,15 @@
 //! [INPUT]: 依赖 PostgreSQL、原生失败尝试和 ACP 工单夹具。
-//! [OUTPUT]: 验证等待授权锁后的工单准入、续期和清理回执。
+//! [OUTPUT]: 验证工单授权锁、维护租约和构建卷采样围栏。
 //! [POS]: ACP 工单与并发策略撤销的数据库回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::Database;
-use crate::store::acp::Admission;
+use crate::store::acp::{Admission, TaskKind};
 use anyhow::{Context, Result};
 use artifactory_database::{params, sql};
-use artifactory_emissary_protocol::acp::{
-    DiagnosticResult, DiagnosticState, StartReply, TaskUpdate,
+use artifactory_emissary_protocol::{
+    acp::{DiagnosticResult, DiagnosticState, StartReply, TaskUpdate},
+    maintenance::{Action, Receipt},
+    nodes::Resources,
 };
 use artifactory_planning_protocol::PlanningGrant;
 use serde_json::json;
@@ -136,6 +138,7 @@ async fn acp_rechecks_authorization_after_policy_lock_wait() -> Result<()> {
         };
         let request_id = Uuid::new_v4();
         let admission = || Admission {
+            kind: crate::store::acp::TaskKind::Diagnostic,
             candidate: &candidate,
             grant: &grant,
             request_id,
@@ -190,6 +193,9 @@ async fn acp_rechecks_authorization_after_policy_lock_wait() -> Result<()> {
                 recommendations: vec!["Use the configured SDK".into()],
             }),
             cleaned_up: true,
+            preflight_observation: None,
+            source_trial_observation: None,
+            maintenance_observation: None,
         };
         let (waited, ()) = revoke_during(
             &db,
@@ -207,6 +213,194 @@ async fn acp_rechecks_authorization_after_policy_lock_wait() -> Result<()> {
         Ok(())
     }
     .await;
+    let cleaned = db.close().await;
+    result.and(cleaned)
+}
+
+#[tokio::test]
+#[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
+async fn maintenance_survives_placement_completion_and_fences_old_disk_samples() -> Result<()> {
+    let db = Database::new().await?;
+    let result = async {
+        let (project, build, run, source, attempt) = native_failure(&db).await?;
+        enable_acp(&db, project).await?;
+        let mut connection = db.pool.clone();
+        let (job, node): (Uuid, Uuid) = sql::tuple(
+            &mut connection,
+            "SELECT job_id,node_id FROM attempts WHERE id=$1",
+            params![attempt],
+        ).await?;
+        let action = Action::ReclaimCache { id: "sdk-cache".into() };
+        let digest = "a".repeat(64);
+        let placement = json!({
+            "candidates":[{"node_id":node,"metadata_digest":digest,"reason":"fixture"}],
+            "resources":{"min_build_disk_available_bytes":4096}
+        });
+        sql::execute(&mut connection,
+            "UPDATE nodes SET metadata_digest=$2,
+                capabilities=capabilities || '[\"git\",\"external-build-plan-v1\",\"acp-preflight-v1\",\"acp-maintenance-v1\"]'::jsonb,
+                metadata=metadata || jsonb_build_object('emissary.acp_preflight_adapters','[\"codex\"]'::jsonb,
+                    'emissary.acp.maintenance.v1',$3::jsonb)
+             WHERE id=$1",
+            params![node,digest,json!([action])]).await?;
+        sql::execute(&mut connection, "UPDATE builds SET status='queued' WHERE id=$1", params![build]).await?;
+        sql::execute(&mut connection, "UPDATE jobs SET status='queued' WHERE id=$1", params![job]).await?;
+        sql::execute(&mut connection,
+            "UPDATE planning_runs SET purpose='placement',failed_targets='{}' WHERE id=$1",
+            params![run]).await?;
+        sql::execute(&mut connection,
+            "INSERT INTO job_placements(job_id,placement,version) VALUES($1,$2,1)",
+            params![job,placement]).await?;
+        sql::execute(&mut connection,
+            "INSERT INTO placement_rounds(build_id,round,run_id,versions) VALUES($1,1,$2,$3)",
+            params![build,run,json!({"app":{"job_id":job,"version":1}})]).await?;
+        let kind = TaskKind::Maintenance(&action);
+        let candidate = db.store.delegated_candidate(run,node,"app",kind).await?
+            .context("maintenance candidate")?;
+        let now = chrono::Utc::now();
+        let timestamp = now.timestamp_millis();
+        let grant = PlanningGrant {
+            run_id: run,
+            generation: 1,
+            execution_uid: "fixture-worker".into(),
+            deadline_ms: timestamp + 20_000,
+            lease_until_ms: timestamp + 10_000,
+        };
+        let StartReply::Task(status) = db.store.admit_acp(Admission {
+            kind,
+            candidate: &candidate,
+            grant: &grant,
+            request_id: Uuid::new_v4(),
+            request_digest: "request",
+            input_digest: "input",
+            ciphertext: "sealed",
+            deadline: timestamp + 90_000,
+            adapter: "codex",
+        }).await? else {
+            anyhow::bail!("eligible maintenance task was rejected");
+        };
+        let task = db.store.acp_task(status.task_id).await?.context("maintenance task")?;
+        assert!(task.deadline_ms > grant.deadline_ms);
+        let owner: Uuid = sql::scalar(&mut connection, "SELECT connection_owner FROM nodes WHERE id=$1",
+            params![node]).await?;
+        sql::execute(&mut connection,
+            "UPDATE planning_runs SET state='succeeded',finished_at=clock_timestamp(),
+                 deadline_at=clock_timestamp()-interval '1 second' WHERE id=$1", params![run]).await?;
+        sql::execute(&mut connection, "UPDATE job_placements SET version=2 WHERE job_id=$1", params![job]).await?;
+        assert!(db.store.delegated_candidate(run,node,"app",kind).await?.is_none());
+        assert!(db.store.acp_task_eligible(&task).await?);
+        sql::execute(&mut connection, "UPDATE jobs SET status='canceled' WHERE id=$1", params![job]).await?;
+        assert!(!db.store.acp_task_eligible(&task).await?);
+        let waiter_build = Uuid::new_v4();
+        let waiter_job = Uuid::new_v4();
+        let waiter_run = Uuid::new_v4();
+        sql::execute(&mut connection,
+            "INSERT INTO builds(id,project_id,release_id,release_version,requested_ref,status,
+                 source_repository_url,source_manifest_id,planning_context,selected_targets,target_requirements)
+             SELECT $2,project_id,release_id,release_version,requested_ref,'queued',
+                 source_repository_url,$3,planning_context,selected_targets,target_requirements
+             FROM builds WHERE id=$1",
+            params![build,waiter_build,source]).await?;
+        sql::execute(&mut connection,
+            "INSERT INTO jobs(id,build_id,target,target_config,status)
+             SELECT $2,$3,target,target_config,'queued' FROM jobs WHERE id=$1",
+             params![job,waiter_job,waiter_build]).await?;
+        sql::execute(&mut connection,
+            "INSERT INTO job_placements(job_id,placement,version) VALUES($1,$2,1)",
+            params![waiter_job,placement]).await?;
+        sql::execute(&mut connection,
+            "INSERT INTO planning_runs(id,build_id,purpose,model_config,deadline_at)
+             VALUES($1,$2,'placement','{}',clock_timestamp()+interval '1 minute')",
+            params![waiter_run,waiter_build]).await?;
+        sql::execute(&mut connection,
+            "INSERT INTO placement_rounds(build_id,round,run_id,versions) VALUES($1,1,$2,$3)",
+            params![waiter_build,waiter_run,json!({"app":{"job_id":waiter_job,"version":1}})]).await?;
+        let waiting = db.store.delegated_candidate(waiter_run,node,"app",kind).await?
+            .context("waiting build maintenance candidate")?;
+        let waiter_grant = PlanningGrant { run_id:waiter_run, ..grant.clone() };
+        let waiter_request = Uuid::new_v4();
+        let StartReply::Task(waiter) = db.store.admit_acp(Admission {
+            kind, candidate:&waiting, grant:&waiter_grant, request_id:waiter_request,
+            request_digest:"waiting", input_digest:"input", ciphertext:"sealed",
+            deadline:task.deadline_ms, adapter:"",
+        }).await? else { anyhow::bail!("maintenance request did not join") };
+        assert_ne!(waiter.task_id, task.id);
+        assert_eq!(db.store.acp_replay(&waiter_grant,waiter_request,"waiting",true).await?,
+            Some(StartReply::Task(waiter.clone())));
+        assert!(db.store.acp_maintenance_status(&grant,waiter.task_id).await?.is_none());
+        assert!(db.store.acp_task_eligible(&task).await?);
+        assert!(!db.store.expire_acp(&task,"authorization_revoked").await?);
+        let context = db.store.placement_context(waiter_run).await?.context("waiting placement")?;
+        assert_eq!(context["maintenance_tasks"][0]["task_id"],json!(waiter.task_id));
+        let count: i64 = sql::scalar(&mut connection,
+            "SELECT count(*) FROM acp_diagnostic_tasks WHERE node_id=$1 AND maintenance IS NOT NULL",
+            params![node]).await?;
+        assert_eq!(count,1);
+        sql::execute(&mut connection, "UPDATE jobs SET status='canceled' WHERE id=$1", params![waiter_job]).await?;
+        assert!(!db.store.acp_task_eligible(&task).await?);
+        sql::execute(&mut connection, "UPDATE jobs SET status='queued' WHERE id=$1", params![job]).await?;
+        let expiry = timestamp + 15_000;
+        let (waited, renewed) = revoke_during(
+            &db, "projects", project, db.store.extend_acp(&task,owner,expiry),
+        ).await?;
+        assert!(waited && !renewed);
+        enable_acp(&db, project).await?;
+        assert!(db.store.extend_acp(&task,owner,expiry).await?);
+        let mut admission = db.store.placement_admission(4).await?;
+        admission.resources.insert(node, Resources {
+            startup_id: task.startup_id,
+            sampled_at: now,
+            received_at: now,
+            available_memory_bytes: None,
+            build_disk_available_bytes: Some(8192),
+            cpu_percent: None,
+        });
+        assert!(db.store.schedule_one(&admission).await?);
+        let job_status = || {
+            let mut connection = db.pool.clone();
+            async move { sql::scalar::<String>(&mut connection,"SELECT status FROM jobs WHERE id=$1",params![job]).await }
+        };
+        assert_eq!(job_status().await?,"queued", "active maintenance owns the node");
+        let receipt = Receipt::ReclaimCache { id: "sdk-cache".into(), before_bytes: 4096, after_bytes: 8192 };
+        db.store.commit_acp_update(&TaskUpdate {
+            grant: task.grant(expiry),
+            sequence: 2,
+            state: DiagnosticState::Succeeded,
+            reason: None,
+            result: Some(DiagnosticResult {
+                summary: "Reclaimed managed cache".into(),
+                evidence_ids: vec![artifactory_emissary_protocol::maintenance::EVIDENCE_ID.into()],
+                recommendations: Vec::new(),
+            }),
+            cleaned_up: true,
+            preflight_observation: None,
+            source_trial_observation: None,
+            maintenance_observation: Some(receipt.clone()),
+        }, Some(expiry)).await?;
+        let finished = db.store.acp_task(task.id).await?.context("finished maintenance")?;
+        assert_eq!(finished.state, DiagnosticState::Succeeded);
+        let next_run = Uuid::new_v4();
+        sql::execute(&mut connection,
+            "INSERT INTO planning_runs(id,build_id,purpose,model_config,deadline_at)
+             VALUES($1,$2,'placement','{}',clock_timestamp()+interval '1 minute')",
+            params![next_run,build]).await?;
+        sql::execute(&mut connection,
+            "INSERT INTO placement_rounds(build_id,round,run_id,versions) VALUES($1,2,$2,$3)",
+            params![build,next_run,json!({"app":{"job_id":job,"version":2}})]).await?;
+        let context = db.store.placement_context(next_run).await?.context("next round context")?;
+        assert_eq!(context["maintenance_tasks"][0]["receipt"],json!(receipt));
+
+        sql::execute(&mut connection, "UPDATE jobs SET dispatch_after=now() WHERE id=$1", params![job]).await?;
+        assert!(db.store.schedule_one(&admission).await?);
+        assert_eq!(job_status().await?,"queued", "pre-maintenance sample must be rejected");
+        let resources = admission.resources.get_mut(&node).context("sample fixture")?;
+        resources.sampled_at = chrono::Utc::now();
+        resources.received_at = resources.sampled_at;
+        sql::execute(&mut connection, "UPDATE jobs SET dispatch_after=now() WHERE id=$1", params![job]).await?;
+        assert!(db.store.schedule_one(&admission).await?);
+        assert_eq!(job_status().await?,"leased", "new adequate sample must restore scheduling");
+        Ok(())
+    }.await;
     let cleaned = db.close().await;
     result.and(cleaned)
 }

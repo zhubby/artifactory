@@ -218,14 +218,14 @@ test("detail requests are lazy and stop when their tabs or dialog close", async 
   expect(queries).toEqual(stopped);
 });
 
-test("toolchain shows registered ACP adapters with icon-only health and observation time", async ({
+test("toolchain shows ACP adapter health, observation time and preflight verification", async ({
   page,
 }) => {
   await fixtureAPI(page);
   await english(page);
   await page.setViewportSize({ width: 320, height: 740 });
   await page.route("**/api/v1/nodes?*", (route) =>
-    route.fulfill({ json: [{ ...nodes[0], capabilities: ["acp-diagnostics-v1"] }] }),
+    route.fulfill({ json: [{ ...nodes[0], capabilities: ["acp-diagnostics-v1", "acp-preflight-v1"] }] }),
   );
   const observedAt = "2026-12-04T18:00:00Z";
   await page.route("**/api/v1/nodes/*/metadata", (route) =>
@@ -236,8 +236,8 @@ test("toolchain shows registered ACP adapters with icon-only health and observat
       acp: {
         observed_at: observedAt,
         adapters: [
-          { id: "codex", adapter_version: "2.13.0", protocol_version: 1, state: "ready", available: true },
-          { id: "pi", adapter_version: "0.3.2", protocol_version: 1, state: "authentication_required", available: false },
+          { id: "codex", adapter_version: "2.13.0", protocol_version: 1, state: "ready", available: true, preflight_verified: true },
+          { id: "pi", adapter_version: "0.3.2", protocol_version: 1, state: "authentication_required", available: false, preflight_verified: false },
         ],
       },
     } }),
@@ -251,8 +251,13 @@ test("toolchain shows registered ACP adapters with icon-only health and observat
   await expect(adapters.getByRole("img", { name: "Available", exact: true })).toHaveAttribute("title", "Available");
   await expect(adapters.getByRole("img", { name: "Authentication required", exact: true })).toBeVisible();
   await expect(adapters.getByText("Authentication required", { exact: true })).toHaveCount(0);
+  const codex = adapters.getByRole("heading", { name: "codex", exact: true }).locator("../..");
+  const pi = adapters.getByRole("heading", { name: "pi", exact: true }).locator("../..");
+  await expect(codex.getByText("Preflight tools verified", { exact: true })).toBeVisible();
+  await expect(pi.getByText("Preflight tools unverified", { exact: true })).toBeVisible();
   await expect(adapters.locator("time")).toHaveAttribute("datetime", observedAt);
   await noOverflow(page);
+  await adapters.screenshot({ path: test.info().outputPath("acp-toolchain.png") });
 });
 
 test("arrow keys switch tabs and the revoke dialog restores focus", async ({

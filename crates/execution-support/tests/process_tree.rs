@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖真实工具进程、工作目录和取消信号。
-//! [OUTPUT]: 验证输入EOF、取消/超时后代回收与失败日志读取截止。
+//! [OUTPUT]: 验证输入 EOF、试跑退出后的后代回收、取消与日志读取截止。
 //! [POS]: 共享进程原语的跨平台回归；PID 标记原子发布。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use artifactory_execution_support::process;
@@ -154,6 +154,32 @@ async fn terminates_descendants(canceled: bool) {
     })
     .await
     .unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn scoped_exit_preserves_exit_code_and_reclaims_descendants() {
+    use tokio::io::AsyncReadExt;
+
+    let mut command = Command::new("sh");
+    command
+        .args(["-c", "sleep 120 & exit 19"])
+        .stdout(std::process::Stdio::piped());
+    let mut child = process::spawn(command).unwrap();
+    let mut stdout = child.stdout().take().unwrap();
+    let status = process::wait_scoped(
+        &mut *child,
+        &CancellationToken::new(),
+        Duration::from_secs(5),
+    )
+    .await
+    .unwrap();
+    assert_eq!(status.code(), Some(19));
+    let mut bytes = Vec::new();
+    tokio::time::timeout(Duration::from_secs(2), stdout.read_to_end(&mut bytes))
+        .await
+        .expect("trial descendants must close inherited output pipes")
+        .unwrap();
 }
 
 #[cfg(unix)]

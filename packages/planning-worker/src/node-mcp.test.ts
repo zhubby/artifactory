@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 MCP SDK、Planning coordinator HTTP 和任务租约。
- * [OUTPUT]: 验证节点工具范围、诊断重试与过期身份拒绝。
+ * [OUTPUT]: 验证节点工具范围、预检授权、工单重试、维护受理与过期身份拒绝。
  * [POS]: Worker 节点查询的真实协议回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -81,6 +81,52 @@ const attemptId = "db393ade-154a-4a0d-957a-3b6397069739";
 const taskId = "8e8c3b54-8364-491d-ba41-7807d7f4eaab";
 const diagnosticArguments = { attempt_id: attemptId, kind: "sdk" };
 const testLease = { run_id: "run", generation: 2, uid: "worker", token: "private" };
+
+test("MCP delegates native preflight only for the bound scope and preserves direct node lookup", async () => {
+  const calls: Record<string, unknown>[] = [];
+  const result = { state: "succeeded", task_id: taskId };
+  const session = await connectNodeMcp(async (_method, payload) => {
+    calls.push(payload);
+    return result;
+  }, undefined, {
+    targets: new Set(["macos"]),
+    sourceDigest: "a".repeat(64),
+    deadline: Date.now() + 80_000,
+    signal: new AbortController().signal,
+  });
+  try {
+    assert.deepEqual(session.tools.map(tool => tool.name), [
+      "summarize_nodes", "query_nodes", "get_node", "preflight_native_node",
+    ]);
+    const args = { node_id: attemptId, target: "macos", objective: "Check the host SDK.", probes: ["xcodebuild"] };
+    for (const input of [
+      { ...args, target: "other-target" },
+      { ...args, node_id: "model-selected" },
+      { ...args, source_digest: "model-selected" },
+      { ...args, objective: "空".repeat(700) },
+      { ...args, probes: ["git", "git"] },
+      { ...args, probes: ["git", "cc", "go", "npm", "java"] },
+    ]) {
+      const reply = await session.client.callTool({ name: "preflight_native_node", arguments: input });
+      assert.equal(reply.isError, true);
+    }
+    assert.equal(calls.length, 0);
+    assert.equal((await session.client.callTool({
+      name: "get_node",
+      arguments: { node_id: taskId },
+    })).isError, false);
+    const reply = await session.client.callTool({
+      name: "preflight_native_node",
+      arguments: args,
+      _meta: { "artifactory/tool-call-id": "pi-preflight-1" },
+    });
+    assert.equal(reply.isError, false);
+    assert.deepEqual(reply.structuredContent, result);
+    assert.deepEqual(calls.map(call => call.name), ["get_node", "acp_start_preflight"]);
+    assert.deepEqual(JSON.parse(String(calls[1]?.arguments_json)), { ...args, source_digest: "a".repeat(64) });
+    assert.equal(calls[1]?.tool_call_id, "pi-preflight-1");
+  } finally { await session.close(); }
+});
 
 test("MCP scopes diagnostic attempts and sends only pinned source ranges", async () => {
   const calls: Record<string, unknown>[] = [];
@@ -188,4 +234,62 @@ test("a fenced diagnostic poll returns unavailability to Pi", async () => {
   });
   assert.deepEqual(result, { state: "unavailable", reason: "planning_grant_expired" });
   assert.equal(requests, 2);
+});
+
+test("native preflight resumes polling after a delayed start response", async () => {
+  const requests: Record<string, unknown>[] = [];
+  const status = { task_id: taskId, deadline_ms: Date.now() + 5_000 };
+  const rpc = planningRpc(testLease, async (path, body) => {
+    requests.push(body);
+    assert.equal(path, "/v1/tool");
+    if (requests.length === 1) throw new Error("dropped start response");
+    if (body.name === "acp_start_preflight") return { ...status, state: "queued" };
+    assert.equal(body.name, "acp_get_diagnostic");
+    assert.deepEqual(body.arguments, { task_id: taskId });
+    return { ...status, state: "succeeded" };
+  }, new AbortController().signal);
+  assert.deepEqual(await rpc("tool", {
+    name: "acp_start_preflight",
+    arguments_json: "{}",
+    tool_call_id: "pi-preflight-1",
+    deadline_ms: Date.now() + 5_000,
+  }), { ...status, state: "succeeded" });
+  assert.equal(requests.length, 3);
+  assert.equal(requests[0]?.name, "acp_start_preflight");
+  assert.deepEqual(requests[0], requests[1]);
+});
+
+test("native maintenance returns admission to Pi and retries with the original request ID", async () => {
+  const requests: Record<string, unknown>[] = [];
+  const status = { task_id: taskId, state: "queued", deadline_ms: Date.now() + 90_000 };
+  const signal = new AbortController().signal;
+  const rpc = planningRpc(testLease, async (path, body) => {
+    assert.equal(path, "/v1/tool");
+    requests.push(body);
+    if (requests.length === 1) throw new Error("dropped maintenance admission response");
+    return status;
+  }, signal);
+  const session = await connectNodeMcp(rpc, undefined, undefined, true, {
+    maintenance: new Set(["macos"]), deadline: Date.now() + 60_000, signal,
+  });
+  try {
+    const args = { node_id: attemptId, target: "macos", action: { kind: "reclaim_cache", id: "build-cache" } };
+    const rejected = await session.client.callTool({
+      name: "recover_native_node", arguments: { ...args, target: "linux" },
+    });
+    assert.equal(rejected.isError, true);
+    assert.equal(requests.length, 0);
+    const reply = await session.client.callTool({
+      name: "recover_native_node", arguments: args,
+      _meta: { "artifactory/tool-call-id": "pi-maintenance-1" },
+    });
+    assert.equal(reply.isError, false);
+    assert.deepEqual(reply.structuredContent, status);
+    assert.equal(requests.length, 2);
+    assert.equal(requests[0]?.name, "acp_start_maintenance");
+    assert.equal(requests[0]?.tool_call_id, "pi-maintenance-1");
+    assert.deepEqual(requests[0]?.arguments, args);
+    assert.equal(typeof requests[0]?.request_id, "string");
+    assert.deepEqual(requests[0], requests[1]);
+  } finally { await session.close(); }
 });

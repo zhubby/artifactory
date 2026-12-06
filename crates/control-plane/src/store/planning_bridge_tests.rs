@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖真实 PostgreSQL 和 Coordinator 业务提交事务。
-//! [OUTPUT]: 提供隔离夹具，验证 outbox 统计、取消围栏和诊断候选。
+//! [OUTPUT]: 提供隔离夹具，验证 outbox、ACP 工单及规划证据围栏。
 //! [POS]: Coordinator 事件进入业务构建状态的数据库回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{ControlStore, PlanningEventCommit};
@@ -64,11 +64,14 @@ impl Database {
         let source = Uuid::new_v4();
         sql::execute(&mut self.pool.clone(), "INSERT INTO projects(id,tenant_id,name,repository_url) VALUES($1,'00000000-0000-0000-0000-000000000001','statistics','https://example.com/repo.git')", params![project]).await?;
         sql::execute(&mut self.pool.clone(), "INSERT INTO source_manifests(id,project_id,commit_sha,manifest,digest) VALUES($1,$2,$3,'{}',$4)", params![source,project,"0".repeat(40),"a".repeat(64)]).await?;
-        sql::execute(&mut self.pool.clone(), "WITH fixture_release AS (INSERT INTO releases(id,project_id,version) VALUES(gen_random_uuid(),$2,'0.0.0-test.'||replace($1::text,'-','')) RETURNING id,version) INSERT INTO builds(id,project_id,requested_ref,status,source_repository_url,release_id,release_version,source_manifest_id,goal,model_config_snapshot) VALUES($1,$2,'main','planning','https://example.com/repo.git',(SELECT id FROM fixture_release),(SELECT version FROM fixture_release),$3,'Build both targets','{}')", params![build,project,source]).await?;
+        sql::execute(&mut self.pool.clone(), "WITH fixture_release AS (INSERT INTO releases(id,project_id,version) VALUES(gen_random_uuid(),$2,'0.0.0-test.'||replace($1::text,'-','')) RETURNING id,version) INSERT INTO builds(id,project_id,requested_ref,status,source_repository_url,release_id,release_version,source_manifest_id,goal,model_config_snapshot,selected_targets,target_requirements) VALUES($1,$2,'main','planning','https://example.com/repo.git',(SELECT id FROM fixture_release),(SELECT version FROM fixture_release),$3,'Build both targets','{}',ARRAY['app'],'[{\"kind\":\"native\",\"key\":\"app\",\"os\":\"linux\",\"arch\":\"amd64\"}]')", params![build,project,source]).await?;
         sql::execute(&mut self.pool.clone(), "INSERT INTO planning_runs(id,build_id,purpose,model_config,deadline_at) VALUES($1,$2,'initial','{}',now()+interval '1 minute')", params![run,build]).await?;
         Ok((project, build, run, source))
     }
 }
+
+#[path = "acp_preflight_tests.rs"]
+mod acp_preflight_tests;
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
@@ -142,6 +145,7 @@ async fn planning_intent_exposes_only_the_authorized_ready_native_failure() -> R
                         kind: "proposal",
                         payload: &payload,
                         validation: None,
+                        artifact_measurement: None,
                     },
                     |_| async { crate::execution_plan::ExecutionPlan::parse(plan) },
                 )
@@ -193,6 +197,7 @@ async fn verify_acp_task(db: &Database, run: Uuid, attempt: Uuid) -> Result<Uuid
     };
     let request_id = Uuid::new_v4();
     let admission = || Admission {
+        kind: crate::store::acp::TaskKind::Diagnostic,
         candidate: &candidate,
         grant: &grant,
         request_id,
@@ -212,7 +217,7 @@ async fn verify_acp_task(db: &Database, run: Uuid, attempt: Uuid) -> Result<Uuid
     assert_eq!(first, replay);
     assert!(
         db.store
-            .acp_replay(&grant, request_id, "different")
+            .acp_replay(&grant, request_id, "different", false)
             .await
             .is_err()
     );
@@ -234,6 +239,9 @@ async fn verify_acp_task(db: &Database, run: Uuid, attempt: Uuid) -> Result<Uuid
         reason: None,
         result: None,
         cleaned_up: false,
+        preflight_observation: None,
+        source_trial_observation: None,
+        maintenance_observation: None,
     };
     let mut stale = update.clone();
     stale.grant.control_session = Uuid::new_v4();
@@ -412,6 +420,7 @@ async fn coordinator_outbox_statistics_reach_failed_input_accepted_and_rejected_
                     kind: &event.kind,
                     payload: &event.payload,
                     validation: (mode == "rejected").then(|| "invalid recipe".into()),
+                    artifact_measurement: None,
                 },
                 |_| async { crate::execution_plan::ExecutionPlan::parse(plan.clone()) },
             )
@@ -452,6 +461,7 @@ async fn coordinator_outbox_statistics_reach_failed_input_accepted_and_rejected_
                         kind: "failed",
                         payload: &late,
                         validation: None,
+                        artifact_measurement: None,
                     },
                     |_| async { panic!("late failure cannot prepare a plan") },
                 )
@@ -492,6 +502,7 @@ async fn planning_statistics_do_not_regress_or_change_after_cancellation() -> Re
                         kind: "proposal",
                         payload: &payload,
                         validation: Some("invalid recipe".into()),
+                        artifact_measurement: None,
                     },
                     |_| async { panic!("rejected proposals do not prepare a plan") },
                 )
@@ -587,6 +598,7 @@ async fn planning_placement_commit_preserves_scripts_resources_and_versions() ->
                         kind: "proposal",
                         payload: &payload,
                         validation: None,
+                        artifact_measurement: None,
                     },
                     |_| async { panic!("placement never prepares executable scripts") },
                 )
@@ -670,6 +682,7 @@ async fn planning_execution_failure_finishes_the_build_once_and_preserves_cancel
                     kind: "failed",
                     payload: &payload,
                     validation: None,
+                    artifact_measurement: None,
                 },
                 |_| async { panic!("failure never prepares an executable plan") },
             )
@@ -729,6 +742,7 @@ async fn new_generation_source_failure_does_not_inherit_previous_workspace_readi
                 kind: "failed",
                 payload: &payload,
                 validation: None,
+                artifact_measurement: None,
             },
             |_| async { panic!("source failure cannot submit a plan") },
         )

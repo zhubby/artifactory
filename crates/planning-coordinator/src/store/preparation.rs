@@ -7,6 +7,10 @@ use artifactory_source_checkout::{
     SourceDiagnostic, SourceManifest, SourceProgress, valid_commit, validate_repository,
 };
 
+pub(super) fn source_required(intent: &RunIntent) -> bool {
+    intent.context["purpose"] != "placement" && intent.context["purpose"] != "artifact_verification"
+}
+
 pub(crate) fn validate_intent_source(intent: &RunIntent) -> Result<()> {
     let fixed = intent.source_manifest_id.is_some()
         && intent
@@ -17,10 +21,10 @@ pub(crate) fn validate_intent_source(intent: &RunIntent) -> Result<()> {
         intent.source_manifest_id.is_some() == intent.source_digest.is_some(),
         "incomplete source identity"
     );
-    if intent.context["purpose"] == "placement" {
+    if !source_required(intent) {
         ensure!(
             !fixed && intent.source_resolution.is_none(),
-            "placement cannot prepare source"
+            "this planning purpose cannot prepare source"
         );
         return Ok(());
     }
@@ -73,7 +77,7 @@ pub(crate) fn acquire_source(
     intent: &RunIntent,
     ex: &Execution,
 ) -> Result<Option<Value>> {
-    if intent.context["purpose"] == "placement" {
+    if !source_required(intent) {
         return Ok(None);
     }
     ensure!(

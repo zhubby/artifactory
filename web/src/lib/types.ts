@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖控制平面公开 JSON 契约。
- * [OUTPUT]: 提供 OCI 平台、Android APK ABI、节点池、镜像构建观测、交付与审计类型。
+ * [OUTPUT]: 提供 OCI 平台、Android APK ABI、节点池、ACP 适配器预检能力、镜像构建观测与审计类型。
  * [POS]: API 数据与组件的类型边界；不定义私钥响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -417,6 +417,7 @@ export interface NodeMetadataSnapshot {
       protocol_version: number;
       state: "ready" | "unavailable" | "authentication_required" | "checking" | "busy";
       available: boolean;
+      preflight_verified?: boolean;
     }[];
   };
 }

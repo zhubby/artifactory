@@ -421,6 +421,55 @@ impl ControlStore {
         tx.commit().await?;
         Ok(material)
     }
+    pub(crate) async fn trial_source_material(
+        &self,
+        master: &[u8; 32],
+        task: &super::acp::Task,
+        grant: &artifactory_emissary_protocol::acp::TaskGrant,
+        authorized_until: i64,
+    ) -> Result<PrepareResponse> {
+        let mut db = self.pool.clone();
+        let mut tx = db.transaction().await?;
+        lock_build_source(&mut tx, task.build_id).await?;
+        sql::execute(
+            &mut tx,
+            "SELECT id FROM planning_runs WHERE id=$1 FOR SHARE",
+            params![task.run_id],
+        )
+        .await?;
+        sql::execute(
+            &mut tx,
+            "SELECT id FROM nodes WHERE id=$1 FOR SHARE",
+            params![task.node_id],
+        )
+        .await?;
+        let expires: i64 = sql::scalar(
+            &mut tx,
+            "SELECT expires_at_ms FROM acp_diagnostic_tasks
+             WHERE id=$1 AND grant_id=$2 AND state IN ('queued','running')
+               AND source_trial IS NOT NULL AND slot_released_at IS NULL FOR SHARE",
+            params![task.id, grant.grant_id],
+        )
+        .await?;
+        let deadline = expires.min(authorized_until).min(grant.expires_at_ms);
+        ensure!(
+            deadline > chrono::Utc::now().timestamp_millis()
+                && super::acp::current_candidate(&mut tx, task).await?,
+            "trial source grant expired"
+        );
+        let material = build_source_material_with(&mut tx, master, task.build_id).await?;
+        ensure!(
+            deadline > chrono::Utc::now().timestamp_millis()
+                && material
+                    .manifest
+                    .as_ref()
+                    .is_some_and(|manifest| manifest.digest == task.source_digest),
+            "trial source binding changed"
+        );
+        tx.commit().await?;
+        Ok(material)
+    }
+
     pub(crate) async fn image_source_material(
         &self,
         master: &[u8; 32],

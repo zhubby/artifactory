@@ -1,12 +1,16 @@
 //! [INPUT]: 依赖固定配置、本机 ACP 探测和节点会话。
-//! [OUTPUT]: 提供不可变适配器目录、缓存健康和单槽位状态。
+//! [OUTPUT]: 提供适配器目录、实测预检名单和单槽位状态。
 //! [POS]: Runner 的 ACP 发布边界，未通过探测时关闭调度准入。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
-use crate::acp::{self, AcpFailure, AcpSettings, LocalAdapter};
+use crate::{
+    acp::{self, AcpFailure, LocalAdapter},
+    config::Config,
+};
 use artifactory_emissary_protocol::{
-    acp::CAPABILITY,
+    acp::{CAPABILITY, PREFLIGHT_CAPABILITY},
     acp_capabilities::{
         AcpHealth, AdapterCatalog, AdapterHealth, AdapterInfo, AdapterState, METADATA_KEY,
+        PREFLIGHT_ADAPTERS_KEY,
     },
     nodes::MetadataSnapshot,
 };
@@ -24,6 +28,7 @@ const READY_MAX_AGE: Duration = Duration::from_secs(360);
 struct Adapter {
     config: LocalAdapter,
     info: AdapterInfo,
+    preflight: bool,
     state: AdapterState,
     refresh_at: Instant,
 }
@@ -37,12 +42,8 @@ pub(super) struct Health {
 }
 
 impl Health {
-    pub(super) async fn startup(
-        root: &Path,
-        settings: &AcpSettings,
-        cancel: &CancellationToken,
-    ) -> Self {
-        if !matches!(acp::startup_clear(root), Ok(true)) {
+    pub(super) async fn startup(cfg: &Config, cancel: &CancellationToken) -> Self {
+        if !matches!(acp::startup_clear(&cfg.root), Ok(true)) {
             eprintln!("ACP startup blocked by pending cleanup");
             return Self {
                 cleanup_pending: true,
@@ -50,28 +51,57 @@ impl Health {
             };
         }
         let results =
-            futures::future::join_all(settings.adapters.values().map(|adapter| async move {
+            futures::future::join_all(cfg.acp.adapters.values().map(|config| async move {
                 (
-                    adapter,
-                    acp::inspect(root, adapter, cancel.child_token()).await,
+                    config,
+                    acp::inspect(&cfg.root, config, cancel.child_token()).await,
                 )
             }))
             .await;
-        let now = Instant::now();
-        let mut health = Self::default();
+        let mut health = Self {
+            cleanup_pending: results
+                .iter()
+                .any(|(_, result)| matches!(result, Err(AcpFailure::Cleanup))),
+            ..Self::default()
+        };
         for (config, result) in results {
             match result {
-                Ok(info) => health.adapters.push(Adapter {
-                    config: config.clone(),
-                    info: AdapterInfo {
-                        id: info.id,
-                        adapter_version: info.adapter_version,
-                        protocol_version: info.protocol_version,
-                        model_origins: config.model_origins(),
-                    },
-                    state: AdapterState::Checking,
-                    refresh_at: now,
-                }),
+                Ok(info) => {
+                    let preflight = if config.preflight_mcp
+                        && !health.cleanup_pending
+                        && !cancel.is_cancelled()
+                    {
+                        match acp::probe_preflight(cfg, config, cancel.child_token()).await {
+                            Ok(verified) => verified == info,
+                            Err(AcpFailure::Cleanup) => {
+                                health.cleanup_pending = true;
+                                false
+                            }
+                            Err(error) => {
+                                eprintln!(
+                                    "ACP adapter {} preflight unavailable: {}",
+                                    config.id,
+                                    error.reason()
+                                );
+                                false
+                            }
+                        }
+                    } else {
+                        false
+                    };
+                    health.adapters.push(Adapter {
+                        config: config.clone(),
+                        info: AdapterInfo {
+                            id: info.id,
+                            adapter_version: info.adapter_version,
+                            protocol_version: info.protocol_version,
+                            model_origins: config.model_origins(),
+                        },
+                        preflight,
+                        state: AdapterState::Checking,
+                        refresh_at: Instant::now(),
+                    });
+                }
                 Err(AcpFailure::Cleanup) => health.cleanup_pending = true,
                 Err(error) => {
                     eprintln!("ACP adapter {} unavailable: {}", config.id, error.reason())
@@ -94,6 +124,19 @@ impl Health {
                 .metadata
                 .insert(METADATA_KEY.into(), serde_json::to_value(catalog)?);
             snapshot.capabilities.push(CAPABILITY.into());
+            let preflight: Vec<_> = self
+                .adapters
+                .iter()
+                .filter(|adapter| adapter.preflight)
+                .map(|adapter| &adapter.info.id)
+                .collect();
+            if !preflight.is_empty() {
+                snapshot.metadata.insert(
+                    PREFLIGHT_ADAPTERS_KEY.into(),
+                    serde_json::to_value(preflight)?,
+                );
+                snapshot.capabilities.push(PREFLIGHT_CAPABILITY.into());
+            }
         }
         Ok(())
     }
@@ -131,7 +174,15 @@ impl Health {
         self.busy || self.probe.is_some() || self.cleanup_pending
     }
 
-    pub(super) fn can_start(&self, id: &str, now: Instant) -> bool {
+    pub(super) fn can_start_task(&self, id: &str, now: Instant, preflight: bool) -> bool {
+        if preflight
+            && !self
+                .adapters
+                .iter()
+                .any(|adapter| adapter.info.id == id && adapter.preflight)
+        {
+            return false;
+        }
         self.health(now, false).is_some_and(|health| {
             health.adapters.iter().any(|adapter| {
                 adapter.id == id && adapter.state == AdapterState::Ready && adapter.free_slots > 0
@@ -227,11 +278,13 @@ pub(super) fn ready_fixture() -> Health {
                     args: Default::default(),
                     env: Default::default(),
                     model_endpoints: vec!["https://model.example/v1".parse().unwrap()],
+                    preflight_mcp: false,
                     isolation: crate::acp::IsolationLauncher {
                         executable: Default::default(),
                         args: Default::default(),
                     },
                 },
+                preflight: false,
                 info: AdapterInfo {
                     id,
                     adapter_version: "1".repeat(64),

@@ -223,6 +223,9 @@ async fn maintain(state: &AppState) -> Result<()> {
             refresh_builds(state).await?;
             queue_revisions(state).await?;
             state.store.queue_placements().await?;
+            if std::env::var_os("ARTIFACTORY_PLANNING_URL").is_some() {
+                state.store.queue_artifact_verifications().await?;
+            }
             state.store.retain_commands().await?;
             let pending = state.store.pending_publications().await?;
             for id in pending {
@@ -305,6 +308,7 @@ pub(crate) async fn assignment(state: &AppState, job: Uuid, attempt: Uuid) -> Re
         managed_signing_json,
         job_id: job.to_string(),
         build_id: context.id.to_string(),
+        project_id: context.project_id.to_string(),
         target: context.target,
         steps: target
             .steps

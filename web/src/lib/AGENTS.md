@@ -3,8 +3,8 @@
 
 api.ts: 发送独立账户、租户与 CSRF 请求。会话检查失效时静默跳转登录，后台轮询静默，显式重试清除错误。
 build-state.ts: 定义日志事件类型与构建终态判断。
-build-activity.ts: 依据协议版本和当前 Pod 的 ready、started 记录投影阶段，隔离旧代源码状态。
-build-timeline.ts: 按运行、代次、尝试和步骤配对实际时间记录，保留单点事件。
+build-activity.ts: 定义原生委派回执，按制品身份跟踪核验等待。依据当前 Pod 的记录投影源码阶段。
+build-timeline.ts: 按运行、代次、尝试、步骤和 ACP 工单配对实际时间记录。将制品核验记录投影至产出泳道。
 planning-audit.ts: 合并完整分片，按调用与提案身份关联结果，隔离平台提示并保留原文。
 dashboard-types.ts: 定义完整窗口、成功率、周转中位数、自然日序列和近期构建活动契约。
 errors.ts: 转换本地化错误并判定轮询错误等价。
@@ -23,7 +23,7 @@ build-targets.ts: 校验构建目标合同，汇总宿主、Android APK ABI、�
 routes.ts: 校验业务页面与设置地址，包括 ACP 策略；邮箱返回只接受确认页和单个令牌。
 tenant.tsx: 提供租户作用域和请求头，以 Next 导航状态连接顶部进度并保留未保存保护。
 node-operation-types.ts: 定义有限操作、白名单探测结果和清单交付分页契约。
-types.ts: 定义交付与审计模型、OCI 平台、Android APK ABI、节点池和 ACP 观测、ImageBuild 和 Pod 契约。
+types.ts: 定义交付与审计模型、OCI 平台、Android APK ABI、节点池、ACP 观测与预检能力、ImageBuild 和 Pod 契约。
 unsaved.tsx: 保护未保存编辑。
 utils.ts: 格式化日期、摘要和制品大小。
 workspace-navigation.ts: 将业务与授权设置合并为分组路由目录，供侧栏、设置正文和命令面板使用。

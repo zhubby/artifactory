@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Planning coordinator 租约和稳定事件身份。
- * [OUTPUT]: 提供幂等提案、有界诊断轮询、审计报告与终态确认。
+ * [OUTPUT]: 提供幂等提案、有界 ACP 工单轮询、审计报告与终态确认。
  * [POS]: Kubernetes Worker 的唯一平台传输。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,8 +9,8 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 export interface Lease { run_id: string; generation: number; uid: string; token: string }
 export type Post = (path: string, body: Record<string, unknown>, requestSignal?: AbortSignal) => Promise<Record<string, unknown>>;
-const DIAGNOSTIC_MAX_MS = 90_000;
-const diagnosticTerminalStates = new Set(["succeeded", "unavailable", "timed_out", "canceled"]);
+const ACP_TASK_MAX_MS = 90_000;
+const acpTerminalStates = new Set(["succeeded", "unavailable", "timed_out", "canceled"]);
 class PlanningHttpError extends Error {
   constructor(readonly status: number) {
     super(`planning request rejected (${status})`);
@@ -36,13 +36,13 @@ export function httpPost(origin: string, signal: AbortSignal): Post {
     return JSON.parse(text) as Record<string, unknown>;
   };
 }
-async function diagnosticRpc(
+async function acpTaskRpc(
   post: Post,
   start: Record<string, unknown>,
   deadline: number,
   signal: AbortSignal,
 ): Promise<Record<string, unknown>> {
-  deadline = Math.min(Date.now() + DIAGNOSTIC_MAX_MS, deadline);
+  deadline = Math.min(Date.now() + ACP_TASK_MAX_MS, deadline);
   if (!Number.isSafeInteger(deadline) || deadline <= Date.now()) {
     return { state: "unavailable", reason: "insufficient_budget" };
   }
@@ -67,7 +67,7 @@ async function diagnosticRpc(
         const state = String(status.state);
         if (state === "unavailable" && status.task_id === undefined) return status;
         if (taskId && status.task_id !== taskId) return { state: "unavailable", reason: "invalid_response" };
-        if (diagnosticTerminalStates.has(state)) return status;
+        if (acpTerminalStates.has(state)) return status;
         if (
           !["queued", "running"].includes(state)
           || typeof status.task_id !== "string"
@@ -75,6 +75,8 @@ async function diagnosticRpc(
           || !Number.isSafeInteger(status.deadline_ms)
         ) return { state: "unavailable", reason: "invalid_response" };
         taskId = status.task_id;
+        // Control 持有维护租约。Pi 保留本轮预算来提交选机，下一轮读取回执。
+        if (start.name === "acp_start_maintenance") return status;
         deadline = Math.min(deadline, status.deadline_ms);
       }
       const remaining = deadline - Date.now();
@@ -99,15 +101,15 @@ export function planningRpc(lease: Lease, post: Post, signal: AbortSignal): Rpc 
     const name = String(payload.name);
     const args = JSON.parse(String(payload.arguments_json || "{}")) as Record<string, unknown>;
     const request_id = randomUUID();
-    if (name === "acp_start_diagnostic") {
-      return diagnosticRpc(
+    if (["acp_start_diagnostic", "acp_start_preflight", "acp_start_source_trial", "acp_start_maintenance", "acp_start_artifact_smoke"].includes(name)) {
+      return acpTaskRpc(
         post,
         { lease, name, arguments: args, request_id, tool_call_id: payload.tool_call_id },
         Number(payload.deadline_ms),
         requestSignal ? AbortSignal.any([signal, requestSignal]) : signal,
       );
     }
-    const submission = name === "submit_plan" || name === "submit_placements" || name === "request_input";
+    const submission = ["submit_plan", "submit_placements", "submit_artifact_verification", "request_input"].includes(name);
     let result: Record<string, unknown> | undefined;
     try { result = await post("/v1/tool", { lease, name, arguments: args, request_id, tool_call_id:payload.tool_call_id }); }
     catch (error) {

@@ -29,6 +29,8 @@ pub(super) struct WorkspacePolicy {
 pub(super) struct ProjectPolicy {
     enabled: bool,
     adapter_priority: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    artifact_verification_rule: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -101,6 +103,18 @@ pub(super) async fn update_project(
 ) -> Result<Json<Value>> {
     auth.session_role("viewer")?;
     auth.project(id, "admin")?;
+    if update
+        .policy
+        .artifact_verification_rule
+        .as_deref()
+        .is_some_and(|rule| {
+            !update.policy.enabled || !crate::store::artifact_verification::valid_rule(rule)
+        })
+    {
+        return Err(ApiError::BadRequest(
+            "invalid artifact verification rule".into(),
+        ));
+    }
     let priority = &update.policy.adapter_priority;
     let mut unique = HashSet::new();
     if (update.policy.enabled && priority.is_empty())

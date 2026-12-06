@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 ACP v1 和设备启动身份。
-//! [OUTPUT]: 定义适配器清单、模型来源、心跳和服务端观测。
+//! [OUTPUT]: 校验适配器、实测预检名单、试跑配方、模型来源和心跳。
 //! [POS]: 节点能力注册边界。诊断工单引用已登记的适配器。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{acp::MAX_ADAPTERS, nodes::MetadataSnapshot};
@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use uuid::Uuid;
 
 pub const METADATA_KEY: &str = "emissary.acp";
+pub const PREFLIGHT_ADAPTERS_KEY: &str = "emissary.acp_preflight_adapters";
 pub const HEALTH_KEY: &str = "acp";
 pub const MAX_MODEL_ORIGINS: usize = 8;
 pub const MAX_OBSERVATION_AGE_MS: i64 = 30_000;
@@ -30,11 +31,22 @@ pub struct AdapterCatalog {
 
 impl AdapterCatalog {
     pub fn from_startup(snapshot: &MetadataSnapshot) -> Result<Option<Self>> {
+        crate::source_trial::recipes_from_startup(snapshot)?;
+        crate::source_trial::artifact_recipes_from_startup(snapshot)?;
         let advertised = snapshot
             .capabilities
             .iter()
             .any(|flag| flag == crate::acp::CAPABILITY);
         let catalog = snapshot.metadata.get(METADATA_KEY);
+        let preflight = snapshot
+            .capabilities
+            .iter()
+            .any(|flag| flag == crate::acp::PREFLIGHT_CAPABILITY);
+        let preflight_adapters = snapshot.metadata.get(PREFLIGHT_ADAPTERS_KEY);
+        ensure!(
+            preflight == preflight_adapters.is_some() && (!preflight || advertised),
+            "invalid ACP preflight registration"
+        );
         ensure!(
             advertised == catalog.is_some(),
             "ACP capability and metadata must agree"
@@ -59,6 +71,17 @@ impl AdapterCatalog {
                 }),
             "invalid ACP adapter catalog"
         );
+        if let Some(adapters) = preflight_adapters {
+            let adapters: Vec<String> = serde_json::from_value(adapters.clone())?;
+            let mut unique = HashSet::new();
+            ensure!(
+                (1..=catalog.adapters.len()).contains(&adapters.len())
+                    && adapters
+                        .iter()
+                        .all(|id| ids.contains(id) && unique.insert(id)),
+                "invalid ACP preflight adapter IDs"
+            );
+        }
         Ok(Some(catalog))
     }
 }

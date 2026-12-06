@@ -1,13 +1,23 @@
 /**
  * [INPUT]: 依赖构建协议版本、本代源码记录和安全规划历史。
- * [OUTPUT]: 提供过程响应类型、ACP 摘要与基于实际证据的阶段状态。
+ * [OUTPUT]: 提供 ACP 工单回执、制品核验与基于实际证据的阶段状态。
  * [POS]: 观察视图的数据边界；未发生阶段保持未开始。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import type { NodeProbeReport } from "@/lib/node-operation-types";
 import type { Build, PlanningHistory, SourcePreparation } from "@/lib/types";
 
 export type ProcessStage = "source" | "planning" | "dispatch" | "execution" | "artifacts";
 export type ProcessState = "unknown" | "not_started" | "queued" | "running" | "succeeded" | "failed" | "canceled" | "needs_input";
+type SourceTrialObservation = {
+  source_digest: string;
+  specification_digest: string;
+  exit_code?: number | null;
+};
+type MaintenanceObservation =
+  | { kind: "reclaim_cache"; id: string; before_bytes: number; after_bytes: number }
+  | { kind: "prepare_dependency"; id: string; version: string; sha256: string; size_bytes: number };
+
 export interface ActivityEvent {
   id: string;
   stage: ProcessStage | "build";
@@ -22,7 +32,24 @@ export interface ActivityEvent {
     attempt_id?: string; execution_id?: string; run_id?: string; plan_id?: string | null;
     generation?: number;
     task_id?: string; adapter_id?: string; summary?: string; evidence_ids?: string[];
+    node_id?: string; preflight_observation?: Record<string, NodeProbeReport>;
+    source_trial_recipe?: string; source_trial_observation?: SourceTrialObservation;
+    maintenance_observation?: MaintenanceObservation;
+    artifact_id?: string; verification_rule?: string; artifact_size?: number;
   };
+}
+export interface ArtifactVerification {
+  id: string;
+  artifact_id: string;
+  target: string;
+  sha256: string;
+  rule: string;
+  run_id: string;
+  state: string;
+  error: string | null;
+  evidence: { size: number; native?: { node_id: string; recipe: string; exit_code: number } } | null;
+  created_at: string;
+  finished_at: string | null;
 }
 export interface BuildActivity {
   build_id: string;
@@ -37,11 +64,22 @@ export interface BuildActivity {
   } | null;
   planning: PlanningHistory;
   events: ActivityEvent[];
+  artifact_verification_rule?: string | null;
+  artifact_verifications?: ArtifactVerification[];
+}
+
+export function awaitingArtifactVerification(build: Build | undefined, activity?: BuildActivity) {
+  const rule = activity?.artifact_verification_rule;
+  return !!(rule && build?.status === "succeeded" && build.artifacts?.some(artifact =>
+    (!artifact.attempt_status || artifact.attempt_status === "succeeded") &&
+    !activity.artifact_verifications?.some(item =>
+      item.artifact_id === artifact.id && item.target === artifact.target &&
+      item.sha256 === artifact.sha256 && item.rule === rule)));
 }
 
 export function sourcePreparation(build: Build, activity?: BuildActivity): SourcePreparation | undefined {
   if ((build.source_preparation_version ?? activity?.source?.protocol_version ?? 1) < 2) return;
-  const run = activity?.planning.runs.findLast(run => run.purpose !== "placement");
+  const run = activity?.planning.runs.findLast(run => !["placement", "artifact_verification"].includes(run.purpose));
   const saved = activity?.source?.preparation;
   if (run && ["queued", "leased"].includes(run.state)) {
     if (!run.runtime) return saved?.run_id === run.id ? { run_id: run.id } : undefined;

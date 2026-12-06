@@ -1,8 +1,8 @@
 //! [INPUT]: 依赖本机管理员配置、私有目录和节点进程监督。
-//! [OUTPUT]: 校验适配器、隔离启动并保留跨重启的未清理目录。
+//! [OUTPUT]: 校验本机适配器、试跑与维护配置，传入会话网络范围并保留未清理目录。
 //! [POS]: ACP 会话的工作目录、进程树和出站策略边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
-use super::AcpFailure;
+use super::{AcpFailure, SourceTrialRecipe, maintenance};
 use crate::{config::private_dir, process};
 use anyhow::{Result, ensure};
 use artifactory_emissary_protocol::{
@@ -26,11 +26,15 @@ use url::Url;
 #[serde(default, deny_unknown_fields)]
 pub struct AcpSettings {
     pub adapters: BTreeMap<String, LocalAdapter>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub source_trials: BTreeMap<String, SourceTrialRecipe>,
+    #[serde(skip_serializing_if = "maintenance::Settings::is_empty")]
+    pub maintenance: maintenance::Settings,
 }
 
 impl AcpSettings {
     pub(crate) fn is_disabled(&self) -> bool {
-        self.adapters.is_empty()
+        self.adapters.is_empty() && self.source_trials.is_empty() && self.maintenance.is_empty()
     }
 
     pub(crate) fn validate(&self) -> Result<()> {
@@ -39,7 +43,8 @@ impl AcpSettings {
             ensure!(*id == adapter.id, "ACP adapter ID differs from the map key");
             adapter.validate()?;
         }
-        Ok(())
+        SourceTrialRecipe::validate_all(&self.source_trials)?;
+        self.maintenance.validate()
     }
 }
 
@@ -54,6 +59,8 @@ pub struct LocalAdapter {
     pub env: BTreeMap<String, String>,
     pub model_endpoints: Vec<Url>,
     pub isolation: IsolationLauncher,
+    #[serde(default)]
+    pub preflight_mcp: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -126,7 +133,11 @@ pub(crate) fn startup_clear(root: &Path) -> Result<bool> {
 }
 
 impl IsolatedChild {
-    pub(super) async fn spawn(root: &Path, adapter: &LocalAdapter) -> Result<Self, AcpFailure> {
+    pub(super) async fn spawn(
+        root: &Path,
+        adapter: &LocalAdapter,
+        tool_endpoint: Option<&str>,
+    ) -> Result<Self, AcpFailure> {
         adapter.validate().map_err(|_| AcpFailure::Isolation)?;
 
         let sessions = root.join("acp-sessions");
@@ -156,6 +167,9 @@ impl IsolatedChild {
             .arg(&cwd);
         for endpoint in &adapter.model_endpoints {
             command.arg("--model-endpoint").arg(endpoint.as_str());
+        }
+        if let Some(endpoint) = tool_endpoint {
+            command.arg("--preflight-mcp").arg(endpoint);
         }
         command
             .arg("--adapter")

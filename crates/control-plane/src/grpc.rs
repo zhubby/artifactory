@@ -143,6 +143,74 @@ impl protocol::control_server::Control for EmissaryService {
             .map_err(|_| Status::permission_denied("source execution is stale or unauthorized"))?;
         Ok(Response::new(protocol::SourceMaterialReply {
             material_json: serde_json::to_string(&material).map_err(internal)?,
+            artifact_url: String::new(),
+        }))
+    }
+
+    async fn acquire_trial_material(
+        &self,
+        request: Request<protocol::TrialMaterialRequest>,
+    ) -> Result<Response<protocol::SourceMaterialReply>, Status> {
+        let node = identity(&self.0, &request).await?;
+        let input = request.into_inner();
+        if input.grant_json.len() > 1024 {
+            return Err(Status::invalid_argument("invalid trial grant"));
+        }
+        let grant: artifactory_emissary_protocol::acp::TaskGrant =
+            serde_json::from_str(&input.grant_json)
+                .map_err(|_| Status::invalid_argument("invalid trial grant"))?;
+        let denied = || Status::permission_denied("trial source grant is stale or unauthorized");
+        if node != grant.node_id {
+            return Err(denied());
+        }
+        let task = self
+            .0
+            .store
+            .acp_task(grant.task_id)
+            .await
+            .map_err(internal)?
+            .filter(|task| {
+                task.source_trial.is_some()
+                    && !task.terminal()
+                    && task.grant(grant.expires_at_ms) == grant
+                    && task.source_digest == input.source_digest
+                    && task.input_digest == input.input_digest
+            })
+            .ok_or_else(denied)?;
+        let authorized_until = crate::acp::authorize_task(&self.0, &task)
+            .await
+            .map_err(|_| denied())?
+            .ok_or_else(denied)?;
+        if task
+            .source_trial
+            .as_ref()
+            .is_some_and(|trial| trial.artifact.is_some())
+        {
+            let (key, deadline) = self
+                .0
+                .store
+                .smoke_material(&task, &grant, authorized_until)
+                .await
+                .map_err(|_| denied())?;
+            let artifact_url = self
+                .0
+                .storage
+                .trial_download_url(&key, deadline)
+                .map_err(|_| denied())?;
+            return Ok(Response::new(protocol::SourceMaterialReply {
+                material_json: String::new(),
+                artifact_url,
+            }));
+        }
+        let material = self
+            .0
+            .store
+            .trial_source_material(&self.0.settings.master_key, &task, &grant, authorized_until)
+            .await
+            .map_err(|_| denied())?;
+        Ok(Response::new(protocol::SourceMaterialReply {
+            material_json: serde_json::to_string(&material).map_err(internal)?,
+            artifact_url: String::new(),
         }))
     }
 

@@ -2,14 +2,16 @@
 > L2 | Parent: ../AGENTS.md
 
 account.tsx: 检查根路径及账户页面的会话。保持单实例账户菜单、设置草稿和焦点，退出后发出会话清理信号。
+acp-policy-settings.tsx: 编辑工作空间与项目 ACP 策略。保存模型来源、适配器顺序与发布核验规则。
 ai-settings.tsx: 模型目录单行显示标题、标识和 API 类型。编辑弹窗用图标区分接口类型，提供连接、预算和兼容字段。
 auth-shell.tsx: 登录、注册和邀请共用居中表单卡片及顶栏账户插槽。
 brand-mark.tsx: 渲染 Artifactory 品牌标记。
-build-detail.tsx: 展示构建元信息与详情标签，过程与时间线共用活动请求。
-build-process.tsx: 以状态标题、只读阶段标签和源码子步骤展示当前记录及诊断。
-build-timeline.tsx: 按可用宽度绘制统一时间刻度，分轨避让事件命中区，保留缩放与事件选中。
+build-artifact-verification.tsx: 展示候选制品核验回执，按当前项目权限与规则重试。
+build-detail.tsx: 展示构建详情。过程、时间线和制品共用活动请求。
+build-process.tsx: 展示构建阶段、源码子步骤和构建规划记录。
+build-timeline.tsx: 绘制时间刻度和分轨事件。展示 ACP 预检、试跑、节点恢复和制品核验回执。
 build-log-history.tsx: 首读显示日志骨架，按 attempt 和步骤分页，追加旧日志时保留输出与阅读锚点。
-build-planning.tsx: 组合当前计划、稳定历史选择与澄清草稿，保留实时统计回退。
+build-planning.tsx: 按主体规划运行展示计划状态和用量，保留历史选择与澄清草稿。
 build-plan-target.tsx: 结构化呈现原生顺序步骤与 OCI 参数，按计划身份对齐执行并标明沿用成功来源。
 planning-conversations.tsx: 搜索已加载审计动作并筛选异常。单行动作名称与摘要关联完整证据。
 planning-audit-content.tsx: 安全渲染任务上下文、正文、源码和日志，区分证据类型并复制当前原文。
@@ -33,7 +35,7 @@ node-detail-dialog.tsx: 组合固定身份标题、五个详情标签和遥测�
 node-overview.tsx: 先展示四项设备摘要，再展示接口与标签，按需展开完整硬件和连接信息。
 node-resources.tsx: 展示当前资源采样，按需加载分钟趋势，按设备 ID 查找图形设备型号。
 node-resource-trends.tsx: 读取分钟历史，以实色曲线呈现 CPU 和已用内存，保留缺失断点。
-node-tools.tsx: 展示工具版本与状态，按需读取 ACP 适配器观测，分组列出签名配置。
+node-tools.tsx: 展示工具版本与状态，按需读取 ACP 适配器状态和预检能力，分组列出签名配置。
 node-operations.tsx: 组合链路观测、有限操作、终端、升级与授权吊销。
 finite-node-operations.tsx: 按当前管理员权限发起有限探测，保留幂等请求、取消和分页结果。
 node-telemetry-status.tsx: 从心跳缓存解释队列进展、持久清单冲突、永久拒收、采样裁剪、磁盘占用与未知值。

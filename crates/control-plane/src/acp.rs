@@ -1,17 +1,22 @@
 //! [INPUT]: 依赖规划租约、失败尝试证据、节点授权与当前设备连接。
-//! [OUTPUT]: 提交、派发、查询并接收有界 ACP 诊断工单。
-//! [POS]: 控制平面的原生失败诊断服务。
+//! [OUTPUT]: 提交、派发、查询并接收有界 ACP 工单及实测回执。
+//! [POS]: 控制平面的原生节点 ACP 委派服务。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
     crypto,
     protocol::Command,
     state::AppState,
-    store::acp::{Admission, Candidate, Task, unavailable},
+    store::acp::{Admission, Candidate, Task, TaskKind, unavailable},
 };
 use anyhow::{Context, Result, ensure};
 use artifactory_emissary_protocol::acp::{
-    DiagnosticInput, DiagnosticState, Evidence, FINALIZE_RESERVE_MS, INPUT_BYTES, MAX_TASK_MS,
-    StartDiagnostic, StartReply, StartTask, TaskUpdate,
+    DiagnosticInput, DiagnosticKind, DiagnosticState, Evidence, FINALIZE_RESERVE_MS, INPUT_BYTES,
+    MAX_TASK_MS, PREFLIGHT_EVIDENCE_ID, PreflightInput, StartDiagnostic, StartReply, StartTask,
+    TaskUpdate,
+};
+use artifactory_emissary_protocol::{
+    maintenance,
+    source_trial::{SOURCE_TRIAL_EVIDENCE_ID, SourceTrialInput},
 };
 use artifactory_planning_protocol::PlanningGrant;
 use futures::{StreamExt, stream};
@@ -181,7 +186,7 @@ pub(crate) async fn start_diagnostic(
     }
     if let Some(reply) = state
         .store
-        .acp_replay(grant, request_id, &request_digest)
+        .acp_replay(grant, request_id, &request_digest, false)
         .await?
     {
         return Ok(reply);
@@ -213,6 +218,7 @@ pub(crate) async fn start_diagnostic(
     state
         .store
         .admit_acp(Admission {
+            kind: TaskKind::Diagnostic,
             candidate: &candidate,
             grant,
             adapter,
@@ -223,6 +229,212 @@ pub(crate) async fn start_diagnostic(
             deadline,
         })
         .await
+}
+
+pub(crate) async fn start_preflight(
+    state: &AppState,
+    grant: &PlanningGrant,
+    request_id: Uuid,
+    node: Uuid,
+    target: &str,
+    source_digest: &str,
+    preflight: PreflightInput,
+) -> Result<StartReply> {
+    ensure!(
+        !node.is_nil() && crate::build::safe_key(target) && preflight.valid(),
+        "invalid native preflight"
+    );
+    let deadline =
+        (now_ms() + MAX_TASK_MS).min(grant.deadline_ms.saturating_sub(FINALIZE_RESERVE_MS));
+    if deadline <= now_ms() {
+        return Ok(unavailable("insufficient_budget"));
+    }
+    if !active_grant(grant).await? {
+        return Ok(unavailable("planning_grant_expired"));
+    }
+    let request_digest = crypto::hash(serde_json::to_vec(&(
+        node,
+        target,
+        source_digest,
+        &preflight,
+    ))?);
+    if let Some(reply) = state
+        .store
+        .acp_replay(grant, request_id, &request_digest, true)
+        .await?
+    {
+        return Ok(reply);
+    }
+    let Some(candidate) = state
+        .store
+        .acp_preflight_candidates(grant.run_id, Some(node), Some(target))
+        .await?
+        .pop()
+        .filter(|candidate| candidate.source_digest == source_digest)
+    else {
+        return Ok(unavailable("preflight_not_eligible"));
+    };
+    let Some(adapter) = candidate.ready_adapter(now_ms()) else {
+        return Ok(unavailable("adapter_unavailable"));
+    };
+    let input = DiagnosticInput {
+        kind: DiagnosticKind::Dependencies,
+        evidence: vec![Evidence {
+            id: "preflight-target".into(),
+            text: format!("Native target: {target}\nPinned source digest: {source_digest}"),
+        }],
+    };
+    let input_digest = preflight.digest(&input)?;
+    let ciphertext = crypto::seal(
+        &state.settings.master_key,
+        &serde_json::to_vec(&(&input, &preflight))?,
+    )?;
+    state
+        .store
+        .admit_acp(Admission {
+            kind: TaskKind::Preflight,
+            candidate: &candidate,
+            grant,
+            adapter,
+            request_id,
+            request_digest: &request_digest,
+            input_digest: &input_digest,
+            ciphertext: &ciphertext,
+            deadline,
+        })
+        .await
+}
+
+pub(crate) async fn start_source_trial(
+    state: &AppState,
+    grant: &PlanningGrant,
+    request: Uuid,
+    node: Uuid,
+    target: &str,
+    source_digest: &str,
+    trial: SourceTrialInput,
+) -> Result<StartReply> {
+    ensure!(trial.valid(), "invalid source trial specification");
+    start_delegated(
+        state,
+        grant,
+        request,
+        node,
+        target,
+        Some(source_digest),
+        TaskKind::Trial(&trial),
+    )
+    .await
+}
+
+pub(crate) async fn start_maintenance(
+    state: &AppState,
+    grant: &PlanningGrant,
+    request: Uuid,
+    node: Uuid,
+    target: &str,
+    action: maintenance::Action,
+) -> Result<StartReply> {
+    start_delegated(
+        state,
+        grant,
+        request,
+        node,
+        target,
+        None,
+        TaskKind::Maintenance(&action),
+    )
+    .await
+}
+
+async fn start_delegated(
+    state: &AppState,
+    grant: &PlanningGrant,
+    request_id: Uuid,
+    node: Uuid,
+    target: &str,
+    source_digest: Option<&str>,
+    kind: TaskKind<'_>,
+) -> Result<StartReply> {
+    ensure!(
+        !node.is_nil() && crate::build::safe_key(target),
+        "invalid delegation target"
+    );
+    let binding = match kind {
+        TaskKind::Trial(trial) => json!({"source_trial":trial}),
+        TaskKind::Maintenance(action) => json!({"maintenance":action}),
+        _ => unreachable!("only typed delegated actions use this entry"),
+    };
+    if !active_grant(grant).await? {
+        return Ok(unavailable("planning_grant_expired"));
+    }
+    let request_digest = crypto::hash(serde_json::to_vec(&(
+        node,
+        target,
+        source_digest,
+        &binding,
+    ))?);
+    if let Some(reply) = state
+        .store
+        .acp_replay(grant, request_id, &request_digest, true)
+        .await?
+    {
+        return Ok(reply);
+    }
+    let now = now_ms();
+    let planning_deadline = grant.deadline_ms.saturating_sub(FINALIZE_RESERVE_MS);
+    if planning_deadline <= now {
+        return Ok(unavailable("insufficient_budget"));
+    }
+    let Some(candidate) = state
+        .store
+        .delegated_candidate(grant.run_id, node, target, kind)
+        .await?
+        .filter(|candidate| source_digest.is_none_or(|digest| candidate.source_digest == digest))
+    else {
+        return Ok(unavailable("delegation_not_eligible"));
+    };
+    let adapter = candidate.ready_adapter(now_ms());
+    if adapter.is_none() && !matches!(kind, TaskKind::Maintenance(_)) {
+        return Ok(unavailable("adapter_unavailable"));
+    }
+    let input = DiagnosticInput {
+        kind: DiagnosticKind::Dependencies,
+        evidence: vec![Evidence {
+            id: "native-target".into(),
+            text: format!("Authorized native target: {target}"),
+        }],
+    };
+    let bytes = serde_json::to_vec(&input)?;
+    let input_digest = delegated_digest(&input, kind)?;
+    let ciphertext = crypto::seal(&state.settings.master_key, &bytes)?;
+    let deadline = if matches!(kind, TaskKind::Maintenance(_)) {
+        now + MAX_TASK_MS
+    } else {
+        (now + MAX_TASK_MS).min(planning_deadline)
+    };
+    state
+        .store
+        .admit_acp(Admission {
+            kind,
+            candidate: &candidate,
+            grant,
+            request_id,
+            request_digest: &request_digest,
+            input_digest: &input_digest,
+            ciphertext: &ciphertext,
+            deadline,
+            adapter: adapter.unwrap_or_default(),
+        })
+        .await
+}
+
+fn delegated_digest(input: &DiagnosticInput, kind: TaskKind<'_>) -> Result<String> {
+    Ok(match kind {
+        TaskKind::Trial(trial) => crypto::hash(serde_json::to_vec(&(input, trial))?),
+        TaskKind::Maintenance(action) => crypto::hash(serde_json::to_vec(&(input, action))?),
+        _ => input.digest()?,
+    })
 }
 
 async fn active_grant(grant: &PlanningGrant) -> Result<bool> {
@@ -237,6 +449,9 @@ pub(crate) async fn get_diagnostic(
     if !active_grant(grant).await? {
         return Ok(unavailable("planning_grant_expired"));
     }
+    if let Some(reply) = state.store.acp_maintenance_status(grant, task_id).await? {
+        return Ok(reply);
+    }
     let Some(task) = state
         .store
         .acp_task(task_id)
@@ -245,24 +460,42 @@ pub(crate) async fn get_diagnostic(
     else {
         return Ok(unavailable("diagnostic_task_unavailable"));
     };
-    Ok(StartReply::Task(task.status()))
+    if task.maintenance.is_some() && !state.store.acp_maintenance_origin_eligible(&task).await? {
+        return Ok(unavailable("diagnostic_task_unavailable"));
+    }
+    Ok(StartReply::Task(Box::new(task.status())))
 }
 
-fn task_input(state: &AppState, task: &Task) -> Result<DiagnosticInput> {
+fn task_input(state: &AppState, task: &Task) -> Result<(DiagnosticInput, Option<PreflightInput>)> {
     let encrypted = task
         .input_ciphertext
         .as_deref()
         .context("diagnostic evidence unavailable")?;
-    let input: DiagnosticInput =
-        serde_json::from_slice(&crypto::open(&state.settings.master_key, encrypted)?)?;
+    let bytes = crypto::open(&state.settings.master_key, encrypted)?;
+    if matches!(task.kind(), TaskKind::Preflight) {
+        let (input, preflight): (DiagnosticInput, PreflightInput) = serde_json::from_slice(&bytes)?;
+        ensure!(
+            preflight.valid() && preflight.digest(&input)? == task.input_digest,
+            "preflight input changed"
+        );
+        return Ok((input, Some(preflight)));
+    }
+    let input: DiagnosticInput = serde_json::from_slice(&bytes)?;
     ensure!(
-        input.digest()? == task.input_digest,
+        delegated_digest(&input, task.kind())? == task.input_digest,
         "diagnostic evidence digest changed"
     );
-    Ok(input)
+    Ok((input, None))
 }
 
-async fn authorize_task(state: &AppState, task: &Task) -> Result<Option<i64>> {
+pub(crate) async fn authorize_task(state: &AppState, task: &Task) -> Result<Option<i64>> {
+    // 维护工单由 Control 持有。Pi 结束选机后，继续复核冻结目标和设备授权。
+    if task.maintenance.is_some() {
+        return Ok(
+            (task.deadline_ms > now_ms() && state.store.acp_task_eligible(task).await?)
+                .then_some(task.deadline_ms),
+        );
+    }
     let current: Value = tokio::time::timeout(
         COORDINATOR_TIMEOUT,
         crate::planning_bridge::coordinator()?.post("/v1/get", &json!({"run_id":task.run_id})),
@@ -285,14 +518,11 @@ async fn authorize_task(state: &AppState, task: &Task) -> Result<Option<i64>> {
     else {
         return Ok(None);
     };
-    let candidate = state
+    Ok(state
         .store
-        .acp_candidates(task.run_id, Some(task.attempt_id))
+        .acp_task_eligible(task)
         .await?
-        .pop();
-    Ok(candidate
-        .filter(|candidate| candidate.same_task(task))
-        .map(|_| lease_until))
+        .then_some(lease_until))
 }
 
 fn command(task: &Task, kind: &str, payload_json: String) -> Command {
@@ -318,11 +548,13 @@ async fn deliver_task(state: &AppState, task: Task) -> Result<()> {
         authorize_task(state, &task).await?
     };
     let Some(until) = authorized else {
-        if !task.terminal() {
-            state
+        if !task.terminal()
+            && !state
                 .store
-                .expire_acp(task.id, "authorization_revoked")
-                .await?;
+                .expire_acp(&task, "authorization_revoked")
+                .await?
+        {
+            return Ok(());
         }
         if task.expires_at_ms != 0 {
             let grant = task.grant(task.expires_at_ms);
@@ -346,12 +578,16 @@ async fn deliver_task(state: &AppState, task: Task) -> Result<()> {
     }
     let grant = task.grant(expires);
     let message = if task.state == DiagnosticState::Queued {
+        let (input, preflight) = task_input(state, &task)?;
         let payload = StartTask {
             grant,
             adapter_id: task.adapter_id.clone(),
             source_digest: task.source_digest.clone(),
             input_digest: task.input_digest.clone(),
-            input: task_input(state, &task)?,
+            input,
+            preflight,
+            source_trial: task.source_trial.clone(),
+            maintenance: task.maintenance.clone(),
         };
         command(&task, "acp_start", serde_json::to_string(&payload)?)
     } else {
@@ -428,7 +664,79 @@ pub(crate) async fn accept_update(
         None
     };
     if authorized_until.is_some() && update.state == DiagnosticState::Succeeded {
-        let input = task_input(state, &task)?;
+        let (mut input, preflight) = task_input(state, &task)?;
+        let evidence_id = match (&task.source_trial, &task.maintenance) {
+            (Some(trial), None) => {
+                ensure!(
+                    update
+                        .source_trial_observation
+                        .as_ref()
+                        .is_some_and(|receipt| trial.verifies(&task.source_digest, receipt))
+                        && update.maintenance_observation.is_none(),
+                    "invalid source trial observation"
+                );
+                Some(SOURCE_TRIAL_EVIDENCE_ID)
+            }
+            (None, Some(action)) => {
+                ensure!(
+                    update
+                        .maintenance_observation
+                        .as_ref()
+                        .is_some_and(|receipt| receipt.verifies(action))
+                        && update.source_trial_observation.is_none(),
+                    "invalid maintenance observation"
+                );
+                Some(maintenance::EVIDENCE_ID)
+            }
+            _ => {
+                ensure!(
+                    update.source_trial_observation.is_none()
+                        && update.maintenance_observation.is_none(),
+                    "unexpected native observation"
+                );
+                None
+            }
+        };
+        if let Some(id) = evidence_id {
+            ensure!(
+                update.result.as_ref().is_some_and(|result| result
+                    .evidence_ids
+                    .iter()
+                    .any(|reference| reference == id)),
+                "missing native observation reference"
+            );
+            input.evidence.push(Evidence {
+                id: id.into(),
+                text: String::new(),
+            });
+        }
+        if let Some(preflight) = preflight {
+            ensure!(
+                update
+                    .preflight_observation
+                    .as_ref()
+                    .is_some_and(|reports| preflight.valid_observation(reports)),
+                "invalid native preflight observation"
+            );
+            ensure!(
+                update.result.as_ref().is_some_and(|result| {
+                    result
+                        .evidence_ids
+                        .iter()
+                        .any(|id| id == PREFLIGHT_EVIDENCE_ID)
+                }),
+                "missing native preflight evidence reference"
+            );
+            input.evidence.push(Evidence {
+                id: PREFLIGHT_EVIDENCE_ID.into(),
+                text: String::new(),
+            });
+        } else {
+            ensure!(
+                update.preflight_observation.is_none(),
+                "unexpected preflight observation"
+            );
+        }
         ensure!(
             update
                 .result
@@ -445,6 +753,9 @@ pub(crate) async fn accept_update(
     }
     if update.state != DiagnosticState::Succeeded {
         update.result = None;
+        update.preflight_observation = None;
+        update.source_trial_observation = None;
+        update.maintenance_observation = None;
     }
     if update.reason.as_ref().is_some_and(|reason| {
         reason.len() > 64

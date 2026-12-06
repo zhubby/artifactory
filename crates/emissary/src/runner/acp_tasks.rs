@@ -1,6 +1,6 @@
 //! [INPUT]: 依赖已协商设备会话、短期授权与本机适配器目录。
-//! [OUTPUT]: 执行单槽诊断，按单调期限取消并重放当前会话回执。
-//! [POS]: Runner 的诊断工单租约和进程回收边界。
+//! [OUTPUT]: 执行单槽 ACP 诊断、预检、试跑与受管维护，按单调期限取消并重放回执。
+//! [POS]: Runner 的 ACP 工单租约和进程回收边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{acp_health::Health, command_gate::Gate};
 use crate::{
@@ -11,13 +11,16 @@ use crate::{
 };
 use artifactory_emissary_protocol::{
     acp::{
-        DiagnosticResult, DiagnosticState, INPUT_BYTES, MAX_TASK_MS, StartTask, TaskGrant,
-        TaskUpdate,
+        DiagnosticResult, DiagnosticState, INPUT_BYTES, MAX_TASK_MS, PREFLIGHT_EVIDENCE_ID,
+        StartTask, TaskGrant, TaskUpdate,
     },
     commands::AcpCommand,
+    maintenance,
+    operations::ProbeReport,
+    source_trial::{SOURCE_TRIAL_EVIDENCE_ID, SourceTrialObservation},
 };
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     time::{Duration, Instant},
 };
 use tokio::{
@@ -32,7 +35,14 @@ const MAX_SESSION_TASKS: usize = 1024;
 const REPLAY: Duration = Duration::from_secs(2);
 const KEEP_RECEIPT: Duration = Duration::from_secs(120);
 
-type Outcome = Result<DiagnosticResult, AcpFailure>;
+type Outcome = Result<(DiagnosticResult, Observation), AcpFailure>;
+
+enum Observation {
+    Diagnostic,
+    Preflight(BTreeMap<String, ProbeReport>),
+    SourceTrial(SourceTrialObservation),
+    Maintenance(maintenance::Receipt),
+}
 
 #[derive(Default)]
 pub(super) struct Tasks {
@@ -141,7 +151,15 @@ impl Tasks {
                     Some("node_draining")
                 } else if self.active.is_some() || health.is_busy() {
                     Some("node_busy")
-                } else if adapter.is_none() || !health.can_start(&binding.adapter_id, now) {
+                } else if adapter.is_none()
+                    || !health.can_start_task(
+                        &binding.adapter_id,
+                        now,
+                        start.preflight.is_some()
+                            || start.source_trial.is_some()
+                            || start.maintenance.is_some(),
+                    )
+                {
                     Some("adapter_unavailable")
                 } else {
                     None
@@ -157,6 +175,9 @@ impl Tasks {
                     reason: reason.map(str::to_owned),
                     result: None,
                     cleaned_up: reason.is_some(),
+                    preflight_observation: None,
+                    source_trial_observation: None,
+                    maintenance_observation: None,
                 };
                 self.records.insert(
                     task_id,
@@ -171,13 +192,87 @@ impl Tasks {
                 );
                 if let (None, Some(adapter)) = (reason, adapter) {
                     let adapter = adapter.clone();
-                    let root = cfg.root.clone();
+                    let task_config = cfg.clone();
                     let cancel = CancellationToken::new();
                     let process_cancel = cancel.clone();
                     let (leased_until, lease) = watch::channel(deadline);
+                    let grant = start.grant.clone();
                     let job = tokio::spawn(async move {
-                        let diagnostic =
-                            acp::diagnose(&root, &adapter, &start.input, process_cancel.clone());
+                        let diagnostic = async {
+                            if let Some(preflight) = &start.preflight {
+                                return acp::preflight(
+                                    &task_config,
+                                    &adapter,
+                                    &start.input,
+                                    preflight,
+                                    process_cancel.clone(),
+                                )
+                                .await
+                                .map(|(result, reports)| {
+                                    (result, Observation::Preflight(reports))
+                                });
+                            }
+                            if let Some(trial) = &start.source_trial {
+                                if trial.artifact.is_some() {
+                                    return acp::verify_candidate(
+                                        &task_config,
+                                        &adapter,
+                                        start.as_ref().clone(),
+                                        process_cancel.clone(),
+                                    )
+                                    .await
+                                    .map(
+                                        |(result, receipt)| {
+                                            (result, Observation::SourceTrial(receipt))
+                                        },
+                                    );
+                                }
+                                let material = crate::source::acquire_trial_material(
+                                    &task_config,
+                                    &start,
+                                    &process_cancel,
+                                )
+                                .await
+                                .map_err(|_| AcpFailure::InvalidResult)?;
+                                let material = serde_json::from_str(&material.material_json)
+                                    .map_err(|_| AcpFailure::InvalidResult)?;
+                                return acp::source_trial(
+                                    &task_config,
+                                    &adapter,
+                                    &start.input,
+                                    trial,
+                                    material,
+                                    &start.source_digest,
+                                    process_cancel.clone(),
+                                )
+                                .await
+                                .map(|(result, receipt)| {
+                                    (result, Observation::SourceTrial(receipt))
+                                });
+                            }
+                            if let Some(action) = &start.maintenance {
+                                return acp::recover_node(
+                                    &task_config,
+                                    &adapter,
+                                    &start.input,
+                                    task_id,
+                                    action,
+                                    process_cancel.clone(),
+                                )
+                                .await
+                                .map(|(result, receipt)| {
+                                    (result, Observation::Maintenance(receipt))
+                                });
+                            }
+                            acp::diagnose(
+                                &task_config.root,
+                                &adapter,
+                                &start.input,
+                                process_cancel.clone(),
+                            )
+                            .await
+                            .map(|result| (result, Observation::Diagnostic))
+                        };
                         tokio::pin!(diagnostic);
                         tokio::select! {
                             biased;
@@ -192,7 +287,7 @@ impl Tasks {
                         }
                     });
                     self.active = Some(Active {
-                        grant: start.grant,
+                        grant,
                         deadline,
                         leased_until,
                         limit: now + Duration::from_millis(MAX_TASK_MS as u64),
@@ -238,6 +333,9 @@ impl Tasks {
                                 reason: Some("canceled".into()),
                                 result: None,
                                 cleaned_up: true,
+                                preflight_observation: None,
+                                source_trial_observation: None,
+                                maintenance_observation: None,
                             },
                             unsent_running: None,
                             next_send: Some(now),
@@ -306,7 +404,7 @@ impl Tasks {
         else {
             return;
         };
-        let (state, reason, result) = match (cleaned_up, active.cancellation, outcome) {
+        let (state, reason, outcome) = match (cleaned_up, active.cancellation, outcome) {
             (false, _, _) => (
                 DiagnosticState::Unavailable,
                 Some(AcpFailure::Cleanup.reason()),
@@ -324,9 +422,27 @@ impl Tasks {
             sequence: 2,
             state,
             reason: reason.map(str::to_owned),
-            result,
+            result: None,
             cleaned_up,
+            preflight_observation: None,
+            source_trial_observation: None,
+            maintenance_observation: None,
         };
+        if let Some((result, observation)) = outcome {
+            record.update.result = Some(result);
+            match observation {
+                Observation::Diagnostic => (),
+                Observation::Preflight(receipt) => {
+                    record.update.preflight_observation = Some(receipt)
+                }
+                Observation::SourceTrial(receipt) => {
+                    record.update.source_trial_observation = Some(receipt)
+                }
+                Observation::Maintenance(receipt) => {
+                    record.update.maintenance_observation = Some(receipt)
+                }
+            }
+        }
         record.next_send = Some(now);
         record.keep_until = Some(now + KEEP_RECEIPT);
     }
@@ -385,7 +501,13 @@ fn same_grant(a: &TaskGrant, b: &TaskGrant) -> bool {
 }
 
 fn validate_start(start: &StartTask) -> Option<Binding> {
-    let encoded = serde_json::to_vec(&start.input).ok()?;
+    let encoded = serde_json::to_vec(&(
+        &start.input,
+        &start.preflight,
+        &start.source_trial,
+        &start.maintenance,
+    ))
+    .ok()?;
     if start.input.evidence.is_empty()
         || encoded.len() > INPUT_BYTES
         || start.source_digest.len() != 64
@@ -393,7 +515,44 @@ fn validate_start(start: &StartTask) -> Option<Binding> {
             .source_digest
             .bytes()
             .all(|byte| byte.is_ascii_hexdigit())
-        || start.input.digest().ok()? != start.input_digest
+        || start.preflight.as_ref().is_some_and(|preflight| {
+            !preflight.valid()
+                || start
+                    .input
+                    .evidence
+                    .iter()
+                    .any(|item| item.id == PREFLIGHT_EVIDENCE_ID)
+        })
+        || [
+            start.preflight.is_some(),
+            start.source_trial.is_some(),
+            start.maintenance.is_some(),
+        ]
+        .into_iter()
+        .filter(|present| *present)
+        .count()
+            > 1
+        || start.source_trial.as_ref().is_some_and(|trial| {
+            !trial.valid()
+                || start
+                    .input
+                    .evidence
+                    .iter()
+                    .any(|item| item.id == SOURCE_TRIAL_EVIDENCE_ID)
+        })
+        || start.maintenance.as_ref().is_some_and(|action| {
+            let project = match action {
+                maintenance::Action::ReclaimCache { .. } => Uuid::nil(),
+                maintenance::Action::PrepareDependency { project_id, .. } => *project_id,
+            };
+            !action.valid_for(project)
+                || start
+                    .input
+                    .evidence
+                    .iter()
+                    .any(|item| item.id == maintenance::EVIDENCE_ID)
+        })
+        || start.computed_input_digest().ok()? != start.input_digest
     {
         return None;
     }
@@ -405,210 +564,5 @@ fn validate_start(start: &StartTask) -> Option<Binding> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use artifactory_emissary_protocol::acp::{
-        CAPABILITY, DiagnosticInput, DiagnosticKind, Evidence,
-    };
-    use serde_json::json;
-
-    fn task() -> StartTask {
-        let input = DiagnosticInput {
-            kind: DiagnosticKind::Sdk,
-            evidence: vec![Evidence {
-                id: "log-1".into(),
-                text: "SDK version mismatch".into(),
-            }],
-        };
-        StartTask {
-            grant: TaskGrant {
-                task_id: Uuid::new_v4(),
-                node_id: Uuid::new_v4(),
-                startup_id: Uuid::new_v4(),
-                control_session: Uuid::new_v4(),
-                grant_id: Uuid::new_v4(),
-                expires_at_ms: 11_000,
-            },
-            adapter_id: "fixture".into(),
-            source_digest: "a".repeat(64),
-            input_digest: input.digest().unwrap(),
-            input,
-        }
-    }
-
-    fn gate(grant: &TaskGrant) -> Gate {
-        let mut gate = Gate::default();
-        gate.reset(Instant::now());
-        gate.admit(
-            &pb::Command {
-                kind: "capabilities_ack".into(),
-                signing_session_id: grant.control_session.to_string(),
-                payload_json:
-                    json!({"schema_version":1,"server_time_ms":1_000,"responses":[CAPABILITY]})
-                        .to_string(),
-                ..Default::default()
-            },
-            &grant.node_id.to_string(),
-        );
-        gate
-    }
-
-    #[test]
-    fn rejects_expired_or_oversized_lease() {
-        let now = Instant::now();
-        assert_eq!(
-            lease_deadline(20_000, 5_000, now),
-            Some(now + Duration::from_secs(15))
-        );
-        assert!(lease_deadline(20_001, 5_000, now).is_none());
-        assert!(lease_deadline(5_000, 5_000, now).is_none());
-        assert!(lease_deadline(i64::MIN, 5_000, now).is_none());
-    }
-
-    #[test]
-    fn cancel_before_start_preserves_the_terminal_receipt() {
-        let mut tasks = Tasks::default();
-        let mut health = Health::default();
-        let mut start = task();
-        start.grant.expires_at_ms = 999;
-        let grant = start.grant.clone();
-        let gate = gate(&grant);
-        let (sender, mut receive) = mpsc::channel(1);
-        let cfg = Config::default();
-        tasks.set_session(Some(grant.control_session));
-        tasks.command(
-            AcpCommand::Cancel(grant.clone()),
-            &gate,
-            (grant.node_id, grant.startup_id),
-            &cfg,
-            &mut health,
-            false,
-        );
-        tasks.flush(&sender, &grant.node_id.to_string(), Instant::now());
-        let receipt = receive.try_recv().unwrap();
-        assert_eq!(receipt.sequence, 1);
-        let update: TaskUpdate = serde_json::from_str(&receipt.payload_json).unwrap();
-        assert_eq!(update.state, DiagnosticState::Canceled);
-        assert!(update.cleaned_up);
-        tasks.command(
-            AcpCommand::Start(start),
-            &gate,
-            (grant.node_id, grant.startup_id),
-            &cfg,
-            &mut health,
-            false,
-        );
-        tasks.flush(&sender, &grant.node_id.to_string(), Instant::now());
-        assert_eq!(receive.try_recv().unwrap(), receipt);
-        assert!(tasks.active.is_none());
-    }
-
-    #[tokio::test]
-    async fn repeated_start_extends_existing_lease_only_with_matching_input() {
-        let mut tasks = Tasks::default();
-        let mut health = Health::default();
-        let mut start = task();
-        let grant = start.grant.clone();
-        let gate = gate(&grant);
-        let now = Instant::now();
-        let deadline = now + Duration::from_secs(10);
-        let (leased_until, lease) = watch::channel(deadline);
-        let cancel = CancellationToken::new();
-        let worker_cancel = cancel.clone();
-        let job = tokio::spawn(async move {
-            worker_cancel.cancelled().await;
-            Err(AcpFailure::Canceled)
-        });
-        tasks.set_session(Some(grant.control_session));
-        tasks.active = Some(Active {
-            grant: grant.clone(),
-            deadline,
-            leased_until,
-            limit: now + Duration::from_secs(90),
-            cancel,
-            cancellation: None,
-            job,
-        });
-        tasks.records.insert(
-            grant.task_id,
-            Receipt {
-                binding: validate_start(&start),
-                update: TaskUpdate {
-                    grant: grant.clone(),
-                    sequence: 1,
-                    state: DiagnosticState::Running,
-                    reason: None,
-                    result: None,
-                    cleaned_up: false,
-                },
-                unsent_running: None,
-                next_send: None,
-                keep_until: None,
-            },
-        );
-        let cfg = Config::default();
-        let mut mismatch = start.clone();
-        mismatch.input.evidence[0].text = "Different evidence".into();
-        mismatch.input_digest = mismatch.input.digest().unwrap();
-        mismatch.grant.expires_at_ms = 14_000;
-        tasks.command(
-            AcpCommand::Start(mismatch),
-            &gate,
-            (grant.node_id, grant.startup_id),
-            &cfg,
-            &mut health,
-            false,
-        );
-        assert_eq!(*lease.borrow(), deadline);
-
-        start.grant.expires_at_ms = 13_000;
-        tasks.command(
-            AcpCommand::Start(start),
-            &gate,
-            (grant.node_id, grant.startup_id),
-            &cfg,
-            &mut health,
-            false,
-        );
-        assert!(*lease.borrow() > deadline);
-        assert_eq!(tasks.active.as_ref().unwrap().grant.expires_at_ms, 13_000);
-        assert_eq!(tasks.records[&grant.task_id].update.grant, grant);
-    }
-
-    #[tokio::test]
-    async fn disconnect_cancels_without_releasing_slot_before_cleanup() {
-        let mut tasks = Tasks::default();
-        let mut health = Health::default();
-        let grant = task().grant;
-        let now = Instant::now();
-        let deadline = now + Duration::from_secs(5);
-        let (leased_until, _) = watch::channel(deadline);
-        let cancel = CancellationToken::new();
-        let worker_cancel = cancel.clone();
-        let (release, wait) = tokio::sync::oneshot::channel();
-        let job = tokio::spawn(async move {
-            worker_cancel.cancelled().await;
-            wait.await.unwrap();
-            Err(AcpFailure::Canceled)
-        });
-        tasks.set_session(Some(grant.control_session));
-        tasks.active = Some(Active {
-            grant: grant.clone(),
-            deadline,
-            leased_until,
-            limit: deadline,
-            cancel: cancel.clone(),
-            cancellation: None,
-            job,
-        });
-        health.set_busy(true);
-        tasks.set_session(None);
-        assert!(cancel.is_cancelled());
-        assert!(health.is_busy());
-        assert!(tasks.active.is_some());
-        release.send(()).unwrap();
-        tasks.finish(&mut health, now).await;
-        assert!(!health.is_busy());
-        assert!(tasks.records.is_empty());
-    }
-}
+#[path = "acp_task_tests.rs"]
+mod tests;

@@ -136,8 +136,7 @@ async fn acp_startup_preserves_workspace_when_previous_cleanup_is_unconfirmed() 
     let leftover = root.path().join("acp-sessions/session-previous/workspace");
     std::fs::create_dir_all(&leftover).unwrap();
 
-    state.acp =
-        acp_health::Health::startup(root.path(), &state.cfg.acp, &CancellationToken::new()).await;
+    state.acp = acp_health::Health::startup(&state.cfg, &CancellationToken::new()).await;
     assert!(state.acp.is_busy());
     assert!(leftover.is_dir());
     let mut snapshot = heartbeat_fixture::maximum_startup();

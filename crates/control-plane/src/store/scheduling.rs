@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖租户、项目和业务状态。
-//! [OUTPUT]: 认领任务、汇总构建并在草稿锁内修订两类执行失败。
+//! [OUTPUT]: 读取固定计划、汇总构建并按主体规划状态修订执行失败。
 //! [POS]: 控制平面的业务边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Scheduler persistence. Claim, publish and resolver lock lifetimes are owned here.
@@ -12,6 +12,7 @@ use toasty::stmt::Type;
 
 use uuid::Uuid;
 pub(crate) struct AssignmentContext {
+    pub project_id: Uuid,
     pub release_id: Uuid,
     pub release_version: String,
     pub target: String,
@@ -86,7 +87,29 @@ impl ControlStore {
         let mut tx_db = self.pool.clone();
         let mut tx = tx_db.transaction().await?;
         let draft_releases:Vec<Uuid>=sql::scalars(&mut tx,"SELECT id FROM releases WHERE status='draft' AND id IN (SELECT release_id FROM builds WHERE status='failed' AND revision_count<2) ORDER BY id FOR UPDATE SKIP LOCKED",params![]).await?;
-        let rows=sql::records(&mut tx, &format!("WITH failures AS ({}) SELECT id,model_config_snapshot FROM builds b WHERE b.release_id=ANY($1) AND EXISTS(SELECT 1 FROM releases r WHERE r.id=b.release_id AND r.status='draft') AND goal IS NOT NULL AND current_plan_id IS NOT NULL AND status='failed' AND NOT cancel_requested AND revision_count<2 AND (SELECT state FROM planning_runs WHERE build_id=b.id ORDER BY created_at DESC,id DESC LIMIT 1)='succeeded' AND EXISTS(SELECT 1 FROM failures f WHERE f.build_id=b.id AND f.job_status='failed' AND f.status='failed' AND f.failure_kind='execution') ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 10", super::failures::LATEST_FAILURES), params![&draft_releases], &[("id", Type::Uuid),("model_config_snapshot", Type::String)]).await?;
+        let rows = sql::records(
+            &mut tx,
+            &format!(
+                "WITH failures AS ({})
+                 SELECT id,model_config_snapshot FROM builds b
+                 WHERE b.release_id=ANY($1)
+                   AND EXISTS(SELECT 1 FROM releases r WHERE r.id=b.release_id AND r.status='draft')
+                   AND goal IS NOT NULL AND current_plan_id IS NOT NULL
+                   AND status='failed' AND NOT cancel_requested AND revision_count<2
+                   AND (SELECT state FROM planning_runs WHERE build_id=b.id
+                        AND purpose IN ('initial','revision','clarification')
+                        ORDER BY created_at DESC,id DESC LIMIT 1)='succeeded'
+                   AND NOT EXISTS(SELECT 1 FROM planning_runs WHERE build_id=b.id
+                                  AND purpose='placement' AND state IN ('queued','leased'))
+                   AND EXISTS(SELECT 1 FROM failures f WHERE f.build_id=b.id AND f.job_status='failed'
+                              AND f.status='failed' AND f.failure_kind='execution')
+                 ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 10",
+                super::failures::LATEST_FAILURES
+            ),
+            params![&draft_releases],
+            &[("id", Type::Uuid), ("model_config_snapshot", Type::String)],
+        )
+        .await?;
         for row in rows {
             let id: Uuid = row.decode("id")?;
             let failed:Vec<String>=sql::scalars(&mut tx, &format!("WITH failures AS ({}) SELECT target FROM failures WHERE build_id=$1 AND job_status='failed' AND status='failed' AND failure_kind='execution' ORDER BY target", super::failures::LATEST_FAILURES), params![id]).await?;
@@ -107,7 +130,7 @@ impl ControlStore {
     }
 
     pub(crate) async fn assignment_context(&self, job: Uuid) -> Result<AssignmentContext> {
-        let row=sql::record(&mut self.pool.clone(), "SELECT j.target,j.target_config,j.plan_revision_id,b.source_manifest_id,b.id,b.release_id,b.release_version,b.commit_sha,b.config_snapshot,b.parameters FROM jobs j JOIN builds b ON b.id=j.build_id WHERE j.id=$1", params![job], &[("target", Type::String),("target_config", Type::String),("plan_revision_id", Type::Uuid),("source_manifest_id", Type::Uuid),("id", Type::Uuid),("release_id",Type::Uuid),("release_version",Type::String),("commit_sha", Type::String),("config_snapshot", Type::String),("parameters", Type::String)]).await?;
+        let row=sql::record(&mut self.pool.clone(), "SELECT j.target,j.target_config,j.plan_revision_id,b.source_manifest_id,b.id,b.project_id,b.release_id,b.release_version,b.commit_sha,b.config_snapshot,b.parameters FROM jobs j JOIN builds b ON b.id=j.build_id WHERE j.id=$1", params![job], &[("target", Type::String),("target_config", Type::String),("plan_revision_id", Type::Uuid),("source_manifest_id", Type::Uuid),("id", Type::Uuid),("project_id", Type::Uuid),("release_id",Type::Uuid),("release_version",Type::String),("commit_sha", Type::String),("config_snapshot", Type::String),("parameters", Type::String)]).await?;
         let plan_id: Option<Uuid> = row.decode("plan_revision_id")?;
         let plan = if let Some(id) = plan_id {
             sql::optional_scalar(
@@ -120,6 +143,7 @@ impl ControlStore {
             None
         };
         Ok(AssignmentContext {
+            project_id: row.decode("project_id")?,
             release_id: row.decode("release_id")?,
             release_version: row.decode("release_version")?,
             target: row.decode("target")?,
