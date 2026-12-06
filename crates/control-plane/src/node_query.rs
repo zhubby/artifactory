@@ -100,13 +100,11 @@ pub(crate) fn project_acp(node: &mut Value) {
         && raw["preflight_supported"] == true
         && catalog.adapters.iter().any(|adapter| {
             let allowed = adapter_in_priority(&raw["allowed_adapters"], &adapter.id);
-            let allowed_origins = raw["allowed_origins"].as_array().is_some_and(|origins| {
-                !adapter.model_origins.is_empty()
-                    && adapter
-                        .model_origins
-                        .iter()
-                        .all(|origin| origins.iter().any(|value| value.as_str() == Some(origin)))
-            });
+            let allowed_origins = crate::store::acp_model::model_origin_allowed(
+                &adapter.id,
+                &adapter.model_origins,
+                &raw["allowed_origins"],
+            );
             preflight_verified(&adapter.id)
                 && allowed
                 && allowed_origins

@@ -8,6 +8,7 @@ use artifactory_database::{params, sql};
 pub(crate) mod acp;
 mod acp_candidates;
 mod acp_maintenance;
+pub(crate) mod acp_model;
 pub(crate) mod acp_policy;
 pub(crate) mod artifact_verification;
 mod auth;

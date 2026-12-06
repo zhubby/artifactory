@@ -1,7 +1,7 @@
 # crates/emissary/src/runner/
 > L2 | Parent: ../AGENTS.md
 
-acp_health.rs: 检查跨重启遗留会话，发布诊断与预检能力并共享单节点执行槽。
+acp_health.rs: 检查遗留会话与必需的内置 Pi 握手，发布实测能力并共享单节点执行槽。
 acp_tasks.rs: 校验 ACP 工单身份和输入，监督短租约、撤销和进程回收。
 acp_task_tests.rs: 验证 ACP 命令协商、租约续期和回收围栏。
 operations.rs: 分离状态和执行授权，先取消投递不执行；关闭等待真实清理和耐久终态。

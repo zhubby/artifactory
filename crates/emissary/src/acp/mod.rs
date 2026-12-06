@@ -3,9 +3,11 @@
 //! [POS]: Runner 与适配器会话及进程隔离边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 mod artifact_check;
+pub(crate) mod bundled_pi;
 mod client;
 mod isolation;
 pub mod maintenance;
+pub(crate) mod pi_model;
 mod preflight_tools;
 mod source_trial;
 

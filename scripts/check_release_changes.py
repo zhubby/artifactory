@@ -18,7 +18,7 @@ NATIVE = (
     "crates/source-checkout/", "proto/",
 )
 PLATFORM = ("crates/", "operators/", "packages/", "web/", "charts/", "deploy/", "schemas/", "vendor/")
-NATIVE_ENTRY_FILES = {"scripts/cross-build-emissary.sh"}
+NATIVE_ENTRY_FILES = {"scripts/cross-build-emissary.sh", "scripts/package_emissary_pi.py"}
 PLATFORM_ENTRY_FILES = {"Dockerfile", "compose.yaml"}
 SHARED_ENTRY_FILES = {"Cargo.toml", ".dockerignore"}
 NATIVE_PACKAGE = "artifactory-emissary"
@@ -55,7 +55,7 @@ def inputs(path, native):
     if path.endswith((".md", "/VERSION")) or "tests" in parts or path.startswith("deploy/releases/"):
         return False
     if native:
-        return path.startswith(NATIVE) or path in NATIVE_ENTRY_FILES
+        return path.startswith((*NATIVE, "scripts/emissary-pi/")) or path in NATIVE_ENTRY_FILES
     return (path.startswith((*PLATFORM, "proto/")) and not path.startswith("crates/emissary/")
             or path in PLATFORM_ENTRY_FILES)
 

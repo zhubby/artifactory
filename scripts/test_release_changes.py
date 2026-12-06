@@ -128,6 +128,12 @@ class ReleaseChangesTest(unittest.TestCase):
         result = self.gate("emissary-v0.2.6")
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_pi_lock_change_allows_native_release(self):
+        self.emissary_bump()
+        self.write("scripts/emissary-pi/package-lock.json", '{"lockfileVersion": 3}\n')
+        result = self.gate("emissary-v0.2.6")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_native_test_only_dependency_does_not_allow_release(self):
         self.emissary_bump()
         self.write("crates/emissary/Cargo.toml",

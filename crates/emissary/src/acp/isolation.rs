@@ -61,6 +61,10 @@ pub struct LocalAdapter {
     pub isolation: IsolationLauncher,
     #[serde(default)]
     pub preflight_mcp: bool,
+    #[serde(skip)]
+    pub bundled_pi: Option<PathBuf>,
+    #[serde(skip)]
+    pub model_scope: Option<super::pi_model::Scope>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -137,6 +141,7 @@ impl IsolatedChild {
         root: &Path,
         adapter: &LocalAdapter,
         tool_endpoint: Option<&str>,
+        model: Option<&super::pi_model::Bridge>,
     ) -> Result<Self, AcpFailure> {
         adapter.validate().map_err(|_| AcpFailure::Isolation)?;
 
@@ -160,27 +165,49 @@ impl IsolatedChild {
             .map_err(|_| AcpFailure::Isolation)?;
         directory.disable_cleanup(true);
         // 启动器先约束进程的文件系统、子进程和出站访问，再启动适配器。
-        let mut command = Command::new(&adapter.isolation.executable);
+        let mut command = if let Some(bundle) = &adapter.bundled_pi {
+            let mut command = Command::new(&adapter.executable);
+            command
+                .arg("--permission")
+                .arg(format!("--allow-fs-read={}", bundle.join("*").display()));
+            command.args(&adapter.args);
+            command
+        } else {
+            let mut command = Command::new(&adapter.isolation.executable);
+            command
+                .args(&adapter.isolation.args)
+                .arg("--workspace")
+                .arg(&cwd);
+            for endpoint in &adapter.model_endpoints {
+                command.arg("--model-endpoint").arg(endpoint.as_str());
+            }
+            if let Some(endpoint) = tool_endpoint {
+                command.arg("--preflight-mcp").arg(endpoint);
+            }
+            command
+                .arg("--adapter")
+                .arg(&adapter.executable)
+                .args(&adapter.args);
+            command
+        };
         command
-            .args(&adapter.isolation.args)
-            .arg("--workspace")
-            .arg(&cwd);
-        for endpoint in &adapter.model_endpoints {
-            command.arg("--model-endpoint").arg(endpoint.as_str());
-        }
-        if let Some(endpoint) = tool_endpoint {
-            command.arg("--preflight-mcp").arg(endpoint);
-        }
-        command
-            .arg("--adapter")
-            .arg(&adapter.executable)
-            .args(&adapter.args)
             .current_dir(&cwd)
             .env_clear()
             .envs(&adapter.env)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
+        if let Some(model) = model {
+            command.envs(model.environment());
+        }
+        if adapter.bundled_pi.is_some()
+            && let Some(endpoint) = tool_endpoint
+        {
+            command.env("ARTIFACTORY_PI_MCP_URL", endpoint);
+            if model.is_none() {
+                command.env("ARTIFACTORY_PI_PREFLIGHT_PROBE", "1");
+            }
+        }
         let child = match process::spawn_worker(command) {
             Ok(child) => child,
             #[cfg(unix)]

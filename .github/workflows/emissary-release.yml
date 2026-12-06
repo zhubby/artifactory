@@ -1,5 +1,5 @@
-# [INPUT]: 不可变 Emissary 标签、Emissary VERSION 与 UTF-8 Python 环境。
-# [OUTPUT]: 六平台签名发行及 Emissary 自有版本标签的双架构镜像。
+# [INPUT]: 不可变 Emissary 标签、Emissary VERSION 与固定的 Pi ACP 依赖。
+# [OUTPUT]: 随原生资产交付 Pi ACP 的六平台签名发行，以及 Emissary 双架构镜像。
 # [POS]: 标签定位源码；原生维护回退和Linux补报门禁先于发布。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: Emissary Release
@@ -104,9 +104,23 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then choco install protoc --no-progress -y; fi
       - run: cargo test --locked -p artifactory-emissary -p artifactory-execution-support --all-targets
       - run: cargo clippy --locked -p artifactory-emissary -p artifactory-execution-support --all-targets -- -D warnings
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+          architecture: ${{ endsWith(matrix.platform, '/arm64') && 'arm64' || 'x64' }}
+      - name: Package native Pi ACP
+        id: pi-bundle
+        env:
+          EMISSARY_PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -eu
+          python3 scripts/package_emissary_pi.py --verify-native --platform "$EMISSARY_PLATFORM" --output .local/emissary-pi/pi-acp.zip
+          bundle=$(python3 -c 'from pathlib import Path; print(Path(".local/emissary-pi/pi-acp.zip").resolve())')
+          printf 'path=%s\n' "$bundle" >> "$GITHUB_OUTPUT"
       - name: Build versioned native executable
         env:
           ARTIFACTORY_BUILD_VERSION: ${{ steps.source.outputs.version }}
+          ARTIFACTORY_PI_BUNDLE: ${{ steps.pi-bundle.outputs.path }}
         run: |
           ARTIFACTORY_BUILD_COMMIT=$(git rev-parse HEAD)
           export ARTIFACTORY_BUILD_COMMIT
@@ -125,7 +139,12 @@ jobs:
           actual=$(".local/emissary-bin/artifactory-emissary-$platform_name$extension" version | tr -d '\r')
           test "$actual" = "$expected"
           binary=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' ".local/emissary-bin/artifactory-emissary-$platform_name$extension")
+          python3 -c 'from pathlib import Path; import sys; size = Path(sys.argv[1]).stat().st_size; print(f"Native release asset: {size} bytes"); sys.exit(not 0 < size <= 128 << 20)' "$binary"
           printf 'binary=%s\n' "$binary" >> "$GITHUB_OUTPUT"
+      - name: Verify bundled Pi through the native executable
+        env:
+          ARTIFACTORY_BUNDLED_PI_BINARY: ${{ steps.native-candidate.outputs.binary }}
+        run: cargo test --locked -p artifactory-emissary --test bundled_pi bundled_pi_uses_device_session_for_model_access -- --ignored --exact --nocapture
       - name: Verify final asset with native service maintenance and rollback
         env:
           ARTIFACTORY_NATIVE_SERVICE_TESTS: '1'

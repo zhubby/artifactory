@@ -3,15 +3,16 @@
 
 api/: 提供按租户和项目鉴权的 HTTP 接口。
 acp.rs: 复核规划授权，派发原生工单并校验回执。Control 持有已受理的维护租约。
+acp_model.rs: 校验已授权设备与工单，通过固定模型供应商转发推理流。
 installation/: 提供固定版本首次安装与保留原身份的启动器维护入口。
 auth.rs: 校验会话、令牌和权限；隔离首次管理员密码与常规密码策略。
 build.rs: 校验严格 SemVer，从文件名推断后缀并生成含 Android APK ABI 的安全交付名称。
-coordination.rs: 协调副本内连接归属与持久化唤醒。
+coordination.rs: 协调副本内连接归属、持久化唤醒和复用的出站客户端。
 crypto.rs: 加密私有凭据并计算认证摘要。
 dispatch.rs: 复验当前连接授权，重放构建命令与有限操作。
 error.rs: 将业务失败转换为 HTTP 错误。
 execution_plan.rs: 要求显式应用分类，校验并密封 AI 执行计划。
-grpc.rs: 认证设备会话、协商 ACP 能力，校验心跳、构建事件和有限操作结果。
+grpc.rs: 认证设备会话，协商 ACP 能力，转交推理请求，校验心跳、构建事件和有限操作结果。
 grpc_capabilities.rs: 验证启动 ACP 目录和当前心跳，构造设备能力确认。
 grpc_tests.rs: 验证完整 hello 的组合预算、重连与超额拒绝。
 lib.rs: 导出控制平面模块、统一版本与协议。

@@ -378,8 +378,25 @@ async fn run_with_tools(
         return Err(AcpFailure::Canceled);
     }
     let deadline = Instant::now() + budget;
-    let mut process =
-        IsolatedChild::spawn(root, adapter, tools.map(|tools| tools.endpoint.as_str())).await?;
+    let model = if let Some(scope) = &adapter.model_scope {
+        Some(tokio::select! {
+            _ = cancel.cancelled() => return Err(AcpFailure::Canceled),
+            result = timeout_at(deadline, super::pi_model::Bridge::start(scope.clone(), &cancel)) =>
+                result.map_err(|_| AcpFailure::TimedOut)??,
+        })
+    } else {
+        if adapter.bundled_pi.is_some() && turn.is_some() && tools.is_none() {
+            return Err(AcpFailure::Authentication);
+        }
+        None
+    };
+    let mut process = IsolatedChild::spawn(
+        root,
+        adapter,
+        tools.map(|tools| tools.endpoint.as_str()),
+        model.as_ref(),
+    )
+    .await?;
     let result = match (process.child.stdin().take(), process.child.stdout().take()) {
         (Some(stdin), Some(stdout)) => {
             let mut transport = Stdio {

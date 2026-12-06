@@ -18,7 +18,7 @@ configuration.md: 定义任务执行计划的结构与限制。
 design-system.md: 定义 shadcn/ui Neutral 主题、工作空间层级和真实交互合同。
 direct-pod-execution-2026-11-19.md: 记录直接 Pod 编排、执行围栏、启动等待和故障依赖隔离的验证边界。
 control-ha.md: 定义控制平面多副本和容量验证。
-emissary-ota.md: 定义独立目标版本、签名信任、手动升级、冻结续签与启动器维护。
+emissary-ota.md: 定义签名目标、内置 Pi 交付、手动升级和启动器维护。
 emissary-native-acceptance.md: 定义专用宿主、Linux原生满盘补报、文件系统门禁及阶段读回。
 frontend-experience.md: 定义导航首读、草稿、偏好、日志与审计筛选、复制和焦点体验。
 helm.md: 定义 Kubernetes 1.28 安装、接单排空、双库协议切换与持久身份保留。
@@ -28,10 +28,10 @@ image-builds-kubernetes-128-acceptance-2026-11-18.md: 记录 1.28 生命周期�
 local-macmini-acceptance-2026-11-11.md: 记录本机和 Mac mini 的验收。
 module-layout.md: 定义模块命名和依赖边界。
 multitenancy.md: 定义租户权限和设备共享边界。
-node-placement.md: 定义节点识别、网络诊断、设备 ACP 开关、MCP 选路和 AI 选机。
-node-installation.md: 定义全局设备地址、固定 Emissary 目标的安装弹窗和签名材料。
+node-placement.md: 定义节点识别、网络诊断、ACP 注册、MCP 选路和 AI 选机。
+node-installation.md: 定义设备地址、安装命令、签名材料和内置 Pi 交付。
 notifications.md: 定义顶栏收件箱、项目星标、事务事件、渠道订阅和通知运维。
-operations.md: 定义部署、迁移、备份恢复、设备 ACP 启用和本机委派配置。
+operations.md: 定义部署、迁移、备份恢复、内置 Pi 启用和自定义适配器配置。
 operator-operations.md: 定义临时源码、池级出口代理、内部直连和任务收尾。
 protocol.md: 定义设备会话、有限操作、心跳预算与 OTA 状态迁移。
 registration-acceptance-2026-11-11.md: 记录用户注册的本地验收。
@@ -45,7 +45,7 @@ terminals.md: 定义设备终端权限、配置、输入背压、字节协议、
 toasty-acceptance-2026-11-13.md: 记录 Toasty 数据迁移验收。
 versioning.md: 定义平台与 Emissary 独立升版、标签与交付检查。
 release-delivery.md: 定义版本元数据、联合构建、平台与 ABI 选择、制品核验和单次不可变交付。
-workspaces.md: 定义项目接入、Git 凭据多选、草稿保护、设备 ACP 与工作空间设置。
+workspaces.md: 定义项目接入、凭据、草稿保护、设备 ACP 与模型配置。
 acceptance/: 保存子系统在真实环境中的验收记录。
 brand/: 保存品牌规范和视觉资源。
 fonts/: 保存文档构建生成的字体资产。

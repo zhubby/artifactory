@@ -10,6 +10,8 @@ use uuid::Uuid;
 
 #[path = "acp_fence_tests.rs"]
 mod acp_fences;
+#[path = "acp_model_tests.rs"]
+mod acp_models;
 #[path = "image_revision_tests.rs"]
 mod image_revisions;
 use acp_fences::{enable_acp, native_failure};

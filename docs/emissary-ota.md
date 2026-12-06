@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 部署选定的 Emissary 版本、节点 mTLS、签名清单和固定启动器。
-[OUTPUT]: 定义管理员发起的固定目标升级、信任、排空和失败恢复。
+[OUTPUT]: 定义固定目标升级、Pi 组件交付、信任和失败恢复。
 [POS]: 原生节点升级的发布与运维契约。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -37,6 +37,8 @@ Helm 使用 `controlPlane.emissaryTargetVersion`，所有 Control 副本使用�
 节点完成验签、等待在途构建结束、激活和健康确认。
 候选版本失败时，启动器恢复原版本并上报结果。
 
+目标发行包含 Pi ACP 时，同一次 Emissary OTA 将内置 Pi 交付到现有设备。候选运行程序在服务账户的数据目录按组件摘要校验并准备 Pi。准备失败触发候选版本回滚，原运行程序使用自己的组件版本。升级沿用设备身份与原生服务。租户管理员在设备详情开启 ACP 并完成模型就绪检查后，设备可接收委派。 [内置 Pi 配置](operations.md#内置-pi)
+
 同一节点重复提交当前目标时，返回原未完成更新。
 服务端使用部署选定的 Emissary 目标版本。
 确认请求携带当时的 Emissary 目标版本和发行 ID，作为目标前置条件。
@@ -48,7 +50,7 @@ Helm 使用 `controlPlane.emissaryTargetVersion`，所有 Control 副本使用�
 
 ## 发布与信任配置
 
-`.github/workflows/emissary-release.yml` 在六种原生 runner 上测试、构建 Linux、macOS、Windows 各自的 amd64/arm64，然后生成 `emissary-manifest.json` 和 `emissary-manifest.sig`。每个平台都必须通过普通测试和原生系统服务验收，发布 job 才能运行。控制平面导入必须包含全部六个资产。manifest 包含版本、Git commit、协议兼容范围和每个二进制的大小及 SHA-256。签名覆盖 manifest 的原始字节。协议主版本仍为 1。
+`.github/workflows/emissary-release.yml` 在 Linux、macOS 和 Windows 的 amd64 与 arm64 原生 runner 上构建发行。每个平台将固定版本的 Pi SDK、适配器和 Node.js 打入 Emissary 二进制，并检查 ACP 握手和 128 MiB 单资产上限。普通测试和原生系统服务验收通过后，发布 job 生成 `emissary-manifest.json` 与 `emissary-manifest.sig`。控制平面导入必须包含全部六个资产。manifest 包含版本、Git commit、协议兼容范围和每个二进制的大小及 SHA-256。签名覆盖 manifest 的原始字节。协议主版本仍为 1。
 
 在受保护的 GitHub `emissary-release` Environment 中设置 `EMISSARY_RELEASE_SIGNING_SEED`，值为独立 Ed25519 私钥的 32 字节 seed 的 base64。只允许发布 job 读取该 Secret。推送 `emissary-v*` Git 标签，或手动执行工作流并选择一个已存在的 Git 标签。工作流不覆盖已有 Release。
 
@@ -116,6 +118,8 @@ artifactory-emissary service --action start --config /path/to/emissary.json
 阶段为：等待接收 → 下载校验 → 排空 → 启动确认 → 成功。下载在启动器后台进行，不阻塞 Emissary 心跳。排空要求任务终态得到控制平面确认、Worker 退出、所有日志得到确认；Worker 的产物登记先于任务终态。旧运行程序先通过已认证心跳报告即将激活，取得控制平面确认后才允许启动器切换，因此候选程序无法连接时也保留可见的激活阶段。不会为了升级取消构建。
 
 候选运行程序必须在 120 秒内以原证书重连，报告目标版本，并取得同一连接连续三次心跳确认，才能原子提交当前版本。重连会重置确认计数。启动失败、确认前退出或超时会恢复原版本；节点成功报告完成前，控制平面持续阻止新任务。升级命令带持久化单调序号，重复和迟到命令不重启已完成操作。
+
+内置 Pi 的模型就绪检查独立于候选运行程序的心跳确认。ACP 关闭、模型未授权或暂时不可达时，设备仍按上述条件确认升级。
 
 `state.json` 原子持久化当前、候选、上一版本及升级结果。启动器重启发现未完成激活会恢复原版本；下载或排空期间被中断会报告失败并保留原版本，不自动循环重试。Windows 使用 Job Object 清理候选进程树；原生服务仍负责自动启动及启动器故障重启。
 

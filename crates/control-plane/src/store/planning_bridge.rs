@@ -129,15 +129,20 @@ async fn validate_preflight_evidence(
         (1..=4).contains(&tasks.len()) && unique.len() == tasks.len(),
         "invalid preflight_task_ids"
     );
-    let usable: Vec<Uuid> = sql::scalars(
+    let candidates: Vec<Value> = sql::scalars(
         tx,
-        "SELECT d.id FROM acp_diagnostic_tasks d
+        "SELECT jsonb_build_object('id',d.id,'adapter_id',d.adapter_id,
+                 'origins',adapter->'model_origins','allowed',t.acp_policy->'model_origins',
+                 'model_url',model.base_url)
+         FROM acp_diagnostic_tasks d
          JOIN builds b ON b.id=d.build_id AND b.tenant_id=d.tenant_id
          JOIN source_manifests s ON s.id=b.source_manifest_id AND s.digest=d.source_digest
          JOIN planning_runs r ON r.id=d.run_id AND r.build_id=b.id
          JOIN projects p ON p.id=b.project_id
          JOIN tenants t ON t.id=b.tenant_id
          JOIN nodes n ON n.id=d.node_id
+         CROSS JOIN LATERAL jsonb_array_elements(n.metadata->'emissary.acp'->'adapters') AS adapter
+         LEFT JOIN model_profiles model ON model.tenant_id=t.id AND model.is_default AND model.enabled
          WHERE d.id=ANY($1) AND d.run_id=$2 AND d.build_id=$3 AND d.generation=$4
            AND r.purpose='initial' AND d.state='succeeded'
            AND d.preflight_target=ANY(b.selected_targets) AND d.preflight_observation IS NOT NULL
@@ -147,18 +152,38 @@ async fn validate_preflight_evidence(
            AND (coalesce(p.acp_policy->'adapter_priority','[]'::jsonb)='[]'::jsonb
                 OR (p.acp_policy->'adapter_priority') ? d.adapter_id)
            AND (n.metadata->'emissary.acp_preflight_adapters') ? d.adapter_id
-           AND EXISTS (
-               SELECT 1 FROM jsonb_array_elements(n.metadata->'emissary.acp'->'adapters') AS adapter
-               WHERE adapter->>'id'=d.adapter_id
-                 AND (t.acp_policy->'model_origins') @> (adapter->'model_origins')
-           )
+           AND adapter->>'id'=d.adapter_id
            AND NOT n.revoked AND n.startup_id=d.startup_id AND build_node_allowed(b.id,n.id)
          ORDER BY n.id FOR SHARE OF n",
         params![&tasks, run, build, generation],
     )
     .await?;
+    let usable = candidates
+        .iter()
+        .filter(|candidate| {
+            use super::acp_model::{MANAGED_PI_ID, MANAGED_PI_ORIGIN, model_origin_allowed};
+            let Some(id) = candidate["adapter_id"].as_str() else {
+                return false;
+            };
+            let Ok(origins) = serde_json::from_value::<Vec<String>>(candidate["origins"].clone())
+            else {
+                return false;
+            };
+            if id == MANAGED_PI_ID && origins == [MANAGED_PI_ORIGIN] {
+                return candidate["model_url"]
+                    .as_str()
+                    .and_then(super::acp_model::model_origin)
+                    .is_some_and(|origin| {
+                        candidate["allowed"]
+                            .as_array()
+                            .is_some_and(|allowed| allowed.iter().any(|value| value == &origin))
+                    });
+            }
+            model_origin_allowed(id, &origins, &candidate["allowed"])
+        })
+        .count();
     anyhow::ensure!(
-        usable.len() == tasks.len(),
+        usable == tasks.len(),
         "invalid or expired native preflight evidence"
     );
     Ok(tasks)

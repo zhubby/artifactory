@@ -114,12 +114,9 @@ impl Candidate {
             return false;
         };
         crate::node_query::adapter_in_priority(&self.adapter_priority, id)
-            && adapter["model_origins"].as_array().is_some_and(|origins| {
-                !origins.is_empty()
-                    && self.model_origins.as_array().is_some_and(|allowed| {
-                        origins.iter().all(|origin| allowed.contains(origin))
-                    })
-            })
+            && serde_json::from_value::<Vec<String>>(adapter["model_origins"].clone()).is_ok_and(
+                |origins| super::acp_model::model_origin_allowed(id, &origins, &self.model_origins),
+            )
     }
 
     pub fn ready_adapter(&self, now: i64) -> Option<&str> {
@@ -779,7 +776,10 @@ pub(super) async fn current_candidate(tx: &mut dyn toasty::Executor, task: &Task
     Ok(false)
 }
 
-async fn lock_task_scope(tx: &mut toasty::db::Transaction<'_>, task: &Task) -> Result<bool> {
+pub(super) async fn lock_task_scope(
+    tx: &mut toasty::db::Transaction<'_>,
+    task: &Task,
+) -> Result<bool> {
     if task.maintenance.is_some() {
         acp_maintenance::serialize(tx, task.build_id).await?;
     }

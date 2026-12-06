@@ -28,6 +28,8 @@ pub fn adapter(mode: &str) -> LocalAdapter {
         env,
         model_endpoints: vec!["https://model.example.invalid/".parse().unwrap()],
         preflight_mcp: http_tools(mode),
+        bundled_pi: None,
+        model_scope: None,
         isolation: IsolationLauncher {
             executable,
             args: vec![],

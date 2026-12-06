@@ -7,7 +7,7 @@ date: 2026-12-05
 
 <!--
 [INPUT]: 依赖 Pi 规划租约、原生节点诊断试点、节点工单与正式构建契约。
-[OUTPUT]: 定义按设备启用状态选择 ACP 委派或 MCP 直调的规则、执行回执和分阶段验收。
+[OUTPUT]: 定义设备 ACP 选路、随 Emissary 交付的适配器、执行回执和分阶段验收。
 [POS]: 本机 ACP 诊断之后的实施方案。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -42,6 +42,7 @@ Pi Agent 负责构建规划、计划修订和后续决策。设备启用 ACP 时
 - **R4 结果可核验**。平台记录谁委派、哪个节点执行、调用了什么工具、发生了什么变化和如何验证。取消、撤权、多副本与断线后的动作结果可追溯。
 - **R5 构建能继续**。Pi 可以从预检、排队恢复、失败修订和制品验证取得证据。设备不可用时返回结构化阻塞原因，Pi 可复用现有证据、换到获授权的候选或请求必要输入。
 - **R6 按设备选择执行路径**。同一个 Pi 运行可以委派给已启用 ACP 的设备，也可以直调未启用 ACP 的设备能力。发现与派发均按目标设备核对状态、工具和当前授权。
+- **R7 随 Emissary 交付 ACP**。首版默认内置设备端 Pi ACP。安装命令沿用目标系统和架构，组件由签名发行固定。已注册设备通过 Emissary OTA 获得同一组件。平台通过 Emissary 版本交付组件，设备详情负责委派授权和就绪反馈。
 
 ## 委派与执行
 
@@ -189,6 +190,18 @@ U1 提供协议。U2 和 U3 并行实现服务端与设备端。U4 打通单节�
 - **修改入口**。`web/src/components/acp-policy-settings.tsx`、`web/src/components/build-process.tsx`、`web/src/components/node-detail-dialog.tsx`、`docs/planning-protocol.md`、`docs/node-placement.md`、`docs/operations.md`。
 - **回归入口**。`web/tests/ui/acp-diagnostics.spec.ts`、`web/tests/ui/acp-policy.spec.ts`、`tests/operator/acceptance/run.py`、`tests/operator/acceptance/native.py`。覆盖工单状态、操作证据、撤权后可见性、取消、控制面换主以及实际制品下载。
 - **完成条件**。运行记录能把规划、节点动作及实际制品关联起来。管理员能关闭新委派并检查在途任务回收。
+
+### U8 随 Emissary 默认交付 Pi ACP
+
+首版只交付设备端 Pi ACP。Codex 和 Claude Code 留作后续候选。若未来三个适配器都获得支持，Emissary 同一发行默认包含三者。首次安装和 OTA 都以该发行固定的组件集合为准。 [现有节点安装](../node-installation.md) · [Emissary OTA](../emissary-ota.md)
+
+- [x] 发行流程锁定 Pi SDK 1.7.0 和 Node.js 22.23.5。六平台流水线将组件嵌入 Emissary 可执行文件，在签名前复核握手、设备会话和 128 MiB 资产限制。现有安装命令直接使用该发行。
+- [x] macOS arm64 产物大小为 65,558,832 字节。空设备目录首次启动自动登记 Pi。隔离夹具用 0.2.6 启动器升级该产物，并从无效后续候选回退到内置 Pi 的版本。
+- [x] 设备 ACP 开关默认关闭。内置 Pi 使用工作空间默认模型，经 mTLS 取得探针或工单范围内的模型访问。供应商凭据留在 Control。macOS arm64 隔离验收使用模型夹具，验证模型无授权时设备仍可上线，以及授权后的诊断和工具链预检工单。预检工单通过 MCP 取得本机 Git 探针回执。
+- [ ] 六平台签名发行、原生服务安装、生产模型与设备 OTA 待验收。
+- **实现入口**。`.github/workflows/emissary-release.yml`、`scripts/emissary-pi/index.mjs`、`crates/emissary/src/acp/bundled_pi.rs`、`crates/control-plane/src/acp_model.rs`。 [安装指南](../node-installation.md) · [Emissary OTA](../emissary-ota.md)
+- **回归入口**。`crates/emissary/tests/bundled_pi.rs`、`crates/emissary/tests/runtime.rs`、`crates/emissary/tests/ota_supervisor.rs`。
+- **完成条件**。新设备执行现有安装命令即获得 Pi ACP。没有适配器的已注册设备执行一次 Emissary OTA 即获得同一组件。两条路径均无需人工处理设备组件。设备开启 ACP 后完成一次真实模型委派。发布的 Linux、macOS 和 Windows 资产按架构验收安装、升级和回滚。
 
 ## 交付顺序与验收
 

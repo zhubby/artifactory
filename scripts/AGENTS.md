@@ -23,6 +23,8 @@ check_docs.py: 校验 mdBook 导航覆盖与生成结果中的本地链接。
 compose_acceptance.py: 记录本机中间件容器状态，验证隔离 Compose 的 HTTPS、鉴权与重启。
 compose_probe.py: 从隔离容器验证 HTTPS、会话、租户鉴权和重启。
 cross-build-emissary.sh: 检查设备运行程序的跨平台构建。
+package_emissary_pi.py: 依据固定上游摘要和 npm 锁文件生成原生 Pi ACP ZIP。
+emissary-pi/: 固定设备端 Pi ACP 适配器及依赖。
 generate-proto.sh: 生成设备协议代码。
 init-deploy.sh: 初始化单机固定账号与随机私有凭据；保留已有配置。
 init-helm.py: 按资源前缀生成固定初始账号、随机持久凭据和独立签名身份。
@@ -48,7 +50,7 @@ test_deploy.py: 验证固定初始账号、单机部署清单与已有凭据保�
 test_local_gateway.py: 验证本机网关环境的凭据隔离与固定来源。
 test_init_helm.py: 验证初始账号、镜像池权限与 Registry、终端私有入口的相加策略边界。
 check_release_changes.py: 比较同线发布标签及依赖闭包，拒绝无有效改动的升版。
-test_release_changes.py: 用临时 Git 历史验证空升版、跨线隔离与依赖变更。
+test_release_changes.py: 用临时 Git 历史验证空升版、跨线隔离、依赖变更和 Pi 组件归属。
 test_version.py: 验证两条版本线独立读写、发布标签与官方镜像。
 version.py: 分别同步平台与 Emissary 的版本元数据并检查标签。
 wait_local_services.py: 等待本机依赖服务就绪。

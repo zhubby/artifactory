@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 设备 ACP 开关、节点启动快照、心跳诊断、独立遥测和规划工具通道。
+[INPUT]: 设备 ACP 开关、节点启动快照、心跳诊断和模型授权。
 [OUTPUT]: 定义节点识别、网络诊断、ACP 与 MCP 选路和选机围栏。
 [POS]: 节点协议与 AI 选机之间的授权契约。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -42,7 +42,7 @@ Windows 的地址来源使用 IP Helper 完整单播枚举。无 MAC 或零链�
 
 ## ACP 能力注册
 
-Emissary 启动时检查本机配置的 ACP 适配器。握手成功的适配器写入 `emissary.acp`。目录最多 8 项，记录 ID、版本、协议版本和规范化 HTTPS 模型来源。配置变更需要重启 Emissary，新的启动快照固定新目录。
+Emissary 启动时检查发行内的 Pi 和本机配置的 ACP 适配器。握手成功的适配器写入 `emissary.acp`。目录最多 8 项，记录 ID、版本、协议版本和规范化 HTTPS 模型来源。设备重启时用新的启动快照替换目录。
 
 首次 hello 可携带 `diagnostics.acp`。后续心跳在当前连接收到 `acp-diagnostics-v1` 确认后发送健康。模型认证与合成推理在后台复核。探测、诊断和预检共用设备的单个 ACP 执行槽。
 
@@ -56,7 +56,7 @@ Emissary 启动适配器前在设备数据目录的 `acp-sessions/` 下创建会
 
 `acp.adapters` 提供适配器 ID、版本、协议版本、状态和可用性。设备上报实测预检名单时，每个适配器包含 `preflight_verified`。`acp.preflight_supported` 表示设备已登记预检能力。`acp.preflight_ready` 要求设备已启用 ACP、在线且未排空。至少一个通过预检检查的适配器须满足项目优先级和工作空间模型来源规则，并在当前会话报告空闲槽。忙碌设备仍保留 `acp` 路径，Pi 可查询其他授权设备。派发时由 Control 复核。
 
-工作空间模型来源白名单须包含适配器申报的所有 HTTPS 来源。项目指定适配器优先级时，Control 按顺序检查列表中的适配器。列表为空时，Control 可选择任一符合条件的适配器。
+对于内置 Pi，Control 逐次复核工作空间默认模型的真实 HTTPS 来源。自定义适配器申报的所有来源须列入相同的白名单。项目指定适配器优先级时，Control 按顺序检查列表中的适配器。列表为空时，Control 可选择任一符合条件的适配器。 [模型配置](operations.md#内置-pi)
 
 ## 资源与 MCP 查询
 

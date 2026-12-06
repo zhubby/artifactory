@@ -14,12 +14,10 @@ use artifactory_emissary_protocol::{
     },
     nodes::MetadataSnapshot,
 };
-use std::{
-    path::Path,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
 
 const READY_INTERVAL: Duration = Duration::from_secs(300);
 const RETRY_INTERVAL: Duration = Duration::from_secs(60);
@@ -42,13 +40,13 @@ pub(super) struct Health {
 }
 
 impl Health {
-    pub(super) async fn startup(cfg: &Config, cancel: &CancellationToken) -> Self {
+    pub(super) async fn startup(cfg: &Config, cancel: &CancellationToken) -> anyhow::Result<Self> {
         if !matches!(acp::startup_clear(&cfg.root), Ok(true)) {
             eprintln!("ACP startup blocked by pending cleanup");
-            return Self {
+            return Ok(Self {
                 cleanup_pending: true,
                 ..Self::default()
-            };
+            });
         }
         let results =
             futures::future::join_all(cfg.acp.adapters.values().map(|config| async move {
@@ -102,13 +100,16 @@ impl Health {
                         refresh_at: Instant::now(),
                     });
                 }
+                Err(error) if config.bundled_pi.is_some() && !cancel.is_cancelled() => {
+                    return Err(anyhow::Error::new(error).context("start bundled Pi ACP"));
+                }
                 Err(AcpFailure::Cleanup) => health.cleanup_pending = true,
                 Err(error) => {
                     eprintln!("ACP adapter {} unavailable: {}", config.id, error.reason())
                 }
             }
         }
-        health
+        Ok(health)
     }
 
     pub(super) fn add_metadata(&self, snapshot: &mut MetadataSnapshot) -> anyhow::Result<()> {
@@ -200,9 +201,10 @@ impl Health {
 
     pub(super) async fn tick(
         &mut self,
-        root: &Path,
+        cfg: &Config,
+        startup: Uuid,
         now: Instant,
-        enabled: bool,
+        session: Option<Uuid>,
         cancel: &CancellationToken,
     ) {
         if self
@@ -212,12 +214,10 @@ impl Health {
         {
             self.finish_probe(now).await;
         }
-        if !enabled
-            || cancel.is_cancelled()
-            || self.busy
-            || self.cleanup_pending
-            || self.probe.is_some()
-        {
+        let Some(session) = session else {
+            return;
+        };
+        if cancel.is_cancelled() || self.busy || self.cleanup_pending || self.probe.is_some() {
             return;
         }
         if let Some((index, adapter)) = self
@@ -227,9 +227,17 @@ impl Health {
             .filter(|(_, adapter)| now >= adapter.refresh_at)
             .min_by_key(|(_, adapter)| adapter.refresh_at)
         {
-            let config = adapter.config.clone();
+            let mut config = adapter.config.clone();
+            if config.bundled_pi.is_some() {
+                config.model_scope = Some(acp::pi_model::Scope {
+                    cfg: cfg.clone(),
+                    startup,
+                    session,
+                    grant: None,
+                });
+            }
             let cancel = cancel.child_token();
-            let root = root.to_owned();
+            let root = cfg.root.clone();
             let job =
                 tokio::spawn(async move { acp::probe_with_cancel(&root, &config, cancel).await });
             self.probe = Some((index, job));
@@ -279,6 +287,8 @@ pub(super) fn ready_fixture() -> Health {
                     env: Default::default(),
                     model_endpoints: vec!["https://model.example/v1".parse().unwrap()],
                     preflight_mcp: false,
+                    bundled_pi: None,
+                    model_scope: None,
                     isolation: crate::acp::IsolationLauncher {
                         executable: Default::default(),
                         args: Default::default(),

@@ -93,3 +93,8 @@ snapshot_name = "0017_snapshot.toml"
 id = 2026120602
 name = "0018_credential_source_origin.sql"
 snapshot_name = "0018_snapshot.toml"
+
+[[migrations]]
+id = 2026120603
+name = "0019_acp_model_budget.sql"
+snapshot_name = "0019_snapshot.toml"

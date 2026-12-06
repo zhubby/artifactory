@@ -2,7 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 acp_fixture.rs: 实现 ACP stdio 假适配器会话，核对探针和试跑证据。
-mod.rs: 共享 mTLS 控制与终端流、HTTP Git 源码、工单绑定材料和首连诊断。
+mod.rs: 共享 mTLS 控制与终端流、HTTP Git 源码、工单绑定材料、模型流和首连诊断。
 tls.rs: 为Control与Telemetry生成同源mTLS材料，显式进程测试私有落盘服务证书。
 live_protocol.rs: 传递会话租户，创建固定清单任务，使用行锁验证事件授权。
 legacy_receiver_fixture.rs: 在冻结旧测试包启动旧路由或旧main，回收随机数据库并发布私有就绪文件。

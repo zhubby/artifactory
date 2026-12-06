@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖共享mTLS材料、HTTP Git、Hello事务回调和日志存储。
-//! [OUTPUT]: 提供控制与终端夹具、绑定工单的试跑材料和真实 Hello 回调。
+//! [OUTPUT]: 提供控制与终端夹具、绑定工单的试跑材料和模型流。
 //! [POS]: Emissary 集成测试共享支持；诊断不输出配置和命令。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Loopback mTLS peer for runtime lifecycle tests; no business scheduler is simulated.
@@ -28,6 +28,31 @@ pub type HelloHook = Arc<
         + Send
         + Sync,
 >;
+
+type AcpModelProfile =
+    Arc<dyn Fn(&pb::AcpModelRequest) -> Result<pb::AcpModelReply, Status> + Send + Sync>;
+type AcpModelStream =
+    Arc<dyn Fn(&pb::AcpModelCall) -> Result<Vec<pb::AcpModelChunk>, Status> + Send + Sync>;
+
+#[derive(Clone)]
+struct AcpModelHooks {
+    profile: AcpModelProfile,
+    stream: AcpModelStream,
+}
+
+fn acp_model_hooks<T>(
+    hooks: &Mutex<Option<AcpModelHooks>>,
+    request: &Request<T>,
+) -> Result<AcpModelHooks, Status> {
+    if request.peer_certs().is_none() {
+        return Err(Status::unauthenticated("client certificate required"));
+    }
+    hooks
+        .lock()
+        .expect("model hook mutex poisoned")
+        .clone()
+        .ok_or_else(|| Status::unimplemented("fixture model unavailable"))
+}
 
 pub struct Connection {
     pub hello: pb::EmissaryEvent,
@@ -69,6 +94,7 @@ struct Peer {
     materials: Arc<Mutex<HashMap<String, String>>>,
     trial_material: Arc<Mutex<Option<TrialMaterial>>>,
     hello_hook: Arc<Mutex<Option<HelloHook>>>,
+    acp_model: Arc<Mutex<Option<AcpModelHooks>>>,
 }
 
 struct TrialMaterial {
@@ -131,6 +157,27 @@ pub struct TransportMetrics {
 }
 #[tonic::async_trait]
 impl pb::control_server::Control for Peer {
+    type RequestAcpModelStream =
+        tokio_stream::Iter<std::vec::IntoIter<Result<pb::AcpModelChunk, Status>>>;
+
+    async fn get_acp_model(
+        &self,
+        request: Request<pb::AcpModelRequest>,
+    ) -> Result<Response<pb::AcpModelReply>, Status> {
+        let hooks = acp_model_hooks(&self.acp_model, &request)?;
+        (hooks.profile)(request.get_ref()).map(Response::new)
+    }
+
+    async fn request_acp_model(
+        &self,
+        request: Request<pb::AcpModelCall>,
+    ) -> Result<Response<Self::RequestAcpModelStream>, Status> {
+        let hooks = acp_model_hooks(&self.acp_model, &request)?;
+        let chunks = (hooks.stream)(request.get_ref())?;
+        let frames: Vec<_> = chunks.into_iter().map(Ok).collect();
+        Ok(Response::new(tokio_stream::iter(frames)))
+    }
+
     async fn acquire_trial_material(
         &self,
         request: Request<pb::TrialMaterialRequest>,
@@ -359,6 +406,7 @@ pub struct Fixture {
     )]
     materials: Arc<Mutex<HashMap<String, String>>>,
     trial_material: Arc<Mutex<Option<TrialMaterial>>>,
+    acp_model: Arc<Mutex<Option<AcpModelHooks>>>,
     #[cfg(unix)]
     logs: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     cancel: CancellationToken,
@@ -421,6 +469,7 @@ impl Fixture {
         let materials = Arc::new(Mutex::new(HashMap::new()));
         let trial_material = Arc::new(Mutex::new(None));
         let hello_hook = Arc::new(Mutex::new(None));
+        let acp_model = Arc::new(Mutex::new(None));
         let peer = Peer {
             connected,
             terminals,
@@ -430,6 +479,7 @@ impl Fixture {
             materials: materials.clone(),
             trial_material: trial_material.clone(),
             hello_hook: hello_hook.clone(),
+            acp_model: acp_model.clone(),
         };
         let cancel = CancellationToken::new();
         let shutdown = cancel.clone();
@@ -451,6 +501,7 @@ impl Fixture {
             hello_hook,
             materials,
             trial_material,
+            acp_model,
             #[cfg(unix)]
             logs,
             cancel,
@@ -462,6 +513,10 @@ impl Fixture {
     }
     pub fn set_hello_hook(&self, hook: HelloHook) {
         *self.hello_hook.lock().expect("hello hook mutex poisoned") = Some(hook);
+    }
+    pub fn set_acp_model(&self, profile: AcpModelProfile, stream: AcpModelStream) {
+        *self.acp_model.lock().expect("model hook mutex poisoned") =
+            Some(AcpModelHooks { profile, stream });
     }
     pub fn authorize_trial_material(
         &self,

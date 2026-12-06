@@ -1,4 +1,4 @@
-//! [INPUT]: 本机执行程序、mTLS 平台夹具和 OTA 签名组件。
+//! [INPUT]: 本机执行程序、可选的旧启动器与发行候选、mTLS 平台夹具和 OTA 签名组件。
 //! [OUTPUT]: 验证TLS约束、运行时停机、OTA邮箱锁竞争、升级和回滚。
 //! [POS]: 使用真实子进程；准备失败与停机超时暴露原因和状态。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -318,12 +318,22 @@ async fn apply(
 #[tokio::test]
 async fn ota_supervisor_mtls_upgrade_and_rollback() {
     let directory = tempfile::tempdir().unwrap();
+    #[cfg(unix)]
+    let legacy = std::env::var_os("ARTIFACTORY_OTA_COMPAT_LAUNCHER");
+    #[cfg(not(unix))]
+    let legacy: Option<std::ffi::OsString> = None;
     // Linux keeps DWARF in the executable: a debug build can exceed the release
     // size limit. Exercise the signed runtime image with its debug data removed.
     let image = directory.path().join(ota::binary_name());
-    fs::copy(env!("CARGO_BIN_EXE_artifactory-emissary"), &image).unwrap();
+    fs::copy(
+        legacy
+            .as_deref()
+            .unwrap_or_else(|| std::ffi::OsStr::new(env!("CARGO_BIN_EXE_artifactory-emissary"))),
+        &image,
+    )
+    .unwrap();
     #[cfg(target_os = "linux")]
-    {
+    if legacy.is_none() {
         let output = std::process::Command::new("strip")
             .arg("--strip-debug")
             .arg(&image)
@@ -350,7 +360,16 @@ async fn ota_supervisor_mtls_upgrade_and_rollback() {
         true,
     )
     .unwrap();
-    let body = fs::read(&image).unwrap();
+    let body = if legacy.is_some() {
+        fs::read(
+            std::env::var_os("ARTIFACTORY_BUNDLED_PI_BINARY")
+                .expect("需要指定旧启动器的 Pi 发行候选"),
+        )
+        .unwrap()
+    } else {
+        fs::read(&image).unwrap()
+    };
+    assert!(body.len() as u64 <= ota::MAX_BINARY_SIZE);
     let good = body.clone();
     let bad = b"invalid native executable\n";
     let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -373,8 +392,36 @@ async fn ota_supervisor_mtls_upgrade_and_rollback() {
     });
     let cancel = CancellationToken::new();
     let stop = cancel.clone();
-    let mut supervisor =
-        tokio::spawn(async move { ota::supervise(&path, "test-launcher", stop).await });
+    let expect_pi = legacy.is_some();
+    let mut supervisor = tokio::spawn(async move {
+        #[cfg(unix)]
+        if let Some(legacy) = legacy {
+            use std::os::unix::fs::PermissionsExt;
+            let launcher = directory.path().join("legacy-emissary");
+            fs::copy(legacy, &launcher)?;
+            fs::set_permissions(&launcher, fs::Permissions::from_mode(0o700))?;
+            let mut child = Command::new(launcher)
+                .args(["run", "--config"])
+                .arg(&path)
+                .kill_on_drop(true)
+                .spawn()?;
+            tokio::select! {
+                status = child.wait() => anyhow::bail!("旧启动器提前退出: {:?}", status?),
+                _ = stop.cancelled() => {}
+            }
+            let pid = child.id().expect("旧启动器进程已启动").to_string();
+            assert!(
+                Command::new("kill")
+                    .args(["-TERM", &pid])
+                    .status()
+                    .await?
+                    .success()
+            );
+            assert!(child.wait().await?.success());
+            return Ok(());
+        }
+        ota::supervise(&path, "test-launcher", stop).await
+    });
     let mut first = tokio::select! {
         connection = fixture.connection() => connection,
         result = &mut supervisor => panic!("OTA supervisor exited before initial mTLS connection: {result:?}"),
@@ -408,6 +455,14 @@ async fn ota_supervisor_mtls_upgrade_and_rollback() {
     assert_eq!(state.current.version, "replacement");
     first.closed().await;
     let mut candidate = fixture.connection().await;
+    if expect_pi {
+        assert!(
+            candidate
+                .hello
+                .payload_json
+                .contains("emissary.acp_preflight_adapters")
+        );
+    }
     apply(
         &candidate,
         &key,
@@ -422,6 +477,14 @@ async fn ota_supervisor_mtls_upgrade_and_rollback() {
     assert!(!state.error.is_empty());
     candidate.closed().await;
     let restored = fixture.connection().await;
+    if expect_pi {
+        assert!(
+            restored
+                .hello
+                .payload_json
+                .contains("emissary.acp_preflight_adapters")
+        );
+    }
     apply(
         &restored,
         &key,

@@ -55,6 +55,7 @@ struct Active {
     grant: TaskGrant,
     deadline: Instant,
     leased_until: watch::Sender<Instant>,
+    model_grant: watch::Sender<TaskGrant>,
     limit: Instant,
     cancel: CancellationToken,
     cancellation: Option<&'static str>,
@@ -191,12 +192,21 @@ impl Tasks {
                     },
                 );
                 if let (None, Some(adapter)) = (reason, adapter) {
-                    let adapter = adapter.clone();
+                    let mut adapter = adapter.clone();
                     let task_config = cfg.clone();
                     let cancel = CancellationToken::new();
                     let process_cancel = cancel.clone();
                     let (leased_until, lease) = watch::channel(deadline);
                     let grant = start.grant.clone();
+                    let (model_grant, model_lease) = watch::channel(grant.clone());
+                    if adapter.bundled_pi.is_some() {
+                        adapter.model_scope = Some(acp::pi_model::Scope {
+                            cfg: task_config.clone(),
+                            startup,
+                            session: grant.control_session,
+                            grant: Some(model_lease),
+                        });
+                    }
                     let job = tokio::spawn(async move {
                         let diagnostic = async {
                             if let Some(preflight) = &start.preflight {
@@ -290,6 +300,7 @@ impl Tasks {
                         grant,
                         deadline,
                         leased_until,
+                        model_grant,
                         limit: now + Duration::from_millis(MAX_TASK_MS as u64),
                         cancel,
                         cancellation: None,
@@ -355,6 +366,7 @@ impl Tasks {
             && grant.expires_at_ms > active.grant.expires_at_ms
             && let Some(deadline) = deadline
         {
+            active.model_grant.send_replace(grant.clone());
             active.grant = grant;
             active.deadline = deadline.min(active.limit);
             active.leased_until.send_replace(active.deadline);

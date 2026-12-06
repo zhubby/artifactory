@@ -36,6 +36,7 @@ pub mod store;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 mod acp;
+mod acp_model;
 mod build;
 mod node_query;
 mod planning_runtime;

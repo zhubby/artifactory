@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 mTLS 会话、固定主机诊断、遥测缓存和持久化事件队列。
-//! [OUTPUT]: 提供任务领取、租约心跳、ACP 能力发布、OTA 重试与 Worker 监督。
+//! [OUTPUT]: 准备内置 Pi 组件，提供任务领取、租约心跳、ACP 能力发布、OTA 重试与 Worker 监督。
 //! [POS]: 节点主进程；向 Worker 仅交付被授权的本机方案。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -239,7 +239,7 @@ async fn connect(
     }
     let _ = send.send(Message::Disconnected(session)).await;
 }
-pub async fn run(cfg: Config, cancel: CancellationToken) -> Result<()> {
+pub async fn run(mut cfg: Config, cancel: CancellationToken) -> Result<()> {
     ensure!(
         source::valid_id(&cfg.emissary_id),
         "Emissary must be registered first"
@@ -252,6 +252,19 @@ pub async fn run(cfg: Config, cancel: CancellationToken) -> Result<()> {
     )
     .await?;
     crate::acp::maintenance::restore_write_reserve(&cfg, &cancel).await;
+    let pi_root = cfg.root.clone();
+    let pi =
+        tokio::task::spawn_blocking(move || crate::acp::bundled_pi::prepare(&pi_root)).await??;
+    if let Some(bundle) = pi {
+        use artifactory_emissary_protocol::acp::MAX_ADAPTERS;
+        if cfg.acp.adapters.len() < MAX_ADAPTERS {
+            let adapter = bundle.adapter()?;
+            cfg.acp
+                .adapters
+                .entry(adapter.id.clone())
+                .or_insert(adapter);
+        }
+    }
     source::sweep(&cfg).await?;
     crate::terminal::sweep(&cfg).await?;
     crate::signing::sweep(&cfg).await?;
@@ -268,7 +281,7 @@ pub async fn run(cfg: Config, cancel: CancellationToken) -> Result<()> {
         capabilities.push(artifactory_emissary_protocol::terminal::CAPABILITY.into());
     }
     let mut state = State::new(cfg.clone(), diagnostics, capabilities)?;
-    state.acp = acp_health::Health::startup(&cfg, &cancel).await;
+    state.acp = acp_health::Health::startup(&cfg, &cancel).await?;
     if cancel.is_cancelled() {
         return Ok(());
     }
@@ -430,9 +443,10 @@ pub async fn run(cfg: Config, cancel: CancellationToken) -> Result<()> {
                 let now=Instant::now();
                 if draining {acp_tasks.cancel("node_draining");}
                 acp_tasks.tick(now,&mut state.acp).await;
-                let probe_enabled=outbound.is_some() && state.command_gate.acp_diagnostics
-                    && !draining;
-                state.acp.tick(&cfg.root,now,probe_enabled,&cancel).await;
+                let probe_session=state.command_gate.control_session.filter(|_| {
+                    outbound.is_some() && state.command_gate.acp_diagnostics && !draining
+                });
+                state.acp.tick(&cfg,startup_id,now,probe_session,&cancel).await;
                 ota_cache_input.send_replace((state.drain_status(),state.command_gate.ota_observability,maintenance_ack));
                 if state.command_gate.ota_observability && outbound.is_some() && !ota_refresh_busy && now>=ota_refresh_at && let Some(directory)=state.ota_directory.clone() && let Some(control_session)=state.command_gate.control_session {
                     ota_refresh_busy=true;let cfg=cfg.clone();let send=send.clone();

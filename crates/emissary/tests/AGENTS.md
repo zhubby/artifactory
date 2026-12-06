@@ -2,6 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 acp.rs: 运行假适配器和固定源码试跑。通过 Runner mTLS 验证材料授权、退出证据和终态重放。
+bundled_pi.rs: 运行最终发行程序。验证默认 Pi 登记、缺少模型授权、流式诊断和实测预检。
 source.rs: 验证缓存隔离、Windows 系统路径、受限缓存链接、活动目录保护和孤儿会话清理。
 contracts.rs: 验证制品边界、签名清单与 OTA 状态机。
 release_manifest.rs: 运行发布 CLI，验证统一版本签名与错误标签无写入拒绝。
@@ -23,7 +24,7 @@ live_protocol.rs: 复用隔离租户夹具，验证会话、租约、事件与�
 process_tree.rs: 验证前台与服务入口在配置缺失时退出。
 native_service.rs: 隔离账户验证维护、生命周期与持久补报；Linux私有ext4场景验证原生满盘恢复。
 native_service/: 共享有界命令、签名候选、冻结源队列、维护及补报断言。
-runtime.rs: 验证EOF、租约、SIGTERM回收和OTA邮箱锁竞争；超时暴露阶段和子进程状态。
+runtime.rs: 验证 EOF、租约、SIGTERM 回收和 OTA 邮箱锁竞争，可用旧启动器验证 Pi 发行候选升级和回滚。
 ota_runtime_health.rs: 验证真实Runner的会话、健康及排空保存故障保持进程与mTLS连接，恢复后再确认。
 terminal_protocol.rs: 通过真实 Emissary、mTLS 和 PTY 验证输入突发、locale、租约与退出码。
 support/: 共享平台证书夹具、首连超时诊断与真实租户协议夹具。

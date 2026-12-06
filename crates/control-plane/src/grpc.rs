@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 mTLS 身份、共享名称和心跳预算校验与持久化授权。
-//! [OUTPUT]: 提供节点注册、ACP 能力协商、任务、有限操作结果与材料 RPC。
+//! [OUTPUT]: 提供节点注册、ACP 能力协商、任务、模型推理、有限操作结果与材料 RPC。
 //! [POS]: 节点与控制平面的认证传输边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -113,6 +113,21 @@ impl protocol::enrollment_server::Enrollment for EmissaryService {
 #[tonic::async_trait]
 impl protocol::control_server::Control for EmissaryService {
     type ConnectStream = ReceiverStream<Result<Command, Status>>;
+    type RequestAcpModelStream = crate::acp_model::ModelStream;
+
+    async fn get_acp_model(
+        &self,
+        request: Request<protocol::AcpModelRequest>,
+    ) -> Result<Response<protocol::AcpModelReply>, Status> {
+        crate::acp_model::describe(&self.0, request).await
+    }
+
+    async fn request_acp_model(
+        &self,
+        request: Request<protocol::AcpModelCall>,
+    ) -> Result<Response<Self::RequestAcpModelStream>, Status> {
+        crate::acp_model::infer(&self.0, request).await
+    }
 
     async fn renew_emissary_asset(
         &self,
