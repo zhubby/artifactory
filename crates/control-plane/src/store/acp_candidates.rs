@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖构建授权、固定源码、设备会话与规划目标。
-//! [OUTPUT]: 提供诊断、预检、试跑和维护的候选查询。
+//! [OUTPUT]: 提供预检目标声明与诊断、预检、试跑和维护的候选查询。
 //! [POS]: 区分首次维护准入与已签发工单的持续授权。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{
@@ -66,7 +66,7 @@ pub(super) const PREFLIGHT_CANDIDATES: &str = "
     )
     FROM planning_runs r JOIN builds b ON b.id=r.build_id
     JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id
-    JOIN source_manifests s ON s.id=b.source_manifest_id
+    LEFT JOIN source_manifests s ON s.id=b.source_manifest_id
     CROSS JOIN LATERAL jsonb_array_elements(b.target_requirements) target
     JOIN nodes n ON n.os=target->>'os' AND n.arch=target->>'arch'
     WHERE r.id=$1 AND ($2::uuid IS NULL OR n.id=$2)
@@ -76,7 +76,10 @@ pub(super) const PREFLIGHT_CANDIDATES: &str = "
       AND NOT EXISTS (SELECT 1 FROM planning_runs newer WHERE newer.build_id=b.id
           AND newer.purpose<>'artifact_verification'
           AND (newer.created_at,newer.id)>(r.created_at,r.id))
-      AND NOT b.cancel_requested AND b.status='planning'
+      AND NOT b.cancel_requested
+      AND ((b.status='planning' AND s.id IS NOT NULL)
+        OR ($4::boolean AND b.status='resolving' AND b.source_preparation_version=2
+            AND b.commit_sha IS NOT NULL AND b.source_manifest_id IS NULL))
       AND p.status='active' AND t.status='active'
       AND n.acp_enabled
       AND build_node_allowed(b.id,n.id)
@@ -160,7 +163,7 @@ impl ControlStore {
                 "SELECT DISTINCT candidate->>'target' AS target
                  FROM ({PREFLIGHT_CANDIDATES}) AS candidates(candidate) ORDER BY target"
             ),
-            params![run, Option::<Uuid>::None, Option::<String>::None],
+            params![run, Option::<Uuid>::None, Option::<String>::None, true],
         )
         .await?)
     }
@@ -199,7 +202,7 @@ impl ControlStore {
         let rows: Vec<Value> = sql::scalars(
             &mut self.pool.clone(),
             &format!("{PREFLIGHT_CANDIDATES} ORDER BY n.id,target->>'key' LIMIT 128"),
-            params![run, node, target],
+            params![run, node, target, false],
         )
         .await?;
         Ok(rows
@@ -247,7 +250,10 @@ pub(super) async fn candidate_row(
         _ if attempt.is_some() => {
             sql::optional_scalar(tx, DIAGNOSTIC_CANDIDATES, params![run, attempt]).await?
         }
-        _ => sql::optional_scalar(tx, PREFLIGHT_CANDIDATES, params![run, node, target]).await?,
+        _ => {
+            sql::optional_scalar(tx, PREFLIGHT_CANDIDATES, params![run, node, target, false])
+                .await?
+        }
     };
     let mut candidate = row.map(serde_json::from_value::<Candidate>).transpose()?;
     if candidate.as_mut().is_some_and(|candidate| {

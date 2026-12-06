@@ -178,10 +178,18 @@ impl Database {
         })
     }
     async fn unbound_task(&self) -> Result<(Uuid, SourceManifest)> {
+        self.unbound_task_with_targets(json!([]), json!([])).await
+    }
+
+    async fn unbound_task_with_targets(
+        &self,
+        targets: serde_json::Value,
+        requirements: serde_json::Value,
+    ) -> Result<(Uuid, SourceManifest)> {
         let project = Uuid::new_v4();
         let build = Uuid::new_v4();
         sql::execute(&mut self.pool.clone(),"INSERT INTO projects(id,tenant_id,name,repository_url) VALUES($1,'00000000-0000-0000-0000-000000000001','source-test','https://example.invalid/source.git')",params![project]).await?;
-        sql::execute(&mut self.pool.clone(),r#"WITH fixture_release AS (INSERT INTO releases(id,project_id,version) VALUES(gen_random_uuid(),$2,'0.0.0-test.'||replace($1::text,'-','')) RETURNING id,version) INSERT INTO builds(id,project_id,requested_ref,status,source_repository_url,model_config_snapshot,planning_context,release_id,release_version) VALUES($1,$2,'main','resolving','https://example.invalid/source.git','{}','{"source_credentials":[]}', (SELECT id FROM fixture_release),(SELECT version FROM fixture_release))"#,params![build,project]).await?;
+        sql::execute(&mut self.pool.clone(),r#"WITH fixture_release AS (INSERT INTO releases(id,project_id,version) VALUES(gen_random_uuid(),$2,'0.0.0-test.'||replace($1::text,'-','')) RETURNING id,version) INSERT INTO builds(id,project_id,requested_ref,status,source_repository_url,model_config_snapshot,planning_context,release_id,release_version,selected_targets,target_requirements) VALUES($1,$2,'main','resolving','https://example.invalid/source.git','{}','{"source_credentials":[]}', (SELECT id FROM fixture_release),(SELECT version FROM fixture_release),ARRAY(SELECT jsonb_array_elements_text($3)),$4)"#,params![build,project,targets,requirements]).await?;
         self.store.enqueue_source_resolutions().await?;
         let manifest = SourceManifest::new(
             build,

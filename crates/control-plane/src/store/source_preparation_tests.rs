@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖真实业务数据库、轻量解析和 Coordinator 持久事件。
-//! [OUTPUT]: 验证清单事务、迟到历史、乱序重放与锁等待取消围栏。
+//! [OUTPUT]: 验证清单事务、预检门槛、迟到历史、乱序重放与取消围栏。
 //! [POS]: 两阶段源码接纳的数据库回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -7,6 +7,11 @@ use serde_json::Value;
 
 async fn pending(db: &Database) -> Result<(Uuid, Uuid, SourceManifest)> {
     let (build, manifest) = db.task().await?;
+    let run = resolve(db, build).await?;
+    Ok((build, run, manifest))
+}
+
+async fn resolve(db: &Database, build: Uuid) -> Result<Uuid> {
     db.pin(build).await?;
     sql::execute(
         &mut db.pool.clone(),
@@ -51,10 +56,64 @@ async fn pending(db: &Database) -> Result<(Uuid, Uuid, SourceManifest)> {
         intent.source_resolution.is_some() && intent.source_manifest_id.is_none(),
         "pending initial run lost resolution"
     );
-    Ok((build, run, manifest))
+    Ok(run)
 }
 fn pod(run: Uuid, generation: i64) -> Value {
     json!({"run_id":run,"generation":generation,"uid":format!("pod-{generation}"),"name":format!("pod-{generation}"),"namespace":"test"})
+}
+
+#[tokio::test]
+#[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
+async fn resolving_native_build_declares_preflight_before_binding_the_manifest() -> Result<()> {
+    let db = Database::new().await?;
+    let result = async {
+        let (build, manifest) = db
+            .unbound_task_with_targets(
+                json!(["app"]),
+                json!([{"kind":"native","key":"app","os":"linux","arch":"amd64"}]),
+            )
+            .await?;
+        db.store.bind_source_task(build, "source-current").await?;
+        db.store.source_task_material(&[7; 32], build, &execution()).await?;
+        let run = resolve(&db, build).await?;
+        let node = Uuid::new_v4();
+        let pool = Uuid::from_u128(1);
+        let mut conn = db.pool.clone();
+        sql::execute(
+            &mut conn,
+            "UPDATE projects SET pool_ids=ARRAY[$2::uuid] WHERE id=(SELECT project_id FROM builds WHERE id=$1)",
+            params![build, pool],
+        ).await?;
+        sql::execute(
+            &mut conn,
+            "UPDATE builds SET planning_context=jsonb_set(planning_context,'{node_access}',jsonb_build_object('mode','pools','ids',jsonb_build_array($2::uuid))) WHERE id=$1",
+            params![build, pool],
+        ).await?;
+        sql::execute(
+            &mut conn,
+            "INSERT INTO nodes(id,name,os,arch,pool_id,certificate_hash,certificate_expires_at,
+                               startup_id,active_session,connection_owner,last_seen,capabilities,acp_enabled)
+             VALUES($1,'preflight-node','linux','amd64',$2,'fixture',now()+interval '1 day',
+                    gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),now(),
+                    '[\"acp-diagnostics-v1\",\"acp-preflight-v1\"]',true)",
+            params![node, pool],
+        ).await?;
+        let intent = db.store.planning_intent_context(run).await?;
+        assert!(intent.source_manifest_id.is_none());
+        assert_eq!(intent.context["acp_preflight"], json!({"targets":["app"]}));
+        assert!(db.store.acp_preflight_candidates(run, Some(node), Some("app")).await?.is_empty());
+
+        db.store.commit_preparation_event(
+            Uuid::new_v4(), run, "source-bound", "source_ready",
+            &json!({"manifest":manifest,"execution":pod(run,1)}),
+        ).await?;
+        let candidates = db.store.acp_preflight_candidates(run, Some(node), Some("app")).await?;
+        assert_eq!(candidates.len(), 1);
+        assert_eq!(candidates[0].source_digest, manifest.digest);
+        Ok(())
+    }.await;
+    db.close().await?;
+    result
 }
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]

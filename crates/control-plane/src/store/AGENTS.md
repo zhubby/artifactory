@@ -3,7 +3,7 @@
 
 mod.rs: 组合持久化接口、租户作用域和迁移。
 acp.rs: 锁定原生工单授权及设备会话，共用节点槽位，持久化工单和清理回执。
-acp_candidates.rs: 按设备 ACP 开关筛选原生工单候选。维护首次准入复核本轮版本，续期复核已绑定目标。
+acp_candidates.rs: 按设备 ACP 开关筛选原生工单候选。根提交固定后可声明预检目标，派发要求源码清单。维护首次准入复核本轮版本，续期复核已绑定目标。
 acp_maintenance.rs: 合并同项目同设备会话的维护请求，独立复核每个请求的排队目标。
 acp_model.rs: 在当前设备会话和租户策略下，读取默认模型并预留探测或 ACP 工单推理预算。
 acp_model_tests.rs: 验证设备会话隔离、撤权、探测冷却和并发工单模型预算。
@@ -42,7 +42,7 @@ replication.rs: 协调副本归属、升级候选和持久化唤醒。持节点�
 planning_bridge.rs: 围栏规划代次，投影 ACP 资格并核验计划采信的证据。
 sources.rs: 固定 CR UID 与根提交，在项目锁内按来源授权凭据与准备材料。
 source_preparation.rs: 原子绑定清单，单调保存 Pod 摘要，补齐乱序和迟到历史。
-source_preparation_tests.rs: 验证清单接纳、乱序重放、迟到历史与锁等待取消围栏。
+source_preparation_tests.rs: 验证清单接纳、首次预检门槛、乱序重放、迟到历史与锁等待取消围栏。
 sources_tests.rs: 验证 CR UID、执行围栏、事务幂等和独立构建源码取消。
 source_progress_tests.rs: 验证阶段重放、执行围栏、安全诊断和独立源码准备摘要。
 source_progress.rs: 在现有源码锁与执行围栏内幂等追加有界阶段记录。

@@ -163,6 +163,8 @@ Pod 丢失后旧会话标记 `interrupted`。新 generation 重新读取同一�
 
 初次规划的 `acp_preflight.targets` 列出允许预检的原生目标。Pi 通过节点 MCP 查询获授权设备。设备返回 `execution_path: "acp"` 且 `acp.preflight_ready: true` 时，Pi 可委派预检。设备返回 `execution_path: "mcp"` 时，Pi 使用既有设备查询工具。 [设备选路](node-placement.md#acp-能力注册)
 
+两阶段源码准备固定根提交后即可声明预检目标。工单派发要求完整源码清单已绑定。
+
 1. Pi 调用 `preflight_native_node`，提供 `node_id`、`target`、`objective` 和 `probes`。目标说明至多 2048 字节。探针使用有限操作目录中的 1 至 4 个不同 ID。
 2. Worker 在 `acp_start_preflight` 中绑定固定源码摘要。协调器验证当前运行代次、Pod UID、租约、目标和预算。Control 复核设备 ACP 开关、设备平台、项目授权、会话和可用适配器。
 3. Emissary 在 ACP 会话中注册经认证的本机 MCP 工具。节点 Agent 调用 `probe_tool`，Emissary 采集实测工具状态和版本。成功回执须覆盖工单指定的探针，并引用 `preflight-tools`。
