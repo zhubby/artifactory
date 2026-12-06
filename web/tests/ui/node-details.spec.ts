@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具。
- * [OUTPUT]: 验证节点详情布局、分区查询、设备 ACP 开关和适配器状态。
+ * [OUTPUT]: 验证节点详情布局、分区查询、ACP 开关与 Code Agent 信息。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -218,7 +218,7 @@ test("detail requests are lazy and stop when their tabs or dialog close", async 
   expect(queries).toEqual(stopped);
 });
 
-test("toolchain shows ACP adapter health, observation time and preflight verification", async ({
+test("overview and toolchain share ACP health and Code Agent information", async ({
   page,
 }) => {
   await fixtureAPI(page);
@@ -228,8 +228,10 @@ test("toolchain shows ACP adapter health, observation time and preflight verific
     route.fulfill({ json: [{ ...nodes[0], acp_enabled: true, capabilities: ["acp-diagnostics-v1", "acp-preflight-v1"] }] }),
   );
   const observedAt = "2026-12-04T18:00:00Z";
-  await page.route("**/api/v1/nodes/*/metadata", (route) =>
-    route.fulfill({ json: {
+  let metadataReads = 0;
+  await page.route("**/api/v1/nodes/*/metadata", (route) => {
+    metadataReads++;
+    return route.fulfill({ json: {
       startup_id: "start",
       received_at: null,
       metadata: {},
@@ -240,26 +242,29 @@ test("toolchain shows ACP adapter health, observation time and preflight verific
           { id: "pi", adapter_version: "0.3.2", protocol_version: 1, state: "authentication_required", available: false, preflight_verified: false },
         ],
       },
-    } }),
-  );
+    } });
+  });
   await page.goto(tenantURL("/nodes"));
   const dialog = await openDetails(page);
+  await expect(dialog.getByText("ACP on · Adapter ready")).toBeVisible();
+  await expect(dialog.getByRole("switch")).toHaveCount(0);
+  const agents = dialog.getByRole("heading", { name: "Code Agents" }).locator("..");
+  const codex = agents.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Codex", exact: true }) });
+  const pi = agents.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Pi", exact: true }) });
+  await expect(codex.getByText("2.13.0", { exact: true })).toBeVisible();
+  await expect(codex.getByText("ACP protocol version", { exact: true }).locator("..").locator("dd")).toHaveText("1");
+  await expect(codex.getByText("Available", { exact: true })).toBeVisible();
+  await expect(pi.getByText("Authentication required", { exact: true })).toBeVisible();
+  await expect(codex.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(pi.getByText("Unverified", { exact: true })).toBeVisible();
+  await expect(agents.locator("time")).toHaveAttribute("datetime", observedAt);
+  await noOverflow(page);
+  await dialog.getByRole("heading", { name: "ACP delegation", exact: true }).locator("..")
+    .screenshot({ path: test.info().outputPath("acp-overview.png") });
   await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
   await expect(dialog.getByRole("switch", { name: "Enable ACP on this device" })).toBeChecked();
-  await expect(dialog.getByText("ACP on · Adapter ready")).toBeVisible();
-  const adapters = dialog.getByRole("heading", { name: "ACP adapters" }).locator("..");
-  await expect(adapters.getByRole("heading", { name: "codex", exact: true })).toBeVisible();
-  await expect(adapters.getByText("2.13.0", { exact: true })).toBeVisible();
-  await expect(adapters.getByRole("img", { name: "Available", exact: true })).toHaveAttribute("title", "Available");
-  await expect(adapters.getByRole("img", { name: "Authentication required", exact: true })).toBeVisible();
-  await expect(adapters.getByText("Authentication required", { exact: true })).toHaveCount(0);
-  const codex = adapters.getByRole("heading", { name: "codex", exact: true }).locator("../..");
-  const pi = adapters.getByRole("heading", { name: "pi", exact: true }).locator("../..");
-  await expect(codex.getByText("Preflight tools verified", { exact: true })).toBeVisible();
-  await expect(pi.getByText("Preflight tools unverified", { exact: true })).toBeVisible();
-  await expect(adapters.locator("time")).toHaveAttribute("datetime", observedAt);
-  await noOverflow(page);
-  await adapters.screenshot({ path: test.info().outputPath("acp-toolchain.png") });
+  await expect(agents.getByRole("heading", { name: "Pi", exact: true })).toBeVisible();
+  expect(metadataReads).toBe(1);
 });
 
 test("device ACP updates the selected node, preserves the last saved state on failure, and uses no browser dialog", async ({ page }) => {
@@ -315,6 +320,8 @@ test("device members can read ACP state without a switch", async ({ page }) => {
   await english(page);
   await page.goto(tenantURL("/nodes"));
   const dialog = await openDetails(page, "Linux Runner");
+  await expect(dialog.getByText("ACP off · MCP")).toBeVisible();
+  await expect(dialog.getByText("No Code Agent reported")).toBeVisible();
   await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
   await expect(dialog.getByText("ACP off · MCP")).toBeVisible();
   await expect(dialog.getByRole("switch")).toHaveCount(0);

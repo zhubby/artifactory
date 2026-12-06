@@ -1,12 +1,13 @@
 /**
- * [INPUT]: 依赖节点快照、可选硬件清单及共享字段和接口地址组件。
- * [OUTPUT]: 提供 NodeOverview 的硬件摘要、网络和按需技术信息。
+ * [INPUT]: 依赖节点快照、硬件清单、ACP 分区及接口地址组件。
+ * [OUTPUT]: 提供设备硬件摘要、ACP 状态、网络和按需技术信息。
  * [POS]: 详情概览先呈现设备配置，完整身份和系统字段保留在折叠区。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { useUI } from "@/components/providers";
+import type { ReactNode } from "react";
 import { Cpu, Layers3, MemoryStick, Monitor } from "lucide-react";
 import { NodeDisclosure, NodeFacts, NodeRawData, NodeSection, NodeTimestamp } from "@/components/node-detail-parts";
 import { NodeNetworkAddresses } from "@/components/node-network-addresses";
@@ -14,7 +15,11 @@ import { nodeHostname } from "@/lib/node-identity";
 import type { Node, NodeTelemetry } from "@/lib/types";
 import { bytes } from "@/lib/utils";
 
-export function NodeOverview({ node, inventory }: { node: Node; inventory?: NodeTelemetry["inventory"] }) {
+export function NodeOverview({ node, inventory, acp }: {
+  node: Node;
+  inventory?: NodeTelemetry["inventory"];
+  acp: ReactNode;
+}) {
   const { t } = useUI();
   const machine = inventory?.inventory;
   const memory = node.identity?.memory_total_bytes ?? machine?.physical_memory_bytes;
@@ -32,6 +37,7 @@ export function NodeOverview({ node, inventory }: { node: Node; inventory?: Node
         </div>)}
       </dl>
     </NodeSection>
+    {acp}
     <NodeNetworkAddresses node={node} />
     {!!machine?.accelerators?.length && <NodeSection title={t("nodes.accelerators")}>
       <div className="node-accelerator-list">{machine.accelerators.map(device => <div key={device.id}>

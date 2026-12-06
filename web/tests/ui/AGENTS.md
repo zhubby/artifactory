@@ -38,7 +38,7 @@ planning-audit.spec.ts: 验证审计按需加载、工具关联、已加载搜�
 planning-audit-data.spec.ts: 验证调用和提案身份、完整分片、原文保留与预算提示分类。
 motion.spec.ts: 验证默认动效、系统减少动态适配、历史开关忽略及偏好界面无动效控制。
 node-evolution.spec.ts: 验证双语窄屏队列进展、持久清单冲突、永久拒收、采样裁剪、队列和磁盘未知与零值、OTA门禁、请求恢复、取消确认和结果权限。
-node-details.spec.ts: 验证节点详情布局、分区查询、ACP 开关权限与写入回执、适配器和预检状态。
+node-details.spec.ts: 验证设备详情布局、ACP 状态、Code Agent 信息、标签间共用请求和开关写入。
 terminal.spec.ts: 验证真实 xterm、字节 ACK、重连、撤权屏幕及播报清除、粘贴与 320px 焦点。
 node-detail-design.spec.ts: 验证设备摘要、图形设备型号、分钟趋势断点、范围、重试和窄屏布局。
 node-identification.spec.ts: 验证身份、重名短 ID、重命名权限、草稿、UTF8、Unicode 空白与边框取整下的溢出。

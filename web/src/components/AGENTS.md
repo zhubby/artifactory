@@ -31,11 +31,12 @@ forms.tsx: 项目接入与设置共用 Git 凭据选择和 Markdown 构建说明
 credential-dialog.tsx: 新增 Git 凭据或补登记服务器来源。关闭时保护草稿。
 lifecycle.tsx: 分别等待影响与当前操作，使用 HTTP 幂等键提交归档、恢复与删除。
 node-card.tsx: 呈现列表快照中的身份、硬件和槽位。骨架复用身份、池、槽位、状态与详情位置。
-node-detail-dialog.tsx: 组合设备身份、五个详情标签与遥测。支持独立重命名并同步 ACP 开关。
-node-overview.tsx: 先展示四项设备摘要，再展示接口与标签，按需展开完整硬件和连接信息。
+node-detail-dialog.tsx: 组合设备身份、详情标签与遥测。概览和工具链共用 ACP 元数据请求。
+node-acp.tsx: 展示设备委派状态与 Code Agent 的上报信息。工具链提供有权限的 ACP 开关。
+node-overview.tsx: 展示设备摘要、ACP 状态、接口与标签，按需展开硬件和连接信息。
 node-resources.tsx: 展示当前资源采样，按需加载分钟趋势，按设备 ID 查找图形设备型号。
 node-resource-trends.tsx: 读取分钟历史，以实色曲线呈现 CPU 和已用内存，保留缺失断点。
-node-tools.tsx: 提供设备 ACP 开关，按需读取适配器状态与预检能力，展示工具和签名配置。
+node-tools.tsx: 组合设备 ACP 分区、工具列表和签名配置。
 node-operations.tsx: 组合链路观测、有限操作、终端、升级与授权吊销。
 finite-node-operations.tsx: 按当前管理员权限发起有限探测，保留幂等请求、取消和分页结果。
 node-telemetry-status.tsx: 从心跳缓存解释队列进展、持久清单冲突、永久拒收、采样裁剪、磁盘占用与未知值。

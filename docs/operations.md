@@ -247,13 +247,15 @@ doctor 报告路径、版本命令是否成功、实际 OS/CPU、可发现工具
 
 ACP 委派在设备详情开启，默认关闭。Pi 负责规划，可向已开启且就绪的设备委派失败诊断、工具链预检、源码试跑、受管维护和制品实测。失败诊断派发到原节点，其他工单按对应设备和目标授权派发。 [规划协议](planning-protocol.md)
 
+设备概览和工具链均显示 ACP 状态。Code Agent 列表显示设备上报的适配器版本、协议版本、可用状态、预检结果及最近上报时间。
+
 ### 内置 Pi
 
 包含 Pi ACP 的签名发行通过首次安装或 Emissary OTA 交付。Emissary 启动时准备组件并登记 `pi`。设备使用发行内的 Node.js 和 Pi 依赖。 [安装指南](node-installation.md) · [OTA 升级](emissary-ota.md)
 
 1. 在工作空间「智能体供应商」启用一个模型，并设为默认模型。内置 Pi 使用该模型。模型接口支持 OpenAI Chat Completions、OpenAI Responses 和 Anthropic Messages，接口地址使用 HTTPS。
 2. 在同页「设备 Agent 模型访问」中加入该接口的 HTTPS 来源。填写协议、主机和实际端口，省略接口路径。例如接口 `https://model.example/v1` 对应来源 `https://model.example`。
-3. 由租户所有者或管理员在设备详情的「工具链」打开「ACP 委派」。在适配器列表确认 `pi` 就绪。模型探测通过后，Control 才派发工单。项目配置了适配器优先级时，可将 `pi` 加入该列表。
+3. 由租户所有者或管理员在设备详情的「工具链」打开「ACP 委派」。在 Code Agent 列表确认 Pi 就绪。模型探测通过后，Control 才派发工单。项目配置了适配器优先级时，可将 `pi` 加入该列表。
 
 设备通过当前 mTLS 会话访问 Control 模型代理，供应商密钥留在 Control。后台就绪探测使用合成输入，任务推理使用有效 ACP 工单的授权。Control 每次调用复核模型来源及设备会话，并限制探测频率和工单调用次数。
 
@@ -283,7 +285,7 @@ ACP 委派在设备详情开启，默认关闭。Pi 负责规划，可向已开�
 
 工具链预检须为目标适配器显式配置 `"preflight_mcp": true`。预检会话启动时，启动器在 `--adapter` 前收到 `--preflight-mcp http://127.0.0.1:<port>/mcp`。只追加本次回环 IP 和端口至既有模型出口规则。Emissary 通过 ACP 会话下发 MCP 认证头，令牌随会话回收。适配器须通过 ACP v1 握手声明 HTTP MCP，并在 Emissary 服务账户下调用本机探针。Emissary 只登记通过启动探测的适配器。 [能力注册](node-placement.md#acp-能力注册)
 
-重启 Emissary 后，在设备详情的「工具链」确认适配器版本、就绪状态、预检工具验证结果和最近检查时间。由租户所有者或管理员开启「ACP 委派」。通过规划 MCP 确认该设备的 `acp.preflight_ready`，并核对构建时间线中的预检和设备实测回执。在隔离项目制造可重复的 SDK 版本错误，检查构建时间线以及 Pi 提交的修订。
+重启 Emissary 后，在设备详情的「概览」确认 Code Agent 已上报。由租户所有者或管理员在「工具链」开启「ACP 委派」。通过规划 MCP 确认该设备的 `acp.preflight_ready`，并核对构建时间线中的预检和设备实测回执。在隔离项目制造可重复的 SDK 版本错误，检查构建时间线以及 Pi 提交的修订。
 
 在设备详情关闭「ACP 委派」后，Control 停止授权新工单并取消在途工单，规划 Pi 通过既有 MCP 工具读取设备能力。变更自定义适配器配置前，先确认设备已释放 ACP 槽位。
 

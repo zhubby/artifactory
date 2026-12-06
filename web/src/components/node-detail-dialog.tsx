@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖节点快照、遥测请求、ACP 状态更新、各标签和重命名控件。
+ * [INPUT]: 依赖节点快照、遥测与 ACP 元数据请求、各标签和重命名控件。
  * [OUTPUT]: 提供 NodeDetailDialog 的固定标题、标签导航与设备详情。
  * [POS]: 组合设备档案侧面板，维持轮询生命周期和键盘焦点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,6 +10,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Activity, Database, Info, Monitor, ShieldCheck, Terminal } from "lucide-react";
 import { Loading, SkeletonBlock, Status } from "@/components/common";
 import { nodePlatform, nodeStatus } from "@/components/node-card";
+import { NodeAcp } from "@/components/node-acp";
 import { NodeDataError } from "@/components/node-detail-parts";
 import { NodeOverview } from "@/components/node-overview";
 import { NodeResources } from "@/components/node-resources";
@@ -21,7 +22,7 @@ import { useUI } from "@/components/providers";
 import { Modal } from "@/components/ui/dialog";
 import { useRemote } from "@/lib/api";
 import { nodeHostname } from "@/lib/node-identity";
-import type { Node, NodeTelemetry, Pool, User } from "@/lib/types";
+import type { Node, NodeMetadataSnapshot, NodeTelemetry, Pool, User } from "@/lib/types";
 
 export function NodeDetailDialog({
   node,
@@ -54,12 +55,17 @@ export function NodeDetailDialog({
     `/nodes/${node.id}/telemetry`,
     30000,
   );
+  const showAcp = tab === "overview" || tab === "tools";
+  const acp = useRemote<NodeMetadataSnapshot>(
+    showAcp && node.capabilities.includes("acp-diagnostics-v1") ? `/nodes/${node.id}/metadata` : null,
+    10000,
+  );
   const inventory = telemetry.data?.inventory?.inventory;
   useEffect(() => {
     panelRef.current?.parentElement?.scrollTo({ top: 0 });
   }, [tab]);
   async function refresh() {
-    await Promise.all([reload(), telemetry.reload()]);
+    await Promise.all([reload(), telemetry.reload(), acp.reload()]);
   }
   return (
     <Modal
@@ -154,7 +160,8 @@ export function NodeDetailDialog({
           </div>
         )}
         {tab === "overview" && (
-          <NodeOverview node={node} inventory={telemetry.data?.inventory} />
+          <NodeOverview node={node} inventory={telemetry.data?.inventory}
+            acp={<NodeAcp node={node} snapshot={acp} />} />
         )}
         {tab === "resources" && telemetry.data && (
           <NodeResources
@@ -164,8 +171,8 @@ export function NodeDetailDialog({
           />
         )}
         {tab === "tools" && <NodeTools node={node} inventory={inventory}
-          canManageAcp={user.role === "admin" && !node.revoked}
-          onAcpChange={onAcpChange} />}
+          acp={<NodeAcp node={node} snapshot={acp}
+            onChange={user.role === "admin" && !node.revoked ? onAcpChange : undefined} />} />}
         {tab === "metadata" && <NodeMetadata id={node.id} />}
         {tab === "operations" && (
           <NodeOperations node={node} user={user} pools={pools} reload={refresh} />
