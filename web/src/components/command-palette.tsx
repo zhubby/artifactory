@@ -11,7 +11,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, CornerDownLeft, FolderGit2, Pl
 import { usePathname } from "next/navigation";
 import { useRouter } from "@/lib/tenant";
 import { projectSwitchPath } from "@/lib/routes";
-import { settingsNavigation, workspaceNavigation } from "@/lib/workspace-navigation";
+import { workspaceNavigation } from "@/lib/workspace-navigation";
 import { useUI } from "@/components/providers";
 import { Modal } from "@/components/ui/dialog";
 import type { Project, User } from "@/lib/types";
@@ -49,20 +49,15 @@ export function CommandPalette({ projects, project, user, onCreateRelease, tenan
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  const navigationContext = { project, tenantAdmin: user.role === "admin" };
-  const navigation = workspaceNavigation(navigationContext);
-  const settingsItems = settingsNavigation(navigationContext).flatMap(group => group.items);
+  const navigation = workspaceNavigation({ project, tenantAdmin: user.role === "admin" }).flatMap(group => group.items);
   const scope = project?.name || tenantName || t("workspace.tenant");
-  const pages: Command[] = navigation.primary.map(item => ({ ...item, label: t(item.label) }));
+  const pages: Command[] = navigation.filter(item => !item.setting).map(item => ({ ...item, label: t(item.label) }));
   if (project && onCreateRelease) pages.push({ id: "new-release", path: null, label: t("releaseFlow.create"), icon: Plus });
   if (project) pages.push({ id: "back", path: "/", label: t("workspace.returnTenant"), icon: ArrowLeft, searchScope: tenantName || t("workspace.tenant") });
   pages.push({ id: "docs", path: "/docs", label: t("navigation.docs"), icon: BookOpen, searchScope: "Artifactory" });
 
-  const settingsEntry = navigation.settings;
-  const settings = settingsItems.map(item => ({ ...item, label: t(item.label) }));
-  if (settingsEntry && !settingsItems.some(item => item.path === settingsEntry.path)) {
-    settings.unshift({ ...settingsEntry, label: t(settingsEntry.label) });
-  }
+  const settings = navigation.filter(item => item.setting).map(item => ({ ...item, label: t(item.label) }));
+  const settingsScope = `${scope} ${t(project ? "workspace.manageProject" : "workspace.manageTenant")}`;
   const needle = query.trim().toLocaleLowerCase();
   const projectLabel = t("workspace.project");
   const groups: { id: string; label: string; items: Command[]; searchScope: string }[] = [
@@ -70,7 +65,7 @@ export function CommandPalette({ projects, project, user, onCreateRelease, tenan
     { id: "projects", label: projectLabel, searchScope: projectLabel, items: projects.map(item => ({
       id: item.id, path: projectSwitchPath(pathname, item.slug), label: item.name, icon: FolderGit2,
     })) },
-    { id: "settings", label: t("redesign.commandSettings"), items: settings, searchScope: scope },
+    { id: "settings", label: t("redesign.commandSettings"), items: settings, searchScope: settingsScope },
   ];
   const items: Command[] = [];
   const matches = groups.map(group => {

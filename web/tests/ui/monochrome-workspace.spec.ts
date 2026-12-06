@@ -39,9 +39,9 @@ test("quick navigation respects unsaved project drafts", async ({ page }) => {
   await draft.fill("Preserve the exact draft");
   await page.keyboard.press("Control+k");
   await page.getByRole("combobox", { name: "搜索项目或页面", exact: true }).fill("返回工作空间工作台");
-  const rejected = page.waitForEvent("dialog").then(dialog => dialog.dismiss());
   await page.keyboard.press("Enter");
-  await rejected;
+  await page.getByRole("alertdialog", { name: "未保存的修改" })
+    .getByRole("button", { name: "继续编辑", exact: true }).click();
   await expect(page).toHaveURL(settings);
   await expect(draft).toHaveValue("Preserve the exact draft");
   expect(events.writes).toEqual([]);

@@ -1,6 +1,8 @@
 # plans/
 > L2 | Parent: ../AGENTS.md
 
+2026-12-05-001-feat-native-acp-delegation-plan.md: 定义 Pi 按设备选择 ACP 委派或 MCP 直调的规则、动作回执与分阶段验收。
+2026-12-04-001-feat-emissary-acp-agents-plan.md: 规划本机 ACP Agent 注册、规划租约内诊断、结果审计和节点试点。
 2026-11-12-001-feat-kubernetes-agent-operator-plan.md: 保存最初 Operator 设计的历史决策。
 2026-11-13-toasty-data-access.md: 保存 Toasty 数据访问设计的历史决策。
 2026-11-15-multitenancy.md: 保存租户授权设计的历史决策。

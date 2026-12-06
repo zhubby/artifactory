@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Radix Select、原生选项声明和语义控件样式。
- * [OUTPUT]: 提供带可选图标的触发器与等宽浮层，保留表单和分层关闭。
+ * [OUTPUT]: 提供带可选图标的触发器、可定制选项和等宽浮层，保留表单和分层关闭。
  * [POS]: 业务选项的统一入口；浮层负责交互，隐藏字段负责表单。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -24,6 +24,7 @@ type Option = {
 };
 type Group = { kind: "group"; key: string; label?: string; items: Entry[] };
 type Entry = Option | Group;
+type RenderOption = (value: string, label: string) => ReactNode;
 
 function guardComposition(event: ReactKeyboardEvent<HTMLElement>) {
   if (!event.nativeEvent.isComposing && event.keyCode !== 229) return;
@@ -65,26 +66,28 @@ function readOptions(children: ReactNode) {
   return { entries: read(children), options };
 }
 
-function OptionEntries({ entries }: { entries: Entry[] }) {
+function OptionEntries({ entries, renderOption }: { entries: Entry[]; renderOption?: RenderOption }) {
   return entries.map(entry => entry.kind === "group" ? (
     <SelectPrimitive.Group key={`group-${entry.key}`}>
       {entry.label && <SelectPrimitive.Label className="select-group-label">{entry.label}</SelectPrimitive.Label>}
-      <OptionEntries entries={entry.items} />
+      <OptionEntries entries={entry.items} renderOption={renderOption} />
     </SelectPrimitive.Group>
   ) : !entry.hidden && (
     <SelectPrimitive.Item className="select-option" key={entry.key} value={entry.key} textValue={entry.label} disabled={entry.disabled} data-value={entry.value}>
-      <SelectPrimitive.ItemText title={entry.label}>{entry.label}</SelectPrimitive.ItemText>
+      <SelectPrimitive.ItemText title={entry.label} className={renderOption ? "flex-1" : undefined}>
+        {renderOption ? renderOption(entry.value, entry.label) : entry.label}
+      </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator className="select-option-indicator"><Check size={14} /></SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
   ));
 }
 
 export function Select({
-  children, value, defaultValue, onChange, onInvalid, onFocus, className, style, id, leadingIcon,
+  children, value, defaultValue, onChange, onInvalid, onFocus, className, style, id, leadingIcon, renderOption,
   name, form, disabled, required, autoFocus, ref, "aria-label": label,
   "aria-labelledby": labelledBy, "aria-describedby": describedBy,
   "aria-invalid": ariaInvalid, ...props
-}: ComponentPropsWithRef<"select"> & { leadingIcon?: ReactNode }) {
+}: ComponentPropsWithRef<"select"> & { leadingIcon?: ReactNode; renderOption?: RenderOption }) {
   const generatedId = useId();
   const native = useRef<HTMLSelectElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -193,7 +196,7 @@ export function Select({
         <SelectPrimitive.Portal>
           <SelectPrimitive.Content className="select-content" position="popper" align="start" sideOffset={5} collisionPadding={12} onKeyDownCapture={guardComposition}>
             <SelectPrimitive.ScrollUpButton className="select-scroll"><ChevronUp size={14} /></SelectPrimitive.ScrollUpButton>
-            <SelectPrimitive.Viewport className="select-viewport"><OptionEntries entries={entries} /></SelectPrimitive.Viewport>
+            <SelectPrimitive.Viewport className="select-viewport"><OptionEntries entries={entries} renderOption={renderOption} /></SelectPrimitive.Viewport>
             <SelectPrimitive.ScrollDownButton className="select-scroll"><ChevronDown size={14} /></SelectPrimitive.ScrollDownButton>
           </SelectPrimitive.Content>
         </SelectPrimitive.Portal>

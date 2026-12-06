@@ -10,7 +10,7 @@ import { Link } from "@/lib/tenant";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { RefreshCw } from "lucide-react";
 import { AuthShell } from "@/components/auth-shell";
-import { ErrorBox, Loading } from "@/components/common";
+import { ErrorBox, Loading, SkeletonBlock } from "@/components/common";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,7 +85,14 @@ export default function Register() {
           </Button>
         </>
       ) : !config.data ? (
-        <Loading variant="form" />
+        <Loading>
+          <div className="form-stack">
+            {[0, 1, 2].map(field => <div className="auth-field" key={field}>
+              <SkeletonBlock className="h-4 w-20" /><SkeletonBlock className="h-9 w-full max-sm:h-11" />
+            </div>)}
+            <SkeletonBlock className="h-9 w-full" />
+          </div>
+        </Loading>
       ) : !config.data.registration_enabled ? (
         <p role="status" className="text-sm leading-6 text-muted-foreground">
           {translate("register.disabled")}

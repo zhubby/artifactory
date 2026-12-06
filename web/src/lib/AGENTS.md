@@ -1,7 +1,7 @@
 # web/src/lib/
 > L2 | Parent: ../AGENTS.md
 
-api.ts: 发送独立账户、租户与 CSRF 请求，前台计数覆盖授权解析和响应，后台轮询静默，显式重试清除错误。
+api.ts: 发送独立账户、租户与 CSRF 请求。会话检查失效时静默跳转登录，后台轮询静默，显式重试清除错误。
 build-state.ts: 定义日志事件类型与构建终态判断。
 build-activity.ts: 依据协议版本和当前 Pod 的 ready、started 记录投影阶段，隔离旧代源码状态。
 build-timeline.ts: 按运行、代次、尝试和步骤配对实际时间记录，保留单点事件。
@@ -23,10 +23,10 @@ build-targets.ts: 校验构建目标合同，汇总宿主、Android APK ABI、�
 routes.ts: 校验节点池、设备终端、镜像构建器、项目目录和设置地址；邮箱返回只接受确认页和单个令牌。
 tenant.tsx: 提供租户作用域和请求头，以 Next 导航状态连接顶部进度并保留未保存保护。
 node-operation-types.ts: 定义有限操作、白名单探测结果和清单交付分页契约。
-types.ts: 定义交付与审计模型、OCI 平台、Android APK ABI、节点池计数及 ImageBuild 和 Pod 观测契约。
-unsaved.tsx: 保护未保存编辑。
+types.ts: 定义 Git 凭据来源、构建目标、设备、交付、审计与 Pod 观测类型。
+unsaved.tsx: 拦截应用内导航与历史遍历，用应用弹窗保护未保存编辑。
 utils.ts: 格式化日期、摘要和制品大小。
-workspace-navigation.ts: 定义租户与项目业务导航，按权限提供设置入口和独立项目资源、凭据分区。
+workspace-navigation.ts: 将业务与授权设置合并为分组路由目录，供侧栏、设置正文和命令面板使用。
 
 notification-types.ts: 声明账户收件箱、完整授权范围、修订、偏好与外部投递合同。
 notification-copy.ts: 共享通知中心、关注星标、Webhook 事件与投递的中英文文案。

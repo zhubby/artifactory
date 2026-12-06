@@ -1,11 +1,102 @@
 /**
  * [INPUT]: 依赖延迟 API 夹具与真实控制台组件。
- * [OUTPUT]: 验证显式执行标签中的读取骨架、失败收尾和日志分页保留。
+ * [OUTPUT]: 比对目录行高、交付表格列、概览布局、失败收尾与日志分页。
  * [POS]: 加载界面的行为回归，不替代后台接口验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 import { build, fixtureAPI, tenantURL } from "./fixtures";
+
+for (const entry of [
+  { path: "/projects", request: "/projects", layout: ".project-grid", row: ".project-card" },
+  { path: "/nodes", request: "/nodes", layout: ".node-grid", row: ".node-card" },
+  { path: "/pools", request: "/pools", layout: ".node-pool-grid", row: ".node-pool-card" },
+]) {
+  test(`${entry.path} skeleton uses the directory row layout`, async ({ page }, info) => {
+    await fixtureAPI(page);
+    const pending = Promise.withResolvers<void>();
+    await page.route(url => url.pathname === `/api/v1${entry.request}`, async route => {
+      await pending.promise;
+      await route.fallback();
+    });
+    const content = page.locator("#workspace-content");
+    const loading = content.locator(`.loading-state ${entry.layout}`);
+    const first = loading.locator(entry.row).first();
+    let height = 0;
+    try {
+      await page.goto(tenantURL(entry.path));
+      await expect(loading).toHaveClass(/\bis-list\b/);
+      await expect(first).toBeVisible();
+      if (entry.path !== "/projects") {
+        await page.getByRole("button", { name: "卡片视图", exact: true }).click();
+        await expect(loading).not.toHaveClass(/\bis-list\b/);
+        await page.getByRole("button", { name: "列表视图", exact: true }).click();
+        await expect(loading).toHaveClass(/\bis-list\b/);
+      }
+      height = (await first.boundingBox())!.height;
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      await page.screenshot({ path: info.outputPath("loading.png") });
+    } finally {
+      pending.resolve();
+    }
+    await expect(loading).toHaveCount(0);
+    const realRow = content.locator(`${entry.layout}.is-list ${entry.row}`).first();
+    await expect(realRow).toBeVisible();
+    expect((await realRow.boundingBox())!.height).toBe(height);
+    await page.screenshot({ path: info.outputPath("ready.png") });
+  });
+}
+
+for (const entry of [
+  { section: "releases", table: ".delivery-release-table", columns: 4 },
+  { section: "builds", table: ".delivery-build-table", columns: 7 },
+  { section: "artifacts", table: ".delivery-artifact-table", columns: 5 },
+]) {
+  test(`${entry.section} keeps the table columns in the first read`, async ({ page }) => {
+    await fixtureAPI(page);
+    const pending = Promise.withResolvers<void>();
+    await page.route(url => url.pathname === `/api/v1/${entry.section}`, async route => {
+      await pending.promise;
+      await route.fallback();
+    });
+    const table = page.locator(entry.table);
+    let heading: string[] = [];
+    try {
+      await page.goto(tenantURL(`/projects/desktop-client/${entry.section}`));
+      await expect(table.locator("tbody.loading-state tr").first().locator("td")).toHaveCount(entry.columns);
+      heading = await table.locator("th").allTextContents();
+      expect(heading).toHaveLength(entry.columns);
+    } finally {
+      pending.resolve();
+    }
+    await expect(table.locator(".loading-state")).toHaveCount(0);
+    expect(await table.locator("th").allTextContents()).toEqual(heading);
+  });
+}
+
+test("overview uses the metric, chart and activity layout during first read", async ({ page }, info) => {
+  await fixtureAPI(page);
+  const pending = Promise.withResolvers<void>();
+  await page.route("**/api/v1/dashboard?*", async route => {
+    await pending.promise;
+    await route.fallback();
+  });
+  const overview = page.locator(".dashboard");
+  const shell = overview.locator('[data-skeleton="dashboard"]');
+  try {
+    await page.goto(tenantURL("/"));
+    await expect(shell.locator(".dashboard-metric")).toHaveCount(4);
+    await expect(shell.locator(".dashboard-chart-panel")).toHaveCount(2);
+    await expect(shell.locator(".dashboard-activity-list > li")).toHaveCount(3);
+    await page.screenshot({ path: info.outputPath("overview-loading.png"), fullPage: true });
+  } finally {
+    pending.resolve();
+  }
+  await expect(overview.locator(".loading-state")).toHaveCount(0);
+  await expect(overview.locator(".dashboard-metric")).toHaveCount(4);
+  await expect(overview.locator(".dashboard-chart-panel")).toHaveCount(2);
+  await page.screenshot({ path: info.outputPath("overview-ready.png"), fullPage: true });
+});
 
 test("node reads show a skeleton without visible reading text and settle on failure", async ({ page }) => {
   await fixtureAPI(page);

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 Serde、Git 对象身份和 SHA-256。
-//! [OUTPUT]: 提供唯一源码清单、临时凭据和安全路径。
+//! [OUTPUT]: 提供唯一源码清单、凭据来源校验和安全路径。
 //! [POS]: 所有执行器共享的数据契约，不保存源码字节。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use anyhow::{Context, Result, ensure};
@@ -241,7 +241,10 @@ pub fn validate_repository(repository: &str) -> Result<()> {
 }
 fn url(repository: &str) -> Result<url::Url> {
     validate_repository(repository)?;
-    if repository.contains("://") {
+    if ["http://", "https://", "ssh://"]
+        .iter()
+        .any(|scheme| repository.starts_with(scheme))
+    {
         Ok(url::Url::parse(repository)?)
     } else {
         let (host, path) = repository
@@ -262,6 +265,46 @@ pub fn same_origin(a: &str, b: &str) -> bool {
     };
     let a = origin(a);
     a.is_some() && a == origin(b)
+}
+
+/// 将 HTTPS 与 SSH 仓库地址转换为凭据来源。
+pub fn repository_credential_origin(repository: &str) -> Option<String> {
+    let parsed = url(repository).ok()?;
+    match parsed.scheme() {
+        "https" => Some(parsed.origin().ascii_serialization()),
+        "ssh" => {
+            let host = parsed.host_str()?.to_ascii_lowercase();
+            let port = parsed.port().unwrap_or(22);
+            Some(format!("ssh://{host}:{port}"))
+        }
+        _ => None,
+    }
+}
+
+/// 登记凭据时只接受来源地址。查询参数、密码和仓库路径留在来源之外。
+pub fn credential_origin(kind: &str, source_origin: &str) -> Result<String> {
+    validate_repository(source_origin)?;
+    ensure!(
+        !source_origin.chars().any(char::is_whitespace) && !source_origin.contains('\\'),
+        "invalid Git credential origin"
+    );
+    let (scheme, authority) = source_origin
+        .split_once("://")
+        .context("Git credential origin requires a scheme")?;
+    ensure!(
+        scheme == kind,
+        "Git credential origin does not match its protocol"
+    );
+    let authority = authority.strip_suffix('/').unwrap_or(authority);
+    ensure!(
+        !authority.is_empty() && !authority.contains('/'),
+        "Git credential origin cannot include a repository path"
+    );
+    ensure!(
+        kind != "https" || !authority.contains('@'),
+        "HTTPS credential origin cannot include a username"
+    );
+    repository_credential_origin(source_origin).context("invalid Git credential origin")
 }
 pub fn resolve_submodule(parent: &str, child: &str) -> Result<String> {
     ensure!(

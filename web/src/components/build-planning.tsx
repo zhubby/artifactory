@@ -9,7 +9,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { useUI } from "@/components/providers";
-import { ErrorBox, Field, Loading, Status, TargetPlatformLabel } from "@/components/common";
+import { ErrorBox, Field, Loading, SkeletonBlock, Status, TargetPlatformLabel } from "@/components/common";
 import { BuildPlanTarget, PlanCode } from "@/components/build-plan-target";
 import { SubmitForm } from "@/components/forms";
 import { Textarea } from "@/components/ui/input";
@@ -165,7 +165,18 @@ export function BuildPlanning({ build, user, refresh }: { build: Build; user: Us
       {run?.error && <p className="text-sm text-muted-foreground">{run.error}</p>}
       {syncing && <p className="build-plan-sync" role="status"><span>{t("buildDetail.syncing")}</span>{plan && plan.id !== build.current_plan_id && <span className="ml-2">{t("buildDetail.displayedRevision", { revision: plan.revision })}</span>}</p>}
       {explicitId && <p className="build-plan-historical">{t("buildDetail.historicalRevision")}</p>}
-      {plan ? <PlanContents key={plan.id} plan={plan} build={build} plans={plans} currentView={!explicitId && plan.id === build.current_plan_id} selectedTarget={selectedTarget} selectTarget={setSelectedTarget} /> : !history.data ? !history.error && <Loading variant="detail" /> : <p className="text-sm text-muted-foreground">{t(emptyHint)}</p>}
+      {plan ? <PlanContents key={plan.id} plan={plan} build={build} plans={plans} currentView={!explicitId && plan.id === build.current_plan_id} selectedTarget={selectedTarget} selectTarget={setSelectedTarget} /> : !history.data ? !history.error && <Loading>
+        <div className="build-plan-summary space-y-2">
+          <SkeletonBlock className="w-4/5" /><SkeletonBlock className="w-3/5" />
+        </div>
+        <div className="build-plan-workspace">
+          <div className="build-plan-nav space-y-3"><SkeletonBlock className="w-16" /><SkeletonBlock className="h-12 w-full" /></div>
+          <div className="build-plan-mobile-target"><SkeletonBlock className="h-10 w-full" /></div>
+          <div className="build-plan-targets space-y-3">
+            <SkeletonBlock className="h-4 w-32" /><SkeletonBlock className="h-9 w-full" /><SkeletonBlock className="h-9 w-full" />
+          </div>
+        </div>
+      </Loading> : <p className="text-sm text-muted-foreground">{t(emptyHint)}</p>}
       <div className="build-plan-secondary">
         {build.goal && <details className="build-plan-fold"><summary><ChevronRight size={16} aria-hidden="true" />{t("buildDetail.originalGoal")}</summary><p className="whitespace-pre-wrap text-sm leading-6">{build.goal}</p></details>}
         <details className="build-plan-fold">

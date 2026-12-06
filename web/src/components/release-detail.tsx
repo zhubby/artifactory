@@ -16,7 +16,8 @@ import { buildDeliveryLabel } from "@/lib/build-targets";
 import { notify } from "@/lib/notify";
 import { Link } from "@/lib/tenant";
 import { buildPath, projectPath } from "@/lib/routes";
-import { ArtifactTable, CopyButton, Empty, ErrorBox, Field, Loading, PageTitle, SectionTitle, Status } from "@/components/common";
+import { ArtifactTable, CopyButton, Empty, ErrorBox, Field, PageTitle, SectionTitle, Status } from "@/components/common";
+import { ReleaseDetailSkeleton } from "@/components/workspace-skeletons";
 import { BuildTable } from "@/components/build-table";
 import { BuildWizard } from "@/components/build-wizard";
 import { ReleaseForm } from "@/components/release-form";
@@ -40,7 +41,7 @@ export function ReleaseDetail({ id, project, readOnly = false }: { id: string; p
   const [error, setError] = useState<Error>();
   const release = remote.data;
   const editable = !readOnly && project.effective_role !== "viewer";
-  if (!release) return <><ErrorBox key="release-feedback" message={remote.error} />{!remote.error && <Loading variant="detail" />}</>;
+  if (!release) return <><ErrorBox key="release-feedback" message={remote.error} />{!remote.error && <ReleaseDetailSkeleton />}</>;
   if (release.project_id !== project.id) return <><ErrorBox key="release-feedback" message={t("common.notFound")} /></>;
   const draft = release.status === "draft";
   const candidates = builds.data?.filter(build => build.status === "succeeded") || [];
@@ -78,7 +79,9 @@ export function ReleaseDetail({ id, project, readOnly = false }: { id: string; p
         </section>
         <section className="panel"><SectionTitle title={t("releaseFlow.deliverySelection")} /><div className="p-5 text-sm">{selected ? <Link className="break-all text-primary" href={buildPath(project.slug,selected.number,release.id)}>{buildDeliveryLabel(selected)}</Link> : <p>{t("releaseFlow.notPublished")}</p>}</div></section>
       </section>
-      <section hidden={activeTab !== "builds"} className="panel"><SectionTitle title={t("releaseFlow.buildHistory")} detail={t("releaseFlow.historyHint")} />{builds.data ? <BuildTable builds={builds.data} /> : !builds.error && <Loading variant="table" />}</section>
+      <section hidden={activeTab !== "builds"} className="panel"><SectionTitle title={t("releaseFlow.buildHistory")} detail={t("releaseFlow.historyHint")} />
+        {(builds.data || !builds.error) && <BuildTable builds={builds.data} />}
+      </section>
       <div hidden={activeTab !== "delivery"} className="space-y-5">
         {release.status !== "published" ? <section className="panel"><Empty title={t("releaseFlow.noDelivery")} detail={t("releaseFlow.noDeliveryHint")} /></section> : <>
           <div className="flex flex-wrap gap-3"><Button variant="secondary" onClick={() => void download("manifest")}><Download />{t("releaseFlow.manifest")}</Button><Button variant="secondary" onClick={() => void download("checksums")}><Download />SHA256SUMS</Button></div>

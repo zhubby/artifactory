@@ -12,13 +12,13 @@ import { useUI } from "@/components/providers";
 import { Link } from "@/lib/tenant";
 import { buildPath } from "@/lib/routes";
 import { ArrowUpRight, GitBranch, GitCommitHorizontal } from "lucide-react";
-import { Empty, Status } from "@/components/common";
+import { Empty, Status, TableSkeleton } from "@/components/common";
 import { elapsed, short } from "@/lib/utils";
 import type { Build } from "@/lib/types";
 
-export function BuildTable({ builds }: { builds: Build[] }) {
+export function BuildTable({ builds }: { builds?: Build[] }) {
   const { t, date } = useUI();
-  if (!builds.length)
+  if (builds?.length === 0)
     return <Empty title={t("builds.empty")} detail={t("builds.emptyDetail")} />;
   return (
     <div className="table-scroll record-table delivery-build-table" tabIndex={0} role="region" aria-label={t("releaseFlow.buildHistory")}>
@@ -34,7 +34,7 @@ export function BuildTable({ builds }: { builds: Build[] }) {
             <th />
           </tr>
         </thead>
-        <tbody>
+        {builds ? <tbody>
           {builds.map((build) => {
             const targets = buildTargetSummary(build);
             return (
@@ -90,7 +90,7 @@ export function BuildTable({ builds }: { builds: Build[] }) {
             </tr>
             );
           })}
-        </tbody>
+        </tbody> : <TableSkeleton columns={["stacked", "stacked", "icon", "text", "text", "text", "icon"]} />}
       </table>
     </div>
   );

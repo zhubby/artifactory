@@ -1,34 +1,34 @@
 # web/src/components/
 > L2 | Parent: ../AGENTS.md
 
-account.tsx: 保持单实例账户菜单、设置草稿和焦点，退出后发出活动会话清理信号。
-ai-settings.tsx: 模型目录单行显示标题、标识和 API 类型，编辑弹窗提供连接、预算和兼容字段。
+account.tsx: 检查根路径及账户页面的会话。保持单实例账户菜单、设置草稿和焦点，退出后发出会话清理信号。
+ai-settings.tsx: 模型目录单行显示标题、标识和 API 类型。编辑弹窗用图标区分接口类型，提供连接、预算和兼容字段。
 auth-shell.tsx: 登录、注册和邀请共用居中表单卡片及顶栏账户插槽。
 brand-mark.tsx: 渲染 Artifactory 品牌标记。
 build-detail.tsx: 展示构建元信息与详情标签，过程与时间线共用活动请求。
-build-process.tsx: 展示当前 Pod 的源码子步骤、只读阶段和结构化源码诊断。
+build-process.tsx: 以状态标题、只读阶段标签和源码子步骤展示当前记录及诊断。
 build-timeline.tsx: 按可用宽度绘制统一时间刻度，分轨避让事件命中区，保留缩放与事件选中。
 build-log-history.tsx: 首读显示日志骨架，按 attempt 和步骤分页，追加旧日志时保留输出与阅读锚点。
 build-planning.tsx: 组合当前计划、稳定历史选择与澄清草稿，保留实时统计回退。
 build-plan-target.tsx: 结构化呈现原生顺序步骤与 OCI 参数，按计划身份对齐执行并标明沿用成功来源。
 planning-conversations.tsx: 搜索已加载审计动作并筛选异常。单行动作名称与摘要关联完整证据。
 planning-audit-content.tsx: 安全渲染任务上下文、正文、源码和日志，区分证据类型并复制当前原文。
-build-table.tsx: 以可键盘滚动的表格展示构建归属、源码、目标和状态，提供具名详情入口。
+build-table.tsx: 以可键盘滚动的表格展示构建归属、源码、目标和状态。首读复用同一表头和行高。
 build-wizard.tsx: 三步选择源码与平台，确认时补充自然语言要求并创建构建。
 build-target-picker.tsx: 默认勾选可用的原生和 OCI 类型。按实际选中的平台生成目标，保留各组草稿。
-common.tsx: 提供内容骨架、标题动作和共享状态图标。制品表区分验签与公证。
+common.tsx: 提供骨架、标题动作和共享状态入口。制品表分开显示验签、公证及证书信息。
 command-palette.tsx: 分组搜索授权页面、项目和设置。关闭后将焦点交给版本创建弹窗。
-projects-workspace.tsx: 展示可筛选的项目双视图，并从页面标题打开项目接入向导。
-console.tsx: 按工作空间与项目隔离状态。交付目录复用筛选栏，设置正文撑满可用空间。
-dashboard.tsx: 读取完整窗口指标与近期构建活动。活动行单行显示项目和源码标识。
+projects-workspace.tsx: 展示可筛选的项目双视图。首读骨架复用列表与网格的断点。
+console.tsx: 按工作空间与项目隔离状态。权限首读按当前路由呈现目录、概览、详情或设置骨架。
+dashboard.tsx: 读取完整窗口指标与近期构建活动。首读与图表分包加载复用真实指标、图表和活动布局。
 dashboard-charts.tsx: 用 Recharts 呈现构建结果和成功周转。图例与提示共用文字状态和顺序。
 emissary-ota.tsx: 通过横向标签呈现节点安装、版本、节点池策略与升级历史，切换保留草稿；节点确认后发起固定目标版本升级。
 node-installation-settings.tsx: 按权限配置全局设备公开地址，使用底部操作栏并在取消时恢复地址。
 node-enrollment-dialog.tsx: 按部署指定的 Emissary 版本，展示对应平台安装命令、单用凭证与过期状态。
-forms.tsx: 项目接入向导复用项目设置字段。通用表单提供提交通知和弹窗取消。
-credential-dialog.tsx: 新增 HTTPS 或 SSH 的 Git 凭据。关闭时保护草稿，成功后刷新目录。
+forms.tsx: 项目接入与设置共用 Git 凭据选择和 Markdown 构建说明。凭据选项标记协议，仓库关联可移除。
+credential-dialog.tsx: 新增 Git 凭据或补登记服务器来源。关闭时保护草稿。
 lifecycle.tsx: 分别等待影响与当前操作，使用 HTTP 幂等键提交归档、恢复与删除。
-node-card.tsx: 呈现列表快照中的身份、硬件和槽位。列表以图标展示状态及详情入口。
+node-card.tsx: 呈现列表快照中的身份、硬件和槽位。骨架复用身份、池、槽位、状态与详情位置。
 node-detail-dialog.tsx: 组合固定身份标题、五个详情标签和遥测生命周期，保留独立重命名。
 node-overview.tsx: 先展示四项设备摘要，再展示接口与标签，按需展开完整硬件和连接信息。
 node-resources.tsx: 展示当前资源采样，按需加载分钟趋势，按设备 ID 查找图形设备型号。
@@ -42,23 +42,24 @@ node-network-addresses.tsx: 在设备摘要后按接口对齐 IPv4/IPv6、采样
 node-rename.tsx: 提供具名图标入口，只提交名称，按 Unicode White_Space 裁剪后校验 UTF8 与控制字符，保护草稿和焦点。
 node-detail-parts.tsx: 提供分区、带状态附件的折叠区、对齐字段、时间与重试。
 node-metadata.tsx: 按需读取元数据，直接展示普通值，复杂值与快照信息折叠，保留刷新快照。
-nodes-workspace.tsx: 按池和平台筛选分页节点，提供列表、卡片、安装与详情。
-node-pools-workspace.tsx: 按名称或 ID 搜索节点池，提供列表、卡片、计数与管理入口。
+nodes-workspace.tsx: 按池和平台筛选分页节点。首读骨架跟随列表和卡片切换。
+node-pools-workspace.tsx: 按名称或 ID 搜索节点池。计数、操作和骨架复用列表与卡片布局。
 image-builders-workspace.tsx: 搜索当前集群的 ImageBuild，按 UID 查询资源和关联 Pod 详情。
 notifications.tsx: 顶部居中显示通知，避开手机顶栏与抽屉导航，桥接校验和弹窗焦点。
 preferences-controls.tsx: 为认证页与个人设置提供带行内图标的语言和主题下拉。
 providers.tsx: 组合账户、语言、主题、顶部进度和全局通知，动效适配系统偏好。
 release-detail.tsx: 从版本工作台打开三步构建向导，轮询保留草稿与发布候选。已发布镜像使用固定版本标签分发。
 release-form.tsx: 在弹窗创建版本和编辑说明。共用底部操作和草稿保护。
-release-table.tsx: 以等高表格行展示版本和构建次数，在独立展开行显示完整说明。
-settings.tsx: 列出令牌和源码凭据。弹窗新增和删除 Git 凭据，审计记录可查看完整身份。
+release-table.tsx: 版本与首读骨架共用表格列和行高。完整说明在独立展开行显示。
+settings.tsx: 列出令牌和 Git 凭据。凭据操作包含新增、登记服务器与删除。
 signing-settings.tsx: 在弹窗导入签名凭据或添加版本，按项目身份保留默认签名方案草稿。
-space-switcher.tsx: 提供可搜索的工作空间与项目切换菜单。项目选项显示名称并标记当前项目。
-tenant-chooser.tsx: 会话确认后展示紧凑的工作空间目录和顶栏工具。支持搜索、项目入口和幂等创建。
+space-switcher.tsx: 提供可搜索的工作空间与项目切换菜单。工作空间选项显示名称和角色，项目选项显示名称。两个菜单均标记当前选项。
+tenant-chooser.tsx: 确认会话后从根路径跳转到工作空间目录。目录支持搜索、项目入口和幂等创建。
 top-progress.tsx: 根据并发前台计数延迟显示顶部细进度条，最后请求结束后淡出。
 tenant-members.tsx: 直接呈现完整成员列表和邀请历史，在弹窗添加成员或生成邀请链接。
 workspace-management.tsx: 按权限拆分项目资源和凭据，承载全宽编辑与右下操作栏。
-workspace-navigation.tsx: 渲染作用域侧栏与面包屑，依导航项生成权限首读骨架并提供失败重试。
+workspace-navigation.tsx: 按用途排列业务与设置链接，定位当前项并提供权限首读骨架。
+workspace-skeletons.tsx: 复用标题、版本与构建详情、设备趋势的布局类，提供首读骨架。
 ui/: 提供统一基础控件。
 
 header-tools.tsx: 工作区、工作空间入口与通知页共用文档、通知和账户工具。

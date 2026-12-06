@@ -31,7 +31,7 @@ function closeTopModal(event: KeyboardEvent) {
   if (top) modalClosers.get(top)?.();
 }
 
-function DiscardConfirmation({ open, onKeepEditing, onDiscard, depth }: {
+export function DiscardConfirmation({ open, onKeepEditing, onDiscard, depth }: {
   open: boolean;
   onKeepEditing: () => void;
   onDiscard: () => void;

@@ -8,12 +8,13 @@ build-platform-icon.tsx: 使用本地系统标志渲染原生平台选项，由�
 password-input.tsx: 保留密码字段语义，提供具名显隐按钮和键盘状态。
 combobox.tsx: 按类别和匹配度搜索引用，仅渲染视口附近的候选，区分输入草稿与确认值。
 combobox.module.css: 定义引用筛选、固定行高、浮层边界和加载骨架。
-dialog.tsx: 统一草稿确认和焦点恢复。向导随内容收缩，宽弹窗和向导独立滚动正文。
-directory-toolbar.tsx: 共用资源和交付目录的搜索筛选栏。资源目录提供视图切换。
+dialog.tsx: 为弹窗关闭和应用内导航共用草稿确认，恢复焦点。宽弹窗和向导独立滚动正文。
+directory-toolbar.tsx: 共用资源和交付目录的搜索筛选栏及对应骨架。资源目录提供视图切换。
 input.tsx: TypeScript；提供 Input、Textarea。
+markdown-editor.tsx: 通过共享标签切换 Markdown 源码与预览。原生文本框提交源码并发出草稿变更事件。
 list-toolbar.tsx: 统一单行筛选和局部滚动，查询伸缩，计数独立对齐。
-select.tsx: 提供行内图标、单行选项和等宽浮层，保留表单与分层关闭。
-status.tsx: 按业务状态选择图标、语义色和动效，提供具名图像与原生悬停说明。
+select.tsx: 提供行内图标、可定制选项和等宽浮层，保留文本搜索与表单字段。
+status.tsx: 按业务状态选择语义图标与颜色。支持文字标签、圆点、就地文字和具名图标。
 tabs.tsx: 保留内容节点并统一标签键盘导航。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

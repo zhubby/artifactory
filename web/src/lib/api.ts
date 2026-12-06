@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖账户与租户作用域、邮箱返回地址校验、CSRF 和前台进度。
- * [OUTPUT]: 提供带进度的请求、变更、附件下载及静默轮询和显式重试的 useRemote。
+ * [OUTPUT]: 提供带进度的请求、附件下载和远端读取。会话失效跳转到登录页。
  * [POS]: 控制台远端数据的请求与取消边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -90,13 +90,12 @@ export async function api<Type>(
       if (
         response.status === 401 &&
         !["/auth/login", "/auth/register", "/auth/config"].includes(path) &&
-        typeof window !== "undefined"
+        typeof window !== "undefined" &&
+        !window.location.pathname.startsWith("/join/")
       ) {
-        if (!window.location.pathname.startsWith("/join/"))
-          {
-            const returnTo=notificationReturnTo(window.location.pathname+window.location.search);
-            window.location.replace(returnTo?`/login?returnTo=${encodeURIComponent(returnTo)}`:"/login");
-          }
+        const returnTo = notificationReturnTo(window.location.pathname + window.location.search);
+        window.location.replace(returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login");
+        if (path === "/auth/me") throw new DOMException("Session check redirected to login", "AbortError");
       }
       if (body?.code === "tenant_required" && typeof window !== "undefined")
         window.location.replace("/tenants");
@@ -197,6 +196,7 @@ export function useRemote<Type>(
       )
         setSnapshot({ path, data });
     } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
       if (
         mounted.current &&
         !controller.signal.aborted &&

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖源码清单、任务身份和项目凭据引用。
-//! [OUTPUT]: 锁定项目后创建引用查询任务，固定解析身份、pin 和清单。
+//! [OUTPUT]: 创建引用任务，固定解析身份和清单，按仓库来源授权凭据。
 //! [POS]: 源码任务以 Build 归属；按版本、构建、任务顺序加锁，隔离解析结果。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -7,6 +7,7 @@ use anyhow::{Context, Result, ensure};
 use artifactory_database::{params, sql};
 use artifactory_source_checkout::{
     GitCredential, PrepareResponse, SourceCredential, SourceDiagnostic, SourceManifest,
+    repository_credential_origin,
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -354,6 +355,7 @@ impl ControlStore {
                     .map(Uuid::parse_str)
                     .transpose()?,
                 task["bindings"].clone(),
+                CredentialScope::Root,
             )
             .await?;
             ensure_live_source_task(&mut tx, task_id, &task).await?;
@@ -513,6 +515,12 @@ pub(super) async fn ensure_live_source_task(
     Ok(())
 }
 
+pub(super) enum CredentialScope<'a> {
+    Root,
+    Discover,
+    Manifest(&'a SourceManifest),
+}
+
 pub(super) async fn source_credentials_with(
     tx: &mut dyn toasty::Executor,
     master: &[u8; 32],
@@ -520,14 +528,61 @@ pub(super) async fn source_credentials_with(
     repository: &str,
     primary: Option<Uuid>,
     bindings: Value,
+    scope: CredentialScope<'_>,
 ) -> Result<Vec<SourceCredential>> {
     let bindings: Vec<crate::source::CredentialBinding> = serde_json::from_value(bindings)?;
     let mut references = std::collections::BTreeMap::new();
     if let Some(id) = primary {
         references.insert(repository.to_owned(), id);
     }
+    let mut origins = std::collections::BTreeMap::new();
     for binding in bindings {
-        references.insert(binding.repository_url, binding.credential_id);
+        if let Some(url) = binding.repository_url {
+            let relevant = match scope {
+                CredentialScope::Root => url == repository,
+                CredentialScope::Discover => true,
+                CredentialScope::Manifest(manifest) => manifest
+                    .repositories
+                    .iter()
+                    .any(|repo| repo.upstream_url == url),
+            };
+            if relevant {
+                references.insert(url, binding.credential_id);
+            }
+        } else {
+            let origin: String = sql::scalar(
+                tx,
+                "SELECT source_origin FROM credentials WHERE id=$1 AND tenant_id=$2 AND source_origin IS NOT NULL",
+                params![binding.credential_id, tenant],
+            )
+            .await?;
+            origins.entry(origin).or_insert(binding.credential_id);
+        }
+    }
+    match scope {
+        CredentialScope::Root => {
+            if let Some(id) =
+                repository_credential_origin(repository).and_then(|origin| origins.get(&origin))
+            {
+                references.entry(repository.to_owned()).or_insert(*id);
+            }
+        }
+        CredentialScope::Discover => {
+            references.extend(
+                origins
+                    .into_iter()
+                    .map(|(origin, id)| (format!("origin:{origin}"), id)),
+            );
+        }
+        CredentialScope::Manifest(manifest) => {
+            for repo in &manifest.repositories {
+                if let Some(id) = repository_credential_origin(&repo.upstream_url)
+                    .and_then(|origin| origins.get(&origin))
+                {
+                    references.entry(repo.upstream_url.clone()).or_insert(*id);
+                }
+            }
+        }
     }
     let mut credentials = Vec::new();
     for (upstream_url, id) in references {
@@ -575,19 +630,6 @@ async fn build_source_material_with(
     let repository = row["source_repository_url"]
         .as_str()
         .context("repository missing")?;
-    let bindings: Vec<crate::source::CredentialBinding> =
-        serde_json::from_value(row["planning_context"]["source_credentials"].clone())?;
-    let bindings: Vec<_> = bindings
-        .into_iter()
-        .filter(|binding| {
-            manifest.as_ref().is_none_or(|manifest| {
-                manifest
-                    .repositories
-                    .iter()
-                    .any(|repo| repo.upstream_url == binding.repository_url)
-            })
-        })
-        .collect();
     let credentials = source_credentials_with(
         tx,
         master,
@@ -600,7 +642,10 @@ async fn build_source_material_with(
             .as_str()
             .map(Uuid::parse_str)
             .transpose()?,
-        serde_json::to_value(bindings)?,
+        row["planning_context"]["source_credentials"].clone(),
+        manifest
+            .as_ref()
+            .map_or(CredentialScope::Discover, CredentialScope::Manifest),
     )
     .await?;
     Ok(PrepareResponse {

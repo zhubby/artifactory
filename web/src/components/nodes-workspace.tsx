@@ -12,7 +12,7 @@ import { useUI } from "@/components/providers";
 import { useRemote } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import type { Node, Pool, User } from "@/lib/types";
-import { NodeCard } from "@/components/node-card";
+import { NodeCard, NodeCardSkeleton } from "@/components/node-card";
 import { NodeDetailDialog } from "@/components/node-detail-dialog";
 import { NodeEnrollmentDialog } from "@/components/node-enrollment-dialog";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,14 @@ import {
   Loading,
   Empty,
 } from "@/components/common";
+
+export function NodesSkeleton({ view = "list" }: { view?: DirectoryView }) {
+  return <Loading>
+    <div className={view === "list" ? "node-grid is-list" : "node-grid"}>
+      {[0, 1, 2].map(row => <NodeCardSkeleton key={row} list={view === "list"} />)}
+    </div>
+  </Loading>;
+}
 
 export function NodesWorkspace({
   user,
@@ -101,10 +109,10 @@ export function NodesWorkspace({
           onOsChange={value => changeFilter("os", value)}
           onArchChange={value => changeFilter("arch", value)} />
       </DirectoryToolbar>
-      {nodes.data && <p className="directory-count" role="status">{t("redesign.results", { count: number(nodes.data.length) })}</p>}
+      <p className="directory-count" role="status">{nodes.data && t("redesign.results", { count: number(nodes.data.length) })}</p>
       <ErrorBox message={nodes.error || pools.error} />
       {!nodes.data ? (
-        !nodes.error && <Loading />
+        !nodes.error && <NodesSkeleton view={view} />
       ) : !nodes.data.length ? (
         <section className="panel">
           <Empty title={t(filtering ? "workspace.noResults" : "nodes.empty")}

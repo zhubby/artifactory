@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖账户 API、顶栏与侧栏插槽、Radix 弹窗和未保存保护。
- * [OUTPUT]: 提供账户上下文、菜单和退出后的会话清理信号。
+ * [OUTPUT]: 检查根路径及账户页面的会话，提供上下文、菜单和退出信号。
  * [POS]: 单实例菜单在插槽间移动；记录宿主焦点以恢复断点隐藏造成的失焦。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -67,7 +67,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     setSlots((current) => current[placement] === element ? current : { ...current, [placement]: element });
   }, []);
   const account = useRemote<Account>(
-    /^\/(tenants|join|notifications)(\/|$)/.test(pathname) &&
+    (pathname === "/" || /^\/(tenants|join|notifications)(\/|$)/.test(pathname)) &&
     !/^\/notifications\/(verify|unsubscribe|email)(\/|$)/.test(pathname)
       ? "/auth/me"
       : null,
@@ -94,6 +94,7 @@ function AccountMenu({
   update: (account: Account) => void;
   slots: AccountSlots;
 }) {
+  const settingsPanel = useRef<HTMLDivElement>(null);
   const { t } = useUI();
   const pathname = usePathname();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
@@ -197,8 +198,8 @@ function AccountMenu({
               <button
                 role="menuitem"
                 disabled={loggingOut}
-                onClick={async () => {
-                  if (loggingOut || !confirmLeave()) return;
+                onClick={() => confirmLeave(async () => {
+                  if (loggingOut) return;
                   setLoggingOut(true);
                   setLogoutError(undefined);
                   try {
@@ -211,7 +212,7 @@ function AccountMenu({
                   } finally {
                     setLoggingOut(false);
                   }
-                }}
+                })}
               >
                 <LogOut />
                 {t("navigation.logout")}
@@ -240,17 +241,14 @@ function AccountMenu({
       <Dialog.Root
         open={panel}
         onOpenChange={(value) => {
-          if (
-            value ||
-            !document.querySelector('.account-panel form[data-dirty="true"]') ||
-            window.confirm(t("workspace.unsaved"))
-          )
-            setPanel(value);
+          if (value) setPanel(true);
+          else if (settingsPanel.current) confirmLeave(() => setPanel(false), settingsPanel.current);
         }}
       >
         <Dialog.Portal>
           <Dialog.Overlay className="account-overlay" />
           <Dialog.Content
+            ref={settingsPanel}
             aria-modal="true"
             className="account-panel"
             onInteractOutside={(event) => {
@@ -291,14 +289,8 @@ function AccountMenu({
                   className={cn(section === item.id && "active")}
                   onClick={() => {
                     if (section === item.id) return;
-                    if (
-                      document.querySelector(
-                        '.account-panel form[data-dirty="true"]',
-                      ) &&
-                      !window.confirm(t("workspace.unsaved"))
-                    )
-                      return;
-                    setSection(item.id);
+                    if (settingsPanel.current)
+                      confirmLeave(() => setSection(item.id), settingsPanel.current);
                   }}
                 >
                   <item.icon size={16} />

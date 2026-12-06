@@ -73,8 +73,8 @@
 .settings-heading > [data-slot=button] { flex-shrink: 0; min-height: 44px; }
 .settings-records .section-title > div > span { display: inline; }
 .settings-record-table { --record-table-width: 660px; }
-.ota-history-table { --record-table-width: 860px; }
-.ota-history-table th:nth-child(3) { width: 64px; }
+.ota-history-table { --record-table-width: 1000px; }
+.ota-history-table th:nth-child(3) { width: 204px; }
 .ota-history-table th:last-child { width: 196px; }
 .settings-record-caption { margin-top: 3px; color: var(--muted-foreground); font-size: 12px; line-height: 1.6; }
 .settings-footnote { display: flex; align-items: flex-start; gap: 9px; margin-top: 24px; max-width: 72ch; color: var(--muted-foreground); font-size: 12px; line-height: 1.8; }

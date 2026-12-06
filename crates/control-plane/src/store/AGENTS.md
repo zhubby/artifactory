@@ -4,13 +4,13 @@
 mod.rs: 组合持久化接口、租户作用域和迁移。
 notifications/: 按当前授权读取账户收件箱，投影聚合版本并保护已读水位。
 auth.rs: 查询登录账户并维护认证状态。
-dto.rs: 定义节点池授权计数、源码准备协议、公开响应、安全规划与验签证据。
+dto.rs: 定义节点池授权计数、凭据来源、源码准备和验签证据的响应投影。
 dashboard.rs: 校验统计参数，按当前租户和可见项目读取完整窗口概览。
 dashboard.sql: 以窄投影和统一读取时刻计算自然日、状态摘要与近期构建活动。
 dashboard_tests.rs: 验证全量构建、状态分母、归档活动、空范围与夏令时边界。
 errors.rs: 转换数据库约束为业务错误。
 models.rs: 定义 Toasty 私有 CRUD 投影。
-management.rs: 管理节点池与 Git 凭据。删除时复核引用并在同一事务写入审计。
+management.rs: 管理节点池与 Git 凭据。凭据来源登记和删除与审计共用事务。
 node_operations.rs: 锁后复核管理员与设备会话，持久化有限操作和摘要结果。
 node_installation.rs: 保存系统设备地址，按真实账户角色授权，原子签发安装凭证和审计。
 projects.rs: 在租户锁内校验并写入项目配置和源码授权。
@@ -30,7 +30,7 @@ planning_management.rs: 写入模型方案、澄清及对话查询上下文。
 placements.rs: 保存节点候选并校验分配条件。
 replication.rs: 协调副本归属、已接受升级候选和持久化唤醒。
 planning_bridge.rs: 围栏 generation 与终态，保存调用、用量和诊断，以锁后时钟记录完成。
-sources.rs: 固定 CR UID 与根提交，在项目锁内创建引用查询任务并授权准备材料。
+sources.rs: 固定 CR UID 与根提交，在项目锁内按仓库来源授权源码凭据。
 source_preparation.rs: 原子绑定清单，单调保存 Pod 摘要，补齐乱序和迟到历史。
 source_preparation_tests.rs: 验证清单接纳、乱序重放、迟到历史与锁等待取消围栏。
 sources_tests.rs: 验证 CR UID、执行围栏、事务幂等和独立构建源码取消。

@@ -11,15 +11,14 @@
 .build-process-summary { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; padding: 16px; }
 .build-process-summary-icon { display: grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; }
 .build-process-summary-copy { flex: 1; min-width: 0; }
-.build-process-eyebrow { margin-bottom: 5px; color: var(--muted-foreground); font-size: 11px; }
 .build-process-summary h2 { margin: 0 0 6px; font-size: 21px; font-weight: 650; letter-spacing: -.025em; line-height: 1.35; overflow-wrap: anywhere; }
-.build-process-summary > div > p:not(.build-process-eyebrow) { max-width: 720px; margin-top: 6px; color: var(--muted-foreground); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.build-process-summary-copy > p { max-width: 720px; margin-top: 6px; color: var(--muted-foreground); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
 .build-process-downstream { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; color: var(--muted-foreground); font-size: 12px; }
-.build-process-downstream > span { display: inline-flex; align-items: center; gap: 7px; }
 .build-process-duration { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; margin-top: 5px; color: var(--muted-foreground); font: 11px/1.7 var(--font-mono); }
 .build-process-stages { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; min-width: 0; margin-bottom: 16px; padding: 6px; list-style: none; }
 .build-process-stage { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 58px; padding: 8px; }
-.build-process-stage strong { flex: 1; min-width: 0; font-size: 13px; font-weight: 550; line-height: 1.6; overflow-wrap: anywhere; }
+.build-process-stage-copy { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.build-process-stage strong { min-width: 0; font-size: 13px; font-weight: 550; line-height: 1.6; overflow-wrap: anywhere; }
 .build-process-stage > svg { flex-shrink: 0; color: var(--placeholder); }
 .build-process-stage:last-child > svg { visibility: hidden; }
 .stage-not_started strong { color: var(--muted-foreground); }
@@ -31,7 +30,8 @@
 .build-process-preparation code { color: var(--foreground); font-size: 12px; overflow-wrap: anywhere; }
 .build-process-preparation ol { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 24px; padding: 16px 0 8px; list-style: none; }
 .build-process-preparation li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
-.build-process-preparation li > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.build-process-preparation li > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.build-process-preparation .status { flex-shrink: 0; max-width: 50%; }
 .build-process-pinned { display: flex; flex-wrap: wrap; gap: 3px 10px; }
 .build-process-pinned small { flex-basis: 100%; }
 .build-process-detail-links { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 4px 0 28px; }
@@ -39,6 +39,8 @@
 @container build-process (width < 700px) {
   .build-process-stages { grid-template-columns: minmax(0, 1fr); }
   .build-process-stage { min-height: 46px; }
+  .build-process-stage-copy { flex-direction: row; align-items: center; justify-content: space-between; }
+  .build-process-stage-copy > .status { flex-shrink: 0; max-width: 50%; }
   .build-process-stage:not(:last-child) { border-bottom: 1px solid var(--border); }
   .build-process-stage > svg { display: none; }
 }

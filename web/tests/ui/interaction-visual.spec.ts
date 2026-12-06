@@ -1,12 +1,11 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具。
- * [OUTPUT]: 验证切换器、顶栏焦点、快捷导航滚动与接入项目向导。
+ * [OUTPUT]: 验证切换器、顶栏焦点、快捷导航滚动与接入项目向导的凭据和 Markdown 草稿。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 import { fixtureAPI, project, tenantId, tenantSlug, tenantURL, openPreferences, openNavigation } from "./fixtures";
-import { chooseOption } from "./select-helpers";
 
 test("keyboard focus stays inside controls in both themes", async ({ page }, info) => {
   await fixtureAPI(page);
@@ -125,7 +124,7 @@ test("short viewports keep the bottom of navigation reachable by scrolling", asy
   if (page.viewportSize()!.width < 1024)
     await page.getByRole("button", { name: "打开导航", exact: true }).click();
   const sidebar = page.locator(".sidebar");
-  const settings = sidebar.getByRole("link", { name: "项目设置", exact: true });
+  const settings = sidebar.getByRole("link", { name: "归档与删除", exact: true });
   await sidebar.getByRole("link", { name: "项目概览", exact: true }).hover();
   await page.mouse.wheel(0, 900);
   await expect(settings).toBeInViewport({ ratio: 1 });
@@ -166,7 +165,7 @@ test("short settings sidebars keep lifecycle links reachable and docs in topbar"
     await page.goto(tenantURL(`${scope}/settings/general`));
     await openNavigation(page);
     const sidebar = page.locator(".sidebar");
-    const navigation = sidebar.getByRole("navigation", { name: "管理分区", exact: true });
+    const navigation = sidebar.getByRole("navigation", { name: scope ? "项目" : "工作空间", exact: true });
     const lifecycle = navigation.getByRole("link", { name: "归档与删除", exact: true });
     await lifecycle.scrollIntoViewIfNeeded();
     await expect(lifecycle).toBeInViewport({ ratio: 1 });
@@ -348,7 +347,7 @@ test("320px settings topbars keep long scope names and navigation controls usabl
     await expect(summary).toBeFocused();
     await toggle.click();
     const drawer = page.getByRole("dialog", { name: "主导航", exact: true });
-    await expect(drawer.getByRole("navigation", { name: "管理分区", exact: true })).toBeVisible();
+    await expect(drawer.getByRole("link", { name: "基本信息", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(toggle).toBeFocused();
     await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");
@@ -360,6 +359,14 @@ for (const locale of ["zh-CN", "en"]) {
   test(`${locale}: project connection validates each step and retains an editable draft`, async ({ page }, info) => {
     const events = await fixtureAPI(page);
     const english = locale === "en";
+    const sourceOrigin = english ? "ssh://git@git.example.com:22" : "https://git.example.com";
+    await page.route("**/api/v1/credentials", route => route.fulfill({
+      json: [
+        { id: "credential-main", name: "Read-only deploy", kind: english ? "ssh" : "https", source_origin: sourceOrigin },
+        { id: "credential-replaced", name: "Previous deploy", kind: english ? "ssh" : "https", source_origin: sourceOrigin },
+        { id: "credential-shared", name: "Shared modules", kind: "https", source_origin: "https://shared.example.com" },
+      ],
+    }));
     await page.context().addCookies([{
       name: "artifactory-locale", value: locale,
       url: String(info.project.use.baseURL),
@@ -373,7 +380,9 @@ for (const locale of ["zh-CN", "en"]) {
     const save = dialog.getByRole("button", { name: english ? "Save" : "保存", exact: true });
     const repository = dialog.locator('input[name="repository_url"]');
     const repositoryUrl = english ? "git@git.example.com:team/app.git" : "https://git.example.com/team/app.git";
-    const credential = dialog.locator('[role="combobox"][data-name="credential_id"]');
+    const credential = dialog.getByRole("checkbox", { name: /Read-only deploy/ });
+    const previousCredential = dialog.getByRole("checkbox", { name: /Previous deploy/ });
+    const sharedCredential = dialog.getByRole("checkbox", { name: /Shared modules/ });
     const name = dialog.locator('input[name="name"]');
     const context = dialog.locator('textarea[name="build_context"]');
     await expect(repository).toBeVisible();
@@ -384,7 +393,13 @@ for (const locale of ["zh-CN", "en"]) {
     await next.click();
     await expect(repository).toBeFocused();
     await expect(name).toBeHidden();
-    await chooseOption(credential, "credential-main");
+    const credentialOption = dialog.locator("label").filter({ has: page.getByRole("checkbox", { name: /Read-only deploy/ }) });
+    await expect(credentialOption.locator("span > svg.lucide-git-branch:first-child")).toBeVisible();
+    await expect(credentialOption.locator(".tag")).toHaveText(english ? "SSH" : "HTTPS");
+    await previousCredential.check();
+    await credential.check();
+    await expect(previousCredential).not.toBeChecked();
+    await sharedCredential.check();
     await repository.fill(repositoryUrl);
     await next.click();
     await expect(name).toBeVisible();
@@ -406,20 +421,35 @@ for (const locale of ["zh-CN", "en"]) {
       return route.fulfill({ json: { ...project, name: body.name } });
     });
     const projectName = "项".repeat(33) + "A"; // Exactly 100 UTF-8 bytes.
+    const buildInstructions = "## Build requirements\n\n- Use **Node.js 22**\n\n```sh\nnpm ci\n```";
     await name.fill(projectName);
     await expect(context).toBeHidden();
     await dialog.getByText(english ? "Advanced settings (optional)" : "高级设置（可选）", { exact: true }).click();
-    await context.fill("Use Node.js 22 for builds.");
+    const edit = dialog.getByRole("tab", { name: english ? "Edit" : "编辑", exact: true });
+    const preview = dialog.getByRole("tab", { name: english ? "Preview" : "预览", exact: true });
+    await context.fill(buildInstructions);
+    await edit.focus();
+    await edit.press("ArrowRight");
+    await expect(preview).toBeFocused();
+    await expect(context).toBeHidden();
+    const panel = dialog.getByRole("tabpanel", { name: english ? "Preview" : "预览" });
+    await expect(panel.getByRole("heading", { name: "Build requirements" })).toBeVisible();
+    await expect(panel.getByRole("listitem")).toHaveText("Use Node.js 22");
+    await expect(panel.locator("pre > code")).toHaveText("npm ci");
     await next.click();
     await expect(dialog.getByText(repositoryUrl, { exact: true })).toBeVisible();
     await expect(dialog.getByText(projectName, { exact: true })).toBeVisible();
-    await expect(dialog.getByText("Read-only deploy", { exact: true })).toBeVisible();
-    await expect(dialog.getByText("Use Node.js 22 for builds.", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Read-only deploy, Shared modules", { exact: true })).toBeVisible();
+    await expect(dialog.locator(".project-connection-review")).toContainText("## Build requirements");
     expect(requests).toEqual([]);
     await back.click();
     await expect(name).toHaveValue(projectName);
+    await edit.click();
+    await expect(context).toHaveValue(buildInstructions);
     await back.click();
     await expect(repository).toHaveValue(repositoryUrl);
+    await expect(credential).toBeChecked();
+    await expect(sharedCredential).toBeChecked();
     await next.click();
     await next.click();
     await save.click();
@@ -429,9 +459,10 @@ for (const locale of ["zh-CN", "en"]) {
     expect(requests[0]).toMatchObject({
       name: projectName,
       repository_url: repositoryUrl,
-      credential_id: "credential-main",
+      credential_id: null,
+      source_credentials: [{ credential_id: "credential-main" }, { credential_id: "credential-shared" }],
       node_access: { mode: "pools", ids: ["pool-main"] },
-      build_context: "Use Node.js 22 for builds.",
+      build_context: buildInstructions,
     });
   });
 }

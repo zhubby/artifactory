@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖主题令牌、三步弹窗和目标选择控件。
- * [OUTPUT]: 提供固定导航、仓库读取反馈、平台选项和确认摘要。
+ * [OUTPUT]: 提供固定导航、仓库读取反馈、平台选项和窄屏分行操作栏。
  * [POS]: 构建和项目接入向导的响应式布局，正文在弹窗内滚动。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -65,6 +65,20 @@
 }
 @media (max-width: 380px) {
   .wizard-steps li { align-items: flex-start; flex-direction: column; }
+}
+@media (max-width: 360px) {
+  .guide-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .guide-actions > button:first-child { justify-self: start; }
+  .guide-actions > span { white-space: nowrap; }
+  .guide-actions > button[type="submit"] {
+    grid-column: 1 / -1;
+    height: auto;
+    padding-block: 8px;
+    white-space: normal;
+  }
 }
 @media (forced-colors: active) {
   [aria-current="step"] > .wizard-step-dot, .wizard-choice[data-selected="true"] { border: 1px solid Highlight; }

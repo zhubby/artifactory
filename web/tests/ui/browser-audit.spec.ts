@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具。
- * [OUTPUT]: 验证侧栏草稿保护、全局错误通知与退出重试。
+ * [OUTPUT]: 验证凭据多选和已有仓库关联的草稿保护、全局错误通知与退出重试。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -32,44 +32,43 @@ test("cancelling project configuration restores the saved fields and clears the 
   expect(warnings).toBe(0);
 });
 
-test("submodule credential additions and removals protect unsaved edits during navigation", async ({ page }) => {
+test("Git credential selections and legacy removals protect unsaved edits during navigation", async ({ page }) => {
   await fixtureAPI(page);
+  await page.route("**/api/v1/credentials", route => route.fulfill({ json: [
+    { id: "credential-main", name: "Read-only deploy", kind: "https", source_origin: "https://git.example.com" },
+  ] }));
+  const repository = "https://git.example.com/team/private.git";
   await page.route(`**/api/v1/projects/by-slug/${project.slug}`, route => route.fulfill({
-    json: { ...project, source_credentials: [{ repository_url: "https://git.example.com/team/private.git", credential_id: "credential-main" }] },
+    json: { ...project, source_credentials: [{ repository_url: repository, credential_id: "credential-main" }] },
   }));
   const credentials = tenantURL(`/projects/${project.slug}/settings/credentials`);
+  const remove = page.getByRole("button", { name: `移除 ${repository} 的凭据`, exact: true });
+  const selected = page.getByRole("checkbox", { name: /Read-only deploy/ });
+  const discard = page.getByRole("alertdialog", { name: "未保存的修改", exact: true });
+  const general = page.getByRole("link", { name: "基本信息", exact: true });
   await page.goto(credentials);
-  await page.getByRole("button", { name: "移除", exact: true }).click();
-  let warnings = 0;
-  const reject = async (dialog: import("@playwright/test").Dialog) => {
-    warnings += 1;
-    await dialog.dismiss();
-  };
-  page.on("dialog", reject);
+  await remove.click();
   await openNavigation(page);
-  await page.getByRole("link", { name: "基本信息", exact: true }).click();
-  await expect.poll(() => warnings).toBe(1);
+  await general.click();
+  await discard.getByRole("button", { name: "继续编辑", exact: true }).click();
   await expect(page).toHaveURL(credentials);
-  if (await page.getByRole("dialog", { name: "主导航", exact: true }).isVisible())
-    await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "移除", exact: true })).toHaveCount(0);
-  page.off("dialog", reject);
-  page.once("dialog", dialog => dialog.accept());
+  await expect(remove).toHaveCount(0);
   await openNavigation(page);
-  await page.getByRole("link", { name: "基本信息", exact: true }).click();
+  await general.click();
+  await discard.getByRole("button", { name: "放弃修改", exact: true }).click();
   await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}/settings/general`));
   await openNavigation(page);
   await page.getByRole("link", { name: "凭据", exact: true }).click();
-  await expect(page.getByRole("button", { name: "移除", exact: true })).toHaveCount(1);
-  await page.getByRole("button", { name: "添加关联", exact: true }).click();
-  page.on("dialog", reject);
+  await expect(remove).toBeVisible();
+  await selected.check();
   await openNavigation(page);
-  await page.getByRole("link", { name: "基本信息", exact: true }).click();
-  await expect.poll(() => warnings).toBe(2);
+  await general.click();
+  await discard.getByRole("button", { name: "继续编辑", exact: true }).click();
   await expect(page).toHaveURL(credentials);
   if (await page.getByRole("dialog", { name: "主导航", exact: true }).isVisible())
     await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "移除", exact: true })).toHaveCount(2);
+  await expect(remove).toBeVisible();
+  await expect(selected).toBeChecked();
 });
 
 test("failed logout stays in the menu with a visible error and can be retried", async ({ page }) => {

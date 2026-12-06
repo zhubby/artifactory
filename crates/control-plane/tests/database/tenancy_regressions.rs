@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离 PostgreSQL、租户会话与资源授权。
-//! [OUTPUT]: 验证直接 ID 授权、凭据删除与事务连接预算。
+//! [OUTPUT]: 验证直接 ID 授权、凭据来源登记与删除、事务连接预算。
 //! [POS]: 租户管理 HTTP 和存储回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -107,6 +107,132 @@ async fn git_credential_deletion_checks_permissions_and_references() {
         "SELECT details FROM audit_events WHERE tenant_id=$1 AND actor=$2 AND action='credential_deleted' AND resource_id=$3",
         params![team, actor.to_string(), id.to_string()]).await.unwrap();
     assert_eq!(audits, vec![json!({"name":"Read-only Git"})]);
+    db.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
+async fn git_credential_origin_is_tenant_scoped_and_registered_once() {
+    let db = Database::new().await;
+    let (_, owner) = account(&db, "origin-owner", "viewer").await;
+    let (_, outsider) = account(&db, "origin-outsider", "viewer").await;
+    let (_, member) = account(&db, "origin-member", "viewer").await;
+    let team = tenant(&db, &owner, "Credential team").await;
+    let other = tenant(&db, &outsider, "Other team").await;
+    let credential = json!({"name":"Existing Git","kind":"https","secret":"fixture-secret"});
+    let (status, created) = request(
+        &db,
+        &owner,
+        Some(team),
+        "POST",
+        "/credentials",
+        credential.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let id = created["id"].as_str().unwrap();
+    let path = format!("/credentials/{id}");
+    let (_, listed_before) =
+        request(&db, &owner, Some(team), "GET", "/credentials", json!({})).await;
+    assert_eq!(listed_before[0]["source_origin"], Value::Null);
+    assert_eq!(
+        request(
+            &db,
+            &owner,
+            Some(team),
+            "POST",
+            "/tenant/members",
+            json!({"username":"origin-member","role":"member"})
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let origin = json!({"source_origin":"https://git.example.com"});
+    for (session, tenant, expected) in [
+        (&member, team, StatusCode::FORBIDDEN),
+        (&outsider, other, StatusCode::NOT_FOUND),
+    ] {
+        assert_eq!(
+            request(&db, session, Some(tenant), "PATCH", &path, origin.clone())
+                .await
+                .0,
+            expected
+        );
+    }
+    for value in [
+        "http://git.example.com",
+        "https://git.example.com/team/private.git",
+    ] {
+        let invalid = json!({"source_origin": value});
+        assert_eq!(
+            request(&db, &owner, Some(team), "PATCH", &path, invalid)
+                .await
+                .0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    for value in ["https://git.example.com", "https://git.example.com:443"] {
+        assert_eq!(
+            request(
+                &db,
+                &owner,
+                Some(team),
+                "PATCH",
+                &path,
+                json!({"source_origin":value})
+            )
+            .await,
+            (StatusCode::OK, origin.clone())
+        );
+    }
+    assert_eq!(
+        request(
+            &db,
+            &owner,
+            Some(team),
+            "PATCH",
+            &path,
+            json!({"source_origin":"https://other.example.com"})
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    let (_, listed) = request(&db, &owner, Some(team), "GET", "/credentials", json!({})).await;
+    assert_eq!(listed[0]["source_origin"], origin["source_origin"]);
+    assert!(!listed.to_string().contains("fixture-secret"));
+    assert!(listed[0].get("ciphertext").is_none());
+
+    let mut scoped_credential = credential;
+    scoped_credential["name"] = json!("New Git");
+    scoped_credential["source_origin"] = json!("https://git.example.com:443");
+    let (status, created) = request(
+        &db,
+        &owner,
+        Some(team),
+        "POST",
+        "/credentials",
+        scoped_credential,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let (_, listed) = request(&db, &owner, Some(team), "GET", "/credentials", json!({})).await;
+    let new = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|value| value["id"] == created["id"])
+        .unwrap();
+    assert_eq!(new["source_origin"], origin["source_origin"]);
+    let audit_count: i64 = sql::scalar(
+        &mut db.pool.clone(),
+        "SELECT count(*) FROM audit_events WHERE tenant_id=$1 AND action='credential_origin_registered' AND resource_id=$2",
+        params![team, id],
+    )
+    .await
+    .unwrap();
+    assert_eq!(audit_count, 1);
     db.close().await;
 }
 

@@ -83,8 +83,9 @@ test("tenant member opens a Kubernetes ImageBuild and inspects its Pod", async (
   const list = page.getByRole("list", { name: "镜像构建器" });
   const trigger = list.getByRole("button", { name: resource.name });
   await expect(trigger).toBeVisible();
-  await expect(list.getByRole("img", { name: "Building", exact: true }).locator(".lucide-cog")).toBeVisible();
-  await expect(list.getByText("Building", { exact: true })).toHaveCount(0);
+  const phase = list.getByRole("img", { name: "Building", exact: true });
+  await expect(phase.locator(".status-label")).toHaveText("Building");
+  await expect(phase.locator(".lucide-loader-circle")).toBeVisible();
   await expect(list).toContainText("linux/arm64");
   await expect(page.getByText(resource.namespace, { exact: true })).toBeVisible();
   await expect(list.getByRole("link")).toHaveCount(0);

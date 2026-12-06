@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户下载 API、全局通知和带验签证据的制品类型。
- * [OUTPUT]: 提供内容标题、骨架、具名状态图标和固定行高的制品验签表。
+ * [OUTPUT]: 提供内容标题、骨架、共享状态入口及制品验签表。
  * [POS]: 业务页面复用的展示与反馈边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -53,31 +53,59 @@ export function Empty({
 }
 export function Loading({
   variant = "list",
+  children,
 }: {
-  variant?: "list" | "cards" | "table" | "detail" | "form" | "log";
+  variant?: "list" | "detail" | "form" | "log";
+  children?: ReactNode;
 }) {
-  const { t } = useUI();
+  if (children) return <LoadingFrame className="skeleton-content">{children}</LoadingFrame>;
   return (
-    <div
-      role="status"
-      aria-busy="true"
-      className={`loading-state skeleton-${variant}`}
-    >
-      <span className="sr-only">{t("common.loading")}</span>
-      <div className="skeleton-layout" aria-hidden="true">
-        {Array.from({ length: variant === "cards" ? 2 : variant === "log" ? 7 : 3 }, (_, index) => (
+    <LoadingFrame className={`skeleton-${variant}`}>
+      <div className="skeleton-layout">
+        {Array.from({ length: variant === "log" ? 7 : 3 }, (_, index) => (
           <div className="skeleton-row" key={index}>
-            {(variant === "cards" || variant === "list") && <span className="skeleton-block skeleton-icon" />}
+            {variant === "list" && <SkeletonBlock className="skeleton-icon" />}
             <div className="skeleton-copy">
-              <span className="skeleton-block skeleton-title" />
-              {variant !== "log" && <span className="skeleton-block skeleton-caption" />}
+              <SkeletonBlock className="skeleton-title" />
+              {variant !== "log" && <SkeletonBlock className="skeleton-caption" />}
             </div>
-            {(variant === "table" || variant === "detail" || variant === "cards") && <span className="skeleton-block skeleton-value" />}
+            {variant === "detail" && <SkeletonBlock className="skeleton-value" />}
           </div>
         ))}
       </div>
+    </LoadingFrame>
+  );
+}
+
+export function SkeletonBlock({ className }: { className?: string }) {
+  return <span aria-hidden="true" className={cn("skeleton-block", className)} />;
+}
+
+function LoadingFrame({ className, children }: {
+  className?: string;
+  children: ReactNode;
+}) {
+  const { t } = useUI();
+  return (
+    <div role="status" aria-busy="true" className={cn("loading-state", className)}>
+      <span className="sr-only">{t("common.loading")}</span>
+      <div aria-hidden="true">{children}</div>
     </div>
   );
+}
+
+export function TableSkeleton({ columns }: { columns: readonly ("text" | "stacked" | "icon")[] }) {
+  const { t } = useUI();
+  return <tbody className="loading-state skeleton-table-body" aria-busy="true" aria-label={t("common.loading")}>
+    {[0, 1, 2].map(row => <tr key={row} aria-hidden="true">
+      {columns.map((cell, column) => <td key={column}>
+        {cell === "icon" ? <SkeletonBlock className="mx-auto size-4 rounded-full" /> : <>
+          <SkeletonBlock className="w-3/4" />
+          {cell === "stacked" && <SkeletonBlock className="mt-2 h-2 w-1/2" />}
+        </>}
+      </td>)}
+    </tr>)}
+  </tbody>;
 }
 export function ErrorBox({ message }: { message?: string | Error | null }) {
   return <ErrorNotification message={message} />;
@@ -177,10 +205,10 @@ export function CopyButton({ value }: { value: string }) {
     </Button>
   );
 }
-export function ArtifactTable({ artifacts }: { artifacts: Artifact[] }) {
+export function ArtifactTable({ artifacts }: { artifacts?: Artifact[] }) {
   const { t } = useUI();
   const [error, setError] = useState<Error>();
-  if (!artifacts.length) return <Empty title={t("builds.noArtifacts")} detail={t("builds.noArtifactsDetail")} />;
+  if (artifacts?.length === 0) return <Empty title={t("builds.noArtifacts")} detail={t("builds.noArtifactsDetail")} />;
   return (
     <div>
       <ErrorBox message={error} />
@@ -195,7 +223,7 @@ export function ArtifactTable({ artifacts }: { artifacts: Artifact[] }) {
               <th className="text-right">{t("common.download")}</th>
             </tr>
           </thead>
-          <tbody>
+          {artifacts ? <tbody>
             {artifacts.map((artifact) => {
               const filename = (artifact.delivery_filename || artifact.path).split(/[\\/]/).pop() || "—";
               const target = artifact.target + (artifact.release_version ? ` · ${artifact.release_version}` : "");
@@ -215,18 +243,21 @@ export function ArtifactTable({ artifacts }: { artifacts: Artifact[] }) {
                 </td>
                 <td>
                   {artifact.signing ? (
-                    <div className="flex items-center gap-2 text-xs">
+                    <div>
+                      <div className="artifact-signature-states">
                         <Status small value="verified" label={t("signing.verified")} />
                         <Status
                           small
+                          appearance="text"
                           value={artifact.signing.notarized ? "notarized" : "not_requested"}
                           label={t(artifact.signing.notarized ? "signing.notarized" : "signing.notarizationNotRequired")}
                         />
-                      <div className="min-w-0">
-                        <p className="record-line" title={artifact.signing.profile}>{artifact.signing.profile}</p>
-                        <p className="record-line font-mono" title={artifact.signing.fingerprint_sha256}>
+                      </div>
+                      <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                        <span className="record-line" title={artifact.signing.profile}>{artifact.signing.profile}</span>
+                        <code className="flex-none font-mono" title={artifact.signing.fingerprint_sha256}>
                           {artifact.signing.fingerprint_sha256.slice(0, 16)}…
-                        </p>
+                        </code>
                       </div>
                     </div>
                   ) : (
@@ -259,7 +290,7 @@ export function ArtifactTable({ artifacts }: { artifacts: Artifact[] }) {
                 </td>
               </tr>;
             })}
-          </tbody>
+          </tbody> : <TableSkeleton columns={["stacked", "text", "text", "icon", "icon"]} />}
         </table>
       </div>
     </div>

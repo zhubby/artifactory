@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖公开 JSON 字段和数据库解码。
-//! [OUTPUT]: 提供构建概览、节点池授权计数、版本与安全规划摘要投影。
+//! [OUTPUT]: 提供构建概览、节点池授权计数、凭据来源、版本与规划摘要投影。
 //! [POS]: HTTP 响应的数据边界；不包含秘密信封。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Explicit API projections. These types never contain ORM models or database handles.
@@ -127,6 +127,7 @@ response! { CredentialSummary {
     id: Uuid,
     name: String,
     kind: String,
+    source_origin: Option<String>,
     created_at: String,
 }}
 
@@ -547,14 +548,16 @@ mod tests {
         let id = Uuid::new_v4();
         let at = "2026-11-13T12:34:56.123456+00:00";
         let credential: CredentialSummary = serde_json::from_value(json!({
-            "id":id,"name":"credential","kind":"ssh","created_at":at,
+            "id":id,"name":"credential","kind":"ssh","source_origin":"ssh://git@example.com:22",
+            "created_at":at,
             "ciphertext":"must-never-leave-store"
         }))
         .unwrap();
         assert_eq!(
             serde_json::to_value(credential).unwrap(),
             json!({
-                "id":id,"name":"credential","kind":"ssh","created_at":at
+                "id":id,"name":"credential","kind":"ssh","source_origin":"ssh://git@example.com:22",
+                "created_at":at
             })
         );
         let user: UserSummary = serde_json::from_value(json!({

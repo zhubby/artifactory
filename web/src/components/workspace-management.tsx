@@ -29,7 +29,7 @@ import { CredentialDialog } from "@/components/credential-dialog";
 import { PageTitle, Field, ErrorBox, Loading } from "@/components/common";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { canonicalSettingsSection, settingsNavigation } from "@/lib/workspace-navigation";
+import { canonicalSettingsSection, workspaceNavigation } from "@/lib/workspace-navigation";
 
 function AddGitCredential({ onCreated }: { onCreated: () => void }) {
   const { t } = useUI();
@@ -65,8 +65,8 @@ export function WorkspaceManagement({
     : user.role === "admin";
   const navigationContext = { project, tenantAdmin: user.role === "admin" };
   const section = canonicalSettingsSection(requestedSection, navigationContext);
-  const selected = settingsNavigation(navigationContext)
-    .flatMap(group => group.items).find(item => item.id === section);
+  const selected = workspaceNavigation(navigationContext)
+    .flatMap(group => group.items).find(item => item.setting && item.id === section);
   const readOnly =
     context.tenant.status !== "active" ||
     (!!project && project.status !== "active");

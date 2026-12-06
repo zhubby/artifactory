@@ -158,7 +158,7 @@ export function BuildWizard({release,project,onClose,canBuild=true}:{release:Rel
         </div>
         <div role="status">
           {refs.loading && <div className="guide-refs-loading">
-            <span aria-hidden="true"><Status value="running" label={t("buildGuide.refsLoading")} /></span>
+            <span aria-hidden="true"><Status appearance="icon" value="running" /></span>
             <div>
               <p className="font-medium">{t("buildGuide.refsLoading")}</p>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">{t("buildGuide.refsLoadingHint")}</p>

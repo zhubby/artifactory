@@ -9,7 +9,7 @@
 import { useRemote } from "@/lib/api";
 import type { NodeMetadataSnapshot } from "@/lib/types";
 import { useUI } from "@/components/providers";
-import { Loading } from "@/components/common";
+import { Loading, SkeletonBlock } from "@/components/common";
 import {
   NodeDataError,
   NodeDisclosure,
@@ -26,7 +26,13 @@ export function NodeMetadata({ id }: { id: string }) {
   return (
     <div className="node-section-stack">
       <NodeDataError error={snapshot.error} retry={snapshot.reload} />
-      {!snapshot.data && !snapshot.error && <Loading variant="detail" />}
+      {!snapshot.data && !snapshot.error && <Loading>
+        <dl className="node-metadata-list">
+          {[0, 1, 2].map(row => <div key={row}>
+            <dt><SkeletonBlock className="w-24" /></dt><dd><SkeletonBlock className="w-32" /></dd>
+          </div>)}
+        </dl>
+      </Loading>}
       {snapshot.data && (
         <>
           {Object.keys(snapshot.data.metadata).length === 0 ? (

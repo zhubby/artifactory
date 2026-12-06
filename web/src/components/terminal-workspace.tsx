@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Copy, LogOut, Square, Terminal } from "lucide-react";
-import { ErrorBox, Field, Loading, PageTitle, Status } from "@/components/common";
+import { ErrorBox, Field, Loading, PageTitle, SkeletonBlock, Status } from "@/components/common";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -155,7 +155,7 @@ export function TerminalWorkspace({ nodeId, user, readOnly }: { nodeId: string; 
     </PageTitle>
     <ErrorBox message={error || capabilities.error || nodes.error} />
     {!permitted ? <p className="terminal-unavailable" role="status">{unavailable}</p> : !capabilities.data ? (
-      capabilities.error ? <Button variant="secondary" onClick={() => void capabilities.reload()}>{t("common.retry")}</Button> : <Loading variant="detail" />
+      capabilities.error ? <Button variant="secondary" onClick={() => void capabilities.reload()}>{t("common.retry")}</Button> : <TerminalSkeleton />
     ) : <>
       <div className="terminal-controls">
         <Field label={t("terminal.profile")}>
@@ -214,4 +214,22 @@ export function TerminalWorkspace({ nodeId, user, readOnly }: { nodeId: string; 
       </div>
     </Modal>
   </section>;
+}
+
+export function TerminalSkeleton() {
+  return <Loading>
+    <div className="terminal-controls">
+      <div className="grid gap-2"><SkeletonBlock className="w-20" /><SkeletonBlock className="h-9 w-40" /></div>
+      <SkeletonBlock className="h-9 w-24" /><SkeletonBlock className="h-9 w-20" />
+    </div>
+    <div className="terminal-surface">
+      <div className="terminal-toolbar"><SkeletonBlock className="w-28" /><SkeletonBlock className="w-20" /></div>
+      <div className="terminal-canvas">
+        <div className="grid gap-3">
+          {[0, 1, 2, 3].map(line => <SkeletonBlock className="w-1/2" key={line} />)}
+        </div>
+      </div>
+      <div className="terminal-footer"><SkeletonBlock className="w-36" /></div>
+    </div>
+  </Loading>;
 }

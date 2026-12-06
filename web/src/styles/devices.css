@@ -112,10 +112,12 @@
 }
 
 .node-identity { grid-area: identity; }
-.node-status { display: grid; grid-area: status; place-items: center; }
+.node-status { grid-area: status; min-width: 0; justify-self: start; }
 .node-pool { grid-area: pool; }
 .node-pool > svg { color: var(--muted-foreground); }
 .node-capacity { grid-area: capacity; min-width: 0; }
+.node-detail-placeholder { grid-area: detail; }
+.node-card .skeleton-block { background: var(--muted); }
 .node-capacity > div:first-child { margin-bottom: 6px; }
 
 .node-capacity-track {
@@ -141,7 +143,7 @@
 
 .node-grid.is-list .node-card {
   grid-template-areas: "identity pool capacity status detail";
-  grid-template-columns: minmax(0, 1.55fr) minmax(72px, .9fr) minmax(94px, 116px) 32px 40px;
+  grid-template-columns: minmax(0, 1.55fr) minmax(72px, .9fr) minmax(94px, 116px) 80px 40px;
   grid-template-rows: minmax(0, 1fr);
 }
 
@@ -242,14 +244,15 @@
     grid-template-areas:
       "identity identity status"
       "pool capacity detail";
-    grid-template-columns: minmax(0, 1fr) minmax(90px, 116px) 44px;
+    grid-template-columns: minmax(0, 1fr) minmax(90px, 116px) 76px;
     grid-template-rows: 40px 44px;
     block-size: 112px;
     gap: 6px 10px;
     padding: 10px 12px;
   }
 
-  .node-grid.is-list .node-card > button { inline-size: 44px; }
+  .node-card > .node-status { justify-self: end; }
+  .node-grid.is-list .node-card > button { inline-size: 44px; justify-self: end; }
 
   .node-pool-grid.is-list .node-pool-card {
     grid-template-columns: minmax(0, 1fr) minmax(166px, .9fr);

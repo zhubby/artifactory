@@ -21,8 +21,9 @@ import { useAccount } from "@/components/account";
 import { HeaderTools } from "@/components/header-tools";
 import { useNotificationCenter } from "@/components/notification-provider";
 import { NotificationSettings } from "@/components/notification-settings";
-import { ErrorBox, Loading, Status } from "@/components/common";
+import { ErrorBox, Loading, SkeletonBlock, Status } from "@/components/common";
 import { Button } from "@/components/ui/button";
+import { confirmLeave } from "@/lib/unsaved";
 import { Select } from "@/components/ui/select";
 import { api, mutation, useRemote } from "@/lib/api";
 import { asError } from "@/lib/errors";
@@ -323,7 +324,20 @@ export function NotificationInbox({ full = false }: { full?: boolean }) {
         </Button>
       )}
       {!result && !error ? (
-        <Loading variant="list" />
+        <Loading>
+          <ul className="inbox-list">
+            {[0, 1, 2].map(row => <li key={row}>
+              <div className="inbox-item">
+                <span className="inbox-dot" />
+                <div className="inbox-item-copy">
+                  <SkeletonBlock className="h-4 w-3/5" />
+                  <SkeletonBlock className="w-4/5" />
+                  <SkeletonBlock className="w-2/5" />
+                </div>
+              </div>
+            </li>)}
+          </ul>
+        </Loading>
       ) : result?.items.length === 0 ? (
         <div className="inbox-empty">
           <Inbox size={28} />
@@ -473,7 +487,12 @@ function NotificationTimeline({ id, back }: { id: string; back: () => void }) {
       </Button>
       <ErrorBox message={detail.error || error} />
       {!item && !detail.error ? (
-        <Loading variant="list" />
+        <Loading>
+          <SkeletonBlock className="my-3 h-6 w-3/5" />
+          <SkeletonBlock className="mb-2 w-4/5" />
+          <SkeletonBlock className="mb-4 w-2/3" />
+          <div className="inbox-timeline-actions"><SkeletonBlock className="h-9 w-24" /></div>
+        </Loading>
       ) : (
         item && (
           <>
@@ -541,13 +560,14 @@ export function NotificationPage() {
   const { t } = useUI();
   const account = useAccount();
   const [settings, setSettings] = useState(false);
+  const content = useRef<HTMLElement>(null);
   return (
     <div className="notification-page">
       <header className="notification-page-header">
         <Link href="/tenants">Artifactory</Link>
         <HeaderTools notification={account.data && <NotificationBell />} />
       </header>
-      <main>
+      <main ref={content}>
         <div className="notification-page-title">
           <div>
             <p className="eyebrow">ARTIFACTORY ACCOUNT</p>
@@ -557,13 +577,7 @@ export function NotificationPage() {
           <Button
             variant="secondary"
             onClick={() => {
-              if (
-                !document.querySelector(
-                  '.notification-settings form[data-dirty="true"]',
-                ) ||
-                window.confirm(c("unsaved"))
-              )
-                setSettings((v) => !v);
+              if (content.current) confirmLeave(() => setSettings(v => !v), content.current);
             }}
           >
             <Settings2 size={15} />

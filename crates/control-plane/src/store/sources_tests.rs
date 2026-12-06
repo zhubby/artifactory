@@ -1,8 +1,11 @@
 //! [INPUT]: 隔离 PostgreSQL、新初始化基线和真实源码事务。
-//! [OUTPUT]: 验证 CR UID、阶段诊断、固定对象与锁等待后的授权。
+//! [OUTPUT]: 验证固定对象、阶段诊断、锁等待后的授权与凭据来源过滤。
 //! [POS]: 源码元数据存储的并发与权限回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
-use super::{ControlStore, sources::SourceTaskExecution};
+use super::{
+    ControlStore,
+    sources::{CredentialScope, SourceTaskExecution, source_credentials_with},
+};
 use anyhow::{Context, Result, ensure};
 use artifactory_database::{PoolSettings, connect, params, sql, with_options};
 use artifactory_source_checkout::{GitCredential, SourceManifest, SourceRepository};
@@ -551,13 +554,86 @@ async fn source_credentials_require_the_bound_tenant() -> Result<()> {
         let ciphertext=crate::crypto::seal(&[7;32],&serde_json::to_vec(&credential)?)?;
         let id=Uuid::new_v4();
         sql::execute(&mut db.pool.clone(),"INSERT INTO credentials(id,tenant_id,name,kind,ciphertext) VALUES($1,$2,'source-test','https',$3)",params![id,tenant,ciphertext]).await?;
-        let material=super::sources::source_credentials_with(&mut db.pool.clone(),&[7;32],tenant,"https://example.invalid/source.git",Some(id),json!([])).await?;
+        let material=source_credentials_with(&mut db.pool.clone(),&[7;32],tenant,"https://example.invalid/source.git",Some(id),json!([]),CredentialScope::Root).await?;
         ensure!(material.len()==1 && material[0].credential.secret=="fixture-only","bound credential unavailable");
-        ensure!(super::sources::source_credentials_with(&mut db.pool.clone(),&[7;32],Uuid::new_v4(),"https://example.invalid/source.git",Some(id),json!([])).await.is_err(),"credential crossed tenant boundary");
+        ensure!(source_credentials_with(&mut db.pool.clone(),&[7;32],Uuid::new_v4(),"https://example.invalid/source.git",Some(id),json!([]),CredentialScope::Root).await.is_err(),"credential crossed tenant boundary");
         Ok(())
     }.await;
     let cleanup = db.close().await;
     result.and(cleanup)
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL"]
+async fn scoped_source_material_matches_repositories_and_preserves_explicit_binding() -> Result<()>
+{
+    let db = Database::new().await?;
+    let result = async {
+        let tenant: Uuid = "00000000-0000-0000-0000-000000000001".parse()?;
+        let root = "https://example.invalid/app.git";
+        let child = "https://other.invalid/private.git";
+        let exact = Uuid::new_v4();
+        let first = Uuid::new_v4();
+        let second = Uuid::new_v4();
+        let unrelated = Uuid::new_v4();
+        for (id, name, origin) in [
+            (exact, "explicit", None),
+            (first, "root", Some("https://example.invalid")),
+            (second, "child", Some("https://other.invalid")),
+            (unrelated, "unused", Some("https://unused.invalid")),
+        ] {
+            let credential = GitCredential {
+                kind: "https".into(),
+                username: name.into(),
+                secret: "fixture".into(),
+                known_hosts: String::new(),
+            };
+            let ciphertext = crate::crypto::seal(&[7; 32], &serde_json::to_vec(&credential)?)?;
+            sql::execute(
+                &mut db.pool.clone(),
+                "INSERT INTO credentials(id,tenant_id,name,kind,ciphertext,source_origin) VALUES($1,$2,$3,'https',$4,$5)",
+                params![id, tenant, name, ciphertext, origin],
+            ).await?;
+        }
+        let bindings = json!([
+            {"credential_id": first},
+            {"credential_id": second},
+            {"credential_id": unrelated}
+        ]);
+        let refs = source_credentials_with(
+            &mut db.pool.clone(), &[7; 32], tenant, root, None, bindings.clone(),
+            CredentialScope::Root,
+        ).await?;
+        ensure!(refs.len() == 1 && refs[0].upstream_url == root && refs[0].credential.username == "root");
+        let discover = source_credentials_with(
+            &mut db.pool.clone(), &[7; 32], tenant, root, None, bindings.clone(),
+            CredentialScope::Discover,
+        ).await?;
+        ensure!(discover.iter().any(|entry| entry.upstream_url == "origin:https://other.invalid"));
+        let manifest = SourceManifest::new(
+            Uuid::new_v4(),
+            [("", root), ("lib", child), ("public", "https://public.invalid/lib.git")]
+                .into_iter()
+                .map(|(path, upstream_url)| SourceRepository {
+                    path: path.into(),
+                    upstream_url: upstream_url.into(),
+                    commit_sha: "a".repeat(40),
+                    tags: Default::default(),
+                    lfs_objects: Vec::new(),
+                })
+                .collect(),
+        )?;
+        let frozen = source_credentials_with(
+            &mut db.pool.clone(), &[7; 32], tenant, root, Some(exact), bindings,
+            CredentialScope::Manifest(&manifest),
+        ).await?;
+        let actual: Vec<_> = frozen.iter().map(|entry| {
+            (entry.upstream_url.as_str(), entry.credential.username.as_str())
+        }).collect();
+        ensure!(actual == [(root, "explicit"), (child, "child")]);
+        Ok(())
+    }.await;
+    result.and(db.close().await)
 }
 
 #[tokio::test]

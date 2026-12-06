@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖模型设置、真实自定义下拉与模型接口夹具。
- * [OUTPUT]: 验证模型列表列定义、兼容字段与协议切换的请求合同。
+ * [OUTPUT]: 验证模型列表列定义、接口图标、兼容字段与协议切换的请求合同。
  * [POS]: 模型配置的浏览器行为回归；不请求外部模型。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -90,12 +90,20 @@ test("switching protocols hides compatibility and excludes it from non-completio
   await dialog.getByText("API compatibility", { exact: true }).click();
   await chooseOption(dialog.getByRole("combobox", { name: "Thinking parameter format", exact: true }), "enable_thinking");
   const api = dialog.getByRole("combobox", { name: "API type", exact: true });
-  await chooseOption(api, "anthropic-messages");
+  await expect(api.locator(".select-leading-icon .lucide-message-circle-more")).toBeVisible();
+  await api.click();
+  const anthropic = page.getByRole("option", { name: "Anthropic Messages", exact: true });
+  await expect(page.getByRole("option", { name: "OpenAI Chat Completions", exact: true }).locator(".lucide-message-circle-more")).toBeVisible();
+  await expect(page.getByRole("option", { name: "OpenAI Responses", exact: true }).locator(".lucide-file-output")).toBeVisible();
+  await expect(anthropic.locator(".lucide-messages-square")).toBeVisible();
+  await anthropic.click();
+  await expect(api.locator(".select-leading-icon .lucide-messages-square")).toBeVisible();
   await expect(dialog.getByText("API compatibility", { exact: true })).toHaveCount(0);
   await chooseOption(api, "openai-completions");
   await dialog.getByText("API compatibility", { exact: true }).click();
   await expect(dialog.getByRole("combobox", { name: "Thinking parameter format", exact: true })).toHaveAttribute("data-value", "enable_thinking");
   await chooseOption(api, "openai-responses");
+  await expect(api.locator(".select-leading-icon .lucide-file-output")).toBeVisible();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(writes).toHaveLength(1);

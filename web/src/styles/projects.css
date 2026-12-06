@@ -28,9 +28,10 @@
 .directory-toolbar .workspace-filter { flex: 1 1 180px; width: auto; min-width: 0; max-width: none; }
 .directory-toolbar .select-trigger { flex: 0 0 146px; width: 146px; }
 .directory-toolbar :is(.workspace-filter, .select-trigger, .directory-view button) { height: var(--directory-control-height); min-height: var(--directory-control-height); }
+.directory-toolbar > .skeleton-block { border: 0; background: var(--muted); box-shadow: none; cursor: default; }
 .directory-view { @apply flex flex-none items-center gap-1; }
 .directory-view [aria-pressed=true] { @apply bg-accent text-accent-foreground; }
-.directory-count { margin: 12px 3px; color: var(--muted-foreground); font-size: 12px; }
+.directory-count { min-block-size: 1.5em; margin: 12px 3px; color: var(--muted-foreground); font-size: 12px; }
 
 .project-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .project-grid .project-card {

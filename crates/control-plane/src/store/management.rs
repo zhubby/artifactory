@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖租户作用域、节点状态与数据库事务。
-//! [OUTPUT]: 提供节点池与凭据删除审计、授权计数和精确设备筛选。
+//! [OUTPUT]: 提供节点池、设备筛选和 Git 凭据来源事务。
 //! [POS]: 管理接口的持久化边界；不返回完整节点元数据。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -303,14 +303,69 @@ impl ControlStore {
         name: String,
         kind: String,
         ciphertext: String,
+        source_origin: Option<String>,
     ) -> Result<()> {
+        let mut db = self.pool.clone();
+        let mut tx = db.transaction().await?;
+        self.lock_admin(&mut tx).await?;
         sql::execute(
-            &mut self.pool.clone(),
-            "INSERT INTO credentials(id,tenant_id,name,kind,ciphertext) VALUES($1,$2,$3,$4,$5)",
-            params![id, self.tenant()?, name, kind, ciphertext],
+            &mut tx,
+            "INSERT INTO credentials(id,tenant_id,name,kind,ciphertext,source_origin) VALUES($1,$2,$3,$4,$5,$6)",
+            params![id, self.tenant()?, name, kind, ciphertext, source_origin],
         )
         .await?;
+        tx.commit().await?;
         Ok(())
+    }
+
+    pub async fn register_credential_origin(
+        &self,
+        id: Uuid,
+        actor: Uuid,
+        origin: &str,
+    ) -> Result<String> {
+        let tenant = self.tenant()?;
+        let mut db = self.pool.clone();
+        let mut tx = db.transaction().await?;
+        self.lock_admin(&mut tx).await?;
+        let row = sql::optional_record(
+            &mut tx,
+            "SELECT kind,source_origin FROM credentials WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
+            params![tenant, id],
+            &[
+                ("kind", toasty::stmt::Type::String),
+                ("source_origin", toasty::stmt::Type::String),
+            ],
+        )
+        .await?
+        .ok_or(ApiError::NotFound)?;
+        let kind: String = row.decode("kind")?;
+        let current: Option<String> = row.decode("source_origin")?;
+        let origin = artifactory_source_checkout::credential_origin(&kind, origin)
+            .map_err(|_| ApiError::BadRequest("invalid Git credential source origin".into()))?;
+        if let Some(current) = current {
+            if current != origin {
+                return Err(ApiError::Conflict(
+                    "Git credential source origin is already registered".into(),
+                ));
+            }
+            tx.commit().await?;
+            return Ok(origin);
+        }
+        sql::execute(
+            &mut tx,
+            "UPDATE credentials SET source_origin=$3 WHERE tenant_id=$1 AND id=$2",
+            params![tenant, id, &origin],
+        )
+        .await?;
+        sql::execute(
+            &mut tx,
+            "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,'credential_origin_registered',$3,$4)",
+            params![tenant, actor.to_string(), id.to_string(), json!({"source_origin": &origin})],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(origin)
     }
 
     pub async fn delete_credential(&self, id: Uuid, actor: Uuid) -> Result<()> {

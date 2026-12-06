@@ -1,7 +1,7 @@
 # api/
 > L2 | Parent: ../AGENTS.md
 
-mod.rs: 组合平台健康版本、Emissary 手动升级与业务路由，保持各自请求约束。
+mod.rs: 组合平台健康版本、Emissary 升级、凭据来源登记与业务路由。
 ai_management.rs: 提供模型兼容校验、澄清与受权规划运行摘要查询。
 builds.rs: 校验构建权限，提供过程、构建查询与制品下载。
 dashboard.rs: 校验概览范围与会话权限，返回完整窗口的租户和项目统计。
@@ -9,7 +9,7 @@ releases.rs: 提供版本元数据、说明编辑、独立构建创建和交付�
 build_logs.rs: 提供日志静态分页与终态排空后结束的 SSE。
 emissary_updates.rs: 提供独立 Emissary 目标、手动升级、签名目录与升级策略接口。
 lifecycle.rs: 提供工作区生命周期任务接口。
-management.rs: 提供节点池增改删、节点平台筛选、设备改名和 Git 凭据增删查询。
+management.rs: 提供节点池管理、设备筛选和改名、Git 凭据管理及来源登记。
 node_operations.rs: 只向当前租户管理员提供有限操作创建、分页、读取和取消。
 node_installation.rs: 配置系统设备地址，固定目标版本的可信发行，生成有界安装材料与脚本。
 projects.rs: 提供项目配置、授权原生平台与源码引用查询接口。

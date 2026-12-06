@@ -1,9 +1,11 @@
 //! [INPUT]: 依赖短期凭据、系统路径、标准代理环境和私有临时目录。
-//! [OUTPUT]: 隔离 Git 进程。对象传输按空闲计时，失败返回安全分类。
+//! [OUTPUT]: 按仓库来源选择凭据并隔离 Git 进程，对象传输按空闲计时。
 //! [POS]: 检出引擎的唯一 Git 进程入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::diagnostics::{GitFailure, GitFailureKind, classify_stderr};
-use crate::{GitCredential, SourceCredential, same_origin, validate_repository};
+use crate::{
+    GitCredential, SourceCredential, repository_credential_origin, same_origin, validate_repository,
+};
 use anyhow::{Context, Result, bail, ensure};
 use process_wrap::tokio::{CommandWrap, KillOnDrop};
 use std::{
@@ -264,15 +266,7 @@ impl Git {
                 options.ca_file.as_os_str().to_owned(),
             );
         }
-        let credential = credentials
-            .iter()
-            .find(|c| c.upstream_url == repository)
-            .map(|c| &c.credential)
-            .or_else(|| {
-                inherited
-                    .filter(|(parent, _)| same_origin(parent, repository))
-                    .map(|(_, c)| c)
-            });
+        let credential = select_credential(repository, credentials, inherited);
         if let Some(credential) = credential {
             match credential.kind.as_str() {
                 "https" => {
@@ -497,10 +491,80 @@ impl Git {
     }
 }
 
+fn select_credential<'a>(
+    repository: &str,
+    credentials: &'a [SourceCredential],
+    inherited: Option<(&str, &'a GitCredential)>,
+) -> Option<&'a GitCredential> {
+    credentials
+        .iter()
+        .find(|entry| entry.upstream_url == repository)
+        .map(|entry| &entry.credential)
+        .or_else(|| {
+            let origin = repository_credential_origin(repository)?;
+            credentials.iter().find_map(|entry| {
+                (entry.upstream_url.strip_prefix("origin:") == Some(origin.as_str()))
+                    .then_some(&entry.credential)
+            })
+        })
+        .or_else(|| {
+            inherited
+                .filter(|(parent, _)| same_origin(parent, repository))
+                .map(|(_, credential)| credential)
+        })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::build_environment;
+    use super::{GitCredential, SourceCredential, build_environment, select_credential};
     use std::{ffi::OsStr, process::Command};
+
+    #[test]
+    fn credentials_select_explicit_then_server_then_same_origin_inheritance() {
+        let credential = |name: &str| GitCredential {
+            kind: "https".into(),
+            username: name.into(),
+            secret: String::new(),
+            known_hosts: String::new(),
+        };
+        let inherited = credential("parent");
+        let entries = [
+            SourceCredential {
+                upstream_url: "https://git.example/explicit.git".into(),
+                credential: credential("explicit"),
+            },
+            SourceCredential {
+                upstream_url: "origin:https://git.example".into(),
+                credential: credential("server"),
+            },
+        ];
+        let lookup = |url, scope| {
+            select_credential(
+                url,
+                scope,
+                Some(("https://git.example/root.git", &inherited)),
+            )
+            .map(|entry| entry.username.as_str())
+        };
+        assert_eq!(
+            lookup("https://git.example/explicit.git", &entries),
+            Some("explicit")
+        );
+        assert_eq!(
+            lookup("https://git.example/library.git", &entries),
+            Some("server")
+        );
+        assert_eq!(
+            lookup("https://git.example/library.git", &entries[..1]),
+            Some("parent")
+        );
+        assert_eq!(lookup("https://other.example/library.git", &entries), None);
+        assert_eq!(
+            lookup("https://git.example:8443/library.git", &entries),
+            None
+        );
+        assert_eq!(lookup("http://git.example/library.git", &entries), None);
+    }
 
     #[cfg(unix)]
     async fn run_transfer(args: &[&str], script: &str) -> anyhow::Result<Vec<u8>> {

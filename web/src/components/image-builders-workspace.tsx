@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖租户 Kubernetes ImageBuild、Pod 观测接口与状态图标。
+ * [INPUT]: 依赖租户 Kubernetes ImageBuild、Pod 观测接口与共享状态。
  * [OUTPUT]: 提供等高资源摘要行、名称搜索与只读实例详情。
  * [POS]: 镜像构建器显示当前集群资源与对应 Pod。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,7 +8,7 @@
 
 import { useState, type ReactNode } from "react";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
-import { Empty, ErrorBox, Loading, PageTitle, Status } from "@/components/common";
+import { Empty, ErrorBox, Loading, PageTitle, SkeletonBlock, Status } from "@/components/common";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
@@ -46,9 +46,30 @@ function Ready({ value }: { value: boolean | null }) {
   return <Status small value={status} label={t(`imageBuilders.readiness.${status}`)} />;
 }
 
+const builderRowClass = "grid h-44 min-w-0 content-center items-center gap-3 px-4 sm:h-32 sm:px-5 lg:h-20 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]";
+const resourceSpecClass = "rounded-2xl border border-border bg-card p-4 sm:p-5";
+const resourceFactsClass = "grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3";
+
+export function ImageBuildersSkeleton() {
+  return <Loading>
+    <div className="panel">
+      <ul className="divide-y divide-border">
+        {[0, 1, 2].map(row => <li className={builderRowClass} key={row}>
+          <div className="min-w-0"><SkeletonBlock className="mb-2 h-4 w-3/5" /><SkeletonBlock className="w-24" /></div>
+          <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
+            {[0, 1, 2, 3].map(fact => <div className="grid gap-2 py-1" key={fact}>
+              <SkeletonBlock className="w-14" /><SkeletonBlock className="w-4/5" />
+            </div>)}
+          </div>
+        </li>)}
+      </ul>
+    </div>
+  </Loading>;
+}
+
 function BuilderRow({ item, onOpen }: { item: ImageBuilder; onOpen: () => void }) {
   const { t } = useUI();
-  return <li className="grid h-44 min-w-0 content-center items-center gap-3 px-4 sm:h-32 sm:px-5 lg:h-20 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  return <li className={builderRowClass}>
     <div className="min-w-0">
       <Button variant="ghost" onClick={onOpen} title={item.name} className="max-w-full justify-start px-0 text-left hover:bg-transparent hover:text-primary">
         <span className="min-w-0 truncate font-mono">{item.name}</span>
@@ -86,7 +107,7 @@ function PodDetails({ pod }: { pod: ImageBuilderPod }) {
       <ul className="mt-2 divide-y divide-border">
         {pod.conditions.map(condition => <li key={condition.type} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2 font-mono text-xs leading-relaxed">
           <span className="break-all text-foreground">{condition.type}</span>
-          <Status small value={condition.status === "True" ? "ready" : condition.status === "False" ? "not_ready" : "unknown"} label={condition.status} />
+          <Status small appearance="text" value={condition.status === "True" ? "ready" : condition.status === "False" ? "not_ready" : "unknown"} label={condition.status} />
           {condition.reason && <span className="break-all text-muted-foreground">{condition.reason}</span>}
           <span className="text-muted-foreground"><Timestamp value={condition.last_transition_time} /></span>
         </li>)}
@@ -127,9 +148,18 @@ function BuilderDetails({ item, onClose }: { item: ImageBuilder; onClose: () => 
       <RefreshCw aria-hidden="true" />{t(remote.error || data?.pods_available === false ? "common.retry" : "common.refresh")}
     </Button>}>
     <ErrorBox message={remote.error} />
-    {!data ? !remote.error && <Loading variant="form" /> : <>
-      <section aria-label={t("imageBuilders.resourceSpec")} className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
+    {!data ? !remote.error && <Loading>
+      <div className={resourceSpecClass}>
+        <dl className={resourceFactsClass}>
+          {Array.from({ length: 11 }, (_, field) => <div className="space-y-2" key={field}>
+            <dt><SkeletonBlock className="w-20" /></dt><dd><SkeletonBlock className="w-3/5" /></dd>
+          </div>)}
+        </dl>
+      </div>
+      <div className="mt-6"><SkeletonBlock className="h-4 w-16" /><SkeletonBlock className="mt-3 h-20 w-full" /></div>
+    </Loading> : <>
+      <section aria-label={t("imageBuilders.resourceSpec")} className={resourceSpecClass}>
+        <dl className={resourceFactsClass}>
           <Fact label={t("imageBuilders.phase")}><Phase value={data.resource.phase} /></Fact>
           <Fact label={t("imageBuilders.pool")}>{data.resource.pool}</Fact>
           <Fact label={t("imageBuilders.platforms")}>{data.resource.platforms.join(" · ") || "—"}</Fact>
@@ -181,7 +211,7 @@ export function ImageBuildersWorkspace() {
     {(Boolean(page?.items.length) || Boolean(query)) && <ListToolbar query={query} onQueryChange={setQuery}
       placeholder={t("imageBuilders.searchPlaceholder")} count={items?.length} />}
     <ErrorBox message={remote.error} />
-    {!page ? !remote.error && <Loading /> : (
+    {!page ? !remote.error && <ImageBuildersSkeleton /> : (
       <div className="panel">
         {items?.length ? <ul className="divide-y divide-border" aria-label={t("imageBuilders.title")}>
           {items.map(item => <BuilderRow key={item.uid} item={item} onOpen={() => setSelected(item)} />)}

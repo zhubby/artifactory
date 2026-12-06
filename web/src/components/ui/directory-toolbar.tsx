@@ -11,8 +11,17 @@ import { LayoutGrid, List, Search } from "lucide-react";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import { SkeletonBlock } from "@/components/common";
 
 export type DirectoryView = "grid" | "list";
+
+export function DirectoryToolbarSkeleton({ filters, views }: { filters: number; views: boolean }) {
+  return <div className="directory-toolbar" aria-hidden="true">
+    <SkeletonBlock className="workspace-filter" />
+    {Array.from({ length: filters }, (_, index) => <SkeletonBlock className="select-trigger" key={index} />)}
+    {views && <div className="directory-view"><SkeletonBlock className="size-10" /><SkeletonBlock className="size-10" /></div>}
+  </div>;
+}
 
 export function DirectoryToolbar({ query, onQueryChange, searchLabel, placeholder, view, onViewChange, children }: {
   query: string;

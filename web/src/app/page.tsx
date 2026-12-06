@@ -1,11 +1,14 @@
 /**
- * [INPUT]: 依赖 Next.js 路由跳转。
- * [OUTPUT]: 将站点首页转到租户入口。
- * [POS]: 控制台的根路径，共用租户入口的会话检查。
+ * [INPUT]: 依赖会话 Cookie、Next.js 路由跳转和工作空间入口。
+ * [OUTPUT]: 无会话 Cookie 时跳转到登录页，有 Cookie 时检查会话。
+ * [POS]: 在控制台根路径确认会话后才进入工作空间目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { TenantChooser } from "@/components/tenant-chooser";
 
-export default function Page() {
-  redirect("/tenants");
+export default async function Page() {
+  if (!(await cookies()).get("artifactory_session")?.value) redirect("/login");
+  return <TenantChooser homeEntry />;
 }

@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖租户鉴权、项目存储与源码引用查询。
+//! [INPUT]: 依赖租户鉴权、项目凭据引用与源码引用查询。
 //! [OUTPUT]: 提供项目查询、配置写入、原生平台和仓库引用接口。
 //! [POS]: 项目 HTTP 权限边界；签名默认方案由 signing 接口写入。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -81,9 +81,12 @@ async fn validate(_state: &AppState, input: &ProjectInput) -> Result<()> {
     }
     source::validate_repository(&input.repository_url)
         .map_err(|error| ApiError::BadRequest(error.to_string()))?;
-    for binding in &input.source_credentials {
-        source::validate_repository(&binding.repository_url)
-            .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    for url in input
+        .source_credentials
+        .iter()
+        .filter_map(|binding| binding.repository_url.as_deref())
+    {
+        source::validate_repository(url).map_err(|e| ApiError::BadRequest(e.to_string()))?;
     }
     Ok(())
 }

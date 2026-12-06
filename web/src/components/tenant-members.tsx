@@ -15,8 +15,10 @@ import {
   Field,
   Loading,
   SectionTitle,
+  SkeletonBlock,
   Status,
 } from "@/components/common";
+
 import { SubmitForm } from "@/components/forms";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
@@ -34,6 +36,17 @@ import type {
   User,
 } from "@/lib/types";
 
+function MemberRowsSkeleton({ invitation = false }: { invitation?: boolean }) {
+  return <Loading>
+    <ul className="settings-member-list">
+      {[0, 1, 2].map(row => <li className="settings-member-row" key={row}>
+        <span className="settings-member-name"><SkeletonBlock className="w-3/5" /></span>
+        <SkeletonBlock className={invitation ? "size-4 rounded-full" : "h-7 w-16"} />
+        <SkeletonBlock className="h-8 w-12" />
+      </li>)}
+    </ul>
+  </Loading>;
+}
 export function TenantMembers({ user, readOnly = false }: { user: User; readOnly?: boolean }) {
   const { t, date } = useUI();
   const members = useRemote<TenantMember[]>("/tenant/members");
@@ -82,7 +95,7 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
           {!readOnly && <Button onClick={() => setDialog("add")}>{t("tenants.add")}</Button>}
         </SectionTitle>
         {!members.data ? (
-          !members.error && <Loading />
+          !members.error && <MemberRowsSkeleton />
         ) : !members.data.length ? <Empty title={t("security.empty")} detail={t("tenants.memberDetail")} /> : (
           <ul className="settings-member-list">
             {members.data.map((member) => (
@@ -153,7 +166,7 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
           {!readOnly && <Button onClick={() => setDialog("invite")}>{t("tenants.generateInvite")}</Button>}
         </SectionTitle>
         {!invites.data ? (
-          !invites.error && <Loading variant="list" />
+          !invites.error && <MemberRowsSkeleton invitation />
         ) : !invites.data.length ? <Empty title={t("security.empty")} detail={t("tenants.inviteDetail")} /> : <ul className="settings-member-list settings-invitation-list">
           {invites.data.map((invite) => {
             const status = invite.accepted_at ? "used"
@@ -310,7 +323,7 @@ export function ProjectMembers({ project, readOnly = false }: { project: Project
         </Button>
       )}
       {!members.data ? (
-        !members.error && <Loading />
+        !members.error && <MemberRowsSkeleton />
       ) : !members.data.length ? <Empty title={t("security.empty")} detail={t("tenants.projectMemberDetail")} /> : (
         <ul className="settings-member-list">
           {members.data.map((member) => (

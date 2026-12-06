@@ -8,7 +8,8 @@
 
 import dynamic from "next/dynamic";
 import { Activity, Cpu, HardDrive } from "lucide-react";
-import { Loading, Status } from "@/components/common";
+import { SkeletonBlock, Status } from "@/components/common";
+import { NodeTrendSkeleton } from "@/components/workspace-skeletons";
 import {
   NodeDisclosure,
   NodeFacts,
@@ -22,7 +23,13 @@ import { bytes } from "@/lib/utils";
 
 const NodeResourceTrends = dynamic(() => import("@/components/node-resource-trends"), {
   ssr: false,
-  loading: () => <Loading variant="cards" />,
+  loading: () => <div className="node-detail-section">
+    <div className="node-trend-header" aria-hidden="true">
+      <div><SkeletonBlock className="h-4 w-24" /><SkeletonBlock className="mt-2 w-36" /></div>
+      <SkeletonBlock className="h-11 w-32" />
+    </div>
+    <NodeTrendSkeleton />
+  </div>,
 });
 
 export function NodeResources({

@@ -9,7 +9,7 @@
 import { useId, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, Dot, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Loading } from "@/components/common";
+import { NodeTrendSkeleton } from "@/components/workspace-skeletons";
 import { NodeDataError } from "@/components/node-detail-parts";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
@@ -138,7 +138,7 @@ export default function NodeResourceTrends({ nodeId }: { nodeId: string }) {
         </div>
       </header>
       <NodeDataError error={history.error} retry={history.reload} />
-      {!history.data && !history.error && <Loading variant="cards" />}
+      {!history.data && !history.error && <NodeTrendSkeleton />}
       {history.data && <div className="node-trend-grid">
         <TrendChart title={`CPU ${t("nodes.cpuUsage")}`} field="cpu" color="var(--chart-turnaround)" data={data} from={from} to={to} />
         <TrendChart title={t("nodes.memoryUsed")} field="memory" color="var(--chart-succeeded)" data={data} from={from} to={to} />

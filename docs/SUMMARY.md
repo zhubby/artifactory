@@ -92,6 +92,9 @@
 
 # 设计与计划归档
 
+- [原生节点 ACP 子 Agent 委派实施计划 · 2026-12-05](plans/2026-12-05-001-feat-native-acp-delegation-plan.md)
+- [Emissary 接入本机 ACP Agent · 2026-12-04](plans/2026-12-04-001-feat-emissary-acp-agents-plan.md)
+- [Emissary 本机 ACP Agent 实施计划 · 2026-12-04](superpowers/plans/2026-12-04-emissary-acp-agents.md)
 - [Emissary 演进路线 · 2026-11-25](plans/2026-11-25-001-feat-emissary-evolution-plan.md)
 - [Uplink 与 Emissary 固定源码评估 · 2026-11-25](plans/2026-11-25-emissary-uplink-assessment.md)
 - [Emissary 协议、数据与有限操作契约](plans/2026-11-25-emissary-protocol-data-contracts.md)

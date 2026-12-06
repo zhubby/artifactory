@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设置 API、统一通知、表单及 UI 词条。
- * [OUTPUT]: 提供令牌目录、Git 凭据新增与删除弹窗，以及审计身份详情。
+ * [OUTPUT]: 提供令牌目录、Git 凭据管理弹窗与审计身份详情。
  * [POS]: 在独立分区实例内编辑设置；首读失败提供重试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,12 +9,12 @@
 import { useUI } from "@/components/providers";
 
 import { useEffect, useRef, useState } from "react";
-import { KeyRound, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { KeyRound, Plus, Server, ShieldCheck, Trash2 } from "lucide-react";
 import {
   Empty,
   ErrorBox,
   Field,
-  Loading,
+  TableSkeleton,
   SectionTitle,
   Status,
 } from "@/components/common";
@@ -46,10 +46,12 @@ export function Settings({
   const [secret, setSecret] = useState<string>();
   const [identity, setIdentity] = useState<{ label: string; value: string }>();
   const [credentialToDelete, setCredentialToDelete] = useState<Credential>();
+  const [credentialToScope, setCredentialToScope] = useState<Credential>();
   const [deletingCredential, setDeletingCredential] = useState(false);
   const credentialDeletePending = useRef(false);
   const addButton = useRef<HTMLButtonElement>(null);
   const credentialDeleteTrigger = useRef<HTMLButtonElement>(null);
+  const credentialScopeTrigger = useRef<HTMLButtonElement>(null);
   const cancelCredentialDelete = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<Error>();
   const [tokenProjects, setTokenProjects] = useState<string[]>([]);
@@ -134,9 +136,7 @@ export function Settings({
                   : undefined
               }
             />
-            {!entries ? (
-              !remote.error && <Loading variant="table" />
-            ) : entries.length === 0 ? (
+            {!entries && remote.error ? null : entries?.length === 0 ? (
               <Empty
                 title={t("security.empty")}
                 detail={
@@ -164,7 +164,7 @@ export function Settings({
                               t("common.name"),
                               t("common.type"),
                               t("common.createdAt"),
-                              t("security.storage"),
+                              t("credentials.sourceOrigin"),
                             ]
                           : [
                               t("common.time"),
@@ -175,10 +175,10 @@ export function Settings({
                       ).map((label, index) => (
                         <th key={index}>{label}</th>
                       ))}
-                      {tab === "credentials" && <th className="w-[72px]">{t("common.action")}</th>}
+                      {tab === "credentials" && <th className="w-[100px]">{t("common.action")}</th>}
                     </tr>
                   </thead>
-                  <tbody>
+                  {entries ? <tbody>
                     {tab === "tokens"
                       ? (entries as Token[]).map((token) => (
                           <tr key={token.id}>
@@ -236,24 +236,41 @@ export function Settings({
                               <td className="font-mono text-xs text-muted-foreground">
                                 {date(credential.created_at)}
                               </td>
-                              <td className="text-xs text-muted-foreground">
-                                {t("security.encrypted")}
+                              <td className="text-xs text-muted-foreground" title={credential.source_origin ?? undefined}>
+                                {credential.source_origin ?? t("credentials.noSourceOrigin")}
                               </td>
                               <td>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  disabled={readOnly}
-                                  aria-label={t("security.deleteCredential", { name: credential.name })}
-                                  onClick={(event) => {
-                                    credentialDeleteTrigger.current = event.currentTarget;
-                                    setError(undefined);
-                                    setCredentialToDelete(credential);
-                                  }}
-                                >
-                                  <Trash2 aria-hidden="true" />
-                                </Button>
+                                <div className="flex items-center gap-1">
+                                  {!credential.source_origin && (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      disabled={readOnly}
+                                      aria-label={t("credentials.setSourceOriginFor", { name: credential.name })}
+                                      onClick={(event) => {
+                                        credentialScopeTrigger.current = event.currentTarget;
+                                        setCredentialToScope(credential);
+                                      }}
+                                    >
+                                      <Server aria-hidden="true" />
+                                    </Button>
+                                  )}
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    disabled={readOnly}
+                                    aria-label={t("security.deleteCredential", { name: credential.name })}
+                                    onClick={(event) => {
+                                      credentialDeleteTrigger.current = event.currentTarget;
+                                      setError(undefined);
+                                      setCredentialToDelete(credential);
+                                    }}
+                                  >
+                                    <Trash2 aria-hidden="true" />
+                                  </Button>
+                                </div>
                               </td>
                             </tr>
                           ))
@@ -273,7 +290,11 @@ export function Settings({
                               </td>
                             </tr>
                           ))}
-                  </tbody>
+                  </tbody> : <TableSkeleton columns={tab === "tokens"
+                    ? ["stacked", "text", "text", "icon", "icon"]
+                    : tab === "credentials"
+                      ? ["text", "text", "text", "text", "icon"]
+                      : ["text", "text", "text", "text"]} />}
                 </table>
               </div>
             )}
@@ -314,6 +335,13 @@ export function Settings({
         title={identity?.label} description={t("security.audit")}>
         <code className="block break-all select-all">{identity?.value}</code>
       </Modal>
+      {credentialToScope && <CredentialDialog
+        open={!readOnly}
+        credential={credentialToScope}
+        onOpenChange={(open) => { if (!open) setCredentialToScope(undefined); }}
+        onCreated={() => void remote.reload({ progress: "background" })}
+        trigger={credentialScopeTrigger}
+      />}
       {tab === "credentials" ? (
         <CredentialDialog
           open={adding && !readOnly}

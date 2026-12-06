@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖主题变量、范围导航、共享顶栏工具与账户插槽。
  * [OUTPUT]: 提供侧栏骨架、响应式顶栏、设置正文与固定高度的个人设置弹窗。
- * [POS]: 统一业务与设置侧栏；手机工具同排，面包屑独立换行。
+ * [POS]: 业务与设置共用分组滚动区。手机工具同排，面包屑独立换行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 /* --- 工作台侧栏与页首 --- */
@@ -14,15 +14,14 @@
 .nav-label { padding: 20px 10px 8px; color: var(--muted-foreground); font-size: 11px; font-weight: 500; }
 .sidebar-navigation { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .sidebar-navigation > * { flex-shrink: 0; }
-.sidebar-navigation > nav { display: grid; gap: 3px; }
+.sidebar-navigation > nav { display: grid; gap: 12px; padding-bottom: 6px; }
+.sidebar-nav-group { display: grid; gap: 2px; min-width: 0; }
+.sidebar-nav-group .nav-label { padding: 2px 10px 4px; }
 .sidebar-context { flex-shrink: 0; min-width: 0; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
 .workspace-current-scope { padding: 8px 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
 .workspace-current-scope small { display: block; margin-bottom: 4px; color: var(--muted-foreground); font-size: 10px; font-weight: 400; }
 .workspace-current-scope strong { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
-.sidebar-navigation > .workspace-settings-navigation { display: grid; gap: 16px; padding-bottom: 8px; }
-.workspace-settings-group { display: grid; gap: 3px; }
-.workspace-settings-group .nav-label { padding-top: 4px; }
-.nav-item { @apply flex min-h-9 min-w-0 items-center gap-2 rounded-md px-2.5 py-2 text-sm leading-5 transition-colors; }
+.nav-item { @apply flex min-h-8 min-w-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-sm leading-5 transition-colors; }
 .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; }
 .nav-item:hover { background: var(--secondary); color: var(--foreground); }
 .nav-item.active { @apply bg-sidebar-accent font-medium text-sidebar-accent-foreground; }
@@ -89,7 +88,6 @@
 .space-option > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .space-selector.tenant .space-option { block-size: 56px; }
 .space-option-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.space-option > .status { flex: none; }
 .space-option svg { flex-shrink: 0; }
 .space-option small { display: block; margin-top: 3px; color: var(--muted-foreground); font-size: 10px; }
 .space-menu-actions { display: grid; gap: 2px; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
@@ -195,9 +193,7 @@
   .sidebar .brand { padding-block: 4px 14px; }
   .sidebar-context { padding-bottom: 10px; margin-bottom: 10px; }
   .sidebar-bottom { padding-top: 8px; }
-  .nav-item { min-height: 36px; padding-block: 7px; }
-  .workspace-settings-navigation { gap: 10px; }
-  .workspace-settings-group .nav-label { padding-block: 2px 4px; }
+  .sidebar-navigation > nav { gap: 9px; }
 }
 @media (max-width: 1023px) {
   .preferences-desktop { display: none; }

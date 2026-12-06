@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实构建引导、Release 轮询与构建接口夹具。
- * [OUTPUT]: 验证三步草稿、独立与混合目标、确认页输入和最终提交。
+ * [OUTPUT]: 验证三步草稿、交付目标、窄屏确认操作与最终提交。
  * [POS]: Release 内分步弹窗的行为验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -235,6 +235,9 @@ test("step navigation and confirmation actions stay visible while target content
 for(const theme of ["light","dark"]){
   test(`English ${theme} guide has accessible steps and a responsive review`,async({page},testInfo)=>{
     test.setTimeout(120000);
+    if (testInfo.project.name === "mobile") {
+      await page.setViewportSize({ width: 320, height: 667 });
+    }
     const events=await fixtureAPI(page);
     await page.context().addCookies([{name:"artifactory-locale",value:"en",url:"http://127.0.0.1"}]);
     await page.addInitScript(value=>localStorage.setItem("artifactory-theme",value),theme);
@@ -250,7 +253,9 @@ for(const theme of ["light","dark"]){
       expect(await dialog.evaluate(element=>element.scrollWidth<=element.clientWidth+1)).toBe(true);
       if(step<2)await dialog.getByRole("button",{name:"Continue",exact:true}).click();
     }
-    await expect(dialog.getByRole("button",{name:"Confirm and start build",exact:true})).toBeVisible();
+    const confirm = dialog.getByRole("button", { name: "Confirm and start build", exact: true });
+    await expect(confirm).toBeInViewport({ ratio: 1 });
+    await expect(confirm).toBeEnabled();
     expect(events.writes).toEqual([]);
     await page.screenshot({path:testInfo.outputPath(`guided-build-review-${theme}.png`),fullPage:true});
   });

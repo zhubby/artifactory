@@ -13,6 +13,7 @@ licenses accompany the pinned `@fontsource-variable/inter` and
 
 The interface uses Radix UI (MIT), Tailwind CSS (MIT), and Lucide (ISC).
 Dashboard charts use Recharts 3.11.1 (MIT) and react-is (MIT).
+Markdown previews use react-markdown 10.1.0 (MIT) and remark-gfm 4.0.1 (MIT).
 Package versions and dependency licenses are recorded by npm in
 `package-lock.json` and the installed packages.
 

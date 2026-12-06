@@ -449,7 +449,15 @@ test("real repository references and the build wizard preserve model configurati
   const projectDialog = page.getByRole("dialog", { name: "接入 Git 项目", exact: true });
   const continueProject = projectDialog.getByRole("button", { name: "继续", exact: true });
   await projectDialog.locator('input[name="repository_url"]').fill(source.repository_url);
-  await chooseOption(projectDialog.locator('[role="combobox"][data-name="credential_id"]'), source.credential_id);
+  const credentialChoice = projectDialog.locator('input[name="source_credential_ids"]').filter({ visible: true });
+  const selected = await credentialChoice.evaluateAll((inputs, id) =>
+    inputs.findIndex(input => (input as HTMLInputElement).value === id), source.credential_id);
+  if (selected >= 0) {
+    await credentialChoice.nth(selected).check();
+  } else {
+    await projectDialog.getByText("主仓库凭据（旧方式）", { exact: true }).click();
+    await chooseOption(projectDialog.locator('[role="combobox"][data-name="credential_id"]'), source.credential_id);
+  }
   await continueProject.click();
   await projectDialog.locator('input[name="name"]').fill(projectName);
   await projectDialog.locator('input[name="signing_profiles"]').fill(source.signing_profiles.join(","));

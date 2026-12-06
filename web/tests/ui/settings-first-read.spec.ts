@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设置分区、必需选项接口和可控首读与轮询响应。
- * [OUTPUT]: 验证设置首读、分区隔离与 Git 凭据新增和删除弹窗。
+ * [OUTPUT]: 验证设置首读、分区隔离与 Git 凭据选项和管理弹窗。
  * [POS]: 设置数据生命周期回归；草稿只随明确分区导航重置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -85,7 +85,13 @@ test("project resources load independently and the Git form waits for credential
     failed = false;
     await git.getByRole("button", { name: "重试", exact: true }).click();
     await expect(git.locator("form")).toBeVisible();
-    await expect(git.getByRole("combobox", { name: "只读 Git 凭据", exact: true })).toContainText("Read-only deploy");
+    const picker = git.getByRole("combobox", { name: "只读 Git 凭据", exact: true });
+    await expect(picker).toContainText("Read-only deploy");
+    await picker.click();
+    const option = page.getByRole("option", { name: /Read-only deploy/ });
+    await expect(option.locator("span > svg.lucide-git-branch:first-child")).toBeVisible();
+    await expect(option.locator(".tag")).toHaveText("HTTPS");
+    await page.keyboard.press("Escape");
     expect(events.writes).toEqual([]);
   } finally { release(); }
 });
@@ -137,7 +143,7 @@ test("settings section changes discard previous rows until their own data arrive
 
 test("the Git credential dialog protects its draft and refreshes after a successful retry", async ({ page }) => {
   await fixtureAPI(page);
-  const credential = { id: "credential-created", name: "Read-only build", kind: "https", created_at: "2026-11-10T08:30:00Z" };
+  const credential = { id: "credential-created", name: "Read-only build", kind: "https", source_origin: "https://git.example.com", created_at: "2026-11-10T08:30:00Z" };
   const writes: unknown[] = [];
   await page.route("**/api/v1/credentials", route => {
     if (route.request().method() === "GET") return route.fulfill({ json: writes.length === 2 ? [credential] : [] });
@@ -151,6 +157,7 @@ test("the Git credential dialog protects its draft and refreshes after a success
   const add = page.getByRole("button", { name: "添加凭据", exact: true });
   const dialog = page.getByRole("dialog", { name: "添加只读 Git 凭据", exact: true });
   const name = dialog.getByRole("textbox", { name: "凭据名称", exact: true });
+  const origin = dialog.getByRole("textbox", { name: "Git 服务器", exact: true });
   const secret = dialog.locator('input[name="secret"]');
   const discard = page.getByRole("alertdialog");
   await add.click();
@@ -168,6 +175,7 @@ test("the Git credential dialog protects its draft and refreshes after a success
   await expect(name).toHaveValue("");
   await expect(secret).toHaveValue("");
   await name.fill(credential.name);
+  await origin.fill(credential.source_origin);
   await secret.fill("fixture-token");
   const save = dialog.getByRole("button", { name: "保存", exact: true });
   await save.click();
@@ -177,8 +185,37 @@ test("the Git credential dialog protects its draft and refreshes after a success
   await expect(dialog).toBeHidden();
   await expect(add).toBeFocused();
   await expect(page.getByRole("cell", { name: credential.name, exact: true })).toBeVisible();
-  const expected = { name: credential.name, kind: "https", username: "", secret: "fixture-token", known_hosts: "" };
+  await expect(page.getByRole("cell", { name: credential.source_origin, exact: true })).toBeVisible();
+  const expected = { name: credential.name, kind: "https", source_origin: credential.source_origin, username: "", secret: "fixture-token", known_hosts: "" };
   expect(writes).toEqual([expected, expected]);
+});
+
+test("registering a Git server makes an existing credential available to the project", async ({ page }) => {
+  await fixtureAPI(page);
+  const credential = { id: "credential-main", name: "Read-only deploy", kind: "https", created_at: "2026-11-10T08:30:00Z" };
+  let origin: string | undefined;
+  await page.route("**/api/v1/credentials", route => route.fulfill({
+    json: [{ ...credential, source_origin: origin }],
+  }));
+  await page.route(`**/api/v1/credentials/${credential.id}`, route => {
+    expect(route.request().method()).toBe("PATCH");
+    expect(route.request().postDataJSON()).toEqual({ source_origin: "https://git.example.com" });
+    origin = "https://git.example.com";
+    return route.fulfill({ json: { source_origin: origin } });
+  });
+  await page.goto(tenantURL("/settings/credentials"));
+  const trigger = page.getByRole("button", { name: "为 Read-only deploy 设置 Git 服务器", exact: true });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "设置 Git 服务器", exact: true });
+  const server = dialog.getByRole("textbox", { name: "Git 服务器", exact: true });
+  await expect(server).toBeFocused();
+  await server.fill("https://git.example.com");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("cell", { name: "https://git.example.com", exact: true })).toBeVisible();
+  await expect(trigger).toHaveCount(0);
+  await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
+  await expect(page.getByRole("checkbox", { name: /Read-only deploy/ })).toBeVisible();
 });
 
 test("deleting a Git credential requires confirmation and allows retry after a conflict", async ({ page }) => {
@@ -200,7 +237,7 @@ test("deleting a Git credential requires confirmation and allows retry after a c
   const table = page.getByRole("table");
   const row = table.getByRole("row").filter({ hasText: credential.name });
   await expect(table.getByRole("columnheader", { name: "操作", exact: true })).toBeVisible();
-  await expect(row.getByRole("cell", { name: "AES-GCM", exact: true })).toBeVisible();
+  await expect(row.getByRole("cell", { name: "待登记", exact: true })).toBeVisible();
   const remove = row.getByRole("button", { name: `删除 Git 凭据 ${credential.name}`, exact: true });
   const dialog = page.getByRole("dialog", { name: "删除 Git 凭据", exact: true });
   const cancel = dialog.getByRole("button", { name: "取消", exact: true });

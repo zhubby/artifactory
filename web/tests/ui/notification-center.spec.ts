@@ -287,8 +287,9 @@ test("unverified email cannot opt in and dirty preferences stay when updates arr
   await page
     .getByRole("checkbox", { name: "构建 · 站内通知", exact: true })
     .uncheck();
-  page.once("dialog", (dialog) => dialog.dismiss());
   await page.getByRole("button", { name: "返回收件箱", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "未保存的修改" })
+    .getByRole("button", { name: "继续编辑", exact: true }).click();
   await expect(
     page.getByRole("checkbox", { name: "构建 · 站内通知", exact: true }),
   ).not.toBeChecked();

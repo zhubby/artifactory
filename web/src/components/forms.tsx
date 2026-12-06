@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖共享 Select、业务 API、全局通知、UI 词条和输入控件。
- * [OUTPUT]: 提供三步项目接入、项目设置表单、禁用表单与密钥查看弹窗。
+ * [INPUT]: 依赖共享 Select、MarkdownEditor、租户链接、业务 API、全局通知和 UI 词条。
+ * [OUTPUT]: 提供三步项目接入、带协议徽标的 Git 凭据选择、项目设置及密钥查看弹窗。
  * [POS]: 收集业务输入；提交反馈不占用表单布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,14 +11,16 @@ import { Select } from "@/components/ui/select";
 import { useUI } from "@/components/providers";
 
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Check } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, GitBranch } from "lucide-react";
 import { CopyButton, ErrorBox, Field, Loading } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
+import { MarkdownEditor } from "@/components/ui/markdown-editor";
 import { Modal, ModalClose } from "@/components/ui/dialog";
 import { mutation, useRemote } from "@/lib/api";
 import { asError, LocalizedError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
+import { Link } from "@/lib/tenant";
 import type {
   Credential,
   ModelProfile,
@@ -109,6 +111,23 @@ const csv = (value: string) =>
     .map((part) => part.trim())
     .filter(Boolean);
 
+function GitCredentialOption({ name, kind, origin }: {
+  name: string;
+  kind?: string;
+  origin?: string | null;
+}) {
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <GitBranch size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <span className="record-line font-medium" title={name}>{name}</span>
+        {origin && <span className="record-line text-xs text-muted-foreground" title={origin}>{origin}</span>}
+      </span>
+      {kind && <span className="tag shrink-0 font-mono">{kind.toUpperCase()}</span>}
+    </span>
+  );
+}
+
 const projectSteps = ["repository", "configuration", "review"] as const;
 type ProjectStep = (typeof projectSteps)[number];
 
@@ -163,7 +182,6 @@ export function ProjectForm({
   const question = useRef<HTMLHeadingElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const repositoryInput = useRef<HTMLInputElement>(null);
-  const advanced = useRef<HTMLDetailsElement>(null);
   const submitting = useRef(false);
   const [step, setStep] = useState<ProjectStep>("repository");
   const [nameDraft, setNameDraft] = useState("");
@@ -254,13 +272,6 @@ export function ProjectForm({
         setError(asError(error));
         return;
       }
-      if (bindings.some((binding) => !validRepositoryAddress(binding.repository_url) || !binding.credential_id)) {
-        if (advanced.current) advanced.current.open = true;
-        if (element.reportValidity()) {
-          setError(new LocalizedError("projects.connection.invalidRepository"));
-        }
-        return;
-      }
       const input = projectInput(form);
       setReview({ ...input, repository_url: input.repository_url.trim() });
       setStep("review");
@@ -310,21 +321,98 @@ export function ProjectForm({
       />
     </Field>
   );
-  const credentialField = (
-    <Field label={t("projects.credential")}>
-      <Select
-        name="credential_id"
-        className="input"
-        defaultValue={project?.credential_id || ""}
-      >
-        <option value="">{t("projects.anonymous")}</option>
-        {credentials.map((credential) => (
-          <option value={credential.id} key={credential.id}>
-            {credential.name} · {credential.kind}
-          </option>
-        ))}
-      </Select>
-    </Field>
+  const primaryCredential = credentials.find((credential) => credential.id === project?.credential_id);
+  const scopedCredentials = credentials.filter((credential) => credential.source_origin);
+  const credentialById = new Map(credentials.map((credential) => [credential.id, credential]));
+  const legacyCredentials = creating
+    ? credentials.filter((credential) => !credential.source_origin)
+    : primaryCredential ? [primaryCredential] : [];
+  const selectedCredentials = new Set(bindings.filter((binding) => !binding.repository_url).map((binding) => binding.credential_id));
+  const credentialFields = (
+    <>
+      <fieldset className="settings-choice-group space-y-3">
+        <legend>{t("projects.gitCredentials")}</legend>
+        <p className="text-xs leading-5 text-muted-foreground">{t("projects.gitCredentialsHint")}</p>
+        {scopedCredentials.length > 0 ? (
+          <div className="settings-model-options max-h-56 overflow-y-auto overscroll-contain p-0.5">
+            {scopedCredentials.map((credential) => (
+              <label key={credential.id}>
+                <input
+                  type="checkbox"
+                  name="source_credential_ids"
+                  value={credential.id}
+                  checked={selectedCredentials.has(credential.id)}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setBindings((current) => {
+                      const remaining = current.filter((binding) => {
+                        if (binding.repository_url) return true;
+                        if (binding.credential_id === credential.id) return false;
+                        return !checked || credentialById.get(binding.credential_id)?.source_origin !== credential.source_origin;
+                      });
+                      return checked ? [...remaining, { credential_id: credential.id }] : remaining;
+                    });
+                  }}
+                />
+                <GitCredentialOption name={credential.name} kind={credential.kind} origin={credential.source_origin} />
+              </label>
+            ))}
+          </div>
+        ) : <p className="text-sm text-muted-foreground">{t("projects.gitCredentialsEmpty")}</p>}
+        {credentialsEditable && (
+          <Link href="/settings/credentials" className="inline-flex min-h-8 items-center text-xs underline underline-offset-4">
+            {t("projects.manageGitCredentials")}
+          </Link>
+        )}
+      </fieldset>
+      {(project?.credential_id || legacyCredentials.length > 0) && (
+        <details className="wizard-advanced" open={creating ? undefined : true}>
+          <summary>{t("projects.legacyPrimary")}</summary>
+          <Field label={t("projects.credential")} hint={t("projects.legacyPrimaryHint")}>
+            <Select
+              name="credential_id"
+              aria-label={t("projects.credential")}
+              defaultValue={project?.credential_id || ""}
+              renderOption={(value, label) => value
+                ? <GitCredentialOption name={label} kind={credentialById.get(value)?.kind} />
+                : label}
+            >
+              <option value="">{t("common.none")}</option>
+              {legacyCredentials.map((credential) => <option key={credential.id} value={credential.id}>{credential.name}</option>)}
+              {project?.credential_id && !primaryCredential && <option value={project.credential_id}>{project.credential_id}</option>}
+            </Select>
+          </Field>
+        </details>
+      )}
+      {bindings.some((binding) => binding.repository_url) && (
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-medium">{t("projects.legacyRepositoryCredentials")}</legend>
+          <ul className="divide-y divide-border">
+            {bindings.map((binding, index) => binding.repository_url && (
+              <li key={`${binding.repository_url}:${binding.credential_id}:${index}`} className="flex min-w-0 items-center justify-between gap-3 py-2">
+                <div className="min-w-0">
+                  <span className="record-line text-sm" title={binding.repository_url}>{binding.repository_url}</span>
+                  <span className="record-line text-xs text-muted-foreground">
+                    {credentialById.get(binding.credential_id)?.name ?? binding.credential_id}
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-label={t("projects.removeRepositoryCredential", { repository: binding.repository_url })}
+                  onClick={(event) => {
+                    event.currentTarget.form?.setAttribute("data-dirty", "true");
+                    setBindings((current) => current.filter((_, position) => position !== index));
+                  }}
+                >
+                  {t("ai.remove")}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+      )}
+    </>
   );
   const resourceFields = (
     <>
@@ -447,95 +535,18 @@ export function ProjectForm({
           ))}
         </Select>
       </Field>
-      <Field
+      <MarkdownEditor
+        name="build_context"
+        defaultValue={project?.build_context}
+        maxLength={16000}
         label={t("ai.projectContext")}
         hint={t("ai.projectContextHint")}
-      >
-        <Textarea
-          name="build_context"
-          defaultValue={project?.build_context}
-          maxLength={16000}
-        />
-      </Field>
+        editLabel={t("ai.projectContextEdit")}
+        previewLabel={t("ai.projectContextPreview")}
+        emptyPreview={t("ai.projectContextEmptyPreview")}
+      />
     </>
   );
-  const submoduleFields = (
-    <fieldset disabled={!canManageResources} className="space-y-3">
-      <legend className="text-sm font-medium">
-        {t("ai.submoduleCredentials")}
-      </legend>
-      <p className="text-xs leading-5 text-muted-foreground">
-        {t("ai.submoduleHint")}
-      </p>
-      {bindings.map((binding, index) => (
-        <div className="grid gap-2" key={index}>
-          <Input
-            aria-label={t("projects.repository")}
-            placeholder="https://git.example.com/team/library.git"
-            value={binding.repository_url}
-            onChange={(event) =>
-              setBindings(
-                bindings.map((entry, i) =>
-                  i === index
-                    ? { ...entry, repository_url: event.target.value }
-                    : entry,
-                ),
-              )
-            }
-            required
-          />
-          <div className="flex gap-2">
-            <Select
-              className="input min-w-0 flex-1"
-              aria-label={t("projects.credential")}
-              required
-              value={binding.credential_id}
-              onChange={(event) =>
-                setBindings(
-                  bindings.map((entry, i) =>
-                    i === index
-                      ? { ...entry, credential_id: event.target.value }
-                      : entry,
-                  ),
-                )
-              }
-            >
-              <option value="">{t("projects.credential")}</option>
-              {credentials.map((credential) => (
-                <option key={credential.id} value={credential.id}>
-                  {credential.name}
-                </option>
-              ))}
-            </Select>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={(event) => {
-                event.currentTarget.form?.setAttribute("data-dirty", "true");
-                setBindings(bindings.filter((_, i) => i !== index));
-              }}
-            >
-              {t("ai.remove")}
-            </Button>
-          </div>
-        </div>
-      ))}
-      <Button
-        type="button"
-        variant="secondary"
-        onClick={(event) => {
-          event.currentTarget.form?.setAttribute("data-dirty", "true");
-          setBindings([
-            ...bindings,
-            { repository_url: "", credential_id: "" },
-          ]);
-        }}
-      >
-        {t("ai.addBinding")}
-      </Button>
-    </fieldset>
-  );
-
   if (!creating) return (
     <SubmitForm disabled={disabled} onCancel={onCancel ?? done} onSubmit={async (form) => {
       if (general) validateName(string(form, "name"));
@@ -546,8 +557,7 @@ export function ProjectForm({
       <ErrorBox message={models.error} />
       {resources && <fieldset disabled={!grantsEditable} className="form-stack">{resourceFields}</fieldset>}
       {sourceCredentials && <fieldset disabled={!credentialsEditable} className="form-stack">
-        {credentialField}
-        {submoduleFields}
+        {credentialFields}
       </fieldset>}
       {(resources || sourceCredentials) && !canManageResources && <p className="notice">{t("tenants.resourcesAdminOnly")}</p>}
       {general && modelFields}
@@ -560,7 +570,10 @@ export function ProjectForm({
     || (step === "configuration" && !nameDraft.trim());
   const reviewRows = step === "review" && review ? [
     [t("projects.repository"), review.repository_url],
-    [t("projects.credential"), credentials.find(item => item.id === review.credential_id)?.name ?? t("projects.anonymous")],
+    [t("projects.gitCredentials"), [review.credential_id, ...(review.source_credentials?.map((binding) => binding.credential_id) ?? [])]
+      .filter((id): id is string => typeof id === "string" && id.length > 0)
+      .map((id) => credentialById.get(id)?.name ?? id)
+      .join(", ") || t("projects.anonymous")],
     [t("projects.name"), review.name],
     [t(review.node_access?.mode === "nodes" ? "navigation.nodes" : "projects.pools"), review.node_access?.mode === "nodes"
       ? t("tenants.selectedDevices", { count: review.node_access.ids.length })
@@ -568,10 +581,6 @@ export function ProjectForm({
     [t("projects.signing"), review.signing_profiles?.join(", ") || t("common.none")],
     [t("ai.modelProfile"), models.data?.find(profile => profile.id === review.model_profile_id)?.name ?? (review.model_profile_id || t("ai.platformDefault"))],
     ...(review.build_context ? [[t("ai.projectContext"), review.build_context]] : []),
-    ...(review.source_credentials?.length ? [[t("ai.submoduleCredentials"), review.source_credentials.map(binding => {
-      const credential = credentials.find(item => item.id === binding.credential_id);
-      return `${binding.repository_url} · ${credential?.name ?? binding.credential_id}`;
-    }).join("\n")]] : []),
   ] : [];
 
   return (
@@ -612,18 +621,17 @@ export function ProjectForm({
           onChange={(event) => { event.currentTarget.dataset.dirty = "true"; }}>
           <h2 ref={question} tabIndex={-1} className="wizard-question mb-5">{t(`projects.connection.${step}`)}</h2>
           <div hidden={step !== "repository"}>
-            <div className="form-stack">{repositoryField}{credentialField}</div>
+            <div className="form-stack">{repositoryField}{credentialFields}</div>
           </div>
           <div hidden={step !== "configuration"}>
             <div className="form-stack">
               {nameField}
               {resourceFields}
-              <details ref={advanced} className="wizard-advanced">
+              <details className="wizard-advanced">
                 <summary>{t("projects.connection.advanced")}</summary>
                 <div className="form-stack mt-4">
                   <ErrorBox message={models.error} />
                   {modelFields}
-                  {submoduleFields}
                 </div>
               </details>
             </div>

@@ -1,5 +1,5 @@
-//! [INPUT]: 依赖租户鉴权、共享名称校验与凭据加密。
-//! [OUTPUT]: 提供节点池增改删、节点平台筛选、设备改名及 Git 凭据增删查询。
+//! [INPUT]: 依赖租户鉴权、共享名称与来源校验、凭据加密。
+//! [OUTPUT]: 提供节点池管理、设备筛选与改名、Git 凭据管理与来源登记。
 //! [POS]: 管理写入先验证权限，再进入业务存储。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::auth::TenantState;
@@ -276,6 +276,7 @@ pub struct NewCredential {
     secret: String,
     #[serde(default)]
     known_hosts: String,
+    source_origin: Option<String>,
 }
 
 pub async fn create_credential(
@@ -285,6 +286,12 @@ pub async fn create_credential(
 ) -> Result<Json<Value>> {
     actor.session_role("admin")?;
     let input_name = input.name;
+    let source_origin = input
+        .source_origin
+        .as_deref()
+        .map(|origin| artifactory_source_checkout::credential_origin(&input.kind, origin))
+        .transpose()
+        .map_err(|_| ApiError::BadRequest("invalid Git credential source origin".into()))?;
     let input = GitCredential {
         kind: input.kind,
         username: input.username,
@@ -309,12 +316,32 @@ pub async fn create_credential(
     )?;
     state
         .store
-        .create_credential(id, input_name, input.kind.clone(), encrypted)
+        .create_credential(id, input_name, input.kind.clone(), encrypted, source_origin)
         .await?;
     state
         .audit(actor.user_id, "credential_created", id, json!({}))
         .await?;
     Ok(Json(json!({"id":id})))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CredentialOrigin {
+    source_origin: String,
+}
+
+pub async fn register_credential_origin(
+    TenantState(state): TenantState,
+    auth: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<CredentialOrigin>,
+) -> Result<Json<Value>> {
+    auth.session_role("admin")?;
+    let origin = state
+        .store
+        .register_credential_origin(id, auth.user_id, &input.source_origin)
+        .await?;
+    Ok(Json(json!({"source_origin": origin})))
 }
 
 pub async fn delete_credential(
