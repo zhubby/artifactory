@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户或项目 Webhook API、统一表单与弹窗。
- * [OUTPUT]: 提供端点配置、事件多选、投递摘要、密钥轮换、测试和失败重试。
+ * [OUTPUT]: 提供端点配置、删除确认、投递摘要、密钥轮换、测试和失败重试。
  * [POS]: 设置的外部通知入口。创建弹窗集中显示表单操作和一次性签名密钥。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,7 +11,7 @@ import { useUI } from "@/components/providers";
 import { CopyButton, ErrorBox, Field, Loading, Status } from "@/components/common";
 import { SubmitForm } from "@/components/forms";
 import { Button } from "@/components/ui/button";
-import { Modal } from "@/components/ui/dialog";
+import { Modal, ModalClose } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { mutation, useRemote } from "@/lib/api";
 import { asError } from "@/lib/errors";
@@ -272,6 +272,7 @@ function WebhookRow({
   const { t, date } = useUI();
   const base = `${path}/${endpoint.id}`;
   const [history, setHistory] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const deliveries = useRemote<WebhookDelivery[]>(
     history ? `${base}/deliveries` : null,
     false,
@@ -288,6 +289,7 @@ function WebhookRow({
         method,
       );
       if (result?.secret) reveal(result.secret);
+      if (method === "DELETE") setConfirmDelete(false);
       await reload();
       if (history) await deliveries.reload({ progress: "background" });
       notify.success(t("common.operationSucceeded"));
@@ -312,13 +314,27 @@ function WebhookRow({
         <Button
           variant="ghost"
           disabled={busy}
-          onClick={() => {
-            if (window.confirm(c("deleteConfirm"))) void action("", "DELETE");
-          }}
+          onClick={() => setConfirmDelete(true)}
         >
           {c("delete")}
         </Button>
       </header>
+      <Modal
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        dismissible={!busy}
+        title={c("deleteConfirm")}
+        description={endpoint.name}
+      >
+        <div className="form-footer">
+          <ModalClose asChild>
+            <Button type="button" variant="secondary" disabled={busy}>{t("common.cancel")}</Button>
+          </ModalClose>
+          <Button type="button" variant="destructive" disabled={busy} onClick={() => void action("", "DELETE")}>
+            {c("delete")}
+          </Button>
+        </div>
+      </Modal>
       <ErrorBox message={error || deliveries.error} />
       <details>
         <summary>{c("settings")}</summary>

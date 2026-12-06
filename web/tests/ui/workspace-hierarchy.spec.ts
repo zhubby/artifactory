@@ -128,8 +128,8 @@ async function otherTenantAPI(page: Page) {
 test("tenant and project sidebars group business and settings links within their own scope", async ({ page }, info) => {
   const events = await fixtureAPI(page);
   const sidebar = page.locator(".sidebar");
-  const tenantLabels = ["概览", "项目", "原生节点", "节点池", "镜像构建器", "AI 规划", "Emissary", "ACP 诊断", "基本信息", "成员与邀请", "签名管理", "通知集成", "Git 凭据", "访问令牌", "审计记录", "归档与删除"];
-  const projectLabels = ["项目概览", "构建", "版本", "制品", "基本信息", "成员与邀请", "资源", "凭据", "ACP 诊断", "签名默认值", "通知集成", "归档与删除"];
+  const tenantLabels = ["概览", "项目", "原生节点", "节点池", "镜像构建器", "智能体供应商", "Emissary", "基本信息", "成员与邀请", "签名管理", "通知集成", "Git 凭据", "访问令牌", "审计记录", "归档与删除"];
+  const projectLabels = ["项目概览", "构建", "版本", "制品", "基本信息", "成员与邀请", "资源", "凭据", "签名默认值", "通知集成", "归档与删除"];
   for (const [path, labels, active] of [
     ["/", tenantLabels, "概览"],
     ["/projects", tenantLabels, "项目"],
@@ -148,12 +148,12 @@ test("tenant and project sidebars group business and settings links within their
     await expect(sidebar.locator(".space-selector.project")).toHaveCount(path.startsWith("/projects/") ? 1 : 0);
     if (path === "/") {
       await expect(sidebar.getByRole("group", { name: "构建基础设施" }).getByRole("link"))
-        .toHaveText(["原生节点", "节点池", "镜像构建器", "AI 规划", "Emissary", "ACP 诊断"]);
+        .toHaveText(["原生节点", "节点池", "镜像构建器", "智能体供应商", "Emissary"]);
       await sidebar.screenshot({ path: info.outputPath("workspace-sidebar.png"), style: "nextjs-portal { visibility: hidden }" });
     }
     if (path === "/projects/desktop-client") {
       await expect(sidebar.getByRole("group", { name: "配置与集成" }).getByRole("link"))
-        .toHaveText(["资源", "凭据", "ACP 诊断", "签名默认值", "通知集成"]);
+        .toHaveText(["资源", "凭据", "签名默认值", "通知集成"]);
       await sidebar.screenshot({ path: info.outputPath("project-sidebar.png"), style: "nextjs-portal { visibility: hidden }" });
     }
     if (path.startsWith("/projects/")) {
@@ -260,10 +260,10 @@ test("build history pairs readable labels with distinct status icons", async ({ 
 test("settings keep the full sidebar and select the canonical link for aliases", async ({ page }) => {
   test.setTimeout(120000);
   const events = await fixtureAPI(page);
-  const tenantSections = ["ai", "emissary", "acp", "general", "members", "signing", "integrations", "credentials", "tokens", "audit", "lifecycle"];
-  const projectSections = ["general", "members", "resources", "credentials", "acp", "signing", "integrations", "lifecycle"];
+  const tenantSections = ["ai", "emissary", "general", "members", "signing", "integrations", "credentials", "tokens", "audit", "lifecycle"];
+  const projectSections = ["general", "members", "resources", "credentials", "signing", "integrations", "lifecycle"];
   for (const [scope, sections] of [["", tenantSections], ["/projects/desktop-client", projectSections]] as const) {
-    const aliases = scope ? [] : [["security", "tokens"], ["resources", "ai"]];
+    const aliases = scope ? [["acp", "resources"]] : [["security", "tokens"], ["resources", "ai"], ["acp", "ai"]];
     for (const [section, canonical] of [["", "general"], ...sections.map(value => [value, value]), ...aliases]) {
       const path = `${scope}/settings${section ? `/${section}` : ""}`;
       await page.goto(tenantURL(path));
@@ -428,6 +428,9 @@ test("the topbar tenant selector resets every workspace scope and is keyboard ac
     await page.keyboard.press("Enter");
     const search = selector.getByRole("textbox", { name: "搜索工作空间", exact: true });
     await expect(search).toBeFocused();
+    const options = selector.locator(".space-option");
+    await expect(options.filter({ hasText: "Build Team" })).toHaveAttribute("aria-current", "true");
+    await expect(options.getByRole("img")).toHaveCount(0);
     await search.fill("Beta");
     await expect(selector.locator(".space-option")).toHaveCount(1);
     await expect(selector.getByRole("link", { name: "查看全部工作空间", exact: true })).toHaveAttribute("href", "/tenants");
@@ -462,9 +465,9 @@ for (const kind of ["tenant", "project"] as const) {
       }
       await search.fill(kind === "tenant" ? "Beta" : "Server");
       await expect(selector.locator(".space-option")).toHaveCount(1);
-      const confirmation = page.waitForEvent("dialog").then(dialog => accept ? dialog.accept() : dialog.dismiss());
       await selector.locator(".space-option").click();
-      await confirmation;
+      const confirmation = page.getByRole("alertdialog", { name: "未保存的修改" });
+      await confirmation.getByRole("button", { name: accept ? "放弃修改" : "继续编辑" }).click();
       if (!accept) {
         await expect(page).toHaveURL(settings);
         await expect(draft).toHaveValue("Keep this build draft");
@@ -661,18 +664,13 @@ for (const fallback of [false, true]) {
     const create = page.getByRole("dialog", { name: "新建版本", exact: true });
     const notes = create.locator('textarea[name="notes"]');
     await notes.fill("Unsaved release notes");
-    const rejected = page
-      .waitForEvent("dialog")
-      .then((dialog) => dialog.dismiss());
+    const confirmation = page.getByRole("alertdialog", { name: "未保存的修改" });
     await page.evaluate(() => history.back());
-    await rejected;
+    await confirmation.getByRole("button", { name: "继续编辑" }).click();
     await expect(page).toHaveURL(list);
     await expect(notes).toHaveValue("Unsaved release notes");
-    const accepted = page
-      .waitForEvent("dialog")
-      .then((dialog) => dialog.accept());
     await page.evaluate(() => history.back());
-    await accepted;
+    await confirmation.getByRole("button", { name: "放弃修改" }).click();
     await expect(page).toHaveURL(overview);
     await expect(create).toHaveCount(0);
   });

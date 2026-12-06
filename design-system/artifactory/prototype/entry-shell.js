@@ -42,7 +42,7 @@ function navigationGroups(state, project) {
         { group: '构建基础设施', items: [['nodes', 'monitor', '原生节点'], ['pools', 'server', '节点池']] },
     ];
     if (admin) {
-        groups[1].items.push(...rows([['ai','spark','AI 规划'],['emissary','refresh','Emissary']]));
+        groups[1].items.push(...rows([['ai','spark','智能体供应商'],['emissary','refresh','Emissary']]));
         groups.push(
             { group: '工作空间管理', items: basics },
             { group: '交付与集成', items: rows([['signing','shield','签名管理'],['integrations','external','通知集成']]) },

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖shadcn/ui 控件、授权项目快照与隔离 API 夹具。
- * [OUTPUT]: 验证项目目录对齐、响应式阅读、多视口目录与筛选对齐。
+ * [OUTPUT]: 验证工作台顶部分割线、项目目录对齐与响应式布局。
  * [POS]: 原型设计语言进入生产界面后的跨页面回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -48,8 +48,19 @@ test("project directory keeps a shared content edge and room beside the sidebar"
     await expect(title).toBeVisible();
     await expect(activity).toBeVisible();
     const titleBounds = (await title.boundingBox())!;
-    const sidebarBounds = (await page.locator(".sidebar").boundingBox())!;
-    const topbarBounds = (await page.locator(".workspace-topbar").boundingBox())!;
+    const sidebar = page.locator(".sidebar");
+    const brand = sidebar.getByRole("link", { name: "Artifactory", exact: true });
+    const topbar = page.locator(".workspace-topbar");
+    const sidebarBounds = (await sidebar.boundingBox())!;
+    const brandBounds = (await brand.boundingBox())!;
+    const topbarBounds = (await topbar.boundingBox())!;
+    expect(brandBounds.y, `${width}px header top`).toBe(topbarBounds.y);
+    expect(brandBounds.height, `${width}px header height`).toBe(topbarBounds.height);
+    expect(brandBounds.x).toBe(sidebarBounds.x);
+    expect(brandBounds.x + brandBounds.width + 1).toBe(topbarBounds.x);
+    await expect(sidebar).toHaveCSS("border-right-width", "1px");
+    await expect(brand).toHaveCSS("border-bottom-width", "1px");
+    await expect(topbar).toHaveCSS("border-bottom-width", "1px");
     expect(titleBounds.x - (sidebarBounds.x + sidebarBounds.width), `${width}px sidebar gap`).toBeGreaterThanOrEqual(24);
     expect(titleBounds.x - topbarBounds.x, `${width}px title inset`).toBeGreaterThanOrEqual(24);
     for (const section of [activity, page.getByRole("heading", { name: "全部项目", exact: true }), page.locator(".directory-toolbar")]) {

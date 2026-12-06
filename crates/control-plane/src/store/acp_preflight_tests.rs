@@ -20,7 +20,7 @@ async fn preflight_uses_authorized_native_node_and_persists_probe_results() -> R
 
     let db = Database::new().await?;
     let (project, build, run, _, attempt) = native_failure(&db).await?;
-    enable_acp(&db, project).await?;
+    enable_acp(&db, project, attempt).await?;
     let mut connection = db.pool.clone();
     let node: Uuid = sql::scalar(
         &mut connection,
@@ -60,6 +60,7 @@ async fn preflight_uses_authorized_native_node_and_persists_probe_results() -> R
         .acp_preflight_candidates(run, Some(node), Some("app"))
         .await?
         .remove(0);
+    assert_eq!(db.store.acp_preflight_targets(run).await?, vec!["app"]);
     assert_eq!(candidate.attempt_id, None);
     let now = chrono::Utc::now();
     let timestamp = now.timestamp_millis();
@@ -183,6 +184,19 @@ async fn preflight_uses_authorized_native_node_and_persists_probe_results() -> R
         );
         savepoint.rollback().await?;
     }
+    transaction.rollback().await?;
+    let mut transaction = connection.transaction().await?;
+    sql::execute(
+        &mut transaction,
+        "UPDATE nodes SET acp_enabled=false WHERE id=$1",
+        params![node],
+    )
+    .await?;
+    assert!(
+        validate_preflight_evidence(&mut transaction, run, build, &proposal(1, cited))
+            .await
+            .is_err()
+    );
     transaction.rollback().await?;
     // 初次规划尚未创建 Job。前面的诊断夹具仅提供已授权的节点。
     sql::execute(

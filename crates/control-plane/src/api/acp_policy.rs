@@ -1,6 +1,6 @@
 //! [INPUT]: 依赖会话授权、ACP 协议校验与并发安全的策略存储。
-//! [OUTPUT]: 提供工作空间和项目 ACP 策略的读取与更新。
-//! [POS]: 配置诊断授权与模型来源的管理员 HTTP 边界。
+//! [OUTPUT]: 提供设备 ACP 开关和工作空间及项目策略。
+//! [POS]: 由管理员配置设备委派、模型来源、适配器和制品核验。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
     auth::{Auth, TenantState},
@@ -20,14 +20,16 @@ use uuid::Uuid;
 #[derive(Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct WorkspacePolicy {
-    enabled: bool,
+    #[serde(default, rename = "enabled", skip_serializing)]
+    _legacy_enabled: Option<bool>,
     model_origins: Vec<String>,
 }
 
 #[derive(Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ProjectPolicy {
-    enabled: bool,
+    #[serde(default, rename = "enabled", skip_serializing)]
+    _legacy_enabled: Option<bool>,
     adapter_priority: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     artifact_verification_rule: Option<String>,
@@ -38,6 +40,23 @@ pub(super) struct ProjectPolicy {
 pub(super) struct PolicyUpdate<T> {
     expected: T,
     policy: T,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct DevicePolicy {
+    enabled: bool,
+}
+
+pub(super) async fn update_device(
+    TenantState(state): TenantState,
+    auth: Auth,
+    Path(id): Path<Uuid>,
+    Json(policy): Json<DevicePolicy>,
+) -> Result<Json<DevicePolicy>> {
+    auth.session_role("admin")?;
+    state.store.update_device_acp(id, policy.enabled).await?;
+    Ok(Json(policy))
 }
 
 pub(super) async fn workspace(TenantState(state): TenantState, auth: Auth) -> Result<Json<Value>> {
@@ -59,8 +78,7 @@ pub(super) async fn update_workspace(
     Json(update): Json<PolicyUpdate<WorkspacePolicy>>,
 ) -> Result<Json<Value>> {
     auth.session_role("admin")?;
-    if (update.policy.enabled || !update.policy.model_origins.is_empty())
-        && !valid_model_origins(&update.policy.model_origins)
+    if !update.policy.model_origins.is_empty() && !valid_model_origins(&update.policy.model_origins)
     {
         return Err(ApiError::BadRequest("invalid ACP model origins".into()));
     }
@@ -107,9 +125,7 @@ pub(super) async fn update_project(
         .policy
         .artifact_verification_rule
         .as_deref()
-        .is_some_and(|rule| {
-            !update.policy.enabled || !crate::store::artifact_verification::valid_rule(rule)
-        })
+        .is_some_and(|rule| !crate::store::artifact_verification::valid_rule(rule))
     {
         return Err(ApiError::BadRequest(
             "invalid artifact verification rule".into(),
@@ -117,8 +133,7 @@ pub(super) async fn update_project(
     }
     let priority = &update.policy.adapter_priority;
     let mut unique = HashSet::new();
-    if (update.policy.enabled && priority.is_empty())
-        || priority.len() > MAX_ADAPTERS
+    if priority.len() > MAX_ADAPTERS
         || !priority
             .iter()
             .all(|id| valid_adapter_id(id) && unique.insert(id))

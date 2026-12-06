@@ -113,9 +113,7 @@ impl Candidate {
         else {
             return false;
         };
-        self.adapter_priority
-            .as_array()
-            .is_some_and(|ids| ids.iter().any(|item| item == id))
+        crate::node_query::adapter_in_priority(&self.adapter_priority, id)
             && adapter["model_origins"].as_array().is_some_and(|origins| {
                 !origins.is_empty()
                     && self.model_origins.as_array().is_some_and(|allowed| {
@@ -130,19 +128,28 @@ impl Candidate {
         if !observation.is_current(now, self.startup_id, self.control_session) {
             return None;
         }
-        self.adapter_priority
+        let ready = |id: &str| {
+            self.adapter_allowed(id)
+                && observation.adapters.iter().any(|health| {
+                    health.id == id && health.state == AdapterState::Ready && health.free_slots == 1
+                })
+        };
+        if let Some(priority) = self
+            .adapter_priority
+            .as_array()
+            .filter(|ids| !ids.is_empty())
+        {
+            return priority
+                .iter()
+                .filter_map(Value::as_str)
+                .find(|id| ready(id));
+        }
+        // 观测值用于筛选。返回的标识借用设备上报目录。
+        self.catalog["adapters"]
             .as_array()?
             .iter()
-            .filter_map(Value::as_str)
-            .find(|id| {
-                catalog.adapters.iter().any(|adapter| adapter.id == *id)
-                    && self.adapter_allowed(id)
-                    && observation.adapters.iter().any(|health| {
-                        health.id == *id
-                            && health.state == AdapterState::Ready
-                            && health.free_slots == 1
-                    })
-            })
+            .filter_map(|adapter| adapter["id"].as_str())
+            .find(|id| catalog.adapters.iter().any(|adapter| adapter.id == *id) && ready(id))
     }
 
     pub fn same_task(&self, task: &Task) -> bool {

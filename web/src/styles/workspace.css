@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖主题变量、范围导航、共享顶栏工具与账户插槽。
  * [OUTPUT]: 提供侧栏骨架、响应式顶栏、设置正文与固定高度的个人设置弹窗。
- * [POS]: 业务与设置共用分组滚动区。手机工具同排，面包屑独立换行。
+ * [POS]: 桌面品牌区与顶栏等高，分割线在侧栏边界相交。手机面包屑独立换行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 /* --- 工作台侧栏与页首 --- */
@@ -88,7 +88,6 @@
 .space-option > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .space-selector.tenant .space-option { block-size: 56px; }
 .space-option-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.space-option > .status { flex: none; }
 .space-option svg { flex-shrink: 0; }
 .space-option small { display: block; margin-top: 3px; color: var(--muted-foreground); font-size: 10px; }
 .space-menu-actions { display: grid; gap: 2px; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
@@ -178,6 +177,15 @@
 .error-page { display: flex; min-height: 100dvh; flex-direction: column; justify-content: center; align-items: center; gap: 16px; padding: 32px; text-align: center; }
 .error-page h1 { font-size: 24px; font-weight: 550; }
 .error-page p { color: var(--muted-foreground); font-size: 13px; }
+@media (min-width: 1024px) {
+  .workspace-shell { --workspace-header-height: 3.5rem; }
+  .sidebar { padding-top: 0; }
+  .sidebar > .brand {
+    @apply -mx-3 mb-3 shrink-0 border-b border-border px-5 py-0;
+    height: var(--workspace-header-height);
+  }
+  .workspace-topbar { height: var(--workspace-header-height); }
+}
 @media (1024px <= width <= 1500px) {
   .workspace-shell { --workspace-sidebar-width: 14rem; }
   .main { padding: 24px 24px 48px; }
@@ -190,8 +198,6 @@
   .workspace-tools .header-docs { padding-inline: 0; min-width: 36px; }
 }
 @media (min-width: 1024px) and (max-height: 880px) and (pointer: fine) {
-  .sidebar { padding: 14px 12px 12px; }
-  .sidebar .brand { padding-block: 4px 14px; }
   .sidebar-context { padding-bottom: 10px; margin-bottom: 10px; }
   .sidebar-bottom { padding-top: 8px; }
   .sidebar-navigation > nav { gap: 9px; }

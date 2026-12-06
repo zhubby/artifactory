@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖账户通知 API、单行筛选、共享下拉和失效上下文。
+ * [INPUT]: 依赖账户通知 API、共享下拉、失效上下文和草稿确认。
  * [OUTPUT]: 提供顶栏铃铛、固定高度的通知摘要行与完整详情。
- * [POS]: 账户通知页面复用共享顶栏；铃铛共用抽屉与授权地址。
+ * [POS]: 账户通知页面保护设置草稿。铃铛共用抽屉与授权地址。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -23,6 +23,7 @@ import { useNotificationCenter } from "@/components/notification-provider";
 import { NotificationSettings } from "@/components/notification-settings";
 import { ErrorBox, Loading, SkeletonBlock, Status } from "@/components/common";
 import { Button } from "@/components/ui/button";
+import { confirmLeave } from "@/lib/unsaved";
 import { Select } from "@/components/ui/select";
 import { api, mutation, useRemote } from "@/lib/api";
 import { asError } from "@/lib/errors";
@@ -559,13 +560,14 @@ export function NotificationPage() {
   const { t } = useUI();
   const account = useAccount();
   const [settings, setSettings] = useState(false);
+  const content = useRef<HTMLElement>(null);
   return (
     <div className="notification-page">
       <header className="notification-page-header">
         <Link href="/tenants">Artifactory</Link>
         <HeaderTools notification={account.data && <NotificationBell />} />
       </header>
-      <main>
+      <main ref={content}>
         <div className="notification-page-title">
           <div>
             <p className="eyebrow">ARTIFACTORY ACCOUNT</p>
@@ -575,13 +577,7 @@ export function NotificationPage() {
           <Button
             variant="secondary"
             onClick={() => {
-              if (
-                !document.querySelector(
-                  '.notification-settings form[data-dirty="true"]',
-                ) ||
-                window.confirm(c("unsaved"))
-              )
-                setSettings((v) => !v);
+              if (content.current) confirmLeave(() => setSettings(v => !v), content.current);
             }}
           >
             <Settings2 size={15} />

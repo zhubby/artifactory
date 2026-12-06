@@ -67,8 +67,7 @@ impl ControlStore {
                            WHERE action.value->>'kind'='reclaim_cache'
                               OR (action.value->>'kind'='prepare_dependency' AND action.value->>'project_id'=p.id::text)
                        ) END,
-                       'policy_enabled',coalesce(t.acp_policy->'enabled'='true'::jsonb
-                           AND p.acp_policy->'enabled'='true'::jsonb,false),
+                       'policy_enabled',n.acp_enabled,
                        'allowed_adapters',p.acp_policy->'adapter_priority',
                        'allowed_origins',t.acp_policy->'model_origins',
                        'now_ms',floor(extract(epoch FROM clock_timestamp())*1000)::bigint))

@@ -256,7 +256,7 @@ export function ProjectForm({
       }
       if (bindings.some((binding) => !validRepositoryAddress(binding.repository_url) || !binding.credential_id)) {
         if (advanced.current) advanced.current.open = true;
-        if (element.reportValidity()) {
+        if (element.checkValidity()) {
           setError(new LocalizedError("projects.connection.invalidRepository"));
         }
         return;

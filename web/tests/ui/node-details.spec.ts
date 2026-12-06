@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具。
- * [OUTPUT]: 验证节点详情布局、分区查询、ACP 状态和管理操作。
+ * [OUTPUT]: 验证节点详情布局、分区查询、设备 ACP 开关和适配器状态。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -225,7 +225,7 @@ test("toolchain shows ACP adapter health, observation time and preflight verific
   await english(page);
   await page.setViewportSize({ width: 320, height: 740 });
   await page.route("**/api/v1/nodes?*", (route) =>
-    route.fulfill({ json: [{ ...nodes[0], capabilities: ["acp-diagnostics-v1", "acp-preflight-v1"] }] }),
+    route.fulfill({ json: [{ ...nodes[0], acp_enabled: true, capabilities: ["acp-diagnostics-v1", "acp-preflight-v1"] }] }),
   );
   const observedAt = "2026-12-04T18:00:00Z";
   await page.route("**/api/v1/nodes/*/metadata", (route) =>
@@ -245,6 +245,8 @@ test("toolchain shows ACP adapter health, observation time and preflight verific
   await page.goto(tenantURL("/nodes"));
   const dialog = await openDetails(page);
   await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
+  await expect(dialog.getByRole("switch", { name: "Enable ACP on this device" })).toBeChecked();
+  await expect(dialog.getByText("ACP on · Adapter ready")).toBeVisible();
   const adapters = dialog.getByRole("heading", { name: "ACP adapters" }).locator("..");
   await expect(adapters.getByRole("heading", { name: "codex", exact: true })).toBeVisible();
   await expect(adapters.getByText("2.13.0", { exact: true })).toBeVisible();
@@ -258,6 +260,64 @@ test("toolchain shows ACP adapter health, observation time and preflight verific
   await expect(adapters.locator("time")).toHaveAttribute("datetime", observedAt);
   await noOverflow(page);
   await adapters.screenshot({ path: test.info().outputPath("acp-toolchain.png") });
+});
+
+test("device ACP updates the selected node, preserves the last saved state on failure, and uses no browser dialog", async ({ page }) => {
+  await fixtureAPI(page);
+  await english(page);
+  await page.setViewportSize({ width: 320, height: 740 });
+  let enabled = false;
+  const writes: unknown[] = [];
+  const browserDialogs: string[] = [];
+  page.on("dialog", async (dialog) => {
+    browserDialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
+  await page.route("**/api/v1/nodes?*", (route) =>
+    route.fulfill({ json: [{ ...nodes[0], acp_enabled: enabled }, nodes[1]] }),
+  );
+  await page.route(`**/api/v1/nodes/${nodes[0].id}/acp-policy`, (route) => {
+    expect(route.request().method()).toBe("PATCH");
+    const update = route.request().postDataJSON();
+    writes.push(update);
+    if (writes.length === 2) return route.fulfill({ status: 409, json: { error: "Device setting changed" } });
+    enabled = update.enabled;
+    return route.fulfill({ json: { enabled } });
+  });
+  await page.goto(tenantURL("/nodes"));
+  const dialog = await openDetails(page);
+  await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
+  const toggle = dialog.getByRole("switch", { name: "Enable ACP on this device" });
+  await expect(toggle).not.toBeChecked();
+  await expect(dialog.getByText("ACP off · MCP")).toBeVisible();
+  await toggle.press("Space");
+  await expect(toggle).toBeChecked();
+  await expect(toggle).toBeFocused();
+  await expect(dialog.getByText("ACP on · No adapter ready")).toBeVisible();
+  await dialog.getByRole("tab", { name: "Overview", exact: true }).click();
+  await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  const failure = page.getByRole("alert").filter({ hasText: "Device setting changed" });
+  await expect(failure).toBeVisible();
+  await expect(toggle).toBeChecked();
+  await failure.getByRole("button", { name: "Dismiss notification" }).click();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(dialog.getByText("ACP off · MCP")).toBeVisible();
+  expect(writes).toEqual([{ enabled: true }, { enabled: false }, { enabled: false }]);
+  expect(browserDialogs).toEqual([]);
+  await noOverflow(page);
+});
+
+test("device members can read ACP state without a switch", async ({ page }) => {
+  await fixtureAPI(page, "viewer");
+  await english(page);
+  await page.goto(tenantURL("/nodes"));
+  const dialog = await openDetails(page, "Linux Runner");
+  await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
+  await expect(dialog.getByText("ACP off · MCP")).toBeVisible();
+  await expect(dialog.getByRole("switch")).toHaveCount(0);
 });
 
 test("arrow keys switch tabs and the revoke dialog restores focus", async ({

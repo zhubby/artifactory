@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 固定源码身份、Worker 报告和规划协调器事务。
-[OUTPUT]: 定义准备、预算、ACP 委派和预检证据采信。
+[INPUT]: 固定源码身份、设备 ACP 策略、Worker 报告和规划协调器事务。
+[OUTPUT]: 定义准备、预算、设备 ACP 委派和预检证据采信。
 [POS]: 控制平面内嵌的规划协调器协议入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -136,7 +136,7 @@ Worker 通过 `acp_get_diagnostic` 轮询任务 ID。
 两个调用均经过 `/v1/tool`。
 规划协调器验证当前代次、Pod UID、令牌和时限。
 开始诊断还要求源码摘要匹配，并至少保留一次模型调用。
-控制平面接收服务认证的诊断授权并复核运行与节点权限。
+控制平面接收服务认证的诊断授权，并复核运行、设备权限和设备 ACP 开关。
 
 诊断最多等待 90 秒，为计划提交保留 15 秒。
 节点不可用时，Pi 继续读取构建日志和固定源码。
@@ -164,14 +164,16 @@ Pod 丢失后旧会话标记 `interrupted`。新 generation 重新读取同一�
 初次规划的 `acp_preflight.targets` 列出允许预检的原生目标。Pi 通过节点 MCP 查询获授权设备。设备返回 `execution_path: "acp"` 且 `acp.preflight_ready: true` 时，Pi 可委派预检。设备返回 `execution_path: "mcp"` 时，Pi 使用既有设备查询工具。 [设备选路](node-placement.md#acp-能力注册)
 
 1. Pi 调用 `preflight_native_node`，提供 `node_id`、`target`、`objective` 和 `probes`。目标说明至多 2048 字节。探针使用有限操作目录中的 1 至 4 个不同 ID。
-2. Worker 在 `acp_start_preflight` 中绑定固定源码摘要。协调器验证当前运行代次、Pod UID、租约、目标和预算。Control 复核设备平台、项目授权、会话和可用适配器。
+2. Worker 在 `acp_start_preflight` 中绑定固定源码摘要。协调器验证当前运行代次、Pod UID、租约、目标和预算。Control 复核设备 ACP 开关、设备平台、项目授权、会话和可用适配器。
 3. Emissary 在 ACP 会话中注册经认证的本机 MCP 工具。节点 Agent 调用 `probe_tool`，Emissary 采集实测工具状态和版本。成功回执须覆盖工单指定的探针，并引用 `preflight-tools`。
 4. 开始响应丢失时，Worker 用同一请求 ID 重试。收到工单 ID 后，通过 `acp_get_diagnostic` 轮询。等待最多 90 秒，并为 Pi 提交计划预留 15 秒。
-5. Pi 采信预检结果时，在 `submit_plan` 的可选 `preflight_task_ids` 字段引用 1 至 4 个不同工单。Control 校验已成功工单、固定源码、目标、同一规划运行与代次，以及设备当前授权。接纳时在同一事务保存引用。
+5. Pi 采信预检结果时，在 `submit_plan` 的可选 `preflight_task_ids` 字段引用 1 至 4 个不同工单。Control 校验已成功工单、固定源码、目标、同一规划运行与代次，以及设备当前授权和 ACP 开关。接纳时在同一事务保存引用。
 
 `succeeded` 表示预检工单完成。`preflight_observation` 返回探针测得的状态、时间和可取得的版本。Pi 用观测决定构建步骤。
 
 ## 源码试跑、排队恢复与制品验证
+
+Pi 向已开启 ACP 的授权设备提交源码试跑、受管维护和制品实测。Control 按工单类型复核设备就绪、目标、已登记的操作和项目规则。 [设备选路](node-placement.md#acp-能力注册)
 
 - `trial_native_source` 使用设备登记的配方 ID 和摘要。Emissary 通过 mTLS 获取固定源码并执行隔离试跑。修订试跑绑定原失败 attempt、候选计划和其中一个构建步骤。Pi 在 `submit_plan.source_trial_task_ids` 引用退出码为零的回执。修订须提交同一候选计划。
 - `recover_native_node` 接受当前目标的节点和一项已登记动作。Control 接纳后最多执行 90 秒。Worker 将排队或执行状态返回 Pi，后续选机通过 `placement_task.maintenance_tasks` 读取本构建的回执。同一项目中，设备会话和动作一致的在途请求可合并执行。各请求的可见性按所属构建复核。正式构建按冻结的资源门槛重新准入。

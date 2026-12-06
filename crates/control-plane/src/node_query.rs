@@ -54,6 +54,13 @@ impl Query {
     }
 }
 
+pub(crate) fn adapter_in_priority(priority: &Value, id: &str) -> bool {
+    priority.is_null()
+        || priority
+            .as_array()
+            .is_some_and(|ids| ids.is_empty() || ids.iter().any(|item| item.as_str() == Some(id)))
+}
+
 pub(crate) fn project_acp(node: &mut Value) {
     if let Some(metadata) = node.get_mut("metadata").and_then(Value::as_object_mut) {
         metadata.remove(artifactory_emissary_protocol::acp_capabilities::METADATA_KEY);
@@ -92,9 +99,7 @@ pub(crate) fn project_acp(node: &mut Value) {
         && policy_enabled
         && raw["preflight_supported"] == true
         && catalog.adapters.iter().any(|adapter| {
-            let allowed = raw["allowed_adapters"]
-                .as_array()
-                .is_some_and(|ids| ids.iter().any(|id| id.as_str() == Some(&adapter.id)));
+            let allowed = adapter_in_priority(&raw["allowed_adapters"], &adapter.id);
             let allowed_origins = raw["allowed_origins"].as_array().is_some_and(|origins| {
                 !adapter.model_origins.is_empty()
                     && adapter

@@ -40,7 +40,7 @@ pub(super) const DIAGNOSTIC_CANDIDATES: &str = "
           AND (newer.created_at,newer.id)>(r.created_at,r.id))
       AND NOT b.cancel_requested AND b.status='replanning'
       AND p.status='active' AND t.status='active'
-      AND t.acp_policy->'enabled'='true'::jsonb AND p.acp_policy->'enabled'='true'::jsonb
+      AND n.acp_enabled
       AND j.target=ANY(r.failed_targets) AND j.status='failed'
       AND j.target_config->>'executor' IS DISTINCT FROM 'buildkit'
       AND a.status='failed' AND a.failure_kind='execution'
@@ -78,7 +78,7 @@ pub(super) const PREFLIGHT_CANDIDATES: &str = "
           AND (newer.created_at,newer.id)>(r.created_at,r.id))
       AND NOT b.cancel_requested AND b.status='planning'
       AND p.status='active' AND t.status='active'
-      AND t.acp_policy->'enabled'='true'::jsonb AND p.acp_policy->'enabled'='true'::jsonb
+      AND n.acp_enabled
       AND build_node_allowed(b.id,n.id)
       AND NOT n.revoked AND NOT n.draining AND NOT n.ota_draining
       AND n.startup_id IS NOT NULL AND n.connection_owner IS NOT NULL AND n.active_session IS NOT NULL
@@ -113,7 +113,7 @@ pub(super) const MAINTENANCE_CANDIDATES: &str = "
       AND j.target_config->>'os'=n.os AND j.target_config->>'arch'=n.arch
       AND b.status IN ('queued','running') AND NOT b.cancel_requested
       AND p.status='active' AND t.status='active'
-      AND t.acp_policy->'enabled'='true'::jsonb AND p.acp_policy->'enabled'='true'::jsonb
+      AND n.acp_enabled
       AND build_node_allowed(b.id,n.id)
       AND NOT n.revoked AND NOT n.draining AND NOT n.ota_draining
       AND n.startup_id IS NOT NULL AND n.active_session IS NOT NULL AND n.connection_owner IS NOT NULL
@@ -153,6 +153,18 @@ pub(super) fn native_capacity_available(admitted: &str) -> String {
 }
 
 impl ControlStore {
+    pub(crate) async fn acp_preflight_targets(&self, run: Uuid) -> Result<Vec<String>> {
+        Ok(sql::scalars(
+            &mut self.pool.clone(),
+            &format!(
+                "SELECT DISTINCT candidate->>'target' AS target
+                 FROM ({PREFLIGHT_CANDIDATES}) AS candidates(candidate) ORDER BY target"
+            ),
+            params![run, Option::<Uuid>::None, Option::<String>::None],
+        )
+        .await?)
+    }
+
     pub(crate) async fn trial_base_plan(&self, run: Uuid, attempt: Uuid) -> Result<String> {
         self.acp_candidates(run, Some(attempt))
             .await?

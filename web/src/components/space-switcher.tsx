@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户 API、全局错误通知、项目路由及 UI 词条。
- * [OUTPUT]: 提供单行名称的工作空间与项目切换选项。
+ * [OUTPUT]: 提供工作空间名称、角色、项目名称及当前选项标记。
  * [POS]: 工作空间进入项目目录；项目切换保留栏目或返回项目概览。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -20,7 +20,7 @@ import { Link } from "@/lib/tenant";
 import { projectSwitchPath } from "@/lib/routes";
 import { useUI } from "@/components/providers";
 import type { Tenant, Project } from "@/lib/types";
-import { ErrorBox, Status } from "@/components/common";
+import { ErrorBox } from "@/components/common";
 
 function fitSelectorMenu(selector: HTMLDetailsElement | null) {
   if (!selector?.open) return;
@@ -190,8 +190,7 @@ export function TenantSwitcher({ tenant }: { tenant: Tenant }) {
                     <span className="space-option-name truncate" title={item.name}>{item.name}</span>
                     <small className="truncate">{t(`tenants.${item.role}`)}</small>
                   </span>
-                  <Status value={item.status} label={t(`lifecycle.${item.status}`)} small />
-                  {item.id === tenant.id && <Check size={14} />}
+                  {item.id === tenant.id && <Check size={14} aria-hidden="true" />}
                 </Link>
               ))}
             <div className="space-menu-actions">

@@ -65,32 +65,38 @@ pub(super) async fn native_failure(db: &Database) -> Result<(Uuid, Uuid, Uuid, U
     Ok((project, build, run, source, attempt))
 }
 
-pub(super) async fn enable_acp(db: &Database, project: Uuid) -> Result<()> {
+pub(super) async fn enable_acp(db: &Database, project: Uuid, attempt: Uuid) -> Result<()> {
     let mut connection = db.pool.clone();
     let pool = Uuid::from_u128(1);
     sql::execute(&mut connection, "
-        UPDATE tenants SET acp_policy='{\"enabled\":true,\"model_origins\":[\"https://model.example\"]}' WHERE id=$1",
+                UPDATE tenants SET acp_policy='{\"model_origins\":[\"https://model.example\"]}' WHERE id=$1",
         params![pool]).await?;
-    sql::execute(&mut connection, "
-        UPDATE projects SET pool_ids=ARRAY[$2::uuid],acp_policy='{\"enabled\":true,\"adapter_priority\":[\"codex\"]}'
-        WHERE id=$1",params![project,pool]).await?;
+    sql::execute(
+        &mut connection,
+        "
+        UPDATE projects SET pool_ids=ARRAY[$2::uuid],acp_policy='{\"adapter_priority\":[\"codex\"]}'
+        WHERE id=$1",
+        params![project, pool],
+    )
+    .await?;
+    sql::execute(
+        &mut connection,
+        "UPDATE nodes SET acp_enabled=true WHERE id=(SELECT node_id FROM attempts WHERE id=$1)",
+        params![attempt],
+    )
+    .await?;
     Ok(())
 }
 
 async fn revoke_during<T>(
     db: &Database,
-    table: &str,
+    statement: &str,
     resource: Uuid,
     operation: impl Future<Output = Result<T>>,
 ) -> Result<(bool, T)> {
     let mut connection = db.pool.clone();
     let mut revoke = connection.transaction().await?;
-    sql::execute(
-        &mut revoke,
-        &format!("UPDATE {table} SET acp_policy='{{}}' WHERE id=$1"),
-        params![resource],
-    )
-    .await?;
+    sql::execute(&mut revoke, statement, params![resource]).await?;
     let holder: i32 = sql::scalar(&mut revoke, "SELECT pg_backend_pid()", params![]).await?;
     let wait_for_lock = async {
         loop {
@@ -126,7 +132,7 @@ async fn acp_rechecks_authorization_after_policy_lock_wait() -> Result<()> {
     let db = Database::new().await?;
     let result = async {
         let (project, _, run, _, attempt) = native_failure(&db).await?;
-        enable_acp(&db, project).await?;
+        enable_acp(&db, project, attempt).await?;
         let candidate = db.store.acp_candidates(run, Some(attempt)).await?.remove(0);
         let now = chrono::Utc::now().timestamp_millis();
         let grant = PlanningGrant {
@@ -150,14 +156,14 @@ async fn acp_rechecks_authorization_after_policy_lock_wait() -> Result<()> {
         };
         let (waited, reply) = revoke_during(
             &db,
-            "tenants",
+            "UPDATE tenants SET acp_policy='{}' WHERE id=$1",
             candidate.tenant_id,
             db.store.admit_acp(admission()),
         )
         .await?;
         assert!(waited, "admission bypassed the workspace policy lock");
         assert!(matches!(reply, StartReply::Unavailable { .. }));
-        enable_acp(&db, project).await?;
+        enable_acp(&db, project, attempt).await?;
         let StartReply::Task(status) = db.store.admit_acp(admission()).await? else {
             anyhow::bail!("active policies did not admit an ACP task");
         };
@@ -171,15 +177,15 @@ async fn acp_rechecks_authorization_after_policy_lock_wait() -> Result<()> {
         let expiry = now + 15_000;
         let (waited, renewed) = revoke_during(
             &db,
-            "projects",
-            project,
+            "UPDATE nodes SET acp_enabled=false WHERE id=$1",
+            candidate.node_id,
             db.store.extend_acp(&task, owner, expiry),
         )
         .await?;
-        assert!(waited, "dispatch bypassed the project policy lock");
+        assert!(waited, "dispatch bypassed the device policy lock");
         assert!(!renewed);
         assert_eq!(db.store.acp_task(task.id).await?.unwrap().expires_at_ms, 0);
-        enable_acp(&db, project).await?;
+        enable_acp(&db, project, attempt).await?;
         assert!(db.store.extend_acp(&task, owner, expiry).await?);
 
         let update = TaskUpdate {
@@ -199,7 +205,7 @@ async fn acp_rechecks_authorization_after_policy_lock_wait() -> Result<()> {
         };
         let (waited, ()) = revoke_during(
             &db,
-            "projects",
+            "UPDATE projects SET acp_policy='{\"adapter_priority\":[\"other\"]}' WHERE id=$1",
             project,
             db.store.commit_acp_update(&update, Some(expiry)),
         )
@@ -223,7 +229,7 @@ async fn maintenance_survives_placement_completion_and_fences_old_disk_samples()
     let db = Database::new().await?;
     let result = async {
         let (project, build, run, source, attempt) = native_failure(&db).await?;
-        enable_acp(&db, project).await?;
+        enable_acp(&db, project, attempt).await?;
         let mut connection = db.pool.clone();
         let (job, node): (Uuid, Uuid) = sql::tuple(
             &mut connection,
@@ -341,10 +347,11 @@ async fn maintenance_survives_placement_completion_and_fences_old_disk_samples()
         sql::execute(&mut connection, "UPDATE jobs SET status='queued' WHERE id=$1", params![job]).await?;
         let expiry = timestamp + 15_000;
         let (waited, renewed) = revoke_during(
-            &db, "projects", project, db.store.extend_acp(&task,owner,expiry),
+            &db, "UPDATE projects SET acp_policy='{\"adapter_priority\":[\"other\"]}' WHERE id=$1",
+            project, db.store.extend_acp(&task,owner,expiry),
         ).await?;
         assert!(waited && !renewed);
-        enable_acp(&db, project).await?;
+        enable_acp(&db, project, attempt).await?;
         assert!(db.store.extend_acp(&task,owner,expiry).await?);
         let mut admission = db.store.placement_admission(4).await?;
         admission.resources.insert(node, Resources {

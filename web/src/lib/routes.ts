@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户、项目 slug 和页面段。
- * [OUTPUT]: 提供业务与 ACP 设置的路由校验及邮箱返回地址。
+ * [OUTPUT]: 提供业务与设置路由校验。接受旧 ACP 设置书签及邮箱返回地址。
  * [POS]: 设置、业务页面与邮件确认的公开地址边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖已认证的管理员会话、租户作用域与 ACP 策略。
-//! [OUTPUT]: 提供策略读取、并发比较、修改和事务审计。
+//! [OUTPUT]: 保存设备 ACP 开关及范围策略，审计修改并取消已关闭设备的工单。
 //! [POS]: ACP 调度策略的管理存储边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -15,6 +15,55 @@ pub(crate) enum AcpPolicyScope {
 }
 
 impl ControlStore {
+    pub(crate) async fn update_device_acp(&self, node: Uuid, enabled: bool) -> Result<()> {
+        let tenant = self.tenant()?;
+        let auth = self.scope.as_ref().ok_or(ApiError::TenantRequired)?;
+        auth.session_role("admin")?;
+        let mut db = self.pool.clone();
+        let mut tx = db.transaction().await?;
+        self.lock_admin(&mut tx).await?;
+        let current: Option<bool> = sql::optional_scalar(
+            &mut tx,
+            "SELECT acp_enabled FROM nodes WHERE id=$1 AND tenant_id=$2 AND NOT revoked FOR UPDATE",
+            params![node, tenant],
+        )
+        .await?;
+        if current.ok_or(ApiError::NotFound)? == enabled {
+            return Ok(());
+        }
+        sql::execute(
+            &mut tx,
+            "UPDATE nodes SET acp_enabled=$2 WHERE id=$1",
+            params![node, enabled],
+        )
+        .await?;
+        if !enabled {
+            sql::execute(
+                &mut tx,
+                "UPDATE acp_diagnostic_tasks SET state='canceled',reason='authorization_revoked',
+                    input_ciphertext=NULL,finished_at=clock_timestamp(),
+                    slot_released_at=CASE WHEN expires_at_ms=0 THEN clock_timestamp() END
+                 WHERE node_id=$1 AND finished_at IS NULL",
+                params![node],
+            )
+            .await?;
+        }
+        sql::execute(
+            &mut tx,
+            "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details)
+             VALUES($1,$2,'node_acp_policy_updated',$3,$4)",
+            params![
+                tenant,
+                auth.user_id.to_string(),
+                node.to_string(),
+                json!({"enabled":enabled})
+            ],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     pub(crate) async fn acp_policy(
         &self,
         scope: AcpPolicyScope,
@@ -26,7 +75,7 @@ impl ControlStore {
             AcpPolicyScope::Workspace => {
                 sql::optional_scalar(
                     &mut db,
-                    "SELECT $2::jsonb || acp_policy FROM tenants WHERE id=$1",
+                    "SELECT $2::jsonb || (acp_policy-'enabled') FROM tenants WHERE id=$1",
                     params![tenant, defaults.clone()],
                 )
                 .await?
@@ -34,7 +83,7 @@ impl ControlStore {
             AcpPolicyScope::Project(project) => {
                 sql::optional_scalar(
                     &mut db,
-                    "SELECT $3::jsonb || acp_policy FROM projects WHERE id=$1 AND tenant_id=$2",
+                    "SELECT $3::jsonb || (acp_policy-'enabled') FROM projects WHERE id=$1 AND tenant_id=$2",
                     params![project, tenant, defaults.clone()],
                 )
                 .await?
@@ -59,7 +108,7 @@ impl ControlStore {
                 self.lock_admin(&mut tx).await?;
                 let current = sql::scalar(
                     &mut tx,
-                    "SELECT $2::jsonb || acp_policy FROM tenants WHERE id=$1",
+                    "SELECT $2::jsonb || (acp_policy-'enabled') FROM tenants WHERE id=$1",
                     params![tenant, defaults.clone()],
                 )
                 .await?;
@@ -69,7 +118,7 @@ impl ControlStore {
                 self.lock_project_admin(&mut tx, project).await?;
                 let current = sql::scalar(
                     &mut tx,
-                    "SELECT $2::jsonb || acp_policy FROM projects WHERE id=$1",
+                    "SELECT $2::jsonb || (acp_policy-'enabled') FROM projects WHERE id=$1",
                     params![project, defaults.clone()],
                 )
                 .await?;
@@ -109,7 +158,9 @@ impl ControlStore {
             &mut tx,
             "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,$3,$4,$5)",
             params![tenant, actor.to_string(), action, resource.to_string(), json!({
-                "enabled": policy["enabled"],
+                "model_origin_count": policy["model_origins"].as_array().map(Vec::len),
+                "adapter_priority": policy["adapter_priority"],
+                "artifact_verification_rule": policy["artifact_verification_rule"],
             })],
         )
         .await?;

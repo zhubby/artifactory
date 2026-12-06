@@ -83,3 +83,8 @@ snapshot_name = "0015_snapshot.toml"
 id = 2026120503
 name = "0016_artifact_verification.sql"
 snapshot_name = "0016_snapshot.toml"
+
+[[migrations]]
+id = 2026120601
+name = "0017_device_acp_policy.sql"
+snapshot_name = "0017_snapshot.toml"

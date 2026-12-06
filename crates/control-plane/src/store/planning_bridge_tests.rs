@@ -86,7 +86,7 @@ async fn planning_intent_exposes_only_the_authorized_ready_native_failure() -> R
             .get("acp_diagnostics")
             .is_none()
     );
-    enable_acp(&db, project).await?;
+    enable_acp(&db, project, attempt).await?;
     let mut connection = db.pool.clone();
     let context = db.store.planning_intent_context(run).await?.context;
     assert_eq!(

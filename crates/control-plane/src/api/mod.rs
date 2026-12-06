@@ -231,6 +231,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/nodes/{id}", patch(management::update_node))
         .route("/api/v1/nodes/{id}/name", patch(management::rename_node))
         .route(
+            "/api/v1/nodes/{id}/acp-policy",
+            patch(acp_policy::update_device),
+        )
+        .route(
             "/api/v1/nodes/{id}/metadata",
             get(management::node_metadata),
         )

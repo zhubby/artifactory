@@ -204,7 +204,7 @@ impl ControlStore {
         // 在数据库投影摘要，避免列表传输和反序列化完整元数据。
         Ok(sql::scalars(&mut self.pool.clone(), r#"SELECT to_jsonb(summary) FROM (
             SELECT n.id,n.name,n.os,n.arch,n.pool_id,n.labels,n.capabilities,CASE WHEN $5 THEN n.diagnostics-'acp' ELSE '{}'::jsonb END AS diagnostics,identity.summary AS identity,
-                n.signing_profiles,n.slots,n.draining,n.revoked,n.certificate_expires_at,
+                n.signing_profiles,n.slots,n.draining,n.acp_enabled,n.revoked,n.certificate_expires_at,
                 n.last_seen,n.created_at,n.emissary_target_release,n.emissary_current_version,
                 n.emissary_launcher_version,CASE WHEN $5 THEN n.emissary_ota_status ELSE '{}'::jsonb END AS emissary_ota_status,n.ota_draining,
                 coalesce(n.emissary_target_release,p.emissary_target_release) AS emissary_desired_release,

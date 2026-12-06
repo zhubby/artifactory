@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {
-  Archive, BookOpen, Bot, Container, Cpu, FileClock, FolderKanban, Hammer, KeyRound, Layers3,
+  Archive, BookOpen, Container, Cpu, FileClock, FolderKanban, Hammer, KeyRound, Layers3,
   LayoutDashboard, Package, ShieldCheck, SlidersHorizontal,
   Sparkles, Users, Workflow, Webhook, type LucideIcon,
 } from "lucide-react";
@@ -42,7 +42,6 @@ export function workspaceNavigation(context: NavigationContext): NavigationGroup
       { label: "workspace.projectBuildConfiguration", items: [
         setting("resources", "workspace.settingsProjectResources", Cpu),
         setting("credentials", "workspace.settingsProjectCredentials", KeyRound),
-        setting("acp", "acp.title", Bot),
         setting("signing", "workspace.settingsSigningDefaults", ShieldCheck),
         integrations,
       ] },
@@ -61,7 +60,6 @@ export function workspaceNavigation(context: NavigationContext): NavigationGroup
     infrastructure.push(
       setting("ai", "ai.settings", Sparkles),
       setting("emissary", "ota.settingsTitle", Workflow),
-      setting("acp", "acp.title", Bot),
     );
     access.unshift(setting("credentials", "security.credentials", BookOpen));
     access.push(setting("audit", "security.audit", FileClock));
@@ -84,6 +82,7 @@ export function workspaceNavigation(context: NavigationContext): NavigationGroup
 
 export function canonicalSettingsSection(section: string | undefined, context: NavigationContext): string {
   if (!section) return !context.project && !context.tenantAdmin ? "tokens" : "general";
+  if (section === "acp") return context.project ? "resources" : "ai";
   if (!context.project && section === "security") return "tokens";
   if (!context.project && section === "resources") return "ai";
   return section;

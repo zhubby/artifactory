@@ -152,6 +152,7 @@ response! { NodeSummary {
     signing_profiles: Vec<String>,
     slots: i32,
     draining: bool,
+    acp_enabled: bool,
     revoked: bool,
     certificate_expires_at: String,
     last_seen: Option<String>,

@@ -19,5 +19,6 @@
 0014_native_preflight.sql: 为 ACP 工单增加原生预检目标和工具观测，复用节点槽位。
 0015_native_delegation.sql: 保存试跑和维护回执，关联复用同一维护工单的规划请求。
 0016_artifact_verification.sql: 按构建、目标及摘要登记候选制品核验和证据。
+0017_device_acp_policy.sql: 为原生设备追加默认关闭的 ACP 开关。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

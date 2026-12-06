@@ -94,6 +94,7 @@ function AccountMenu({
   update: (account: Account) => void;
   slots: AccountSlots;
 }) {
+  const settingsPanel = useRef<HTMLDivElement>(null);
   const { t } = useUI();
   const pathname = usePathname();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
@@ -197,8 +198,8 @@ function AccountMenu({
               <button
                 role="menuitem"
                 disabled={loggingOut}
-                onClick={async () => {
-                  if (loggingOut || !confirmLeave()) return;
+                onClick={() => confirmLeave(async () => {
+                  if (loggingOut) return;
                   setLoggingOut(true);
                   setLogoutError(undefined);
                   try {
@@ -211,7 +212,7 @@ function AccountMenu({
                   } finally {
                     setLoggingOut(false);
                   }
-                }}
+                })}
               >
                 <LogOut />
                 {t("navigation.logout")}
@@ -240,17 +241,14 @@ function AccountMenu({
       <Dialog.Root
         open={panel}
         onOpenChange={(value) => {
-          if (
-            value ||
-            !document.querySelector('.account-panel form[data-dirty="true"]') ||
-            window.confirm(t("workspace.unsaved"))
-          )
-            setPanel(value);
+          if (value) setPanel(true);
+          else if (settingsPanel.current) confirmLeave(() => setPanel(false), settingsPanel.current);
         }}
       >
         <Dialog.Portal>
           <Dialog.Overlay className="account-overlay" />
           <Dialog.Content
+            ref={settingsPanel}
             aria-modal="true"
             className="account-panel"
             onInteractOutside={(event) => {
@@ -291,14 +289,8 @@ function AccountMenu({
                   className={cn(section === item.id && "active")}
                   onClick={() => {
                     if (section === item.id) return;
-                    if (
-                      document.querySelector(
-                        '.account-panel form[data-dirty="true"]',
-                      ) &&
-                      !window.confirm(t("workspace.unsaved"))
-                    )
-                      return;
-                    setSection(item.id);
+                    if (settingsPanel.current)
+                      confirmLeave(() => setSection(item.id), settingsPanel.current);
                   }}
                 >
                   <item.icon size={16} />

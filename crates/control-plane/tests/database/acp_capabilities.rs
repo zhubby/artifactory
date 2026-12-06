@@ -215,6 +215,7 @@ async fn acp_capabilities_are_fenced_by_session_freshness_and_project() {
     let legacy = query(&router, run, "get_node", args.clone()).await;
     assert_eq!(legacy["nodes"][0]["node_id"], json!(device.id));
     assert!(legacy["nodes"][0].get("acp").is_none());
+    assert_eq!(legacy["nodes"][0]["execution_path"], "mcp");
 
     let snapshot = MetadataSnapshot::new(
         Uuid::new_v4(),
@@ -228,12 +229,26 @@ async fn acp_capabilities_are_fenced_by_session_freshness_and_project() {
     let (old_events, mut old_commands, first) =
         connect_acp(&mut device, &snapshot, Some(health("ready", 1))).await;
     let ready = query(&router, run, "get_node", args.clone()).await;
+    assert_eq!(ready["nodes"][0]["execution_path"], "mcp");
     assert_eq!(
         ready["nodes"][0]["acp"]["adapters"][0],
         json!({
             "id":"codex","adapter_version":"2.13.0","protocol_version":1,"state":"ready","available":true
         })
     );
+    assert_eq!(
+        query(&router, private_run, "query_nodes", args.clone()).await["nodes"],
+        json!([])
+    );
+    sql::execute(
+        &mut database.pool.clone(),
+        "UPDATE nodes SET acp_enabled=true WHERE id=$1",
+        params![device.id],
+    )
+    .await
+    .unwrap();
+    let enabled = query(&router, run, "query_nodes", args.clone()).await;
+    assert_eq!(enabled["nodes"][0]["execution_path"], "acp");
     assert_eq!(
         query(&router, private_run, "query_nodes", args.clone()).await["nodes"],
         json!([])

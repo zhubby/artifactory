@@ -2,7 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 account.tsx: 检查根路径及账户页面的会话。保持单实例账户菜单、设置草稿和焦点，退出后发出会话清理信号。
-acp-policy-settings.tsx: 编辑工作空间与项目 ACP 策略。保存模型来源、适配器顺序与发布核验规则。
+acp-policy-settings.tsx: 在智能体供应商设置保存设备模型来源，在项目资源保存适配器顺序和发布核验规则。
 ai-settings.tsx: 模型目录单行显示标题、标识和 API 类型。编辑弹窗用图标区分接口类型，提供连接、预算和兼容字段。
 auth-shell.tsx: 登录、注册和邀请共用居中表单卡片及顶栏账户插槽。
 brand-mark.tsx: 渲染 Artifactory 品牌标记。
@@ -31,11 +31,11 @@ forms.tsx: 项目接入向导复用项目设置字段。通用表单提供提交
 credential-dialog.tsx: 新增 HTTPS 或 SSH 的 Git 凭据。关闭时保护草稿，成功后刷新目录。
 lifecycle.tsx: 分别等待影响与当前操作，使用 HTTP 幂等键提交归档、恢复与删除。
 node-card.tsx: 呈现列表快照中的身份、硬件和槽位。骨架复用身份、池、槽位、状态与详情位置。
-node-detail-dialog.tsx: 组合固定身份标题、五个详情标签和遥测生命周期，保留独立重命名。
+node-detail-dialog.tsx: 组合身份标题、五个详情标签和遥测生命周期。将 ACP 写入结果返回设备目录。
 node-overview.tsx: 先展示四项设备摘要，再展示接口与标签，按需展开完整硬件和连接信息。
 node-resources.tsx: 展示当前资源采样，按需加载分钟趋势，按设备 ID 查找图形设备型号。
 node-resource-trends.tsx: 读取分钟历史，以实色曲线呈现 CPU 和已用内存，保留缺失断点。
-node-tools.tsx: 展示工具版本与状态，按需读取 ACP 适配器状态和预检能力，分组列出签名配置。
+node-tools.tsx: 提供设备 ACP 开关，按需读取适配器状态与预检能力，展示工具和签名配置。
 node-operations.tsx: 组合链路观测、有限操作、终端、升级与授权吊销。
 finite-node-operations.tsx: 按当前管理员权限发起有限探测，保留幂等请求、取消和分页结果。
 node-telemetry-status.tsx: 从心跳缓存解释队列进展、持久清单冲突、永久拒收、采样裁剪、磁盘占用与未知值。
@@ -44,7 +44,7 @@ node-network-addresses.tsx: 在设备摘要后按接口对齐 IPv4/IPv6、采样
 node-rename.tsx: 提供具名图标入口，只提交名称，按 Unicode White_Space 裁剪后校验 UTF8 与控制字符，保护草稿和焦点。
 node-detail-parts.tsx: 提供分区、带状态附件的折叠区、对齐字段、时间与重试。
 node-metadata.tsx: 按需读取元数据，直接展示普通值，复杂值与快照信息折叠，保留刷新快照。
-nodes-workspace.tsx: 按池和平台筛选分页节点。首读骨架跟随列表和卡片切换。
+nodes-workspace.tsx: 按池和平台筛选分页节点。设备详情写入 ACP 后更新目录快照。
 node-pools-workspace.tsx: 按名称或 ID 搜索节点池。计数、操作和骨架复用列表与卡片布局。
 image-builders-workspace.tsx: 搜索当前集群的 ImageBuild，按 UID 查询资源和关联 Pod 详情。
 notifications.tsx: 顶部居中显示通知，避开手机顶栏与抽屉导航，桥接校验和弹窗焦点。
@@ -59,7 +59,7 @@ space-switcher.tsx: 提供可搜索的工作空间与项目切换菜单。工作
 tenant-chooser.tsx: 确认会话后从根路径跳转到工作空间目录。目录支持搜索、项目入口和幂等创建。
 top-progress.tsx: 根据并发前台计数延迟显示顶部细进度条，最后请求结束后淡出。
 tenant-members.tsx: 直接呈现完整成员列表和邀请历史，在弹窗添加成员或生成邀请链接。
-workspace-management.tsx: 按权限拆分项目资源和凭据，承载全宽编辑与右下操作栏。
+workspace-management.tsx: 按权限拆分项目资源和凭据，在智能体供应商和项目资源承载 ACP 约束表单。
 workspace-navigation.tsx: 按用途排列业务与设置链接，定位当前项并提供权限首读骨架。
 workspace-skeletons.tsx: 复用标题、版本与构建详情、设备趋势的布局类，提供首读骨架。
 ui/: 提供统一基础控件。
@@ -70,9 +70,9 @@ image-catalog.tsx: 按项目展示正式镜像、所属版本与来源构建。�
 image-credentials.tsx: 在弹窗中新增镜像凭据和 BuildKit Secret。列表展示公开身份与完整引用，支持首读重试。
 
 notification-provider.tsx: 在账户边界维护单 SSE 连接，合并失效并静默补读摘要。
-notification-center.tsx: 顶栏铃铛与独立页面共用抽屉和未读数，后台重验保留原阅读窗口及滚动。
+notification-center.tsx: 铃铛与独立页面共用抽屉和未读数。后台重验保留阅读位置。退出设置时确认草稿。
 notification-settings.tsx: 配置站内偏好、邮箱订阅及项目名称旁的关注星标，保存失败保留既有状态。
-notification-webhooks.tsx: 创建与编辑端点时用多选配置事件。创建弹窗提供取消和一次性签名密钥，端点支持测试和投递重试。
+notification-webhooks.tsx: 端点配置支持多选事件和一次性签名密钥。端点支持测试和重试。删除前显示站内确认。
 
 terminal-workspace.tsx: 提供独立设备终端、显式创建结束、权限状态和粘贴确认。
 terminal-view.tsx: 按需加载 xterm，读取主题色，反馈字节消费并隔离终端键盘。关闭后清除屏幕及播报缓存。

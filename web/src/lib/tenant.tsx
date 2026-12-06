@@ -124,10 +124,10 @@ export function useRouter() {
   return {
     ...router,
     push: (path: string, options?: Parameters<typeof router.push>[1]) => {
-      if (confirmLeave()) startTransition(() => router.push(tenantPath(path, tenant), options));
+      confirmLeave(() => startTransition(() => router.push(tenantPath(path, tenant), options)));
     },
     replace: (path: string, options?: Parameters<typeof router.replace>[1]) => {
-      if (confirmLeave()) startTransition(() => router.replace(tenantPath(path, tenant), options));
+      confirmLeave(() => startTransition(() => router.replace(tenantPath(path, tenant), options)));
     },
   };
 }

@@ -142,9 +142,10 @@ async fn validate_preflight_evidence(
            AND r.purpose='initial' AND d.state='succeeded'
            AND d.preflight_target=ANY(b.selected_targets) AND d.preflight_observation IS NOT NULL
            AND (d.result->'evidence_ids') ? 'preflight-tools'
-           AND t.acp_policy->'enabled'='true'::jsonb AND p.acp_policy->'enabled'='true'::jsonb
+           AND n.acp_enabled
            AND t.status='active' AND p.status='active'
-           AND (p.acp_policy->'adapter_priority') ? d.adapter_id
+           AND (coalesce(p.acp_policy->'adapter_priority','[]'::jsonb)='[]'::jsonb
+                OR (p.acp_policy->'adapter_priority') ? d.adapter_id)
            AND (n.metadata->'emissary.acp_preflight_adapters') ? d.adapter_id
            AND EXISTS (
                SELECT 1 FROM jsonb_array_elements(n.metadata->'emissary.acp'->'adapters') AS adapter
@@ -636,22 +637,9 @@ impl ControlStore {
         let source_manifest_id: Option<Uuid> = row.decode("source_manifest_id")?;
         let mut context = json!({"purpose":purpose,"placement_task":self.placement_context(run).await?,"build_id":build,"goal":row.decode::<Option<String>>("goal")?,"ref":row.decode::<String>("requested_ref")?,"commit":row.decode::<Option<String>>("commit_sha")?,"parameters":row.decode::<Value>("parameters")?,"target_requirements":row.decode::<Value>("target_requirements")?,"project_context":row.decode::<Value>("planning_context")?,"source_manifest":if placement{None}else{row.decode::<Option<Value>>("manifest")?},"revision":row.decode::<i32>("revision_count")?,"current_plan":current,"failed_targets":failed,"nodes":self.planning_nodes(build).await?});
         if purpose == "initial" {
-            let enabled: bool = sql::scalar(&mut self.pool.clone(),
-                "SELECT t.acp_policy->'enabled' IS NOT DISTINCT FROM 'true'::jsonb
-                        AND p.acp_policy->'enabled' IS NOT DISTINCT FROM 'true'::jsonb
-                 FROM builds b JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id
-                 WHERE b.id=$1", params![build]).await?;
-            if enabled {
-                let targets: Vec<_> = context["target_requirements"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter(|target| target["kind"] == "native")
-                    .filter_map(|target| target["key"].as_str())
-                    .collect();
-                if !targets.is_empty() {
-                    context["acp_preflight"] = json!({"targets": targets});
-                }
+            let targets = self.acp_preflight_targets(run).await?;
+            if !targets.is_empty() {
+                context["acp_preflight"] = json!({"targets": targets});
             }
         }
         if purpose == "revision" && source_manifest_id.is_some() {

@@ -644,6 +644,18 @@
     "transmitErrors": "Transmit errors",
     "capabilities": "Tool and protocol capabilities",
     "tools": "Tool probe results",
+    "acpDelegation": "ACP delegation",
+    "acpSwitch": "Enable ACP on this device",
+    "acpHint": "Pi can delegate tasks to this device's Agent when an adapter is ready. With ACP off, Pi can use the device through MCP.",
+    "acpEnabled": "ACP enabled on this device",
+    "acpDisabled": "ACP disabled on this device",
+    "acpDelegationState": {
+      "disabled": "ACP off · MCP",
+      "offline": "ACP on · Device offline",
+      "checking": "ACP on · Checking adapters",
+      "ready": "ACP on · Adapter ready",
+      "unavailable": "ACP on · No adapter ready"
+    },
     "acpAdapters": "ACP adapters",
     "acpObservedAt": "Last checked",
     "acpPreflightUnverified": "Preflight tools unverified",
@@ -806,23 +818,20 @@
     "connecting": "Connecting to control plane"
   },
   "acp": {
-    "title": "ACP delegation",
-    "workspaceTitle": "Workspace ACP policy",
-    "projectTitle": "Project ACP policy",
-    "workspaceDescription": "Allow Pi to delegate toolchain preflight and build failure diagnosis to agents on native nodes. Those agents can send task data to the model origins listed here.",
-    "projectDescription": "Enable ACP in both the workspace and project so Pi can delegate preflight to eligible native nodes and request diagnostics on the node where a build failed.",
-    "enabled": "Enable ACP delegation",
+    "workspaceTitle": "Device Agent model access",
+    "projectTitle": "Adapter priority and artifact verification",
+    "workspaceDescription": "Device Agents can send task data to the HTTPS model origins listed here.",
     "origins": "Allowed model origins",
     "originsHint": "Enter one HTTPS origin per line, up to 8. Use the scheme and host with an optional port.",
     "priority": "Adapter priority",
     "priorityHint": "Enter one node-configured adapter ID per line, up to 8. The first available adapter wins.",
     "verifyArtifacts": "Require verification before publishing native artifacts",
-    "verifyArtifactsHint": "The release stays a draft until its native artifacts pass the SHA-256 and file size checks. This rule requires ACP in both the workspace and project.",
+    "verifyArtifactsHint": "The release stays a draft until its native artifacts pass the SHA-256 and file size checks.",
     "verifyNative": "Require an artifact check on a native device",
-    "verifyNativeHint": "Pi delegates the check to an authorized device with a registered install or startup check recipe.",
+    "verifyNativeHint": "Pi delegates the check to an authorized device with ACP enabled and a matching install or startup check recipe.",
     "conflict": "The ACP policy changed. Select Cancel to load the latest policy before editing again.",
-    "invalidOrigins": "Enter unique HTTPS origins and include at least one when enabling ACP.",
-    "invalidPriority": "Enter unique adapter IDs and include at least one when enabling ACP. IDs use up to 32 lowercase letters, digits, hyphens, and underscores."
+    "invalidOrigins": "Enter up to 8 unique HTTPS model origins.",
+    "invalidPriority": "Enter unique adapter IDs. IDs use up to 32 lowercase letters, digits, hyphens, and underscores."
   },
   "ota": {
     "settingsTitle": "Emissary",
@@ -891,7 +900,7 @@
     "requested": "Update request accepted"
   },
   "ai": {
-    "settings": "AI planning",
+    "settings": "Agent providers",
     "settingsDescription": "The platform stores model settings and encrypted keys. The planning Pod prepares the pinned commit; AI reuses that local worktree and submits a build plan.",
     "models": "Model profiles",
     "addModel": "Add model",

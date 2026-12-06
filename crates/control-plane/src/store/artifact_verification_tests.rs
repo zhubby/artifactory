@@ -17,17 +17,8 @@ async fn release_requires_a_current_candidate_integrity_receipt() -> Result<()> 
         let mut connection = db.pool.clone();
         sql::execute(
             &mut connection,
-            "UPDATE tenants SET acp_policy='{\"enabled\":true}'",
-            params![],
-        )
-        .await?;
-        sql::execute(
-            &mut connection,
             "UPDATE projects SET acp_policy=$2 WHERE id=$1",
-            params![
-                db.project,
-                json!({"enabled":true,"artifact_verification_rule":RULE})
-            ],
+            params![db.project, json!({"artifact_verification_rule":RULE})],
         )
         .await?;
         assert!(db.store.publish_transaction(build).await.is_err());
@@ -118,17 +109,8 @@ async fn artifact_verification_admits_the_next_candidate_after_the_current_run_f
         let mut connection = db.pool.clone();
         sql::execute(
             &mut connection,
-            "UPDATE tenants SET acp_policy=$1",
-            params![json!({"enabled":true})],
-        )
-        .await?;
-        sql::execute(
-            &mut connection,
             "UPDATE projects SET acp_policy=$2 WHERE id=$1",
-            params![
-                db.project,
-                json!({"enabled":true,"artifact_verification_rule":RULE})
-            ],
+            params![db.project, json!({"artifact_verification_rule":RULE})],
         )
         .await?;
         db.store.queue_artifact_verifications().await?;
@@ -198,12 +180,12 @@ async fn native_smoke_release_requires_the_bound_zero_exit_receipt() -> Result<(
             params![artifact]).await?;
         sql::execute(&mut connection,
             "UPDATE tenants SET acp_policy=$1",
-            params![json!({"enabled":true,"model_origins":["https://model.example"]})]).await?;
+            params![json!({"model_origins":["https://model.example"]})]).await?;
         sql::execute(&mut connection,
             "UPDATE projects SET acp_policy=$2 WHERE id=$1",
-            params![db.project,json!({"enabled":true,"adapter_priority":["fixture"],"artifact_verification_rule":SMOKE_RULE})]).await?;
+            params![db.project,json!({"adapter_priority":["fixture"],"artifact_verification_rule":SMOKE_RULE})]).await?;
         sql::execute(&mut connection,
-            "UPDATE nodes SET startup_id=$2,active_session=$3,connection_owner=$4,last_seen=clock_timestamp(),
+            "UPDATE nodes SET acp_enabled=true,startup_id=$2,active_session=$3,connection_owner=$4,last_seen=clock_timestamp(),
               capabilities=$5,metadata=$6,diagnostics=$7 WHERE id=$1",
             params![node,startup,session,owner,
                 json!(["acp-diagnostics-v1","acp-preflight-v1",ARTIFACT_CAPABILITY]),

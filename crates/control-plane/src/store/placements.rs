@@ -64,7 +64,7 @@ impl ControlStore {
                         JOIN nodes n ON n.id=d.node_id AND n.startup_id=d.startup_id
                         WHERE r.versions ? request.target
                           AND d.tenant_id=t.id AND p.status='active' AND t.status='active'
-                          AND p.acp_policy->'enabled'='true'::jsonb AND t.acp_policy->'enabled'='true'::jsonb
+                          AND n.acp_enabled
                           AND build_node_allowed(b.id,n.id) AND NOT n.revoked
                           AND n.metadata->'emissary.acp.maintenance.v1' @> jsonb_build_array(d.maintenance)
                         ORDER BY request.created_at DESC,request.id DESC LIMIT 16

@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 节点启动快照、心跳诊断、独立遥测和规划工具通道。
+[INPUT]: 设备 ACP 开关、节点启动快照、心跳诊断、独立遥测和规划工具通道。
 [OUTPUT]: 定义节点识别、网络诊断、ACP 与 MCP 选路和选机围栏。
 [POS]: 节点协议与 AI 选机之间的授权契约。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -52,9 +52,11 @@ Emissary 启动适配器前在设备数据目录的 `acp-sessions/` 下创建会
 
 控制平面为健康写入当前设备会话、启动 ID 和服务端观测时间。观测超过 30 秒或会话被替换后失效。设备在线、证书有效且未排空时，就绪适配器的空闲槽可供调度。
 
-`query_nodes` 和 `get_node` 返回授权节点的 `execution_path`。设备已登记 ACP 且工作空间与项目均启用策略时，值为 `acp`。其他设备返回 `mcp`，Pi 通过既有 MCP 工具读取该设备的能力与资源。
+`query_nodes` 和 `get_node` 返回授权设备的 `execution_path`。设备开启 ACP 委派并登记适配器后，值为 `acp`。其他设备返回 `mcp`，Pi 通过既有 MCP 工具读取该设备的能力与资源。新注册和升级前已注册的设备默认关闭。 [设备设置](workspaces.md#原生节点与节点池)
 
-`acp.adapters` 提供适配器 ID、版本、协议版本、状态和可用性。设备上报实测预检名单时，每个适配器包含 `preflight_verified`。`acp.preflight_supported` 表示设备已登记预检能力。`acp.preflight_ready` 还要求设备在线且未排空。至少一个通过预检检查的适配器须获项目与模型来源策略授权，并在当前会话报告空闲槽。忙碌设备仍保留 `acp` 路径，Pi 可查询其他授权设备或使用已有证据。派发时由 Control 复核。
+`acp.adapters` 提供适配器 ID、版本、协议版本、状态和可用性。设备上报实测预检名单时，每个适配器包含 `preflight_verified`。`acp.preflight_supported` 表示设备已登记预检能力。`acp.preflight_ready` 要求设备已启用 ACP、在线且未排空。至少一个通过预检检查的适配器须满足项目优先级和工作空间模型来源规则，并在当前会话报告空闲槽。忙碌设备仍保留 `acp` 路径，Pi 可查询其他授权设备。派发时由 Control 复核。
+
+工作空间模型来源白名单须包含适配器申报的所有 HTTPS 来源。项目指定适配器优先级时，Control 按顺序检查列表中的适配器。列表为空时，Control 可选择任一符合条件的适配器。
 
 ## 资源与 MCP 查询
 

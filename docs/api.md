@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前 HTTP 路由、模型能力和租户项目授权。
-[OUTPUT]: 定义节点池管理、首次安装、协议兼容与目标准入边界。
+[OUTPUT]: 定义节点池管理、设备 ACP 开关、首次安装与目标准入。
 [POS]: 控制台与外部集成共用的 HTTP 契约入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -46,7 +46,7 @@
 | `GET /node-installation/options` | 租户管理员会话；公开设备地址和当前租户已导入版本的平台选项 |
 | `POST /node-installation` | 租户管理员会话；`{pool_id,release_id,os,arch}`，返回一次性安装材料，禁止缓存 |
 | `GET /node-installation/installer.sh`、`GET /node-installation/installer.ps1` | 无凭证的固定安装脚本；安装材料包含脚本 SHA-256 |
-| `GET /nodes` | 可选 `pool_id` UUID 精确筛选；返回实际能力、诊断、identity、slots、online 和 active_jobs，不携带全量 metadata |
+| `GET /nodes` | 可选 `pool_id` UUID 精确筛选。返回 `acp_enabled`、实际能力、诊断、identity、slots、online 和 active_jobs。完整 metadata 由详情接口读取。 |
 | `GET /nodes/{id}/metadata` | viewer 会话；完整启动 metadata、startup_id、内容摘要与服务端接收时间 |
 | `GET /nodes/{id}/telemetry` | viewer 会话；最新主机采样、fresh 与版本化清单 |
 | `GET /nodes/{id}/inventory` | viewer 会话；最近 100 次清单观察，附 truncated |
@@ -55,6 +55,7 @@
 | `GET /attempts/{id}/processes` | 项目 read；托管进程明细，显式 from / to / resolution=raw |
 | `PATCH /nodes/{id}` | `{draining,revoked,slots,labels,signing_profiles,pool_id}`；吊销不可逆 |
 | `PATCH /nodes/{id}/name` | 仅租户 owner/admin 会话；`{name}`，成功返回 `{ok:true}`，只更新名称 |
+| `PATCH /nodes/{id}/acp-policy` | 仅设备所在租户的 owner/admin 会话，接收并返回 `{"enabled":boolean}` |
 | `GET, POST /credentials` | 创建 `{name,kind,username,secret,known_hosts}`；kind 为 https / ssh |
 | `DELETE /credentials/{id}` | 仅当前租户 owner/admin 会话。成功返回 `{ok:true}` 并写入审计。项目、构建或源码任务仍有引用时返回 `409`。 |
 | `GET /audit` | 最近 200 条审计事件，仅管理员 |
@@ -217,6 +218,12 @@ OCI 客户端通过公开网关的 `/v2/` 访问内建仓库。Registry Token re
 节点名称去除首尾空白后必须为1–100个 UTF-8 字节，且不能包含控制字符。注册和改名使用相同校验。改名需要 CSRF 和可写租户，普通成员、项目管理员和 API Token 均无此权限。成功记录 `node_renamed` 审计及 `old_name`、`new_name`，不更换节点 UUID、证书或节点设置。心跳与重连不覆盖已保存名称。
 
 版本目录、节点 / 节点池目标、执行记录、重试及取消见 [Emissary OTA 管理接口](emissary-ota.md#管理接口)。这些管理写操作只允许管理员会话，项目 API Token 不获得升级权限。
+
+## 设备与项目 ACP 配置
+
+设备摘要的 `acp_enabled` 默认为 `false`。设备开关更新在同一事务复核管理员权限并记录审计。关闭后，Pi 使用该设备的 MCP 路径。 [设备选路](node-placement.md#acp-能力注册)
+
+`GET /tenant/acp-policy` 返回工作空间的 `model_origins`。`GET /projects/{id}/acp-policy` 返回项目的 `adapter_priority` 和可选 `artifact_verification_rule`。两处 `PATCH` 提交 `{expected, policy}`。客户端以已读取的策略作为 `expected`。策略已变更时返回 `409`。为兼容旧客户端，策略对象中的 `enabled` 会被忽略。
 
 ## 设备有限操作
 

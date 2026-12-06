@@ -71,7 +71,8 @@ impl ControlStore {
         let mut tx = db.transaction().await?;
         let releases: Vec<Uuid> = sql::scalars(
             &mut tx,
-            &format!("WITH candidates AS ({CANDIDATES})
+            &format!(
+                "WITH candidates AS ({CANDIDATES})
              SELECT r.id FROM releases r WHERE r.status='draft'
              AND NOT EXISTS (
                  SELECT 1 FROM builds b JOIN planning_runs run ON run.build_id=b.id
@@ -83,14 +84,15 @@ impl ControlStore {
                  WHERE c.release_id=r.id AND c.model_config_snapshot IS NOT NULL
                    AND p.status='active' AND t.status='active'
                    AND p.acp_policy->>'artifact_verification_rule' IN ($1,$2)
-                   AND p.acp_policy->'enabled'='true'::jsonb AND t.acp_policy->'enabled'='true'::jsonb
                    AND NOT EXISTS (SELECT 1 FROM artifact_verifications v
                        WHERE v.build_id=c.build_id AND v.target=c.target
                          AND v.artifact_id=c.artifact_id AND v.sha256=c.sha256
                          AND v.rule=p.acp_policy->>'artifact_verification_rule')
-             ) ORDER BY r.id LIMIT 10 FOR UPDATE OF r SKIP LOCKED"),
-            params![RULE,SMOKE_RULE],
-        ).await?;
+             ) ORDER BY r.id LIMIT 10 FOR UPDATE OF r SKIP LOCKED"
+            ),
+            params![RULE, SMOKE_RULE],
+        )
+        .await?;
         for release in releases {
             // 先锁定发布，再锁定当前策略与构建，随后重读候选。
             sql::execute(
@@ -122,7 +124,6 @@ impl ControlStore {
                  WHERE r.id=$1 AND c.model_config_snapshot IS NOT NULL
                    AND p.status='active' AND t.status='active'
                    AND p.acp_policy->>'artifact_verification_rule' IN ($2,$3)
-                   AND p.acp_policy->'enabled'='true'::jsonb AND t.acp_policy->'enabled'='true'::jsonb
                    AND NOT EXISTS (SELECT 1 FROM artifact_verifications v
                        WHERE v.build_id=c.build_id AND v.target=c.target
                          AND v.artifact_id=c.artifact_id AND v.sha256=c.sha256
@@ -163,8 +164,7 @@ impl ControlStore {
                    JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id
                    WHERE v.run_id=r.id AND p.status='active' AND t.status='active'
                      AND NOT b.cancel_requested AND b.status='succeeded'
-                     AND p.acp_policy->>'artifact_verification_rule'=v.rule
-                     AND p.acp_policy->'enabled'='true'::jsonb AND t.acp_policy->'enabled'='true'::jsonb))",
+                     AND p.acp_policy->>'artifact_verification_rule'=v.rule))",
             params![],
         ).await?;
         Ok(())
@@ -184,8 +184,7 @@ impl ControlStore {
              WHERE v.run_id=$1 AND r.purpose='artifact_verification'
                AND r.state IN ('queued','leased') AND r.deadline_at>clock_timestamp()
                AND rel.status='draft' AND p.status='active' AND t.status='active'
-               AND p.acp_policy->>'artifact_verification_rule'=v.rule
-               AND p.acp_policy->'enabled'='true'::jsonb AND t.acp_policy->'enabled'='true'::jsonb"),
+               AND p.acp_policy->>'artifact_verification_rule'=v.rule"),
             params![run],
         ).await?;
         Ok(row.map(serde_json::from_value).transpose()?)
@@ -254,11 +253,10 @@ impl ControlStore {
                AND v.target=c.target AND v.sha256=c.sha256
              JOIN planning_runs r ON r.id=v.run_id
              JOIN builds b ON b.id=c.build_id
-             JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id
+             JOIN projects p ON p.id=b.project_id
              WHERE c.build_id=$1 AND v.id=$2
                AND r.state IN ('failed','canceled','lost') AND c.model_config_snapshot IS NOT NULL
-               AND p.acp_policy->>'artifact_verification_rule'=v.rule
-               AND p.acp_policy->'enabled'='true'::jsonb AND t.acp_policy->'enabled'='true'::jsonb"
+               AND p.acp_policy->>'artifact_verification_rule'=v.rule"
             ),
             params![build, verification],
         )
@@ -363,7 +361,7 @@ pub(super) async fn smoke_candidate(
           AND recipe.value#>>'{{scope,project_id}}'=p.id::text AND recipe.value#>>'{{scope,path}}'=c.path
           AND p.status='active' AND t.status='active'
           AND p.acp_policy->>'artifact_verification_rule'=v.rule
-          AND p.acp_policy->'enabled'='true'::jsonb AND t.acp_policy->'enabled'='true'::jsonb
+          AND n.acp_enabled
           AND build_node_allowed(b.id,n.id)
           AND NOT n.revoked AND NOT n.draining AND NOT n.ota_draining
           AND n.startup_id IS NOT NULL AND n.active_session IS NOT NULL AND n.connection_owner IS NOT NULL
@@ -447,8 +445,7 @@ pub(super) async fn record_verification(
            AND c.artifact_id::text=$2::jsonb->>'artifact_id' AND c.sha256=$2::jsonb->>'sha256'
            AND c.size::text=$2::jsonb->>'size'
            AND p.status='active' AND t.status='active'
-           AND p.acp_policy->>'artifact_verification_rule'=v.rule
-           AND p.acp_policy->'enabled'='true'::jsonb AND t.acp_policy->'enabled'='true'::jsonb"
+           AND p.acp_policy->>'artifact_verification_rule'=v.rule"
         ),
         params![run, &measured],
     )
