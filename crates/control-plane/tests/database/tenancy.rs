@@ -20,6 +20,8 @@ mod regressions;
 #[path = "dashboard.rs"]
 mod dashboard;
 
+#[path = "acp_policy.rs"]
+mod acp_policy;
 #[path = "build_activity.rs"]
 mod build_activity;
 

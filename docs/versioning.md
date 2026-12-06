@@ -9,7 +9,7 @@
 | 发布线 | 版本来源 | 拆分基线 | Git 标签 |
 | --- | --- | --- | --- |
 | Artifactory 平台 | 仓库根目录的 `VERSION` | `0.2.6` | `v<version>` |
-| Emissary | `crates/emissary/VERSION` | `0.2.5` | `emissary-v<version>` |
+| Emissary | `crates/emissary/VERSION` | `0.2.6` | `emissary-v<version>` |
 
 平台版本覆盖 Control、Telemetry、Gateway、Operator、Web、规划 Worker、Helm Chart 和平台镜像。Emissary 版本覆盖设备二进制、签名 manifest 与 Emissary 镜像。用户项目的 Release 采用自己的版本。见[项目版本交付](release-delivery.md)。
 

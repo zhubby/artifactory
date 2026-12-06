@@ -7,7 +7,8 @@ use anyhow::{Context, Result, ensure};
 use artifactory_database::{PoolSettings, connect, params, sql, with_database, with_options};
 use artifactory_emissary::config::Config;
 use artifactory_emissary_protocol::{
-    InventoryObservation, nodes::MetadataSnapshot, telemetry::Batch,
+    InventoryObservation, inventory::inventory_fingerprint, nodes::MetadataSnapshot,
+    telemetry::Batch,
 };
 use artifactory_telemetry_service::{Service, store};
 use futures::FutureExt;
@@ -260,8 +261,8 @@ pub async fn verify_database(
             );
         }
         if let Some(inventory) = &batch.inventory {
-            let expected = serde_json::to_value(inventory)?;
-            let digest = hex::encode(Sha256::digest(serde_json::to_vec(&expected)?));
+            let mut expected = serde_json::to_value(inventory)?;
+            let digest = inventory_fingerprint(&mut expected)?;
             let count: i64 = sql::scalar(&mut pool.clone(),
                 "SELECT count(*) FROM inventory_observations WHERE node_id=$1 AND sampled_at=$2 AND digest=$3",
                 params![node,batch.sampled_at,digest.clone()]).await?;
@@ -295,8 +296,8 @@ pub async fn verify_database(
         } else {
             json!(observation.source_batch_id)
         };
-        let expected_inventory = serde_json::to_value(observation.validate()?)?;
-        let expected_digest = hex::encode(Sha256::digest(serde_json::to_vec(&expected_inventory)?));
+        let mut expected_inventory = serde_json::to_value(observation.validate()?)?;
+        let expected_digest = inventory_fingerprint(&mut expected_inventory)?;
         ensure!(
             value["source_batch_id"] == expected_source
                 && value["inventory_digest"] == expected_digest,

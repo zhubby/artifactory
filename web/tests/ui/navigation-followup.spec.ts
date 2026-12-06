@@ -74,12 +74,13 @@ test("dirty account profile survives breakpoint changes and returns focus after 
     await expect(panel.locator('form[data-dirty="true"]')).toBeVisible();
   }
   const close = panel.locator("header").getByRole("button", { name: "关闭对话框", exact: true });
-  page.once("dialog", dialog => dialog.dismiss());
+  const discard = page.getByRole("alertdialog", { name: "未保存的修改" });
   await close.click();
+  await discard.getByRole("button", { name: "继续编辑" }).click();
   await expect(panel).toBeVisible();
   await expect(name).toHaveValue("Breakpoint profile draft");
-  page.once("dialog", dialog => dialog.accept());
   await close.click();
+  await discard.getByRole("button", { name: "放弃修改" }).click();
   await expect(panel).toBeHidden();
   await expect(page.locator(".account-slot-header .account-trigger")).toBeFocused();
   expect(events.writes).toEqual([]);

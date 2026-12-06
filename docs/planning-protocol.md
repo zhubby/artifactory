@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 固定源码身份、Worker 报告和规划协调器事务。
-[OUTPUT]: 定义准备、预算引导、故障脱敏和提案围栏。
+[INPUT]: 固定源码身份、设备 ACP 策略、Worker 报告和规划协调器事务。
+[OUTPUT]: 定义准备、预算、设备 ACP 委派和预检证据采信。
 [POS]: 控制平面内嵌的规划协调器协议入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -98,7 +98,7 @@ Control 的 `/internal/planning/event`、`/internal/planning/tool` 和 `/interna
 | `/v1/acquire` | Kubernetes 投射令牌 | 获取 run grant 并启动首次模型 deadline |
 | `/v1/heartbeat`、`/v1/report` | run grant | 续租、累计 usage、完成消息审计和安全终态错误 |
 | `/model/{run}/{generation}/{uid}/v1/...` | run grant | 原子预留预算并代理模型 SSE |
-| `/v1/tool`、`/v1/proposal` | run grant | 转发只读工具、保存提案与读取原回执 |
+| `/v1/tool`、`/v1/proposal` | run grant | 转发查询、诊断与预检，保存提案并读取原回执 |
 | `/v1/conversations` | 服务身份及 run/tenant/project | 列出 generation 会话摘要 |
 | `/v1/conversation/messages` | 服务身份及 run/tenant/project/generation | 按 sequence 增量分页读取消息 |
 
@@ -127,6 +127,25 @@ Worker 失败报告必须通过当前租约、generation 和事件顺序校验�
 
 ## 对话与故障恢复
 
+原生失败修订含可诊断 attempt 时，Pi 可调用 `diagnose_native_build`。
+Worker 从固定 checkout 读取最多四段源码，每段最多 40 行。
+Worker 将源码摘要与片段加入 `acp_start_diagnostic`。
+开始请求丢失响应时，Worker 重试同一请求 ID。
+
+Worker 通过 `acp_get_diagnostic` 轮询任务 ID。
+两个调用均经过 `/v1/tool`。
+规划协调器验证当前代次、Pod UID、令牌和时限。
+开始诊断还要求源码摘要匹配，并至少保留一次模型调用。
+控制平面接收服务认证的诊断授权，并复核运行、设备权限和设备 ACP 开关。
+
+诊断最多等待 90 秒，为计划提交保留 15 秒。
+节点不可用时，Pi 继续读取构建日志和固定源码。
+诊断结果提供建议与证据 ID。
+Pi 通过 `submit_plan` 提交修订，现有校验决定是否接纳。
+Pi 可用提案的 `diagnostic_evidence` 记录采纳的任务 ID 与证据 ID。
+控制平面验证构建、源码、规划运行、代次和诊断结果中的证据 ID。
+接纳计划时，同一事务保存该引用。
+
 完成的 system、user、assistant、tool 调用和 tool result 消息按 generation 保存。凭据精确值脱敏，代码片段保留。消息不写入可恢复执行状态。浏览器经项目读取权限校验后访问：
 
 ```text
@@ -139,6 +158,26 @@ GET /api/v1/builds/{build}/planning/conversations/{run}/{generation}/messages?af
 Pod 丢失后旧会话标记 `interrupted`。新 generation 重新读取同一固定源码并开启新会话，不重放历史对话。累计调用预算和原 deadline 保留。旧 Pod grant 因 generation fencing 失效。未知模型响应仍消费已预留次数。持久提案和回执独立恢复，防止确认丢失引起重复推理或重复接纳。
 
 审计仅承诺已被 Worker 完成并成功提交的消息。进程在消息完成前被杀时，未完成流式片段不作为完成消息补造。提案提交与最终结果由规划协调器事务写入审计，终态后无需 Worker 补写才能还原结果。
+
+## 原生工具链预检
+
+初次规划的 `acp_preflight.targets` 列出允许预检的原生目标。Pi 通过节点 MCP 查询获授权设备。设备返回 `execution_path: "acp"` 且 `acp.preflight_ready: true` 时，Pi 可委派预检。设备返回 `execution_path: "mcp"` 时，Pi 使用既有设备查询工具。 [设备选路](node-placement.md#acp-能力注册)
+
+1. Pi 调用 `preflight_native_node`，提供 `node_id`、`target`、`objective` 和 `probes`。目标说明至多 2048 字节。探针使用有限操作目录中的 1 至 4 个不同 ID。
+2. Worker 在 `acp_start_preflight` 中绑定固定源码摘要。协调器验证当前运行代次、Pod UID、租约、目标和预算。Control 复核设备 ACP 开关、设备平台、项目授权、会话和可用适配器。
+3. Emissary 在 ACP 会话中注册经认证的本机 MCP 工具。节点 Agent 调用 `probe_tool`，Emissary 采集实测工具状态和版本。成功回执须覆盖工单指定的探针，并引用 `preflight-tools`。
+4. 开始响应丢失时，Worker 用同一请求 ID 重试。收到工单 ID 后，通过 `acp_get_diagnostic` 轮询。等待最多 90 秒，并为 Pi 提交计划预留 15 秒。
+5. Pi 采信预检结果时，在 `submit_plan` 的可选 `preflight_task_ids` 字段引用 1 至 4 个不同工单。Control 校验已成功工单、固定源码、目标、同一规划运行与代次，以及设备当前授权和 ACP 开关。接纳时在同一事务保存引用。
+
+`succeeded` 表示预检工单完成。`preflight_observation` 返回探针测得的状态、时间和可取得的版本。Pi 用观测决定构建步骤。
+
+## 源码试跑、排队恢复与制品验证
+
+Pi 向已开启 ACP 的授权设备提交源码试跑、受管维护和制品实测。Control 按工单类型复核设备就绪、目标、已登记的操作和项目规则。 [设备选路](node-placement.md#acp-能力注册)
+
+- `trial_native_source` 使用设备登记的配方 ID 和摘要。Emissary 通过 mTLS 获取固定源码并执行隔离试跑。修订试跑绑定原失败 attempt、候选计划和其中一个构建步骤。Pi 在 `submit_plan.source_trial_task_ids` 引用退出码为零的回执。修订须提交同一候选计划。
+- `recover_native_node` 接受当前目标的节点和一项已登记动作。Control 接纳后最多执行 90 秒。Worker 将排队或执行状态返回 Pi，后续选机通过 `placement_task.maintenance_tasks` 读取本构建的回执。同一项目中，设备会话和动作一致的在途请求可合并执行。各请求的可见性按所属构建复核。正式构建按冻结的资源门槛重新准入。
+- 使用 `native-smoke-v1` 时，Pi 通过 `verify_native_artifact` 委派当前候选制品。Emissary 通过 mTLS 取得短期下载票据，核对大小和 SHA-256 后执行登记配方。Pi 在 `submit_artifact_verification` 提供 `artifact_id` 和通过的 `task_id`。Control 复核规划代次、设备授权和退出码。使用 `identity-v1` 时，Pi 只提交 `artifact_id`，Control 读取对象并验证大小与摘要。 [发布核验](release-delivery.md#正式发布)
 
 ## 初始化与清理
 

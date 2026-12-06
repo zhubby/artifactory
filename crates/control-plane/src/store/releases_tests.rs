@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离 PostgreSQL 和真实 Release 聚合事务。
-//! [OUTPUT]: 验证版本元数据、授权设备准入、构建源码隔离与 APK 交付命名。
+//! [OUTPUT]: 验证版本元数据、构建隔离、制品核验与 APK 交付命名。
 //! [POS]: Release 领域的数据库回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{ControlStore, ReleaseBuildInput, ReleaseInput, ReleaseUpdate};
@@ -416,6 +416,9 @@ async fn new_builds_resolve_moving_refs_and_keep_their_own_source_snapshots() ->
     db.close().await?;
     result
 }
+
+#[path = "artifact_verification_tests.rs"]
+mod artifact_verification_tests;
 
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL"]

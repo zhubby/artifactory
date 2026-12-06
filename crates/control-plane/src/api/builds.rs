@@ -98,7 +98,24 @@ pub async fn activity(
     })
     .await?;
     activity["planning"] = serde_json::to_value(planning).map_err(anyhow::Error::from)?;
+    activity["artifact_verifications"] = json!(state.store.artifact_verifications(id).await?);
+    activity["artifact_verification_rule"] =
+        json!(state.store.artifact_verification_rule(id).await?);
     Ok(Json(activity))
+}
+
+pub(super) async fn retry_artifact_verification(
+    TenantState(state): TenantState,
+    auth: Auth,
+    Path((id, verification)): Path<(Uuid, Uuid)>,
+) -> Result<Json<Value>> {
+    auth.project(state.store.build_project(id).await?, "build")?;
+    let run = state
+        .store
+        .retry_artifact_verification(id, verification)
+        .await
+        .map_err(|error| ApiError::Conflict(error.to_string()))?;
+    Ok(Json(json!({"run_id":run})))
 }
 
 pub async fn resolve(

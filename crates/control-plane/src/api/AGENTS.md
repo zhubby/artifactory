@@ -1,7 +1,8 @@
 # api/
 > L2 | Parent: ../AGENTS.md
 
-mod.rs: 组合平台健康版本、Emissary 升级、凭据来源登记与业务路由。
+mod.rs: 组合平台健康版本、Emissary 手动升级、凭据来源登记及 ACP 业务路由。
+acp_policy.rs: 授权设备 ACP 开关，校验工作空间模型来源、项目适配器和制品核验规则。
 ai_management.rs: 提供模型兼容校验、澄清与受权规划运行摘要查询。
 builds.rs: 校验构建权限，提供过程、构建查询与制品下载。
 dashboard.rs: 校验概览范围与会话权限，返回完整窗口的租户和项目统计。

@@ -134,15 +134,14 @@ impl TlsMaterial {
 
 #[cfg(test)]
 mod tests {
-    use crate::support::Fixture;
-    use artifactory_emissary::runner;
-    use std::{sync::Arc, time::Duration};
-    use tokio::sync::{Notify, Semaphore};
-    use tokio_util::sync::CancellationToken;
-    use tonic::Status;
-
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn real_runner_hello_waits_for_hook_before_connection_is_published() {
+        use crate::support::Fixture;
+        use artifactory_emissary::runner;
+        use std::{sync::Arc, time::Duration};
+        use tokio::sync::{Notify, Semaphore};
+        use tokio_util::sync::CancellationToken;
+
         let root = tempfile::tempdir().unwrap();
         let mut fixture = Fixture::start(root.path(), &[&rustls::version::TLS13]).await;
         let entered = Arc::new(Notify::new());
@@ -187,6 +186,13 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn failing_hello_hook_rejects_real_runner_before_connection_publication() {
+        use crate::support::Fixture;
+        use artifactory_emissary::runner;
+        use std::{sync::Arc, time::Duration};
+        use tokio::sync::Notify;
+        use tokio_util::sync::CancellationToken;
+        use tonic::Status;
+
         let root = tempfile::tempdir().unwrap();
         let mut fixture = Fixture::start(root.path(), &[&rustls::version::TLS13]).await;
         let entered = Arc::new(Notify::new());

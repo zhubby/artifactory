@@ -3,11 +3,17 @@
 //! [POS]: Runner入口；重连清除确认，进程内计数保留。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::protocol as pb;
-use artifactory_emissary_protocol::commands::{self, DecodedCommand};
+use artifactory_emissary_protocol::{
+    acp::{CAPABILITY, PREFLIGHT_CAPABILITY, SOURCE_TRIAL_CAPABILITY},
+    commands::{self, AcpCommand, DecodedCommand},
+    maintenance,
+    source_trial::ARTIFACT_CAPABILITY,
+};
 use std::time::Instant;
 
 pub(super) enum Admission {
     Proceed,
+    Acp(AcpCommand),
     Consumed,
     Ignored,
     Rejected(Option<pb::EmissaryEvent>),
@@ -16,6 +22,11 @@ pub(super) enum Admission {
 pub(super) struct Gate {
     accepted: bool,
     pub ota_observability: bool,
+    pub acp_diagnostics: bool,
+    pub acp_preflight: bool,
+    acp_source_trial: bool,
+    acp_artifact_smoke: bool,
+    acp_maintenance: bool,
     pub started: Option<Instant>,
     pub received: Option<Instant>,
     pub server_time_ms: Option<i64>,
@@ -46,7 +57,56 @@ impl Gate {
                 self.server_time_ms = Some(ack.server_time_ms);
                 self.received = Some(Instant::now());
                 self.control_session = uuid::Uuid::parse_str(&command.signing_session_id).ok();
+                self.acp_diagnostics = self
+                    .control_session
+                    .is_some_and(|session| !session.is_nil())
+                    && ack.responses.iter().any(|response| response == CAPABILITY);
+                self.acp_preflight = self.acp_diagnostics
+                    && ack
+                        .responses
+                        .iter()
+                        .any(|response| response == PREFLIGHT_CAPABILITY);
+                self.acp_source_trial = self.acp_preflight
+                    && ack
+                        .responses
+                        .iter()
+                        .any(|response| response == SOURCE_TRIAL_CAPABILITY);
+                self.acp_artifact_smoke = self.acp_preflight
+                    && ack
+                        .responses
+                        .iter()
+                        .any(|response| response == ARTIFACT_CAPABILITY);
+                self.acp_maintenance = self.acp_preflight
+                    && ack
+                        .responses
+                        .iter()
+                        .any(|response| response == maintenance::CAPABILITY);
                 Admission::Consumed
+            }
+            Ok(DecodedCommand::Acp(command)) => {
+                if self.acp_diagnostics
+                    && self.control_session == Some(command.grant().control_session)
+                    && (self.acp_preflight
+                        || !matches!(&command, AcpCommand::Start(start) if start.preflight.is_some()))
+                    && match &command {
+                        AcpCommand::Start(start) => {
+                            start.source_trial.as_ref().is_none_or(|trial| {
+                                if trial.artifact.is_some() {
+                                    self.acp_artifact_smoke
+                                } else {
+                                    self.acp_source_trial
+                                }
+                            })
+                        }
+                        _ => true,
+                    }
+                    && (self.acp_maintenance
+                        || !matches!(&command, AcpCommand::Start(start) if start.maintenance.is_some()))
+                {
+                    Admission::Acp(command)
+                } else {
+                    Admission::Rejected(None)
+                }
             }
             Ok(_) => Admission::Proceed,
             Err(rejection) => Admission::Rejected(self.accepted.then(|| pb::EmissaryEvent {

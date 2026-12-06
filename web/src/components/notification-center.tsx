@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖账户通知 API、单行筛选、共享下拉和失效上下文。
+ * [INPUT]: 依赖账户通知 API、共享下拉、失效上下文和草稿确认。
  * [OUTPUT]: 提供顶栏铃铛、固定高度的通知摘要行与完整详情。
- * [POS]: 账户通知页面复用共享顶栏；铃铛共用抽屉与授权地址。
+ * [POS]: 账户通知页面保护设置草稿。铃铛共用抽屉与授权地址。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";

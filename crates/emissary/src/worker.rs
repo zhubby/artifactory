@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖固定清单、租约、私有配置和共享日志事件管道。
+//! [INPUT]: 依赖固定清单、租约、项目受管依赖和共享日志事件管道。
 //! [OUTPUT]: 执行步骤并上传制品；失败时有界关闭日志，再检查目录清理。
 //! [POS]: 每任务子进程；凭据在用户步骤前删除。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -233,6 +233,14 @@ async fn execute_inner(
     source::checkout(input, base.path(), &workspace, cancel, emit)
         .await
         .map_err(|e| Failure::wrap("source", e))?;
+    let managed_dependencies = crate::acp::maintenance::stage_dependencies(
+        &input.config,
+        &assignment.project_id,
+        base.path(),
+        cancel,
+    )
+    .await
+    .map_err(|error| Failure::wrap("execution", error))?;
     for script in &assignment.scripts {
         ensure!(
             safe_script_name(&script.name),
@@ -259,6 +267,13 @@ async fn execute_inner(
                 .map(|(k, v)| (k.into(), v.into())),
         );
         source::isolate_environment(base.path(), &mut env)?;
+        env.remove(std::ffi::OsStr::new("ARTIFACTORY_MANAGED_DEPENDENCY_DIR"));
+        if let Some(directory) = &managed_dependencies {
+            env.insert(
+                "ARTIFACTORY_MANAGED_DEPENDENCY_DIR".into(),
+                directory.as_os_str().into(),
+            );
+        }
         env.insert(
             "ARTIFACTORY_SCRIPT_DIR".into(),
             scripts.clone().into_os_string(),

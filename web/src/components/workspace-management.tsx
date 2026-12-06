@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖统一设置导航、项目 API、Webhook 与签名配置。
- * [OUTPUT]: 提供独立资源和凭据分区、全宽表单及页面操作栏。
+ * [INPUT]: 依赖统一设置导航、项目 API、Webhook、签名与 ACP 配置。
+ * [OUTPUT]: 提供资源、凭据和智能体供应商分区及独立的 ACP 约束表单。
  * [POS]: 按分区隔离设置状态，将归档只读状态传给弹窗和 Emissary 设置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 import { NotificationWebhooks } from "@/components/notification-webhooks";
+import { AcpPolicySettings } from "@/components/acp-policy-settings";
 import { useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { useUI } from "@/components/providers";
@@ -150,6 +151,9 @@ export function WorkspaceManagement({
           />
         )}
       </section>
+      {projectSection === "resources" && (
+        <AcpPolicySettings key={project.id} projectId={project.id} readOnly={readOnly} />
+      )}
       </>
     );
   else if (section === "general")
@@ -183,7 +187,10 @@ export function WorkspaceManagement({
   else if (section === "emissary")
     content = <EmissarySettings user={user} readOnly={readOnly} />;
   else if (section === "ai")
-    content = <fieldset disabled={readOnly}><AISettings /></fieldset>;
+    content = <>
+      <fieldset disabled={readOnly}><AISettings /></fieldset>
+      <AcpPolicySettings key={context.tenant.id} readOnly={readOnly} />
+    </>;
   else
     content = (
       <fieldset disabled={readOnly}>

@@ -1,10 +1,15 @@
 //! [INPUT]: 依赖 Toasty 连接、租户作用域和业务存储。
-//! [OUTPUT]: 组合持久化接口、系统设备地址、安装凭证、有限操作及迁移。
+//! [OUTPUT]: 组合持久化接口、ACP 策略、系统设备地址、安装凭证、有限操作及迁移。
 //! [POS]: 业务服务与数据库的统一入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Persistence operations for the control plane.
 use artifactory_database::{params, sql};
 
+pub(crate) mod acp;
+mod acp_candidates;
+mod acp_maintenance;
+pub(crate) mod acp_policy;
+pub(crate) mod artifact_verification;
 mod auth;
 pub mod lifecycle;
 mod lifecycle_cleanup;

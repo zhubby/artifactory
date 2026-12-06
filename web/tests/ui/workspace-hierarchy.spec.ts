@@ -128,7 +128,7 @@ async function otherTenantAPI(page: Page) {
 test("tenant and project sidebars group business and settings links within their own scope", async ({ page }, info) => {
   const events = await fixtureAPI(page);
   const sidebar = page.locator(".sidebar");
-  const tenantLabels = ["概览", "项目", "原生节点", "节点池", "镜像构建器", "AI 规划", "Emissary", "基本信息", "成员与邀请", "签名管理", "通知集成", "Git 凭据", "访问令牌", "审计记录", "归档与删除"];
+  const tenantLabels = ["概览", "项目", "原生节点", "节点池", "镜像构建器", "智能体供应商", "Emissary", "基本信息", "成员与邀请", "签名管理", "通知集成", "Git 凭据", "访问令牌", "审计记录", "归档与删除"];
   const projectLabels = ["项目概览", "构建", "版本", "制品", "基本信息", "成员与邀请", "资源", "凭据", "签名默认值", "通知集成", "归档与删除"];
   for (const [path, labels, active] of [
     ["/", tenantLabels, "概览"],
@@ -148,7 +148,7 @@ test("tenant and project sidebars group business and settings links within their
     await expect(sidebar.locator(".space-selector.project")).toHaveCount(path.startsWith("/projects/") ? 1 : 0);
     if (path === "/") {
       await expect(sidebar.getByRole("group", { name: "构建基础设施" }).getByRole("link"))
-        .toHaveText(["原生节点", "节点池", "镜像构建器", "AI 规划", "Emissary"]);
+        .toHaveText(["原生节点", "节点池", "镜像构建器", "智能体供应商", "Emissary"]);
       await sidebar.screenshot({ path: info.outputPath("workspace-sidebar.png"), style: "nextjs-portal { visibility: hidden }" });
     }
     if (path === "/projects/desktop-client") {
@@ -263,7 +263,7 @@ test("settings keep the full sidebar and select the canonical link for aliases",
   const tenantSections = ["ai", "emissary", "general", "members", "signing", "integrations", "credentials", "tokens", "audit", "lifecycle"];
   const projectSections = ["general", "members", "resources", "credentials", "signing", "integrations", "lifecycle"];
   for (const [scope, sections] of [["", tenantSections], ["/projects/desktop-client", projectSections]] as const) {
-    const aliases = scope ? [] : [["security", "tokens"], ["resources", "ai"]];
+    const aliases = scope ? [["acp", "resources"]] : [["security", "tokens"], ["resources", "ai"], ["acp", "ai"]];
     for (const [section, canonical] of [["", "general"], ...sections.map(value => [value, value]), ...aliases]) {
       const path = `${scope}/settings${section ? `/${section}` : ""}`;
       await page.goto(tenantURL(path));
@@ -438,7 +438,8 @@ test("the topbar tenant selector resets every workspace scope and is keyboard ac
     const options = selector.locator(".space-option");
     await expect(options).toHaveCount(2);
     await expect(options.locator(".status")).toHaveCount(0);
-    await expect(options.and(page.locator('[aria-current="true"]'))).toContainText("Build Team");
+    await expect(options.filter({ hasText: "Build Team" })).toHaveAttribute("aria-current", "true");
+    await expect(options.getByRole("img")).toHaveCount(0);
     await search.fill("Beta");
     await expect(selector.locator(".space-option")).toHaveCount(1);
     await expect(selector.getByRole("link", { name: "查看全部工作空间", exact: true })).toHaveAttribute("href", "/tenants");

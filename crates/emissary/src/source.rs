@@ -1,11 +1,11 @@
 //! [INPUT]: 依赖任务清单、设备 mTLS、共享检出引擎与受管目录清理。
-//! [OUTPUT]: 隔离缓存并验证固定源码，回收会话后清理 Windows 缓存链接。
+//! [OUTPUT]: 提供固定源码检出与校验，隔离缓存并清理 Windows 缓存链接。
 //! [POS]: 原生 Worker 的源码边界，不保存 Git/LFS 缓存。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
     client,
     config::{Config, private_dir},
-    protocol::{Assignment, SourceMaterialRequest},
+    protocol::{Assignment, SourceMaterialRequest, TrialMaterialRequest},
     worker::{Emitter, Event, Input},
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -30,13 +30,38 @@ pub fn manifest(assignment: &Assignment) -> Result<SourceManifest> {
     manifest.validate()?;
     Ok(manifest)
 }
-fn checkout_engine(cfg: &Config, auth_root: PathBuf) -> Checkout {
+pub(crate) fn checkout_engine(cfg: &Config, auth_root: PathBuf) -> Checkout {
     Checkout::new(Options {
         git: cfg.tool("git"),
         ca_file: cfg.git_ca_file.clone(),
         auth_root,
         ..Default::default()
     })
+}
+
+pub(crate) async fn acquire_trial_material(
+    cfg: &Config,
+    start: &artifactory_emissary_protocol::acp::StartTask,
+    cancel: &CancellationToken,
+) -> Result<crate::protocol::SourceMaterialReply> {
+    let request = TrialMaterialRequest {
+        grant_json: serde_json::to_string(&start.grant)?,
+        source_digest: start.source_digest.clone(),
+        input_digest: start.input_digest.clone(),
+    };
+    let reply = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => bail!("trial source authorization canceled"),
+        result = async {
+            let mut control = client::control(cfg).await?;
+            Ok::<_, anyhow::Error>(control.acquire_trial_material(request).await?.into_inner())
+        } => result?,
+    };
+    ensure!(
+        reply.material_json.len() <= 8 * 1024 * 1024,
+        "trial source material exceeds limit"
+    );
+    Ok(reply)
 }
 pub async fn checkout(
     input: &Input,

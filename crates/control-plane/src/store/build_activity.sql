@@ -1,9 +1,9 @@
--- [INPUT]: 依赖受权构建、源码阶段及既有规划、设备和归档历史。
--- [OUTPUT]: 投影有界过程事件与独立于时间线截断的源码准备摘要。
+-- [INPUT]: 依赖受权构建、源码阶段、ACP 工单及既有规划、设备和归档历史。
+-- [OUTPUT]: 投影有界过程事件、ACP 摘要与实测回执、独立的源码准备摘要。
 -- [POS]: 只读取业务事实；不重建已丢失的历史日志。
 -- [PROTOCOL]: Update this header on change, then check AGENTS.md
 WITH build AS MATERIALIZED (
-    SELECT id,status,created_at,finished_at,source_manifest_id,source_preparation_version FROM builds WHERE id=$1 AND tenant_id=$2
+    SELECT id,tenant_id,status,created_at,finished_at,source_manifest_id,source_preparation_version FROM builds WHERE id=$1 AND tenant_id=$2
 ), source AS MATERIALIZED (
     SELECT s.id,s.status,s.created_at,s.progress,s.source_execution,s.result,s.pinned_ref_oid,
            CASE WHEN b.source_preparation_version=2 AND s.status='succeeded' THEN
@@ -30,7 +30,7 @@ WITH build AS MATERIALIZED (
                'progress',jsonb_build_object('sequence',e#>'{progress,sequence}','stage',e#>'{progress,stage}','state',e#>'{progress,state}'),
                'created_at',e->'created_at')),'[]'::jsonb)
             FROM jsonb_array_elements(r.source_preparation_events) e WHERE e->'progress' IS NOT NULL) AS events
-    FROM runs r WHERE r.purpose<>'placement' ORDER BY r.created_at DESC,r.id DESC LIMIT 1
+    FROM runs r WHERE r.purpose NOT IN ('placement','artifact_verification') ORDER BY r.created_at DESC,r.id DESC LIMIT 1
 ), jobs AS MATERIALIZED (
     SELECT j.id,j.target,j.created_at FROM jobs j JOIN build b ON j.build_id=b.id
 ), attempts AS MATERIALIZED (
@@ -80,6 +80,54 @@ WITH build AS MATERIALIZED (
     SELECT 'planning/'||r.id||'/finished','planning','planning_finished',r.state,r.finished_at,
            jsonb_build_object('actor','planner','purpose',r.purpose,'model',r.model,'calls',r.calls,'run_id',r.id)
     FROM runs r WHERE r.finished_at IS NOT NULL
+    UNION ALL
+    SELECT 'acp/'||d.id||'/'||e.phase,
+           CASE task.kind WHEN 'maintenance' THEN 'dispatch' WHEN 'artifact_smoke' THEN 'artifacts' ELSE 'planning' END,
+           'acp_'||task.kind||'_'||e.phase,
+           CASE WHEN e.phase='finished' AND d.state='succeeded'
+                AND d.source_trial_observation IS NOT NULL
+                AND d.source_trial_observation->>'exit_code' IS DISTINCT FROM '0'
+                THEN 'failed' ELSE e.status END,e.at,
+           jsonb_strip_nulls(jsonb_build_object('task_id',d.id,'adapter_id',d.adapter_id,'state',e.status,
+               'purpose',CASE WHEN task.kind<>'diagnostic' THEN task.kind END,
+               'target',CASE WHEN task.kind<>'diagnostic' THEN coalesce(d.preflight_target,a.target) END,
+               'node_id',CASE WHEN task.kind<>'diagnostic' THEN d.node_id END,
+               'artifact_id',d.source_trial#>'{artifact,artifact_id}',
+               'source_trial_recipe',d.source_trial->'recipe')) ||
+           CASE WHEN e.phase='finished' AND d.state='succeeded' THEN
+               jsonb_strip_nulls(jsonb_build_object('summary',d.result->'summary',
+                   'evidence_ids',d.result->'evidence_ids','preflight_observation',d.preflight_observation,
+                   'source_trial_observation',d.source_trial_observation,
+                   'maintenance_observation',d.maintenance_observation))
+           ELSE '{}'::jsonb END
+    FROM acp_diagnostic_tasks d JOIN build b ON d.build_id=b.id AND d.tenant_id=b.tenant_id
+    LEFT JOIN attempts a ON a.id=d.attempt_id
+    CROSS JOIN LATERAL (VALUES (CASE
+        WHEN d.maintenance IS NOT NULL THEN 'maintenance'
+        WHEN d.source_trial->'artifact' IS NOT NULL THEN 'artifact_smoke'
+        WHEN d.source_trial IS NOT NULL THEN 'source_trial'
+        WHEN d.preflight_target IS NOT NULL THEN 'preflight'
+        ELSE 'diagnostic'
+    END)) task(kind)
+    CROSS JOIN LATERAL (VALUES
+        ('queued','queued',d.created_at),
+        ('started','running',d.started_at),
+        ('finished',d.state,d.finished_at)
+    ) e(phase,status,at)
+    WHERE e.at IS NOT NULL
+    UNION ALL
+    SELECT 'acp/'||m.id||'/'||e.phase,'dispatch','acp_maintenance_'||e.phase,e.status,e.at,
+           jsonb_strip_nulls(jsonb_build_object('task_id',m.id,'target',m.target,'node_id',d.node_id,
+               'adapter_id',d.adapter_id,
+               'maintenance_observation',CASE WHEN e.phase='finished' THEN d.maintenance_observation END))
+    FROM acp_maintenance_requests m JOIN build b ON b.id=m.build_id
+    JOIN acp_diagnostic_tasks d ON d.id=m.task_id AND d.tenant_id=b.tenant_id
+    CROSS JOIN LATERAL (VALUES
+        ('queued','queued',m.created_at),
+        ('started','running',greatest(m.created_at,d.started_at)),
+        ('finished',d.state,d.finished_at)
+    ) e(phase,status,at)
+    WHERE e.at IS NOT NULL AND (e.phase<>'started' OR d.started_at IS NOT NULL)
     UNION ALL
     SELECT 'plan/'||p.id,'planning','plan_accepted','succeeded',p.created_at,
            jsonb_build_object('actor','control','revision',p.revision,'plan_id',p.id)

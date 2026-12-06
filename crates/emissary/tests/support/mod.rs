@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖共享mTLS材料、HTTP Git、Hello事务回调和日志存储。
-//! [OUTPUT]: 提供跨平台控制与终端夹具，发布连接前等待真实Hello回调。
+//! [OUTPUT]: 提供控制与终端夹具、绑定工单的试跑材料和真实 Hello 回调。
 //! [POS]: Emissary 集成测试共享支持；诊断不输出配置和命令。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Loopback mTLS peer for runtime lifecycle tests; no business scheduler is simulated.
@@ -67,7 +67,13 @@ struct Peer {
     ack_delay: Duration,
     metrics: Arc<TransportMetrics>,
     materials: Arc<Mutex<HashMap<String, String>>>,
+    trial_material: Arc<Mutex<Option<TrialMaterial>>>,
     hello_hook: Arc<Mutex<Option<HelloHook>>>,
+}
+
+struct TrialMaterial {
+    request: pb::TrialMaterialRequest,
+    reply: pb::SourceMaterialReply,
 }
 
 pub struct TerminalConnection {
@@ -125,6 +131,29 @@ pub struct TransportMetrics {
 }
 #[tonic::async_trait]
 impl pb::control_server::Control for Peer {
+    async fn acquire_trial_material(
+        &self,
+        request: Request<pb::TrialMaterialRequest>,
+    ) -> Result<Response<pb::SourceMaterialReply>, Status> {
+        if request.extensions().get::<tonic::transport::server::TlsConnectInfo<tonic::transport::server::TcpConnectInfo>>()
+            .and_then(|info| info.peer_certs()).is_none() {
+            return Err(Status::unauthenticated("client certificate required"));
+        }
+        let mut material = self
+            .trial_material
+            .lock()
+            .expect("trial material mutex poisoned");
+        if material
+            .as_ref()
+            .is_none_or(|trial| &trial.request != request.get_ref())
+        {
+            return Err(Status::permission_denied(
+                "trial material is not authorized",
+            ));
+        }
+        Ok(Response::new(material.take().unwrap().reply))
+    }
+
     async fn renew_emissary_asset(
         &self,
         _: Request<pb::EmissaryAssetRenewRequest>,
@@ -148,6 +177,7 @@ impl pb::control_server::Control for Peer {
             .ok_or_else(|| Status::permission_denied("source manifest is not authorized"))?;
         Ok(Response::new(pb::SourceMaterialReply {
             material_json: material,
+            artifact_url: String::new(),
         }))
     }
     async fn acquire_signing_material(
@@ -328,6 +358,7 @@ pub struct Fixture {
         )
     )]
     materials: Arc<Mutex<HashMap<String, String>>>,
+    trial_material: Arc<Mutex<Option<TrialMaterial>>>,
     #[cfg(unix)]
     logs: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     cancel: CancellationToken,
@@ -388,6 +419,7 @@ impl Fixture {
         let (terminals, terminal_connections) = mpsc::channel(8);
         let logs = Arc::new(Mutex::new(HashMap::new()));
         let materials = Arc::new(Mutex::new(HashMap::new()));
+        let trial_material = Arc::new(Mutex::new(None));
         let hello_hook = Arc::new(Mutex::new(None));
         let peer = Peer {
             connected,
@@ -396,6 +428,7 @@ impl Fixture {
             ack_delay,
             metrics: metrics.clone(),
             materials: materials.clone(),
+            trial_material: trial_material.clone(),
             hello_hook: hello_hook.clone(),
         };
         let cancel = CancellationToken::new();
@@ -417,6 +450,7 @@ impl Fixture {
             tls,
             hello_hook,
             materials,
+            trial_material,
             #[cfg(unix)]
             logs,
             cancel,
@@ -429,6 +463,26 @@ impl Fixture {
     pub fn set_hello_hook(&self, hook: HelloHook) {
         *self.hello_hook.lock().expect("hello hook mutex poisoned") = Some(hook);
     }
+    pub fn authorize_trial_material(
+        &self,
+        task: &pb::acp::StartTask,
+        material: &artifactory_source_checkout::PrepareResponse,
+    ) {
+        *self
+            .trial_material
+            .lock()
+            .expect("trial material mutex poisoned") = Some(TrialMaterial {
+            request: pb::TrialMaterialRequest {
+                grant_json: serde_json::to_string(&task.grant).unwrap(),
+                source_digest: task.source_digest.clone(),
+                input_digest: task.input_digest.clone(),
+            },
+            reply: pb::SourceMaterialReply {
+                material_json: serde_json::to_string(material).unwrap(),
+                artifact_url: String::new(),
+            },
+        });
+    }
     #[cfg_attr(
         windows,
         allow(
@@ -437,41 +491,8 @@ impl Fixture {
         )
     )]
     pub async fn source_manifest(&self, repository: &Path, commit: &str) -> String {
-        use artifactory_source_checkout::{PrepareResponse, SourceManifest, SourceRepository};
-        let repository = repository.to_owned();
-        let app = axum::Router::new()
-            .fallback(axum::routing::any(source_backend))
-            .with_state(repository);
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let cancel = self.cancel.clone();
-        tokio::spawn(async move {
-            axum::serve(listener, app)
-                .with_graceful_shutdown(cancel.cancelled_owned())
-                .await
-                .unwrap();
-        });
-        let manifest = SourceManifest::new(
-            uuid::Uuid::new_v4(),
-            vec![SourceRepository {
-                path: String::new(),
-                upstream_url: format!("http://{address}/git"),
-                commit_sha: commit.to_owned(),
-                tags: Default::default(),
-                lfs_objects: Vec::new(),
-            }],
-        )
-        .unwrap();
-        let material = PrepareResponse {
-            source_id: manifest.id,
-            repository_url: manifest.repositories[0].upstream_url.clone(),
-            reference: commit.to_owned(),
-            pinned_ref_oid: Some(commit.to_owned()),
-            frozen_tags: Default::default(),
-            manifest: Some(manifest.clone()),
-            credentials: Vec::new(),
-            completed_result: None,
-        };
+        let material = source_material(repository, commit, self.cancel.clone()).await;
+        let manifest = material.manifest.as_ref().unwrap();
         self.materials
             .lock()
             .expect("source materials mutex poisoned")
@@ -479,7 +500,7 @@ impl Fixture {
                 manifest.digest.clone(),
                 serde_json::to_string(&material).unwrap(),
             );
-        serde_json::to_string(&manifest).unwrap()
+        serde_json::to_string(manifest).unwrap()
     }
     pub async fn connection(&mut self) -> Connection {
         match tokio::time::timeout(Duration::from_secs(30), self.connections.recv()).await {
@@ -577,6 +598,47 @@ impl Drop for Fixture {
         reason = "Windows runtime 的源码用例仅在 Unix 编译，native_service 跨平台使用此夹具"
     )
 )]
+pub async fn source_material(
+    repository: &Path,
+    commit: &str,
+    cancel: CancellationToken,
+) -> artifactory_source_checkout::PrepareResponse {
+    use artifactory_source_checkout::{PrepareResponse, SourceManifest, SourceRepository};
+    let app = axum::Router::new()
+        .fallback(axum::routing::any(source_backend))
+        .with_state(repository.to_owned());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app)
+            .with_graceful_shutdown(cancel.cancelled_owned())
+            .await
+            .unwrap();
+    });
+    let repository_url = format!("http://{address}/git");
+    let manifest = SourceManifest::new(
+        uuid::Uuid::new_v4(),
+        vec![SourceRepository {
+            path: String::new(),
+            upstream_url: repository_url.clone(),
+            commit_sha: commit.to_owned(),
+            tags: Default::default(),
+            lfs_objects: Vec::new(),
+        }],
+    )
+    .unwrap();
+    PrepareResponse {
+        source_id: manifest.id,
+        repository_url,
+        reference: commit.to_owned(),
+        pinned_ref_oid: Some(commit.to_owned()),
+        frozen_tags: Default::default(),
+        manifest: Some(manifest),
+        credentials: Vec::new(),
+        completed_result: None,
+    }
+}
+
 async fn source_backend(
     axum::extract::State(repository): axum::extract::State<std::path::PathBuf>,
     method: axum::http::Method,

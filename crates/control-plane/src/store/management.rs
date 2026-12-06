@@ -1,6 +1,6 @@
 //! [INPUT]: 依赖租户作用域、节点状态与数据库事务。
-//! [OUTPUT]: 提供节点池、设备筛选和 Git 凭据来源事务。
-//! [POS]: 管理接口的持久化边界；不返回完整节点元数据。
+//! [OUTPUT]: 提供节点池、设备筛选、Git 凭据来源及删除审计事务。
+//! [POS]: 管理接口的持久化边界。设备摘要保留公开诊断字段。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
 use super::dto;
@@ -203,8 +203,8 @@ impl ControlStore {
     ) -> Result<Vec<dto::NodeSummary>> {
         // 在数据库投影摘要，避免列表传输和反序列化完整元数据。
         Ok(sql::scalars(&mut self.pool.clone(), r#"SELECT to_jsonb(summary) FROM (
-            SELECT n.id,n.name,n.os,n.arch,n.pool_id,n.labels,n.capabilities,CASE WHEN $5 THEN n.diagnostics ELSE '{}'::jsonb END AS diagnostics,identity.summary AS identity,
-                n.signing_profiles,n.slots,n.draining,n.revoked,n.certificate_expires_at,
+            SELECT n.id,n.name,n.os,n.arch,n.pool_id,n.labels,n.capabilities,CASE WHEN $5 THEN n.diagnostics-'acp' ELSE '{}'::jsonb END AS diagnostics,identity.summary AS identity,
+                n.signing_profiles,n.slots,n.draining,n.acp_enabled,n.revoked,n.certificate_expires_at,
                 n.last_seen,n.created_at,n.emissary_target_release,n.emissary_current_version,
                 n.emissary_launcher_version,CASE WHEN $5 THEN n.emissary_ota_status ELSE '{}'::jsonb END AS emissary_ota_status,n.ota_draining,
                 coalesce(n.emissary_target_release,p.emissary_target_release) AS emissary_desired_release,

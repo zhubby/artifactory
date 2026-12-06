@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖规划核心与本地 HTTP 模型桩。
- * [OUTPUT]: 验证协议能力、Android APK ABI、预算收敛、工具权限与凭据隔离。
+ * [OUTPUT]: 验证模型协议、工具范围、原生委派与制品核验提案。
  * [POS]: 规划核心的行为回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -261,6 +261,204 @@ test("budget reminders do not extend the configured call limit", async () => {
   } finally { server.close(); server.closeAllConnections(); }
 });
 
+test("Pi can submit a revision after a successful or unavailable ACP diagnosis", async (t) => {
+  for (const state of ["succeeded", "unavailable"]) {
+    await t.test(state, () => submitAfterDiagnostic(state));
+  }
+});
+
+async function submitAfterDiagnostic(state: string) {
+  const attempt_id = "db393ade-154a-4a0d-957a-3b6397069739";
+  const plan = { summary: "Select the installed SDK", recipe: { version: 1, targets: {} } };
+  const task_id = "8e8c3b54-8364-491d-ba41-7807d7f4eaab";
+  const evidence_ids = ["node-tools"];
+  const submission = state === "succeeded" ? { plan, diagnostic_evidence: { task_id, evidence_ids } } : { plan };
+  const requests: Record<string, unknown>[] = [];
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const part of request) body += part;
+    requests.push(JSON.parse(body));
+    const name = requests.length === 1 ? "diagnose_native_build" : "submit_plan";
+    const args = requests.length === 1 ? { attempt_id, kind: "sdk" } : submission;
+    const chunk = (delta: unknown, finish_reason: string | null = null) => response.write(
+      `data: ${JSON.stringify({ id: "diag", object: "chat.completion.chunk", created: 1, model: "gpt-4.1", choices: [{ index: 0, delta, finish_reason }] })}\n\n`,
+    );
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    chunk({ role: "assistant", tool_calls: [{ index: 0, id: `diag-${requests.length}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] });
+    chunk({}, "tool_calls");
+    response.end("data: [DONE]\n\n");
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const task: Task = {
+    context: { purpose: "revision", source_manifest: manifest, acp_diagnostics: [{ attempt_id, target: "macos", summary: "SDK mismatch" }] },
+    model: { api: "openai-completions", base_url: `http://127.0.0.1:${address.port}/v1`, model: "gpt-4.1", api_key: "test-secret", parameters: {} },
+    timeout_seconds: 60,
+    max_calls: 3,
+  };
+  const calls: string[] = [];
+  try {
+    await runTask(task, async (method, payload) => {
+      if (method !== "tool") return { ok: true };
+      calls.push(String(payload.name));
+      if (payload.name === "acp_start_diagnostic") {
+        assert.equal(payload.tool_call_id, "diag-1");
+        return state === "succeeded"
+          ? { state, task_id, deadline_ms: Date.now() + 20_000, result: { summary: "Use SDK 15", evidence_ids, recommendations: [] } }
+          : { state, reason: "node_busy" };
+      }
+      assert.equal(payload.name, "submit_plan");
+      assert.deepEqual(JSON.parse(String(payload.arguments_json)), submission);
+      return { accepted: true };
+    }, new AbortController().signal);
+    assert.deepEqual(calls, ["acp_start_diagnostic", "submit_plan"]);
+    assert.match(JSON.stringify(requests[0]?.tools), /diagnose_native_build/);
+    assert.match(JSON.stringify(requests[1]?.messages), state === "succeeded" ? /Use SDK 15/ : /node_busy/);
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+}
+
+test("Pi uses direct discovery and delegated native preflight in the same initial planning run", async () => {
+  const directNode = "00000000-0000-0000-0000-000000000001";
+  const acpNode = "00000000-0000-0000-0000-000000000002";
+  const taskId = "00000000-0000-0000-0000-000000000003";
+  const directDevice = { node_id: directNode, execution_path: "mcp" };
+  const acpDevice = { node_id: acpNode, execution_path: "acp", acp: { preflight_supported: true, preflight_ready: true } };
+  const preflight = { node_id: acpNode, target: "macos", objective: "Check the Xcode version.", probes: ["xcodebuild"] };
+  const plan = { summary: "Use the measured Xcode toolchain", recipe: { version: 1, targets: {} } };
+  const steps = [
+    { name: "query_nodes", args: { os: "darwin" } },
+    { name: "get_node", args: { node_id: directNode } },
+    { name: "preflight_native_node", args: preflight },
+    { name: "submit_plan", args: { plan, preflight_task_ids: [taskId] } },
+  ];
+  const requests: Record<string, unknown>[] = [];
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const part of request) body += part;
+    const step = steps[requests.length];
+    requests.push(JSON.parse(body));
+    assert.ok(step);
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    const chunk = (delta: unknown, finish_reason: string | null = null) => response.write(
+      `data: ${JSON.stringify({ id: "preflight", object: "chat.completion.chunk", created: 1, model: "gpt-4.1", choices: [{ index: 0, delta, finish_reason }] })}\n\n`,
+    );
+    chunk({ role: "assistant", tool_calls: [{ index: 0, id: `preflight-${requests.length}`, type: "function", function: { name: step.name, arguments: JSON.stringify(step.args) } }] });
+    chunk({}, "tool_calls");
+    response.end("data: [DONE]\n\n");
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const task: Task = {
+    context: { purpose: "initial", source_manifest: manifest, acp_preflight: { targets: ["macos"] } },
+    model: { api: "openai-completions", base_url: `http://127.0.0.1:${address.port}/v1`, model: "gpt-4.1", api_key: "test-secret", parameters: {} },
+    timeout_seconds: 60,
+    max_calls: 5,
+  };
+  const calls: string[] = [];
+  try {
+    await runTask(task, async (method, payload) => {
+      if (method !== "tool") return { ok: true };
+      const name = String(payload.name);
+      calls.push(name);
+      const args = JSON.parse(String(payload.arguments_json));
+      switch (name) {
+        case "query_nodes":
+          assert.deepEqual(args, { os: "darwin" });
+          return { nodes: [directDevice, acpDevice] };
+        case "get_node":
+          assert.deepEqual(args, { node_id: directNode });
+          return { nodes: [directDevice] };
+        case "acp_start_preflight":
+          assert.deepEqual(args, { ...preflight, source_digest: manifest.digest });
+          assert.equal(payload.tool_call_id, "preflight-3");
+          return { state: "succeeded", task_id: taskId, result: { summary: "Xcode 26 measured", evidence_ids: ["preflight-tools"], recommendations: [] } };
+        default:
+          assert.equal(name, "submit_plan");
+          assert.deepEqual(args, { plan, preflight_task_ids: [taskId] });
+          return { accepted: true };
+      }
+    }, new AbortController().signal);
+    assert.deepEqual(calls, ["query_nodes", "get_node", "acp_start_preflight", "submit_plan"]);
+    assert.match(JSON.stringify(requests[0]?.tools), /preflight_native_node/);
+    assert.match(JSON.stringify(requests[2]?.messages), /preflight_ready/);
+    assert.match(JSON.stringify(requests[3]?.messages), /Xcode 26 measured/);
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+});
+
+test("Pi submits the appropriate evidence for each artifact verification rule", async (t) => {
+  const nodeId = "00000000-0000-0000-0000-000000000001";
+  const artifactId = "00000000-0000-0000-0000-000000000002";
+  const taskId = "00000000-0000-0000-0000-000000000003";
+  const recipeDigest = "a".repeat(64);
+  const artifactCheck = { node_id: nodeId, artifact_id: artifactId, recipe: "smoke", recipe_sha256: recipeDigest };
+  for (const rule of ["identity-v1", "native-smoke-v1"]) await t.test(rule, async () => {
+    const native = rule === "native-smoke-v1";
+    const submission = { artifact_id: artifactId, ...(native ? { task_id: taskId } : {}) };
+    const steps = [
+      ...(native ? [
+        { name: "query_nodes", rpc: "query_nodes", args: { os: "linux", arch: "amd64" },
+          reply: { nodes: [{ node_id: nodeId, acp: { artifact_smoke_ready: true, artifact_smoke_recipes: { smoke: recipeDigest } } }] } },
+        { name: "verify_native_artifact", rpc: "acp_start_artifact_smoke", args: artifactCheck,
+          reply: { state: "succeeded", task_id: taskId, source_trial_observation: { exit_code: 0 } } },
+      ] : []),
+      { name: "submit_artifact_verification", rpc: "submit_artifact_verification", args: submission, reply: { accepted: true } },
+    ];
+    const requests: { tools: { function: { name: string } }[]; messages: unknown[] }[] = [];
+    const server = createServer(async (request, response) => {
+      let body = "";
+      for await (const part of request) body += part;
+      const step = steps[requests.length];
+      requests.push(JSON.parse(body));
+      assert.ok(step);
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      const chunk = (delta: unknown, finish_reason: string | null = null) => response.write(
+        `data: ${JSON.stringify({ id: "verification", object: "chat.completion.chunk", created: 1, model: "gpt-4.1", choices: [{ index: 0, delta, finish_reason }] })}\n\n`,
+      );
+      chunk({ role: "assistant", tool_calls: [{ index: 0, id: `verification-${requests.length}`, type: "function", function: { name: step.name, arguments: JSON.stringify(step.args) } }] });
+      chunk({}, "tool_calls");
+      response.end("data: [DONE]\n\n");
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    assert.ok(address && typeof address === "object");
+    const task: Task = {
+      context: { purpose: "artifact_verification", artifact: { rule, artifact_id: artifactId, os: "linux", arch: "amd64" } },
+      model: { api: "openai-completions", base_url: `http://127.0.0.1:${address.port}/v1`, model: "gpt-4.1", api_key: "test-secret", parameters: {} },
+      timeout_seconds: 60,
+      max_calls: 5,
+    };
+    let toolCalls = 0;
+    try {
+      await runTask(task, async (method, payload) => {
+        if (method !== "tool") return { ok: true };
+        const step = steps[toolCalls++];
+        assert.ok(step);
+        assert.equal(payload.name, step.rpc);
+        assert.deepEqual(JSON.parse(String(payload.arguments_json)), step.args);
+        return step.reply;
+      }, new AbortController().signal);
+      assert.equal(toolCalls, steps.length);
+      assert.deepEqual(requests[0]?.tools.map(tool => tool.function.name).sort(),
+        native ? ["get_node", "query_nodes", "submit_artifact_verification", "verify_native_artifact"] : ["submit_artifact_verification"]);
+      if (native) assert.match(JSON.stringify(requests.at(-1)?.messages), new RegExp(taskId));
+    } finally {
+      server.close();
+      server.closeAllConnections();
+    }
+  });
+});
+
 test("placement inference resumes and corrects prose using only placement completion tools", async () => {
   const node = "00000000-0000-0000-0000-000000000001";
   const placements = { app: { candidates: [{ node_id: node, metadata_digest: "a".repeat(64), reason: "native toolchain and available resources" }], resources: { min_available_memory_bytes: 4096 } } };
@@ -272,6 +470,8 @@ test("placement inference resumes and corrects prose using only placement comple
     const sent = JSON.parse(body);
     const names = sent.tools.map((tool: { function: { name: string } }) => tool.function.name);
     assert.ok(names.includes("query_nodes") && names.includes("submit_placements"));
+    const query = sent.tools.find((tool: { function: { name: string } }) => tool.function.name === "query_nodes");
+    assert.equal(query.function.parameters.properties.placement_target.type, "string");
     for (const forbidden of ["submit_plan", "request_input", "read_file"]) assert.ok(!names.includes(forbidden));
     requests++;
     if (requests <= 3) reminders.push(JSON.stringify(sent.messages.findLast((message: { role: string }) => message.role === "user").content));
@@ -284,7 +484,7 @@ test("placement inference resumes and corrects prose using only placement comple
       return;
     }
     const name = requests === 2 ? "query_nodes" : "submit_placements";
-    const args = requests === 2 ? { os: "linux", tools: ["cargo"] } : { placements };
+    const args = requests === 2 ? { os: "linux", tools: ["cargo"], placement_target: "app" } : { placements };
     chunk({ role: "assistant", tool_calls: [{ index: 0, id: `tool-${requests}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] });
     chunk({}, "tool_calls");
     response.end("data: [DONE]\n\n");
@@ -297,7 +497,13 @@ test("placement inference resumes and corrects prose using only placement comple
     await runTask(task, async (method, payload) => {
       if (method !== "tool") return { ok: true };
       calls.push(String(payload.name));
-      if (payload.name === "query_nodes") return { nodes: [{ node_id: node, metadata_digest: "a".repeat(64), resources_fresh: true }] };
+      if (payload.name === "query_nodes") {
+        assert.equal(JSON.parse(String(payload.arguments_json)).placement_target, "app");
+        return { nodes: [{
+          node_id: node, metadata_digest: "a".repeat(64), resources_fresh: true,
+          placement_resources: { sample_status: "fresh", meets_requirements: true, checks: { available_memory_bytes: "satisfied" } },
+        }] };
+      }
       assert.equal(payload.name, "submit_placements");
       assert.deepEqual(JSON.parse(String(payload.arguments_json)), { placements });
       return { accepted: true };

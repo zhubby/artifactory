@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离数据库、真实计划提交与镜像报告。
-//! [OUTPUT]: 验证镜像失败修订、固定源码、成功制品和修订预算。
+//! [OUTPUT]: 验证镜像失败修订、辅助运行隔离、固定源码、成功制品和修订预算。
 //! [POS]: 两类执行器混合构建的自动修订回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{Database, PlanningEventCommit, Result, Uuid, Value, json, params, sql};
@@ -23,6 +23,7 @@ async fn mixed_image_fixture(db: &Database) -> Result<(Uuid, Uuid, Uuid, Uuid, V
                 kind: "proposal",
                 payload: &payload,
                 validation: None,
+                artifact_measurement: None,
             },
             |_| async { crate::execution_plan::ExecutionPlan::parse(plan.clone()) },
         )
@@ -82,6 +83,13 @@ async fn image_execution_failures_revise_with_logs_and_preserve_successful_targe
             db.store.image_report(execution,false,&Report::Log {platform:"linux/amd64".into(),sequence:1,text:message.clone()},Some((&log_key,&log_hash))).await?;
             db.store.image_report(execution,false,&failure,None).await?;
             db.store.refresh_builds().await?;
+            let purpose = if revision == 1 { "artifact_verification" } else { "placement" };
+            sql::execute(
+                &mut db.pool.clone(),
+                "INSERT INTO planning_runs(id,build_id,purpose,state,model_config)
+                 VALUES($1,$2,$3,'failed','{}')",
+                params![Uuid::new_v4(),build,purpose],
+            ).await?;
             db.store.queue_revisions().await?;
             let state:Value=sql::scalar(&mut db.pool.clone(),"SELECT jsonb_build_object('status',status,'revision',revision_count,'source',source_manifest_id) FROM builds WHERE id=$1",params![build]).await?;
             anyhow::ensure!(state["status"]=="replanning" && state["revision"]==revision && state["source"]==source.to_string(),"image failure did not queue a fixed-source revision: {state}");
@@ -91,7 +99,7 @@ async fn image_execution_failures_revise_with_logs_and_preserve_successful_targe
             let logs=db.store.planning_logs(build,"image").await?;
             anyhow::ensure!(logs.iter().any(|row|row.object_key==format!("image-log-{revision}")),"planning tool cannot read image failure logs");
             let payload=json!({"kind":"submit_plan","deadline_ms":chrono::Utc::now().timestamp_millis()+60_000});
-            let accepted=db.store.commit_planning_event(PlanningEventCommit {event:Uuid::new_v4(),run,build,hash:format!("image-revision-{revision}"),kind:"proposal",payload:&payload,validation:None},|_|async {crate::execution_plan::ExecutionPlan::parse(plan.clone())}).await?;
+            let accepted=db.store.commit_planning_event(PlanningEventCommit {event:Uuid::new_v4(),run,build,hash:format!("image-revision-{revision}"),kind:"proposal",payload:&payload,validation:None,artifact_measurement:None},|_|async {crate::execution_plan::ExecutionPlan::parse(plan.clone())}).await?;
             anyhow::ensure!(accepted["accepted"]==true,"image revision was rejected: {accepted}");
             let after=successful_target(&db,native).await?;
             anyhow::ensure!(after==successful,"revision changed the successful native target, execution or artifact");

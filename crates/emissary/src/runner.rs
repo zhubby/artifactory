@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 mTLS 会话、固定主机诊断、遥测缓存和持久化事件队列。
-//! [OUTPUT]: 提供任务领取、租约心跳、OTA保存故障重试与独立Worker监督。
+//! [OUTPUT]: 提供任务领取、租约心跳、ACP 能力发布、OTA 重试与 Worker 监督。
 //! [POS]: 节点主进程；向 Worker 仅交付被授权的本机方案。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -12,7 +12,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     path::PathBuf,
     time::{Duration, Instant},
@@ -21,6 +21,8 @@ use tokio::{sync::mpsc, task::JoinSet};
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_util::sync::CancellationToken;
 
+mod acp_health;
+mod acp_tasks;
 mod command_gate;
 mod operations;
 mod ota_cache;
@@ -190,6 +192,7 @@ struct State {
     metadata_acked: bool,
     terminal_workers: usize,
     command_gate: command_gate::Gate,
+    acp: acp_health::Health,
     operation_active: std::sync::Arc<std::sync::atomic::AtomicBool>,
     operation_expired: std::sync::Arc<std::sync::atomic::AtomicU64>,
     ota_cached: ota_cache::Snapshot,
@@ -248,6 +251,7 @@ pub async fn run(cfg: Config, cancel: CancellationToken) -> Result<()> {
         Duration::from_secs(1),
     )
     .await?;
+    crate::acp::maintenance::restore_write_reserve(&cfg, &cancel).await;
     source::sweep(&cfg).await?;
     crate::terminal::sweep(&cfg).await?;
     crate::signing::sweep(&cfg).await?;
@@ -264,7 +268,13 @@ pub async fn run(cfg: Config, cancel: CancellationToken) -> Result<()> {
         capabilities.push(artifactory_emissary_protocol::terminal::CAPABILITY.into());
     }
     let mut state = State::new(cfg.clone(), diagnostics, capabilities)?;
+    state.acp = acp_health::Health::startup(&cfg, &cancel).await;
+    if cancel.is_cancelled() {
+        return Ok(());
+    }
     let startup_id = uuid::Uuid::new_v4();
+    let mut acp_tasks = acp_tasks::Tasks::default();
+    let node_id = cfg.emissary_id.parse::<uuid::Uuid>().ok();
     let (mut snapshot, inventory) = crate::telemetry::startup(
         &cfg,
         startup_id,
@@ -277,8 +287,63 @@ pub async fn run(cfg: Config, cancel: CancellationToken) -> Result<()> {
             "emissary.terminal".into(),
             serde_json::to_value(&terminal_capabilities)?,
         );
-        snapshot.validate()?;
     }
+    state.acp.add_metadata(&mut snapshot)?;
+    if snapshot
+        .capabilities
+        .iter()
+        .any(|capability| capability == artifactory_emissary_protocol::acp::PREFLIGHT_CAPABILITY)
+        && !cfg.acp.source_trials.is_empty()
+    {
+        use artifactory_emissary_protocol::source_trial::{
+            ARTIFACT_CAPABILITY, ARTIFACT_RECIPES_KEY, ArtifactRecipe,
+        };
+        use artifactory_emissary_protocol::{
+            acp::SOURCE_TRIAL_CAPABILITY, source_trial::METADATA_KEY,
+        };
+        let mut trials = BTreeMap::new();
+        let mut checks = BTreeMap::new();
+        for (id, recipe) in &cfg.acp.source_trials {
+            let sha256 = recipe.digest()?;
+            if let Some(scope) = &recipe.artifact_smoke {
+                checks.insert(
+                    id,
+                    ArtifactRecipe {
+                        sha256,
+                        scope: scope.clone(),
+                    },
+                );
+            } else {
+                trials.insert(id, sha256);
+            }
+        }
+        if !trials.is_empty() {
+            snapshot.capabilities.push(SOURCE_TRIAL_CAPABILITY.into());
+            snapshot
+                .metadata
+                .insert(METADATA_KEY.into(), serde_json::to_value(trials)?);
+        }
+        if !checks.is_empty() {
+            snapshot.capabilities.push(ARTIFACT_CAPABILITY.into());
+            snapshot
+                .metadata
+                .insert(ARTIFACT_RECIPES_KEY.into(), serde_json::to_value(checks)?);
+        }
+    }
+    if snapshot
+        .capabilities
+        .iter()
+        .any(|capability| capability == artifactory_emissary_protocol::acp::PREFLIGHT_CAPABILITY)
+        && !cfg.acp.maintenance.is_empty()
+    {
+        use artifactory_emissary_protocol::maintenance::{CAPABILITY, METADATA_KEY};
+        snapshot.capabilities.push(CAPABILITY.into());
+        snapshot.metadata.insert(
+            METADATA_KEY.into(),
+            serde_json::to_value(cfg.acp.maintenance.catalog())?,
+        );
+    }
+    snapshot.validate()?;
     let mut terminals =
         crate::terminal::Supervisor::new(cfg.clone(), startup_id, terminal_capabilities.account);
     state.startup = Some(snapshot);
@@ -340,7 +405,7 @@ pub async fn run(cfg: Config, cancel: CancellationToken) -> Result<()> {
             }
         }
         tokio::select! {
-            _=cancel.cancelled(),if shutdown.is_none()=>{state.stop();terminals.drain();let _=operations.try_send(operations::Input::Stop);shutdown=Some(Instant::now()+Duration::from_secs(5));},
+            _=cancel.cancelled(),if shutdown.is_none()=>{state.stop();terminals.drain();acp_tasks.cancel("canceled");let _=operations.try_send(operations::Input::Stop);shutdown=Some(Instant::now()+Duration::from_secs(5));},
             _=tick.tick()=>{
                 crate::signing::ready(&cfg)?;
                 state.ota_cached=ota_cache_output.borrow().clone();
@@ -360,8 +425,14 @@ pub async fn run(cfg: Config, cancel: CancellationToken) -> Result<()> {
                 let ota_drain=state.stopping || state.ota_cached.state.as_ref().is_some_and(|state|state.active());
                 let _=operations.try_send(operations::Input::Drain(ota_drain));
                 state.terminal_workers=terminals.len();
-                terminals.set_draining(state.terminal_draining() || source::ready(&cfg).is_err());
+                let draining = state.terminal_draining() || source::ready(&cfg).is_err();
+                terminals.set_draining(draining);
                 let now=Instant::now();
+                if draining {acp_tasks.cancel("node_draining");}
+                acp_tasks.tick(now,&mut state.acp).await;
+                let probe_enabled=outbound.is_some() && state.command_gate.acp_diagnostics
+                    && !draining;
+                state.acp.tick(&cfg.root,now,probe_enabled,&cancel).await;
                 ota_cache_input.send_replace((state.drain_status(),state.command_gate.ota_observability,maintenance_ack));
                 if state.command_gate.ota_observability && outbound.is_some() && !ota_refresh_busy && now>=ota_refresh_at && let Some(directory)=state.ota_directory.clone() && let Some(control_session)=state.command_gate.control_session {
                     ota_refresh_busy=true;let cfg=cfg.clone();let send=send.clone();
@@ -393,7 +464,7 @@ pub async fn run(cfg: Config, cancel: CancellationToken) -> Result<()> {
                         }
                 }
                 if now>=heartbeat {if let Some(tx)=&outbound {let _=tx.try_send(state.heartbeat("heartbeat")); if !state.metadata_acked && let Some(snapshot)=&state.startup { let _=tx.try_send(pb::EmissaryEvent { emissary_id:cfg.emissary_id.clone(), kind:"metadata".into(),protocol_major:1,payload_json:serde_json::to_string(snapshot)?,..Default::default() }); }}heartbeat=now+Duration::from_secs(10);}
-                if let Some(deadline)=shutdown&& (now>=deadline || (state.workers==0 && state.tasks.values().all(|t|!t.started) && state.spool.bytes==0)) {break;}
+                if let Some(deadline)=shutdown&& (now>=deadline || (state.workers==0 && state.tasks.values().all(|t|!t.started) && state.spool.bytes==0 && !state.acp.is_busy())) {break;}
             },
             Some(message)=recv.recv()=>match message {
                 Message::Connected(id,tx) if id==session=>{
@@ -402,12 +473,21 @@ pub async fn run(cfg: Config, cancel: CancellationToken) -> Result<()> {
                         task.sent_sequence=0;task.replay_at=None;task.last_accept_at=None;
                     }
                 },
-                Message::Disconnected(id) if id==session=>{let _=operations.try_send(operations::Input::Disconnected);terminals.disconnect();outbound=None;connecting=false;retry=Instant::now()+client::retry_delay(backoff);backoff=(backoff*2).min(30);if shutdown.is_none(){eprintln!("control connection interrupted; reconnecting");}},
+                Message::Disconnected(id) if id==session=>{acp_tasks.set_session(None);let _=operations.try_send(operations::Input::Disconnected);terminals.disconnect();outbound=None;connecting=false;retry=Instant::now()+client::retry_delay(backoff);backoff=(backoff*2).min(30);if shutdown.is_none(){eprintln!("control connection interrupted; reconnecting");}},
                 Message::Command(id,command) if id==session=>{
                     match state.command_gate.admit(&command, &cfg.emissary_id) {
                         command_gate::Admission::Proceed => {},
+                        command_gate::Admission::Acp(command) => {
+                            if let (Some(node),Some(tx))=(node_id,&outbound) {
+                                let draining = cancel.is_cancelled() || state.terminal_draining() || source::ready(&cfg).is_err();
+                                acp_tasks.command(command, &state.command_gate, (node, startup_id), &cfg, &mut state.acp, draining);
+                                acp_tasks.flush(tx, &cfg.emissary_id, Instant::now());
+                            }
+                            continue;
+                        },
                         command_gate::Admission::Ignored => continue,
                         command_gate::Admission::Consumed => {
+                            acp_tasks.set_session(state.command_gate.control_session.filter(|_|state.command_gate.acp_diagnostics));
                             if let (Some(tx),Some(current),Some(server_time_ms),Some(started),Some(received))=(&outbound,state.command_gate.control_session,state.command_gate.server_time_ms,state.command_gate.started,state.command_gate.received) {
                                 let _=operations.try_send(operations::Input::Connected{sender:tx.clone(),session:current,server_time_ms,started,received});
                             }
@@ -459,6 +539,7 @@ pub async fn run(cfg: Config, cancel: CancellationToken) -> Result<()> {
             Some(_)=jobs.join_next(),if !jobs.is_empty()=>{},
         }
         if let Some(tx) = &outbound {
+            acp_tasks.flush(tx, &cfg.emissary_id, Instant::now());
             for event in state.pending() {
                 let sequence = event.sequence;
                 let id = event.attempt_id.clone();
@@ -476,7 +557,10 @@ pub async fn run(cfg: Config, cancel: CancellationToken) -> Result<()> {
     let _ = operations.send(operations::Input::Stop).await;
     transport.cancel();
     state.stop();
+    acp_tasks.cancel("canceled");
     terminals.shutdown().await;
+    acp_tasks.finish(&mut state.acp, Instant::now()).await;
+    state.acp.finish_probe(Instant::now()).await;
     // Give EOF-triggered worker cleanup a chance even when the control plane is down.
     let _ = tokio::time::timeout(Duration::from_secs(3), async {
         while jobs.join_next().await.is_some() {}

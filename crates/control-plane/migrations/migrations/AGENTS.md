@@ -15,6 +15,11 @@
 
 0010_node_operations.sql: 保存有限操作、单节点准入锁、结果摘要与有界保留。
 0011_image_platforms.sql: 扩展镜像任务约束，保留 RISC-V 和两种 ARM 变体。
-0012_credential_source_origin.sql: 保存可空的 Git 来源并固定登记后的值。
+0013_node_acp.sql: 保存诊断策略及绑定原节点的 ACP 工单和回执。
+0014_native_preflight.sql: 为 ACP 工单增加原生预检目标和工具观测，复用节点槽位。
+0015_native_delegation.sql: 保存试跑和维护回执，关联复用同一维护工单的规划请求。
+0016_artifact_verification.sql: 按构建、目标及摘要登记候选制品核验和证据。
+0017_device_acp_policy.sql: 为原生设备追加默认关闭的 ACP 开关。
+0018_credential_source_origin.sql: 保存可空的 Git 来源并固定登记后的值。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

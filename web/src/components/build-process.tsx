@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖受权过程事件、构建快照与共享状态。
- * [OUTPUT]: 展示本代源码子步骤、五阶段状态和结构化源码诊断。
+ * [OUTPUT]: 展示本代源码子步骤、五阶段状态、源码诊断和构建规划统计。
  * [POS]: 构建详情的默认观察页，使用与时间线相同的活动快照。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -25,7 +25,7 @@ export function BuildProcess({ build, activity, navigate }: {
   const sourceFailed = stages[0].state === "failed";
   const preparation = sourcePreparation(build, activity);
   const version = build.source_preparation_version ?? activity?.source?.protocol_version ?? 1;
-  const run = activity?.planning.runs.at(-1);
+  const run = activity?.planning.runs.findLast(run => run.purpose !== "artifact_verification");
   const calls = run?.runtime?.calls ?? run?.calls ?? 0;
   const failed = stages.find(stage => stage.state === "failed");
   const current = failed || stages.find(stage => ["running", "needs_input", "queued", "canceled"].includes(stage.state));
@@ -51,7 +51,7 @@ export function BuildProcess({ build, activity, navigate }: {
           <Status appearance="text" value="not_started" label={t("process.deviceNotStarted")} />
         </div>}
         {build.status === "needs_input" && build.clarification && <p>{build.clarification.question}</p>}
-        {!!activity?.planning.runs.length && <p className="build-process-counts">{t(run?.runtime_unavailable ? "ai.confirmedCallCount" : "ai.callCount", { count: calls })} · {t("process.planCount", { count: activity.planning.plans.length })}</p>}
+        {run && activity && <p className="build-process-counts">{t(run.runtime_unavailable ? "ai.confirmedCallCount" : "ai.callCount", { count: calls })} · {t("process.planCount", { count: activity.planning.plans.length })}</p>}
         {build.jobs?.filter(job => job.blocked_reason).map(job => <p key={job.id}>{job.target}: {job.blocked_reason}</p>)}
       </div>
       <span className="build-process-duration"><Clock3 size={13} aria-hidden="true" />{elapsed(build.created_at, build.finished_at)}</span>

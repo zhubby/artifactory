@@ -99,6 +99,7 @@ async fn critical_store_latency() {
                 node,
                 session,
                 &json!({"capabilities":["git", "bash"], "diagnostics":{}}),
+                None,
                 super::SessionUpdate::Current,
             )
             .await

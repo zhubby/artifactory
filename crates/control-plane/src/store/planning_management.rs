@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖模型配置、规划记录和项目读取权限。
+//! [INPUT]: 依赖模型配置、主体规划记录和项目读取权限。
 //! [OUTPUT]: 保存模型方案、澄清回复和对话查询上下文。
 //! [POS]: 控制台规划管理与 Coordinator 审计查询的业务边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -178,7 +178,18 @@ impl ControlStore {
         {
             return Err(ApiError::Conflict("build is not waiting for input".into()));
         }
-        let previous=sql::record(&mut tx, "SELECT model_config,failed_targets FROM planning_runs WHERE build_id=$1 ORDER BY created_at DESC LIMIT 1", params![id], &[("model_config", Type::String),("failed_targets", Type::List(Box::new(Type::String)))]).await?;
+        let previous = sql::record(
+            &mut tx,
+            "SELECT model_config,failed_targets FROM planning_runs
+             WHERE build_id=$1 AND purpose IN ('initial','revision','clarification')
+             ORDER BY created_at DESC,id DESC LIMIT 1",
+            params![id],
+            &[
+                ("model_config", Type::String),
+                ("failed_targets", Type::List(Box::new(Type::String))),
+            ],
+        )
+        .await?;
         let mut context: Value = row.decode("planning_context")?;
         if !context["clarifications"].is_array() {
             context["clarifications"] = json!([]);

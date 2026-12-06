@@ -74,7 +74,7 @@ impl PlanningStore {
         save(&mut tx, run, &life).await?;
         tx.commit().await?;
         Ok(ModelReservation::Reserved {
-            config: cfg,
+            config: Box::new(cfg),
             deadline_ms: life.deadline_ms.unwrap(),
             wait_ms: wait,
             endpoint: expected.into(),

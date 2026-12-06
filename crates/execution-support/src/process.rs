@@ -1,9 +1,9 @@
 //! [INPUT]: 依赖受控进程组、Unix进程快照、取消令牌与输出流。
-//! [OUTPUT]: 提供进程组回收、输出读取与失败读取任务的截止。
+//! [OUTPUT]: 提供进程组回收、有界试跑和输出读取。
 //! [POS]: 执行器共用的进程边界，不读取节点配置。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::events::{Emitter, Event};
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
 use std::{
     process::{ExitStatus, Stdio},
@@ -30,21 +30,60 @@ pub async fn wait(
     cancel: &CancellationToken,
     timeout: Duration,
 ) -> Result<ExitStatus> {
+    wait_inner(child, cancel, timeout, false).await
+}
+
+/// 读取首进程状态，并在返回前结束整个进程组。
+pub async fn wait_scoped(
+    child: &mut dyn ChildWrapper,
+    cancel: &CancellationToken,
+    timeout: Duration,
+) -> Result<ExitStatus> {
+    wait_inner(child, cancel, timeout, true).await
+}
+
+/// 进程组回收失败。调用者须保留关联工作目录。
+#[derive(Debug)]
+pub struct CleanupFailed;
+
+impl std::fmt::Display for CleanupFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("process cleanup could not be confirmed")
+    }
+}
+
+async fn wait_inner(
+    child: &mut dyn ChildWrapper,
+    cancel: &CancellationToken,
+    timeout: Duration,
+    scoped: bool,
+) -> Result<ExitStatus> {
     #[cfg(unix)]
     let reason = tokio::select! {
-        result = observe_exit(child) => { result?; None },
+        result = observe_exit(child) => match result {
+            Ok(()) => None,
+            Err(error) => {
+                terminate(child, false).await.context(CleanupFailed)?;
+                return Err(error);
+            }
+        },
         _ = cancel.cancelled() => Some("execution canceled"),
         _ = tokio::time::sleep(timeout) => Some("execution timed out"),
     };
     #[cfg(not(unix))]
     let reason = tokio::select! {
-        result = child.wait() => return Ok(result?),
+        result = child.wait() => {
+            return Ok(result?);
+        },
         _ = cancel.cancelled() => Some("execution canceled"),
         _ = tokio::time::sleep(timeout) => Some("execution timed out"),
     };
     if let Some(reason) = reason {
-        terminate(child).await?;
+        terminate(child, false).await.context(CleanupFailed)?;
         bail!(reason);
+    }
+    if scoped {
+        return terminate(child, true).await.context(CleanupFailed);
     }
     Ok(child.wait().await?)
 }
@@ -86,7 +125,7 @@ fn exited_without_reaping(pid: u32) -> Result<bool> {
     Ok(unsafe { info.si_pid() } != 0)
 }
 
-async fn terminate(child: &mut dyn ChildWrapper) -> Result<()> {
+async fn terminate(child: &mut dyn ChildWrapper, exited: bool) -> Result<ExitStatus> {
     #[cfg(unix)]
     let group = {
         // 未wait的leader固定PID/PGID；身份失效时禁止发送组信号。
@@ -102,7 +141,7 @@ async fn terminate(child: &mut dyn ChildWrapper) -> Result<()> {
         {
             let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
             let mut empty = false;
-            let mut live = true;
+            let mut live = !exited;
             loop {
                 // Darwin 对只剩僵尸的组重复 killpg 返回 EPERM。
                 // 保留未 wait 的 leader 固定 PGID，只向仍有活进程的组重发。
@@ -136,11 +175,12 @@ async fn terminate(child: &mut dyn ChildWrapper) -> Result<()> {
         let _ = child.start_kill();
     }
     #[cfg(not(unix))]
-    let _ = child.start_kill();
+    if !exited {
+        child.start_kill()?;
+    }
     let reaped = tokio::time::timeout(Duration::from_secs(2), child.wait()).await;
     result?;
-    reaped.map_err(|_| anyhow::anyhow!("process leader did not exit after termination"))??;
-    Ok(())
+    Ok(reaped.map_err(|_| anyhow::anyhow!("process leader did not exit after termination"))??)
 }
 
 #[cfg(unix)]

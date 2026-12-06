@@ -1,9 +1,13 @@
 # web/tests/ui/
 > L2 | Parent: ../AGENTS.md
 
+acp-policy.spec.ts: 验证模型来源冲突草稿、项目适配器顺序和发布核验。检查侧栏移除 ACP 入口。
+artifact-verification.spec.ts: 验证同摘要制品分别核验，以及轮询、重试、成功回执和时间线。
+
+acp-diagnostics.spec.ts: 验证构建时间线的 ACP 区间、实测回执和 320px 键盘交互。
 ai-builds.spec.ts: 验证应用与宿主分类、规划、具名消息、澄清和切回审计标签的终态补读。
 accessibility.spec.ts: 验证租户卡片、业务页面与覆盖面板的 WCAG 自动检查。
-browser-audit.spec.ts: 验证凭据多选与已有仓库关联的草稿保护及退出重试。
+browser-audit.spec.ts: 验证凭据草稿、历史遍历、通知设置及 Webhook 删除使用站内确认。覆盖退出重试。
 build-source-edge.spec.ts: 验证万级引用搜索与虚拟滚动、键盘定位、显式确认和读取重试。
 build-history.spec.ts: 验证显式执行标签的终态静态日志、分页锚点、尾部事件与发布状态轮询。
 build-detail-design.spec.ts: 验证元信息对齐、提交复制、原生和镜像目标标签、计划身份、执行归属、草稿、日志与双语无障碍。
@@ -29,12 +33,12 @@ loading-motion.spec.ts: 采样骨架与进度条动画帧，验证系统减少�
 images.spec.ts: 验证正式镜像分发、候选只读、凭据弹窗草稿与秘密清空、完整引用和增量日志阅读。
 monochrome-workspace.spec.ts: 验证快捷导航、平台切换时保留目标要求、草稿保护与日志状态。
 model-compatibility.spec.ts: 验证模型目录列定义、接口图标、兼容配置回显、协议切换与密钥留空保存。
-planning-feedback.spec.ts: 验证实时与已确认统计、终态优先、旧审计身份和镜像确认说明。
+planning-feedback.spec.ts: 验证主体规划的实时与已确认统计、终态优先、旧审计身份和镜像确认说明。
 planning-audit.spec.ts: 验证审计按需加载、工具关联、已加载搜索与异常筛选、复制失败反馈、手机焦点跳转、分页和阅读状态。
 planning-audit-data.spec.ts: 验证调用和提案身份、完整分片、原文保留与预算提示分类。
 motion.spec.ts: 验证默认动效、系统减少动态适配、历史开关忽略及偏好界面无动效控制。
 node-evolution.spec.ts: 验证双语窄屏队列进展、持久清单冲突、永久拒收、采样裁剪、队列和磁盘未知与零值、OTA门禁、请求恢复、取消确认和结果权限。
-node-details.spec.ts: 验证节点详情布局、分区查询和管理操作。
+node-details.spec.ts: 验证节点详情布局、分区查询、ACP 开关权限与写入回执、适配器和预检状态。
 terminal.spec.ts: 验证真实 xterm、字节 ACK、重连、撤权屏幕及播报清除、粘贴与 320px 焦点。
 node-detail-design.spec.ts: 验证设备摘要、图形设备型号、分钟趋势断点、范围、重试和窄屏布局。
 node-identification.spec.ts: 验证身份、重名短 ID、重命名权限、草稿、UTF8、Unicode 空白与边框取整下的溢出。
@@ -44,7 +48,7 @@ node-pools.spec.ts: 验证节点池双视图、名称与 ID 搜索、管理写�
 node-installation.spec.ts: 验证固定 Emissary 目标安装、过期、秘密清理及系统地址权限和布局。
 node-installation-commands.spec.ts: 隔离执行 Shell 与 PowerShell，验证传参、摘要、进程策略与 CA 保留。
 peripheral-visual.spec.ts: 验证认证顶栏账户不遮挡说明、邀请页、项目目录空态和错误页的视觉边界。
-design-system.spec.ts: 验证项目双视图、目录对齐和窄屏布局。
+design-system.spec.ts: 验证工作台顶部分割线、项目双视图、目录对齐和窄屏布局。
 neutral-theme.spec.ts: 验证明暗主题与实体浮层，并覆盖关闭与焦点恢复。
 preferences.spec.ts: 验证语言与主题持久化、登录草稿、笔记本控件对齐。
 readable-routes.spec.ts: 验证项目目录、概览构建深链接、slug 导航和作用域切换。

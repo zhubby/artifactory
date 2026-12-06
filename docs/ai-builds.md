@@ -36,7 +36,7 @@
 AI 规划只使用 Kubernetes Pod。独立 Planning Operator 创建 Pi Pod，规划协调器保存模型配置、累计预算、截止时间与审计记录。控制平面校验计划后，向原生 Emissary 或镜像 Operator 派发构建。
 
 1. 安装主 Chart、Planning Operator 和 Image Operator。主 Chart 的 Control 内嵌规划协调器；配置 PlanningPool 的 `sourcePreparerImage`、`controlUrl`、规划镜像和临时存储限制。
-2. 在“访问与安全 → AI 规划”新增模型配置。支持 OpenAI Chat Completions、Responses 和 Anthropic Messages。项目可以覆盖平台默认配置。
+2. 在工作空间的「构建基础设施 → 智能体供应商」新增模型配置。支持 OpenAI Chat Completions、Responses 和 Anthropic Messages。项目可以覆盖平台默认配置。
 3. 注册并授权原生设备，或配置集群的 amd64/arm64 构建节点。任务通过绑定 Pod 的投影令牌领取材料，无需注册常驻规划 Worker。
 
 模型名称由供应商定义，可填写私有别名。平台按接口协议和显式能力构造请求，不按模型名称推断能力。Chat Completions 的“接口兼容性”设置对应 `parameters.compat`：

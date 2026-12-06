@@ -1,14 +1,14 @@
-// [INPUT]: 依赖 Planning coordinator 租约和 MCP SDK。
+// [INPUT]: 依赖 Planning coordinator 租约和已编译的 Worker 模块。
 // [OUTPUT]: 输出节点工具查询与过期租约验收结果。
 // [POS]: 真实 Planning coordinator 传输的隔离验收脚本。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
-import { connectNodeMcp } from "../src/node-mcp.ts";
+import { connectNodeMcp } from "../dist/node-mcp.js";
+import { planningRpc, httpPost } from "../dist/transport/planning.js";
 
 let input = "";
 for await (const chunk of process.stdin) input += chunk;
 const task = JSON.parse(input);
 const signal = AbortSignal.timeout(20000);
-const { planningRpc, httpPost } = await import("../dist/transport/planning.js");
 const post = httpPost(task.endpoint, signal);
 const rpc = planningRpc(task.lease, post, signal);
 let session;

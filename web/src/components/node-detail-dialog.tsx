@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖节点快照、遥测请求、各标签展示组件和重命名控件。
+ * [INPUT]: 依赖节点快照、遥测请求、ACP 状态更新、各标签和重命名控件。
  * [OUTPUT]: 提供 NodeDetailDialog 的固定标题、标签导航与设备详情。
  * [POS]: 组合设备档案侧面板，维持轮询生命周期和键盘焦点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -29,12 +29,14 @@ export function NodeDetailDialog({
   pools,
   onClose,
   reload,
+  onAcpChange,
 }: {
   node: Node;
   user: User;
   pools: Pool[];
   onClose: () => void;
   reload: () => Promise<unknown>;
+  onAcpChange: (enabled: boolean) => void;
 }) {
   const { t } = useUI();
   const tabs = [
@@ -161,7 +163,9 @@ export function NodeDetailDialog({
             failed={!!telemetry.error}
           />
         )}
-        {tab === "tools" && <NodeTools node={node} inventory={inventory} />}
+        {tab === "tools" && <NodeTools node={node} inventory={inventory}
+          canManageAcp={user.role === "admin" && !node.revoked}
+          onAcpChange={onAcpChange} />}
         {tab === "metadata" && <NodeMetadata id={node.id} />}
         {tab === "operations" && (
           <NodeOperations node={node} user={user} pools={pools} reload={refresh} />

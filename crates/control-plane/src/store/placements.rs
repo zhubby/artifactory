@@ -1,11 +1,13 @@
 //! [INPUT]: 依赖节点资源快照和规划 Placement。
-//! [OUTPUT]: 维护原生任务的候选排序及排程轮次。
+//! [OUTPUT]: 维护候选排序、排程轮次和冻结资源门槛，投影本构建的维护回执。
 //! [POS]: BuildKit 目标不进入设备调度。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
 use anyhow::{Result, ensure};
 use artifactory_database::{params, sql};
-use artifactory_emissary_protocol::nodes::{Placement, ResourceIdentity, Resources};
+use artifactory_emissary_protocol::nodes::{
+    Placement, ResourceIdentity, ResourceRequirements, Resources,
+};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use toasty::stmt::Type;
@@ -25,20 +27,101 @@ impl Admission {
         }
         json!(self.placements.get(&job).into_iter().flat_map(|p|p.candidates.iter().filter_map(|candidate| {
             let resources=self.resources.get(&candidate.node_id)?;
-            resources.satisfies(resources.startup_id,&p.resources,chrono::Utc::now()).then(||json!({"node_id":candidate.node_id,"digest":candidate.metadata_digest,"startup_id":resources.startup_id,"sampled_at":resources.sampled_at,"received_at":resources.received_at}))
+            resources.satisfies(resources.startup_id,&p.resources,chrono::Utc::now()).then(||json!({"node_id":candidate.node_id,"digest":candidate.metadata_digest,"startup_id":resources.startup_id,"sampled_at":resources.sampled_at,"received_at":resources.received_at,"checks_disk":p.resources.min_build_disk_available_bytes.is_some()}))
         })).collect::<Vec<_>>())
     }
 }
 
 impl ControlStore {
     pub(crate) async fn placement_context(&self, run: Uuid) -> Result<Option<Value>> {
-        Ok(sql::optional_scalar(&mut self.pool.clone(),"SELECT jsonb_build_object('round',r.round,'targets',r.versions,'current_placements',(SELECT coalesce(jsonb_object_agg(j.target,jsonb_build_object('placement',p.placement,'reason',p.reason)),'{}') FROM jobs j JOIN job_placements p ON p.job_id=j.id WHERE j.build_id=r.build_id AND j.status='queued')) FROM placement_rounds r WHERE r.run_id=$1",params![run]).await?)
+        Ok(sql::optional_scalar(
+            &mut self.pool.clone(),
+            "SELECT jsonb_build_object(
+                'round',r.round,'targets',r.versions,
+                'current_placements',(
+                    SELECT coalesce(jsonb_object_agg(j.target,jsonb_build_object(
+                        'placement',p.placement,'reason',p.reason)),'{}')
+                    FROM jobs j JOIN job_placements p ON p.job_id=j.id
+                    WHERE j.build_id=r.build_id AND j.status='queued'
+                ),
+                'maintenance_tasks',(
+                    SELECT coalesce(jsonb_agg(history.item ORDER BY history.created_at DESC),'[]')
+                    FROM (
+                        SELECT request.created_at,jsonb_build_object(
+                            'task_id',request.id,'node_id',d.node_id,'target',request.target,
+                            'state',d.state,'reason',d.reason,'action',d.maintenance,
+                            'receipt',d.maintenance_observation,'finished_at',d.finished_at
+                        ) AS item
+                        FROM (
+                            SELECT d.id,d.id AS task_id,d.preflight_target AS target,d.created_at
+                            FROM acp_diagnostic_tasks d
+                            WHERE d.build_id=r.build_id AND d.maintenance IS NOT NULL
+                            UNION ALL
+                            SELECT m.id,m.task_id,m.target,m.created_at
+                            FROM acp_maintenance_requests m WHERE m.build_id=r.build_id
+                        ) request
+                        JOIN acp_diagnostic_tasks d ON d.id=request.task_id
+                        JOIN nodes n ON n.id=d.node_id AND n.startup_id=d.startup_id
+                        WHERE r.versions ? request.target
+                          AND d.tenant_id=t.id AND p.status='active' AND t.status='active'
+                          AND n.acp_enabled
+                          AND build_node_allowed(b.id,n.id) AND NOT n.revoked
+                          AND n.metadata->'emissary.acp.maintenance.v1' @> jsonb_build_array(d.maintenance)
+                        ORDER BY request.created_at DESC,request.id DESC LIMIT 16
+                    ) history
+                )
+             ) FROM placement_rounds r JOIN builds b ON b.id=r.build_id
+             JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id
+             WHERE r.run_id=$1",
+            params![run],
+        ).await?)
+    }
+
+    pub(crate) async fn placement_requirements(
+        &self,
+        run: Uuid,
+        target: &str,
+    ) -> Result<Option<ResourceRequirements>> {
+        let placement: Option<Value> = sql::optional_scalar(
+            &mut self.pool.clone(),
+            "SELECT p.placement FROM placement_rounds r
+             JOIN planning_runs planning ON planning.id=r.run_id AND planning.build_id=r.build_id
+             JOIN jobs j ON j.build_id=r.build_id AND j.target=$2
+             JOIN job_placements p ON p.job_id=j.id
+             WHERE r.run_id=$1 AND r.versions->($2::text)=jsonb_build_object('job_id',j.id,'version',p.version)
+               AND planning.purpose='placement' AND planning.state IN ('queued','leased')
+               AND planning.deadline_at>clock_timestamp() AND j.status='queued'",
+            params![run, target],
+        )
+        .await?;
+        Ok(placement
+            .map(serde_json::from_value::<Placement>)
+            .transpose()?
+            .map(|p| p.resources))
     }
 
     pub(crate) async fn queue_placements(&self) -> Result<()> {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
-        let builds=sql::scalars::<Uuid>(&mut tx,"SELECT b.id FROM builds b WHERE b.status IN ('queued','running') AND NOT b.cancel_requested AND b.planning_context->>'placement_version'='1' AND b.model_config_snapshot IS NOT NULL AND EXISTS(SELECT 1 FROM jobs j JOIN job_placements p ON p.job_id=j.id WHERE j.build_id=b.id AND j.status='queued' AND p.waiting_since<clock_timestamp()-interval '30 seconds') AND (SELECT count(*) FROM placement_rounds r WHERE r.build_id=b.id)<2 AND NOT EXISTS(SELECT 1 FROM planning_runs r WHERE r.build_id=b.id AND r.state IN ('queued','leased')) AND NOT EXISTS(SELECT 1 FROM placement_rounds r WHERE r.build_id=b.id AND r.created_at>clock_timestamp()-interval '60 seconds') ORDER BY b.created_at LIMIT 10 FOR UPDATE OF b SKIP LOCKED",params![]).await?;
+        let builds = sql::scalars::<Uuid>(&mut tx,
+            "SELECT b.id FROM builds b
+             WHERE b.status IN ('queued','running') AND NOT b.cancel_requested
+               AND b.planning_context->>'placement_version'='1' AND b.model_config_snapshot IS NOT NULL
+               AND EXISTS (SELECT 1 FROM jobs j JOIN job_placements p ON p.job_id=j.id
+                   WHERE j.build_id=b.id AND j.status='queued'
+                     AND p.waiting_since<clock_timestamp()-interval '30 seconds')
+               AND (SELECT count(*) FROM placement_rounds r WHERE r.build_id=b.id)<2
+               AND NOT EXISTS (SELECT 1 FROM planning_runs r WHERE r.build_id=b.id AND r.state IN ('queued','leased'))
+               AND NOT EXISTS (SELECT 1 FROM placement_rounds r WHERE r.build_id=b.id
+                   AND r.created_at>clock_timestamp()-interval '60 seconds')
+               AND NOT EXISTS (SELECT 1 FROM acp_diagnostic_tasks d
+                   WHERE d.maintenance IS NOT NULL AND d.finished_at IS NULL
+                     AND EXISTS (SELECT 1 FROM jobs j WHERE j.build_id=b.id AND j.status='queued'
+                         AND ((d.build_id=b.id AND d.preflight_target=j.target)
+                              OR EXISTS (SELECT 1 FROM acp_maintenance_requests m
+                                  WHERE m.task_id=d.id AND m.build_id=b.id AND m.target=j.target)))
+                     AND d.deadline_ms>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+             ORDER BY b.created_at LIMIT 10 FOR UPDATE OF b SKIP LOCKED", params![]).await?;
         for build in builds {
             let mut config: Value = sql::scalar(
                 &mut tx,

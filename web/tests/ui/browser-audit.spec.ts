@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具。
- * [OUTPUT]: 验证凭据多选和已有仓库关联的草稿保护、全局错误通知与退出重试。
+ * [OUTPUT]: 验证凭据草稿、历史遍历、通知确认、Webhook 删除及退出重试。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -46,6 +46,11 @@ test("Git credential selections and legacy removals protect unsaved edits during
   const selected = page.getByRole("checkbox", { name: /Read-only deploy/ });
   const discard = page.getByRole("alertdialog", { name: "未保存的修改", exact: true });
   const general = page.getByRole("link", { name: "基本信息", exact: true });
+  const nativeDialogs: string[] = [];
+  page.on("dialog", async dialog => {
+    nativeDialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
   await page.goto(credentials);
   await remove.click();
   await openNavigation(page);
@@ -69,6 +74,108 @@ test("Git credential selections and legacy removals protect unsaved edits during
     await page.keyboard.press("Escape");
   await expect(remove).toBeVisible();
   await expect(selected).toBeChecked();
+  expect(nativeDialogs).toEqual([]);
+});
+
+for (const useNavigationAPI of [true, false]) {
+  test(`ACP drafts use an app dialog for browser history (Navigation API: ${useNavigationAPI})`, async ({ page }) => {
+    if (!useNavigationAPI) {
+      await page.addInitScript(() => Object.defineProperty(window, "navigation", { value: undefined }));
+    }
+    const events = await fixtureAPI(page);
+    const settings = "/settings/ai";
+    await page.route("**/api/v1/tenant/acp-policy", route =>
+      route.fulfill({ json: { model_origins: [] } }));
+    const nativeDialogs: string[] = [];
+    page.on("dialog", async dialog => {
+      nativeDialogs.push(dialog.type());
+      await dialog.accept();
+    });
+
+    await page.goto(tenantURL("/settings/general"));
+    await openNavigation(page);
+    await page.locator(".sidebar").getByRole("link", { name: "智能体供应商", exact: true }).click();
+    const draft = page.getByRole("textbox", { name: /^允许的模型来源/ });
+    const discard = page.getByRole("alertdialog", { name: "未保存的修改" });
+    const cdp = await page.context().newCDPSession(page);
+    async function goBack() {
+      const { entries, currentIndex } = await cdp.send("Page.getNavigationHistory");
+      await cdp.send("Page.navigateToHistoryEntry", { entryId: entries[currentIndex - 1].id });
+    }
+    await draft.fill("https://models.example.test");
+    await goBack();
+    await expect(discard.getByRole("button", { name: "继续编辑" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(discard).toHaveCount(0);
+    await expect(page).toHaveURL(tenantURL(settings));
+    await expect(draft).toHaveValue("https://models.example.test");
+
+    await goBack();
+    await discard.getByRole("button", { name: "放弃修改" }).click();
+    await expect(page).toHaveURL(tenantURL("/settings/general"));
+    await page.evaluate(() => history.forward());
+    await expect(page).toHaveURL(tenantURL(settings));
+    await expect(draft).toHaveValue("");
+
+    await draft.fill("https://models.example.test");
+    await page.reload();
+    await expect(draft).toHaveValue("");
+    expect(nativeDialogs).toEqual([]);
+    expect(events.writes).toEqual([]);
+  });
+}
+
+test("notification settings and Webhook deletion use app confirmations", async ({ page }) => {
+  await fixtureAPI(page);
+  const nativeDialogs: string[] = [];
+  page.on("dialog", async dialog => {
+    nativeDialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
+  await page.goto("/notifications");
+  await page.getByRole("button", { name: "通知设置" }).click();
+  const email = page.getByRole("textbox", { name: "邮箱地址" });
+  await email.fill("alex@example.test");
+  const back = page.getByRole("button", { name: "返回收件箱" });
+  const discard = page.getByRole("alertdialog", { name: "未保存的修改" });
+  await back.click();
+  await discard.getByRole("button", { name: "继续编辑" }).click();
+  await expect(email).toHaveValue("alex@example.test");
+  await back.click();
+  await discard.getByRole("button", { name: "放弃修改" }).click();
+  await expect(email).toHaveCount(0);
+
+  const endpoint = {
+    id: "endpoint-one", name: "Release feed", url_display: "https://hooks.example.test",
+    enabled: true, event_types: ["build.status.changed"], generation: 1,
+  };
+  let deletes = 0;
+  let deleted = false;
+  await page.route("**/api/v1/tenant/notification-webhooks", route =>
+    route.fulfill({ json: deleted ? [] : [endpoint] }));
+  await page.route("**/api/v1/tenant/notification-webhooks/endpoint-one", route => {
+    expect(route.request().method()).toBe("DELETE");
+    deletes++;
+    if (deletes === 1) return route.fulfill({ status: 503, json: { error: "暂时无法删除端点" } });
+    deleted = true;
+    return route.fulfill({ json: {} });
+  });
+  await page.goto(tenantURL("/settings/integrations"));
+  const remove = page.locator(".notification-webhook-row").getByRole("button", { name: "删除", exact: true });
+  const confirmation = page.getByRole("dialog", { name: "删除此 Webhook？" });
+  await remove.click();
+  await confirmation.getByRole("button", { name: "取消", exact: true }).click();
+  expect(deletes).toBe(0);
+  await remove.click();
+  const confirmDelete = confirmation.getByRole("button", { name: "删除", exact: true });
+  await confirmDelete.click();
+  const error = page.locator('[data-notify][data-kind="error"]').filter({ hasText: "暂时无法删除端点" });
+  await expect(error).toHaveCount(1);
+  await expect(confirmation).toBeVisible();
+  await confirmDelete.click();
+  await expect(remove).toHaveCount(0);
+  expect(deletes).toBe(2);
+  expect(nativeDialogs).toEqual([]);
 });
 
 test("failed logout stays in the menu with a visible error and can be retried", async ({ page }) => {

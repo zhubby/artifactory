@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 mTLS 身份、共享名称和心跳预算校验与持久化授权。
-//! [OUTPUT]: 提供节点注册、任务、有限操作结果与材料 RPC。
+//! [OUTPUT]: 提供节点注册、ACP 能力协商、任务、有限操作结果与材料 RPC。
 //! [POS]: 节点与控制平面的认证传输边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -8,6 +8,7 @@ use crate::{
     recipe::safe_relative_path,
     state::{AppState, Connection},
 };
+use artifactory_emissary_protocol::acp_capabilities::AdapterCatalog;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
@@ -17,6 +18,10 @@ use tonic::{
     transport::server::{TcpConnectInfo, TlsConnectInfo},
 };
 use uuid::Uuid;
+
+#[path = "grpc_capabilities.rs"]
+mod capabilities;
+use capabilities::{advertised_acp_catalog, capability_ack, validate_acp_health};
 
 #[cfg(test)]
 #[path = "grpc_tests.rs"]
@@ -138,6 +143,74 @@ impl protocol::control_server::Control for EmissaryService {
             .map_err(|_| Status::permission_denied("source execution is stale or unauthorized"))?;
         Ok(Response::new(protocol::SourceMaterialReply {
             material_json: serde_json::to_string(&material).map_err(internal)?,
+            artifact_url: String::new(),
+        }))
+    }
+
+    async fn acquire_trial_material(
+        &self,
+        request: Request<protocol::TrialMaterialRequest>,
+    ) -> Result<Response<protocol::SourceMaterialReply>, Status> {
+        let node = identity(&self.0, &request).await?;
+        let input = request.into_inner();
+        if input.grant_json.len() > 1024 {
+            return Err(Status::invalid_argument("invalid trial grant"));
+        }
+        let grant: artifactory_emissary_protocol::acp::TaskGrant =
+            serde_json::from_str(&input.grant_json)
+                .map_err(|_| Status::invalid_argument("invalid trial grant"))?;
+        let denied = || Status::permission_denied("trial source grant is stale or unauthorized");
+        if node != grant.node_id {
+            return Err(denied());
+        }
+        let task = self
+            .0
+            .store
+            .acp_task(grant.task_id)
+            .await
+            .map_err(internal)?
+            .filter(|task| {
+                task.source_trial.is_some()
+                    && !task.terminal()
+                    && task.grant(grant.expires_at_ms) == grant
+                    && task.source_digest == input.source_digest
+                    && task.input_digest == input.input_digest
+            })
+            .ok_or_else(denied)?;
+        let authorized_until = crate::acp::authorize_task(&self.0, &task)
+            .await
+            .map_err(|_| denied())?
+            .ok_or_else(denied)?;
+        if task
+            .source_trial
+            .as_ref()
+            .is_some_and(|trial| trial.artifact.is_some())
+        {
+            let (key, deadline) = self
+                .0
+                .store
+                .smoke_material(&task, &grant, authorized_until)
+                .await
+                .map_err(|_| denied())?;
+            let artifact_url = self
+                .0
+                .storage
+                .trial_download_url(&key, deadline)
+                .map_err(|_| denied())?;
+            return Ok(Response::new(protocol::SourceMaterialReply {
+                material_json: String::new(),
+                artifact_url,
+            }));
+        }
+        let material = self
+            .0
+            .store
+            .trial_source_material(&self.0.settings.master_key, &task, &grant, authorized_until)
+            .await
+            .map_err(|_| denied())?;
+        Ok(Response::new(protocol::SourceMaterialReply {
+            material_json: serde_json::to_string(&material).map_err(internal)?,
+            artifact_url: String::new(),
         }))
     }
 
@@ -259,6 +332,8 @@ impl protocol::control_server::Control for EmissaryService {
                 .map_err(|_| Status::invalid_argument("invalid startup metadata"))
             })
             .transpose()?;
+        let acp_catalog = advertised_acp_catalog(startup.as_ref())?;
+        let acp_health = validate_acp_health(&payload, acp_catalog.as_ref())?;
         if let Some(snapshot) = &startup {
             self.0
                 .store
@@ -276,6 +351,7 @@ impl protocol::control_server::Control for EmissaryService {
                     node,
                     session,
                     &payload,
+                    acp_health.as_ref(),
                     crate::store::SessionUpdate::Current,
                 )
                 .await?;
@@ -286,6 +362,7 @@ impl protocol::control_server::Control for EmissaryService {
                     node,
                     session,
                     &payload,
+                    None,
                     crate::store::SessionUpdate::Register {
                         owner: self.0.coordination.id,
                         certificate_hash,
@@ -304,6 +381,19 @@ impl protocol::control_server::Control for EmissaryService {
             return Err(Status::unavailable("control replica is draining"));
         }
         let (sender, receiver) = mpsc::channel(128);
+        let capabilities_ack = startup
+            .as_ref()
+            .and_then(|snapshot| capability_ack(snapshot, session, acp_catalog.is_some()));
+        // A scheduler reading the hello's ACP observation can dispatch as soon as
+        // this connection is published. The current session's ACK must arrive first.
+        if acp_catalog.is_some()
+            && let Some(ack) = &capabilities_ack
+        {
+            sender
+                .send(Ok(ack.clone()))
+                .await
+                .map_err(|_| Status::unavailable("connection closed"))?;
+        }
         let connection = Connection {
             session,
             sender: sender.clone(),
@@ -330,11 +420,8 @@ impl protocol::control_server::Control for EmissaryService {
                 );
                 drop(admission);
                 initialized?;
-                if startup.as_ref().is_some_and(|snapshot|snapshot.capabilities.iter().any(|value|value==artifactory_emissary_protocol::commands::CAPABILITY)) {
-                    let mut responses=vec!["command_rejected".into(),"node_operation_update".into()];
-                    if startup.as_ref().is_some_and(|snapshot|snapshot.capabilities.iter().any(|value|value=="emissary-ota-observability-v2")) {responses.push("emissary-ota-observability-v2".into());}
-                    let ack=artifactory_emissary_protocol::commands::CapabilitiesAck {schema_version:1,server_time_ms:chrono::Utc::now().timestamp_millis(),responses};
-                    sender.send(Ok(Command {kind:"capabilities_ack".into(),signing_session_id:session.to_string(),payload_json:serde_json::to_string(&ack).map_err(internal)?,..Default::default()})).await.map_err(|_|Status::unavailable("connection closed"))?;
+                if acp_catalog.is_none() && let Some(ack) = capabilities_ack {
+                    sender.send(Ok(ack)).await.map_err(|_|Status::unavailable("connection closed"))?;
                 }
                 if let Some(snapshot)=&startup { metadata_ack(&state,node,session,snapshot,&sender).await?; }
                 loop {
@@ -351,9 +438,16 @@ impl protocol::control_server::Control for EmissaryService {
                         return Err(Status::permission_denied("node ID mismatch"));
                     }
                     if event.kind == "heartbeat" {
-                        heartbeat(&state, node, session, &event, &sender).await?;
+                        heartbeat(&state, node, session, &event, &sender, acp_catalog.as_ref()).await?;
                     } else if event.kind == "node_operation_update" {
                         node_operation_update(&state,node,session,&event,&sender).await?;
+                    } else if event.kind == "acp_update" {
+                        if acp_catalog.is_none() {
+                            return Err(Status::failed_precondition("ACP capability not negotiated"));
+                        }
+                        if let Err(error) = crate::acp::accept_update(&state,node,session,&event).await {
+                            tracing::debug!(%node,%error,"ACP diagnostic update deferred");
+                        }
                     } else if event.kind == "command_rejected" {
                         if event.payload_json.len()>4096 {return Err(Status::invalid_argument("oversized command rejection"))}
                         let rejection:artifactory_emissary_protocol::commands::CommandRejected=serde_json::from_str(&event.payload_json).map_err(|_|Status::invalid_argument("invalid command rejection"))?;
@@ -556,14 +650,17 @@ async fn heartbeat(
     session: Uuid,
     event: &EmissaryEvent,
     sender: &mpsc::Sender<Result<Command, Status>>,
+    acp_catalog: Option<&AdapterCatalog>,
 ) -> Result<(), Status> {
     let payload = heartbeat_payload(event)?;
+    let acp_health = validate_acp_health(&payload, acp_catalog)?;
     state
         .store
         .record_heartbeat(
             node,
             session,
             &payload,
+            acp_health.as_ref(),
             crate::store::SessionUpdate::Current,
         )
         .await?;

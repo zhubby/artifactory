@@ -1,5 +1,5 @@
 # [INPUT]: 依赖业务初始化 SQL 与追加迁移。
-# [OUTPUT]: 声明业务基线、镜像平台与凭据来源的追加迁移。
+# [OUTPUT]: 声明业务基线及镜像平台、设备 ACP 与凭据来源的追加迁移。
 # [POS]: 控制平面数据库身份；未知历史由启动校验拒绝。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 version = 1
@@ -65,6 +65,31 @@ name = "0011_image_platforms.sql"
 snapshot_name = "0011_snapshot.toml"
 
 [[migrations]]
-id = 2026120401
-name = "0012_credential_source_origin.sql"
-snapshot_name = "0012_snapshot.toml"
+id = 2026120402
+name = "0013_node_acp.sql"
+snapshot_name = "0013_snapshot.toml"
+
+[[migrations]]
+id = 2026120501
+name = "0014_native_preflight.sql"
+snapshot_name = "0014_snapshot.toml"
+
+[[migrations]]
+id = 2026120502
+name = "0015_native_delegation.sql"
+snapshot_name = "0015_snapshot.toml"
+
+[[migrations]]
+id = 2026120503
+name = "0016_artifact_verification.sql"
+snapshot_name = "0016_snapshot.toml"
+
+[[migrations]]
+id = 2026120601
+name = "0017_device_acp_policy.sql"
+snapshot_name = "0017_snapshot.toml"
+
+[[migrations]]
+id = 2026120602
+name = "0018_credential_source_origin.sql"
+snapshot_name = "0018_snapshot.toml"

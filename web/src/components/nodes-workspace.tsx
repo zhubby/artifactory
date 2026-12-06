@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖平台与节点池筛选 URL、节点 API 和共用目录工具。
- * [OUTPUT]: 提供分页筛选、列表与卡片视图、节点详情和安装入口。
+ * [OUTPUT]: 提供分页筛选、列表与卡片视图、节点详情和安装入口。更新当前设备的 ACP 快照。
  * [POS]: 原生节点目录将筛选条件传给服务端。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -165,6 +165,9 @@ export function NodesWorkspace({
           user={readOnly ? { ...user, role: "viewer" } : user}
           onClose={() => setSelection(undefined)}
           reload={nodes.reload}
+          onAcpChange={(enabled) => nodes.setData((items) => items?.map((node) =>
+            node.id === selected.id ? { ...node, acp_enabled: enabled } : node,
+          ))}
           pools={pools.data || []}
         />
       )}

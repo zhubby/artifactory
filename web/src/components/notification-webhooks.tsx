@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户或项目 Webhook API、统一表单与弹窗。
- * [OUTPUT]: 提供端点配置、事件多选、投递摘要、密钥轮换、测试和失败重试。
+ * [OUTPUT]: 提供端点配置、删除确认、投递摘要、密钥轮换、测试和失败重试。
  * [POS]: 设置的外部通知入口。创建弹窗集中显示表单操作和一次性签名密钥。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -336,7 +336,7 @@ function WebhookRow({
           </Button>
         </div>
       </Modal>
-      <ErrorBox message={error || deliveries.error} />
+      <ErrorBox message={confirmDelete ? deliveries.error : error || deliveries.error} />
       <details>
         <summary>{c("settings")}</summary>
         <SubmitForm

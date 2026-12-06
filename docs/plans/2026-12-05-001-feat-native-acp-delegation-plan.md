@@ -1,7 +1,7 @@
 ---
 title: 原生节点 ACP 子 Agent 委派实施计划
 type: feat
-status: proposed
+status: in_progress
 date: 2026-12-05
 ---
 
@@ -16,7 +16,23 @@ date: 2026-12-05
 
 Pi Agent 负责构建规划、计划修订和后续决策。设备启用 ACP 时，Pi 可以把任务目标与验收条件委派给该设备上的子 Agent，由子 Agent 决定操作步骤。设备未启用 ACP 时，Planning Worker 将该设备已有且获授权的能力注册给 Pi，Pi 通过 MCP 选择并直接调用工具。Control 校验权限并调度，Emissary 在原生节点执行并回传证据。Pi 根据结果继续规划。
 
-以 `origin/main` 的 `e1c0214` 为实现基线。当前 ACP 调用限定在原生构建失败修订，需要失败 attempt，只派发到原节点。现有节点工单支持固定探针和清单刷新。macOS 试点验证了诊断、修订和制品下载，使用合成 SDK 错误与确定性中央规划夹具。 [首版计划](2026-12-04-001-feat-emissary-acp-agents-plan.md)
+以 `origin/main` 的 `e1c0214` 为实现基线。该基线的 ACP 调用限定在原生构建失败修订，需要失败 attempt，只派发到原节点。现有节点工单支持固定探针和清单刷新。macOS 试点验证了诊断、修订和制品下载，使用合成 SDK 错误与确定性中央规划夹具。 [首版计划](2026-12-04-001-feat-emissary-acp-agents-plan.md)
+
+## 实施进度
+
+首批实现覆盖初次规划的原生工具链预检。Pi 可在同一规划运行内使用节点 MCP 查询设备，也可向支持预检的设备发起 ACP 委派。Emissary 让设备 Agent 主动调用任务允许的本机探针。Control 复核工单和回执，保存采信的预检记录。构建时间线展示执行阶段与实测工具版本。预检与失败诊断共用设备执行槽。节点工具链页面展示适配器的预检工具验证结果。 [规划协议](../planning-protocol.md#原生工具链预检)
+
+本机 ACP 测试使用适配器夹具，覆盖主动调用、未调用、越权调用、缺失证据引用与旧诊断会话。Worker 混合设备用例使用模型夹具。Control 预检准入与探针结果持久化通过隔离 PostgreSQL 回归。本机握手确认 pi-acp 0.0.35 未声明 HTTP MCP，Claude Agent ACP 0.114.0 已声明该能力。真实适配器工具调用、中央 Pi、正式构建和制品下载仍待联调。
+
+排队重选已向 Pi 提供内存、构建卷剩余空间和 CPU 与冻结门槛的对照结果。Pi 可用这些观测重新排列获授权的候选节点。 [排队重选](../node-placement.md#排序分配与有限重选)
+
+固定源码试跑已接入初次规划与失败修订。修订回执绑定原失败 attempt、候选计划和登记的单个构建步骤。排队恢复使用独立的 90 秒维护期限。同一构建的后续选机可读取维护回执。配置了磁盘门槛的目标在缓存回收后使用新鲜的同卷采样重新准入。
+
+候选制品支持对象完整性核验及原生检查。发布门槛复核制品 ID、SHA-256、大小和规则。原生检查还要求节点返回零退出码。构建详情显示状态、回执和重试入口。
+
+同一项目中，设备会话和动作一致的在途维护请求共用一次节点执行。每个请求独立复核排队目标及设备授权。后续选机可读取本构建请求的测量回执。
+
+本地回归使用隔离 PostgreSQL、mTLS、规划模型和浏览器夹具。真实模型与 Linux、macOS、Windows 节点的完整试点仍待验收。
 
 ## 产品要求
 
@@ -108,7 +124,7 @@ U1 提供协议。U2 和 U3 并行实现服务端与设备端。U4 打通单节�
 
 ### U1 定义任务协议与兼容性
 
-- [ ] 为委派任务、授权、动作回执和验证证据定义版本化契约。新增独立协商能力。当前 ACP 目录采用严格解码，新字段经能力确认后的独立入口传输。
+- [x] 为预检、源码试跑、维护和原生制品检查定义版本化请求与回执。通过设备能力确认协商新任务。保留原 ACP 诊断消息。
 - **依赖与要求**。起点，覆盖 R2、R3、R4。
 - **修改入口**。`crates/emissary-protocol/src/acp.rs`、`crates/emissary-protocol/src/acp_capabilities.rs`、`crates/planning-protocol/src/lib.rs`、`crates/control-plane/src/grpc_capabilities.rs`、`proto/artifactory/emissary/v1/emissary.proto`。
 - **回归入口**。`crates/control-plane/tests/database/acp_capabilities.rs`、`crates/emissary/tests/acp.rs`。覆盖双向新旧混跑、无能力确认时的旧消息、错误版本、摘要冲突、尺寸超限及非法资源组合。
@@ -116,8 +132,8 @@ U1 提供协议。U2 和 U3 并行实现服务端与设备端。U4 打通单节�
 
 ### U2 实现 Control 调度、工单和权限
 
-- [ ] 复用现有 ACP 派发、去重和围栏机制。把旧诊断记录保留为可读历史，通过唯一的节点槽位准入协调两种协议。新增工单单独持久化，以适配现有诊断表对失败 attempt 和运行唯一性的约束。数据库迁移使用当前主线分配的下一编号。
-- [ ] 在准入、实际派发、续期和采信结果时核对授权。节点在可选范围内排序，Control 持久化所选节点与适配器。控制面多副本使用数据库围栏，节点持久记录有副作用动作，联动撤销与结果查询。
+- [x] 新旧任务共用派发、去重和节点槽位。迁移 0014–0016 扩展工单表，继续读取旧诊断记录。维护请求与候选制品核验各有独立持久记录。
+- [x] Control 核对规划授权、目标与节点会话，持久化节点和适配器。派发、结果采信和撤权应用数据库围栏。设备记录受管写动作及复验结果。
 - **依赖与要求**。U1，覆盖 R1 至 R5。
 - **修改入口**。`crates/control-plane/src/acp.rs`、`crates/control-plane/src/store/acp.rs`、`crates/control-plane/src/store/acp_policy.rs`、`crates/control-plane/src/store/node_operations.rs`、`crates/control-plane/migrations/history.toml`、`crates/control-plane/migrations/migrations/`。
 - **回归入口**。`crates/control-plane/src/store/acp_fence_tests.rs`、`crates/control-plane/tests/database/acp_policy.rs`、`crates/control-plane/tests/database/node_operations.rs`。覆盖两个 Control 并发派发、旧诊断占槽、跨租户读写、撤权与终态竞态、节点启动身份切换、过期结果及重复动作核对。
@@ -125,8 +141,9 @@ U1 提供协议。U2 和 U3 并行实现服务端与设备端。U4 打通单节�
 
 ### U3 实现 Emissary 会话和节点工具
 
-- [ ] 通过 ACP 会话提供 Emissary 托管的 MCP 工具。先用只读工具和隔离试跑工具验证真实适配器能发现和调用工具，并回传结果。工具入口绑定工单、节点会话与资源句柄。能力登记以服务账户下的实际调用验收为准。
-- [ ] 复用节点操作 journal 的持久化模式。对实际写动作记录请求、执行和核验。按节点策略限制目录、网络和进程。回收子进程、临时凭据、目录与槽位。
+- [x] 通过 ACP 会话提供 Emissary 托管的 MCP 工具。工具入口绑定工单、节点会话与资源。mTLS 黑盒使用适配器夹具验证工具调用与回执。
+- [x] 对受管写动作持久记录请求、执行和核验。节点隔离器限制目录、网络和进程。会话结束后回收子进程、票据、目录与槽位。
+- [ ] 在各平台的实际服务账户下运行 ACP 适配器，确认工具发现、调用、凭据和清理。
 - **依赖与要求**。U1，覆盖 R2、R3、R4。
 - **修改入口**。`crates/emissary/src/acp/client.rs`、`crates/emissary/src/acp/isolation.rs`、`crates/emissary/src/runner/acp_tasks.rs`、`crates/emissary/src/operations/journal.rs`。
 - **回归入口**。`crates/emissary/tests/acp.rs`、`crates/emissary/tests/support/acp_fixture.rs`、`crates/emissary/tests/node_operations.rs`。覆盖越权路径、目录链接、过期权限、超时回收、进程中断、动作完成后回执丢失和真实适配器调用获准工具。
@@ -134,8 +151,9 @@ U1 提供协议。U2 和 U3 并行实现服务端与设备端。U4 打通单节�
 
 ### U4 接入 Pi 规划与修订
 
-- [ ] 在 Planning Worker 的现有节点 MCP 中按设备注册直调能力和 ACP 委派入口。Coordinator 校验规划代次、执行身份和剩余预算。Pi 依据目标设备的状态与授权选择路径，引用核验过的证据后提交计划。
-- [ ] 首个纵向交付用原生节点固定源码预检贯通 Create Build 到制品下载。失败修订复用同一委派接口，把原节点验证过的参数写入新的正式计划。
+- [x] Planning Worker 在现有节点 MCP 会话中按规划阶段提供委派工具。Pi 根据设备能力选择委派或调用已有 MCP 工具。Coordinator 核对规划代次、执行身份和预算。
+- [x] 初次规划和失败修订均可委派固定源码试跑。Control 对照当前规划与节点回执，核验候选修订的单个构建步骤。
+- [ ] 用实际中央 Pi、原生设备与项目，从 Create Build 走到网关下载。核对首次规划、失败修订和制品。
 - **依赖与要求**。U2、U3，覆盖 R1、R3、R4、R5、R6。
 - **修改入口**。`packages/planning-worker/src/planning.ts`、`packages/planning-worker/src/node-mcp.ts`、`packages/planning-worker/src/transport/planning.ts`、`crates/planning-coordinator/src/store/diagnostics.rs`、`crates/control-plane/src/planning_bridge.rs`、`crates/control-plane/src/store/planning_bridge.rs`。
 - **回归入口**。`packages/planning-worker/src/planning.test.ts`、`packages/planning-worker/src/node-mcp.test.ts`、`crates/planning-coordinator/tests/database/diagnostics.rs`、`crates/control-plane/tests/database/planning_bridge.rs`。覆盖同一规划调用两种设备、老节点直调、旧 ACP 诊断及证据、查询后关闭 ACP、启用但暂不可用、目标设备工具越权、原请求重试与旧代次证据拒绝。
@@ -143,9 +161,10 @@ U1 提供协议。U2 和 U3 并行实现服务端与设备端。U4 打通单节�
 
 ### U5 接入排队恢复
 
-- [ ] 先接入启用了 AI 选机的原生目标。将资源不足与能力不符的证据送入现有 Pi 选机规划。恢复任务使用独立的工具与容量门槛，允许在节点尚未满足正式构建门槛时运行。正式构建分配仍按目标要求重新准入。
-- [ ] Pi 在短时选机运行内委派并读取结果。需要跨运行执行的节点动作由 Control 在当前代次有效时接受，另发有独立期限的节点操作授权。Pi 收到进行中的工单后结束本轮。节点回执或复验结果更新后，调度器重查条件，必要时安排下一轮 Pi 选机。计划取消或权限变化时，按尚有有效等待者及节点策略决定撤权。
-- [ ] 同一节点收到目标资源、授权作用域和规范化参数一致的请求时，可复用节点动作。各 Pi 工单保留各自的父租约，并独立复核准入与可见性。节点级写操作与活跃资源租约互斥。
+- [x] AI 选机读取原生节点资源和冻结门槛，允许委派受管依赖准备和缓存回收。调度器按正式构建门槛重新准入。
+- [x] Control 在有效规划代次内接纳维护并签发独立期限。Pi 立即取得受理状态。后续选机读取完成回执。缓存回收后，有磁盘门槛的目标需要新鲜同卷采样。
+- [x] 同一项目、节点启动与连接、动作参数一致的在途请求可共用节点执行。各请求独立复核授权与可见性。节点维护与正式构建互斥。最后一个有效等待者失去授权时撤销工单。
+- [ ] 在专用原生设备上验收依赖准备后的正式构建、完全满盘恢复及跨规划运行去重。
 - **依赖与要求**。U4，覆盖 R2、R3、R4、R5。
 - **修改入口**。`crates/control-plane/src/scheduler.rs`、`crates/control-plane/src/store/placements.rs`、`crates/control-plane/src/store/replication.rs`、`crates/control-plane/src/store/node_operations.rs`、`crates/emissary-protocol/src/operations.rs`、`crates/emissary/src/operations/`、`packages/planning-worker/src/planning.ts`。
 - **回归入口**。`crates/control-plane/tests/database/node_placement.rs`、`crates/control-plane/tests/database/node_operations.rs`、`crates/emissary/tests/node_operations.rs`、`crates/emissary/tests/native_service/disk.rs`。覆盖同卷低空间、完整满盘、本地最低回收、不同卷误判、活动目录保留、依赖安装后能力更新、取消与自动恢复排队。
@@ -153,8 +172,9 @@ U1 提供协议。U2 和 U3 并行实现服务端与设备端。U4 打通单节�
 
 ### U6 接入候选制品验证
 
-- [ ] 在所需候选制品登记完成后，按构建、目标、制品摘要和验证规则版本去重创建 Pi 验证运行。授权节点只取得本工单需要的制品，校验摘要后执行检查。Pi 提交专用验证提案，Control 保存事实回执、验证状态和证据。
-- [ ] 项目启用发布验证规则后，将待验运行纳入发布前的排空判定。在现有 Release 发布事务中，按所选构建、目标、制品摘要和规则版本复核通过回执。缺少有效回执时保持草稿，报告待验或失败原因，支持对同一输入重跑。
+- [x] 控制平面去重登记候选制品核验。授权节点使用短期票据取得本工单的制品。原生检查配方绑定项目和制品路径。Pi 提交核验提案，Control 保存状态和回执。
+- [x] Release 发布事务复核当前制品、版本化规则、字节数、摘要及原生退出码。构建详情展示结果并支持重跑。
+- [ ] 在各目标平台上用实际制品验收安装或启动检查，核对发布放行与失败阻塞。
 - **依赖与要求**。U4，覆盖 R1、R3、R4、R5。
 - **修改入口**。`crates/control-plane/src/planning_bridge.rs`、`crates/control-plane/src/api/artifact_gateway.rs`、`crates/control-plane/src/store/release_publication.rs`、`crates/emissary/src/artifacts.rs`、`packages/planning-worker/src/planning.ts`。
 - **回归入口**。`crates/control-plane/tests/database/release_contract.rs`、`crates/control-plane/tests/database/planning_bridge.rs`、`crates/emissary/tests/acp.rs`。覆盖摘要不符、失败启动、跨租户制品、重建产生新摘要、发布与验证回执竞态及多平台分别通过。
@@ -162,8 +182,9 @@ U1 提供协议。U2 和 U3 并行实现服务端与设备端。U4 打通单节�
 
 ### U7 控制台、运维和放量
 
-- [ ] 在既有构建时间线展示节点委派、动作、证据与后续决策。在工作空间和项目设置显示能力和授权。在节点工具链页面区分适配器握手、模型可用和实际工具能力。沿用租户、项目和节点权限控制内容可见范围。
-- [ ] 更新运维手册和协议说明。使用隔离 Kubernetes 命名空间、专用原生节点和实际模型完成验收。按平台和适配器逐项登记用例与结果。
+- [x] 在构建时间线展示委派结果与工具回执，在构建详情展示制品核验。在工作空间、项目设置和节点工具链展示委派策略与预检就绪状态。
+- [x] 更新运维手册、规划协议、设备选路和发布契约。
+- [ ] 使用隔离 Kubernetes 命名空间、专用原生节点和实际模型验收。按平台和适配器登记结果。
 - **依赖与要求**。U4 可先交付基础状态，完整放量依赖 U5、U6，覆盖 R1 至 R5。
 - **修改入口**。`web/src/components/acp-policy-settings.tsx`、`web/src/components/build-process.tsx`、`web/src/components/node-detail-dialog.tsx`、`docs/planning-protocol.md`、`docs/node-placement.md`、`docs/operations.md`。
 - **回归入口**。`web/tests/ui/acp-diagnostics.spec.ts`、`web/tests/ui/acp-policy.spec.ts`、`tests/operator/acceptance/run.py`、`tests/operator/acceptance/native.py`。覆盖工单状态、操作证据、撤权后可见性、取消、控制面换主以及实际制品下载。

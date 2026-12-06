@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖规划实时摘要、独立审计标签夹具和真实构建页面。
- * [OUTPUT]: 验证实时统计、持久终态、旧审计身份和镜像确认文案。
+ * [OUTPUT]: 验证主体规划统计、持久终态、旧审计身份和镜像确认文案。
  * [POS]: 规划反馈的三视口回归；外部模型不参与测试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -39,6 +39,24 @@ test("unavailable runtime labels the confirmed statistics instead of implying li
   await expect(panel.getByText("实时状态暂不可用，以下为已确认统计。",{exact:true})).toBeVisible();
   await expect(panel.getByText("已确认 0 次模型调用",{exact:true})).toBeVisible();
   await expect(panel.getByText("0 次模型调用",{exact:true})).toHaveCount(0);
+});
+
+test("the plan panel uses the accepted planning run after artifact verification fails", async ({ page }) => {
+  await fixtureAPI(page);
+  await page.route(`**/api/v1/builds/${build.id}/plans`, route => route.fulfill({
+    json: {
+      plans: [], events: [], runs: [
+        { ...run, state: "succeeded", calls: 2, usage: { totalTokens: 200 } },
+        { ...run, id: "placement", purpose: "placement", state: "failed", error: "Placement error" },
+        { ...run, id: "verification", purpose: "artifact_verification", state: "failed", error: "Candidate digest mismatch" },
+      ],
+    },
+  }));
+  const panel = await openPlan(page, "succeeded");
+  await expect(panel.getByRole("img", { name: "成功", exact: true })).toBeVisible();
+  await expect(panel.getByText("2 次模型调用", { exact: true })).toBeVisible();
+  await expect(panel.getByText("200 Tokens", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Candidate digest mismatch", { exact: true })).toHaveCount(0);
 });
 
 for(const status of ["canceled","needs_input","canceling"]) test(`${status} retains persisted planning statistics over a late runtime snapshot`,async({page})=>{

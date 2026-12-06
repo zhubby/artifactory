@@ -1,5 +1,5 @@
 // [INPUT]: 依赖节点启动身份、有界元数据和 UTC 时间。
-// [OUTPUT]: 导出分队列及清单冲突有界诊断、心跳解码与选机契约。
+// [OUTPUT]: 导出有界诊断、心跳解码、启动快照摘要与选机契约。
 // [POS]: 节点协议的分配边界；隔离旧启动采样与当前选机。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 use anyhow::{Result, ensure};
@@ -231,9 +231,11 @@ impl MetadataSnapshot {
     /// # Errors
     /// Returns JSON serialization errors.
     pub fn digest(&self) -> Result<String> {
+        let mut metadata = serde_json::to_value(&self.metadata)?;
+        metadata.sort_all_objects();
         Ok(format!(
             "{:x}",
-            Sha256::digest(serde_json::to_vec(&(&self.metadata, &self.capabilities))?)
+            Sha256::digest(serde_json::to_vec(&(metadata, &self.capabilities))?)
         ))
     }
 }

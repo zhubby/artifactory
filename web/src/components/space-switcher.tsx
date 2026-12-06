@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户 API、全局错误通知、项目路由及 UI 词条。
- * [OUTPUT]: 提供单行名称的工作空间与项目切换选项。工作空间选项显示角色并标记当前工作空间。
+ * [OUTPUT]: 提供工作空间名称、角色、项目名称及当前选项标记。
  * [POS]: 工作空间进入项目目录；项目切换保留栏目或返回项目概览。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -190,7 +190,7 @@ export function TenantSwitcher({ tenant }: { tenant: Tenant }) {
                     <span className="space-option-name truncate" title={item.name}>{item.name}</span>
                     <small className="truncate">{t(`tenants.${item.role}`)}</small>
                   </span>
-                  {item.id === tenant.id && <Check size={14} />}
+                  {item.id === tenant.id && <Check size={14} aria-hidden="true" />}
                 </Link>
               ))}
             <div className="space-menu-actions">

@@ -11,7 +11,7 @@ ai-builds.md: 定义模型兼容、目标准入、两类执行失败修订与构
 ai-builds-acceptance-2026-11-11.md: 记录零侵入 AI 构建验收。
 ai-workspace-build-acceptance-2026-11-16.md: 记录固定源码的双平台真实构建、故障修复与内部发布证据。
 ai-workspace-signing-acceptance-2026-11-17.md: 记录真实 Developer ID 托管签名、制品读回、材料清理及公证边界。
-api.md: 定义 HTTP 输入、Git 凭据来源、构建过程和项目权限边界。
+api.md: 定义 HTTP 输入、Git 凭据来源、设备 ACP 开关、构建过程和项目权限。
 artifactory-rename-2026-11-11.md: 记录产品命名迁移。
 signing.md: 定义签名凭据、任务下发、原生验签与密钥轮换。
 configuration.md: 定义任务执行计划的结构与限制。
@@ -28,14 +28,14 @@ image-builds-kubernetes-128-acceptance-2026-11-18.md: 记录 1.28 生命周期�
 local-macmini-acceptance-2026-11-11.md: 记录本机和 Mac mini 的验收。
 module-layout.md: 定义模块命名和依赖边界。
 multitenancy.md: 定义租户权限和设备共享边界。
-node-placement.md: 定义节点识别、网络诊断、能力查询与 AI 选机。
+node-placement.md: 定义节点识别、网络诊断、设备 ACP 开关、MCP 选路和 AI 选机。
 node-installation.md: 定义全局设备地址、固定 Emissary 目标的安装弹窗和签名材料。
 notifications.md: 定义顶栏收件箱、项目星标、事务事件、渠道订阅和通知运维。
-operations.md: 定义部署、迁移、备份恢复和节点诊断保留。
+operations.md: 定义部署、迁移、备份恢复、设备 ACP 启用和本机委派配置。
 operator-operations.md: 定义临时源码、池级出口代理、内部直连和任务收尾。
 protocol.md: 定义设备会话、有限操作、心跳预算与 OTA 状态迁移。
 registration-acceptance-2026-11-11.md: 记录用户注册的本地验收。
-planning-protocol.md: 定义源码提交固定、空值安全 CR 身份、规划接口与预算围栏。
+planning-protocol.md: 定义固定源码、规划租约、设备 ACP 委派和预检证据引用。
 ephemeral-source-acceptance-2026-11-18.md: 记录临时源码验证、存储回收与正式切换。
 substrate-scheduling-assessment-2026-11-12.md: 评估可选调度后端的适用边界。
 tasknotes-application-acceptance-2026-11-18.md: 记录 TaskNotes 真实应用的构建、网关下载、运行证据和环境阻塞。
@@ -44,8 +44,8 @@ telemetry.md: 定义时序观测、清单冲突隔离、正文外键、版本切
 terminals.md: 定义设备终端权限、配置、输入背压、字节协议、多副本与进程回收。
 toasty-acceptance-2026-11-13.md: 记录 Toasty 数据迁移验收。
 versioning.md: 定义平台与 Emissary 独立升版、标签与交付检查。
-release-delivery.md: 定义版本元数据、原生与 OCI 联合构建、平台与 ABI 选择、单次不可变交付。
-workspaces.md: 定义项目接入、Git 凭据多选、草稿保护、构建与制品入口和工作空间设置。
+release-delivery.md: 定义版本元数据、联合构建、平台与 ABI 选择、制品核验和单次不可变交付。
+workspaces.md: 定义项目接入、Git 凭据多选、草稿保护、设备 ACP 与工作空间设置。
 acceptance/: 保存子系统在真实环境中的验收记录。
 brand/: 保存品牌规范和视觉资源。
 fonts/: 保存文档构建生成的字体资产。

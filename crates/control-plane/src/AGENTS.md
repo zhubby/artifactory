@@ -2,6 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 api/: 提供按租户和项目鉴权的 HTTP 接口。
+acp.rs: 复核规划授权，派发原生工单并校验回执。Control 持有已受理的维护租约。
 installation/: 提供固定版本首次安装与保留原身份的启动器维护入口。
 auth.rs: 校验会话、令牌和权限；隔离首次管理员密码与常规密码策略。
 build.rs: 校验严格 SemVer，从文件名推断后缀并生成含 Android APK ABI 的安全交付名称。
@@ -10,12 +11,13 @@ crypto.rs: 加密私有凭据并计算认证摘要。
 dispatch.rs: 复验当前连接授权，重放构建命令与有限操作。
 error.rs: 将业务失败转换为 HTTP 错误。
 execution_plan.rs: 要求显式应用分类，校验并密封 AI 执行计划。
-grpc.rs: 共用名称与完整心跳预算校验，认证节点会话并接收构建事件和有限操作结果。
+grpc.rs: 认证设备会话、协商 ACP 能力，校验心跳、构建事件和有限操作结果。
+grpc_capabilities.rs: 验证启动 ACP 目录和当前心跳，构造设备能力确认。
 grpc_tests.rs: 验证完整 hello 的组合预算、重连与超额拒绝。
 lib.rs: 导出控制平面模块、统一版本与协议。
 lifecycle.rs: 按游标执行工作区清理并清扫镜像日志前缀。
 main.rs: 首次创建默认管理员，启动 HTTP、gRPC、规划运行时、通知和后台协调。
-node_query.rs: 按项目授权查询节点能力和资源。
+node_query.rs: 按项目查询节点资源、ACP 就绪状态与本次核验适用的配方。
 notifications/: 投影事务事件，隔离邮件与 Webhook 投递，扫描持久异常。
 ota.rs: 读取部署发行配置，规范独立 Emissary 目标版本，验签并派发固定升级包。
 ota_report.rs: 校验真实进度与冻结资产，拒绝迟到序号并投影排空停滞。
@@ -24,8 +26,8 @@ pki.rs: 创建服务和设备证书。
 planning.rs: 按冻结镜像默认池补全计划，复验执行宿主、应用平台和 APK ABI。
 planning_runtime.rs: 为最新活动运行投影用量与当前 Pod 源码准备白名单，隔离旧代与上游不可用。
 recipe.rs: 校验应用分类、执行宿主和 Android APK ABI。
-planning_bridge.rs: 传递受权意图和材料；事务外查池，临时故障保留事件重试。材料出口复核 Coordinator 身份。
-scheduler.rs: 注入固定版本，分配任务并验证停止后的交付推广。
+planning_bridge.rs: 传递获准意图、材料与 ACP 工单。按当前候选制品绑定核验配方。
+scheduler.rs: 注入固定版本与项目身份，分配任务并验证停止后的交付推广。
 signing/: 提供托管材料加密、导入和默认签名约束。
 settings.rs: 读取启动配置、独立 Emissary 目标与密钥路径。
 source.rs: 复用共享仓库校验与凭据引用契约。

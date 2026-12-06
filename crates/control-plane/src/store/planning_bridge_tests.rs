@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖真实 PostgreSQL 和 Coordinator 业务提交事务。
-//! [OUTPUT]: 提供隔离夹具，验证真实 outbox 统计和取消围栏。
+//! [OUTPUT]: 提供隔离夹具，验证 outbox、ACP 工单及规划证据围栏。
 //! [POS]: Coordinator 事件进入业务构建状态的数据库回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{ControlStore, PlanningEventCommit};
@@ -8,8 +8,12 @@ use artifactory_database::{PoolSettings, connect, params, sql, with_options};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+#[path = "acp_fence_tests.rs"]
+mod acp_fences;
 #[path = "image_revision_tests.rs"]
 mod image_revisions;
+use acp_fences::{enable_acp, native_failure};
+
 struct Database {
     admin: toasty::Db,
     pool: toasty::Db,
@@ -60,10 +64,221 @@ impl Database {
         let source = Uuid::new_v4();
         sql::execute(&mut self.pool.clone(), "INSERT INTO projects(id,tenant_id,name,repository_url) VALUES($1,'00000000-0000-0000-0000-000000000001','statistics','https://example.com/repo.git')", params![project]).await?;
         sql::execute(&mut self.pool.clone(), "INSERT INTO source_manifests(id,project_id,commit_sha,manifest,digest) VALUES($1,$2,$3,'{}',$4)", params![source,project,"0".repeat(40),"a".repeat(64)]).await?;
-        sql::execute(&mut self.pool.clone(), "WITH fixture_release AS (INSERT INTO releases(id,project_id,version) VALUES(gen_random_uuid(),$2,'0.0.0-test.'||replace($1::text,'-','')) RETURNING id,version) INSERT INTO builds(id,project_id,requested_ref,status,source_repository_url,release_id,release_version,source_manifest_id,goal,model_config_snapshot) VALUES($1,$2,'main','planning','https://example.com/repo.git',(SELECT id FROM fixture_release),(SELECT version FROM fixture_release),$3,'Build both targets','{}')", params![build,project,source]).await?;
+        sql::execute(&mut self.pool.clone(), "WITH fixture_release AS (INSERT INTO releases(id,project_id,version) VALUES(gen_random_uuid(),$2,'0.0.0-test.'||replace($1::text,'-','')) RETURNING id,version) INSERT INTO builds(id,project_id,requested_ref,status,source_repository_url,release_id,release_version,source_manifest_id,goal,model_config_snapshot,selected_targets,target_requirements) VALUES($1,$2,'main','planning','https://example.com/repo.git',(SELECT id FROM fixture_release),(SELECT version FROM fixture_release),$3,'Build both targets','{}',ARRAY['app'],'[{\"kind\":\"native\",\"key\":\"app\",\"os\":\"linux\",\"arch\":\"amd64\"}]')", params![build,project,source]).await?;
         sql::execute(&mut self.pool.clone(), "INSERT INTO planning_runs(id,build_id,purpose,model_config,deadline_at) VALUES($1,$2,'initial','{}',now()+interval '1 minute')", params![run,build]).await?;
         Ok((project, build, run, source))
     }
+}
+
+#[path = "acp_preflight_tests.rs"]
+mod acp_preflight_tests;
+
+#[tokio::test]
+#[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
+async fn planning_intent_exposes_only_the_authorized_ready_native_failure() -> Result<()> {
+    let db = Database::new().await?;
+    let (project, build, run, source, attempt) = native_failure(&db).await?;
+    assert!(
+        db.store
+            .planning_intent_context(run)
+            .await?
+            .context
+            .get("acp_diagnostics")
+            .is_none()
+    );
+    enable_acp(&db, project, attempt).await?;
+    let mut connection = db.pool.clone();
+    let context = db.store.planning_intent_context(run).await?.context;
+    assert_eq!(
+        context["acp_diagnostics"],
+        json!([{"attempt_id":attempt,"target":"app","summary":"SDK mismatch"}])
+    );
+    let task = verify_acp_task(&db, run, attempt).await?;
+    sql::execute(
+        &mut connection,
+        "
+        UPDATE projects SET pool_ids='{}' WHERE id=$1",
+        params![project],
+    )
+    .await?;
+    assert!(
+        db.store
+            .planning_intent_context(run)
+            .await?
+            .context
+            .get("acp_diagnostics")
+            .is_none()
+    );
+    let plan = json!({"summary":"Set the SDK","evidence":[{"path":"Makefile","reason":"build definition"}],
+        "recipe":{"version":1,"targets":{"app":{"os":"linux","arch":"amd64","application_platform":null,
+        "steps":[{"name":"build","run":"make"}],"artifacts":["dist/app"]}}}});
+    sql::execute(
+        &mut connection,
+        "WITH initial AS (
+            INSERT INTO planning_runs(id,build_id,purpose,state,model_config,created_at)
+            SELECT gen_random_uuid(),build_id,'initial','succeeded','{}',created_at-interval '1 second'
+            FROM planning_runs WHERE id=$1
+            RETURNING id,build_id
+         ), baseline AS (
+            INSERT INTO plan_revisions(id,build_id,run_id,revision,source_manifest_id,contents,sha256)
+            SELECT gen_random_uuid(),build_id,id,0,$2,$3,'fixture' FROM initial
+            RETURNING id,build_id
+         )
+         UPDATE builds SET current_plan_id=baseline.id,revision_count=1
+         FROM baseline WHERE builds.id=baseline.build_id",
+        params![run, source, plan],
+    ).await?;
+    let accepted = |generation: i64, evidence: Value| {
+        let store = db.store.clone();
+        let plan = plan.clone();
+        async move {
+            let payload = json!({"kind":"submit_plan","generation":generation,
+                "deadline_ms":chrono::Utc::now().timestamp_millis()+60_000,
+                "payload":{"plan":plan,"diagnostic_evidence":evidence}});
+            store
+                .commit_planning_event(
+                    PlanningEventCommit {
+                        event: Uuid::new_v4(),
+                        run,
+                        build,
+                        hash: Uuid::new_v4().to_string(),
+                        kind: "proposal",
+                        payload: &payload,
+                        validation: None,
+                        artifact_measurement: None,
+                    },
+                    |_| async { crate::execution_plan::ExecutionPlan::parse(plan) },
+                )
+                .await
+        }
+    };
+    let evidence = json!({"task_id":task,"evidence_ids":["node-tools"]});
+    for (generation, invalid) in [
+        (0, evidence.clone()),
+        (
+            1,
+            json!({"task_id":Uuid::new_v4(),"evidence_ids":["node-tools"]}),
+        ),
+        (1, json!({"task_id":task,"evidence_ids":["log-2"]})),
+    ] {
+        assert_eq!(
+            accepted(generation, invalid).await?["error"],
+            "invalid diagnostic evidence"
+        );
+    }
+    let outcome = accepted(1, evidence.clone()).await?;
+    assert_eq!(outcome["accepted"], true, "{outcome}");
+    let audited: Value = sql::scalar(
+        &mut connection,
+        "SELECT payload->'diagnostic_evidence' FROM planning_events WHERE run_id=$1
+         AND kind='planning_result' AND payload->>'accepted'='true'",
+        params![run],
+    )
+    .await?;
+    assert_eq!(audited, evidence);
+    db.close().await
+}
+
+async fn verify_acp_task(db: &Database, run: Uuid, attempt: Uuid) -> Result<Uuid> {
+    use crate::store::acp::Admission;
+    use artifactory_emissary_protocol::acp::{
+        DiagnosticResult, DiagnosticState, StartReply, TaskUpdate,
+    };
+    use artifactory_planning_protocol::PlanningGrant;
+
+    let candidate = db.store.acp_candidates(run, Some(attempt)).await?.remove(0);
+    let now = chrono::Utc::now().timestamp_millis();
+    let grant = PlanningGrant {
+        run_id: run,
+        generation: 1,
+        execution_uid: "fixture-worker".into(),
+        deadline_ms: now + 60_000,
+        lease_until_ms: now + 30_000,
+    };
+    let request_id = Uuid::new_v4();
+    let admission = || Admission {
+        kind: crate::store::acp::TaskKind::Diagnostic,
+        candidate: &candidate,
+        grant: &grant,
+        request_id,
+        request_digest: "request",
+        input_digest: "input",
+        ciphertext: "sealed",
+        deadline: now + 45_000,
+        adapter: "codex",
+    };
+    let (first, replay) = tokio::join!(
+        db.store.admit_acp(admission()),
+        db.store.admit_acp(admission())
+    );
+    let (StartReply::Task(first), StartReply::Task(replay)) = (first?, replay?) else {
+        anyhow::bail!("concurrent admission did not return a task");
+    };
+    assert_eq!(first, replay);
+    assert!(
+        db.store
+            .acp_replay(&grant, request_id, "different", false)
+            .await
+            .is_err()
+    );
+    let task = db.store.acp_task(first.task_id).await?.unwrap();
+    let owner: Uuid = sql::scalar(
+        &mut db.pool.clone(),
+        "SELECT connection_owner FROM nodes WHERE id=$1",
+        params![candidate.node_id],
+    )
+    .await?;
+    let expires = now + 15_000;
+    assert!(!db.store.extend_acp(&task, Uuid::new_v4(), expires).await?);
+    assert!(db.store.extend_acp(&task, owner, expires).await?);
+
+    let mut update = TaskUpdate {
+        grant: task.grant(expires),
+        sequence: 1,
+        state: DiagnosticState::Running,
+        reason: None,
+        result: None,
+        cleaned_up: false,
+        preflight_observation: None,
+        source_trial_observation: None,
+        maintenance_observation: None,
+    };
+    let mut stale = update.clone();
+    stale.grant.control_session = Uuid::new_v4();
+    db.store.commit_acp_update(&stale, Some(expires)).await?;
+    assert_eq!(
+        db.store.acp_task(task.id).await?.unwrap().state,
+        DiagnosticState::Queued
+    );
+    db.store.commit_acp_update(&update, Some(expires)).await?;
+    assert_eq!(
+        db.store.acp_task(task.id).await?.unwrap().state,
+        DiagnosticState::Running
+    );
+    update.sequence = 2;
+    update.state = DiagnosticState::Succeeded;
+    update.result = Some(DiagnosticResult {
+        summary: "SDK mismatch".into(),
+        evidence_ids: vec!["node-tools".into()],
+        recommendations: vec!["Use the configured SDK".into()],
+    });
+    update.cleaned_up = true;
+    db.store.commit_acp_update(&update, Some(expires)).await?;
+    db.store.commit_acp_update(&update, Some(expires)).await?;
+    let finished = db.store.acp_task(task.id).await?.unwrap();
+    assert_eq!(finished.state, DiagnosticState::Succeeded);
+    assert_eq!(finished.result, update.result);
+    assert_eq!(finished.input_ciphertext, None);
+    assert!(db.store.pending_acp(owner, 1).await?.is_empty());
+    update.result.as_mut().unwrap().summary = "conflict".into();
+    assert!(
+        db.store
+            .commit_acp_update(&update, Some(expires))
+            .await
+            .is_err()
+    );
+    db.store.reap_acp(now).await?;
+    Ok(task.id)
 }
 
 #[tokio::test]
@@ -205,6 +420,7 @@ async fn coordinator_outbox_statistics_reach_failed_input_accepted_and_rejected_
                     kind: &event.kind,
                     payload: &event.payload,
                     validation: (mode == "rejected").then(|| "invalid recipe".into()),
+                    artifact_measurement: None,
                 },
                 |_| async { crate::execution_plan::ExecutionPlan::parse(plan.clone()) },
             )
@@ -245,6 +461,7 @@ async fn coordinator_outbox_statistics_reach_failed_input_accepted_and_rejected_
                         kind: "failed",
                         payload: &late,
                         validation: None,
+                        artifact_measurement: None,
                     },
                     |_| async { panic!("late failure cannot prepare a plan") },
                 )
@@ -285,6 +502,7 @@ async fn planning_statistics_do_not_regress_or_change_after_cancellation() -> Re
                         kind: "proposal",
                         payload: &payload,
                         validation: Some("invalid recipe".into()),
+                        artifact_measurement: None,
                     },
                     |_| async { panic!("rejected proposals do not prepare a plan") },
                 )
@@ -380,6 +598,7 @@ async fn planning_placement_commit_preserves_scripts_resources_and_versions() ->
                         kind: "proposal",
                         payload: &payload,
                         validation: None,
+                        artifact_measurement: None,
                     },
                     |_| async { panic!("placement never prepares executable scripts") },
                 )
@@ -463,6 +682,7 @@ async fn planning_execution_failure_finishes_the_build_once_and_preserves_cancel
                     kind: "failed",
                     payload: &payload,
                     validation: None,
+                    artifact_measurement: None,
                 },
                 |_| async { panic!("failure never prepares an executable plan") },
             )
@@ -522,6 +742,7 @@ async fn new_generation_source_failure_does_not_inherit_previous_workspace_readi
                 kind: "failed",
                 payload: &payload,
                 validation: None,
+                artifact_measurement: None,
             },
             |_| async { panic!("source failure cannot submit a plan") },
         )

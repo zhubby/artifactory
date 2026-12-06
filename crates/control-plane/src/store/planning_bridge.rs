@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖规划运行时回执、源码清单和任务状态。
-//! [OUTPUT]: 读取冻结镜像默认池，持久化回执与统计，按锁后时钟投影终态。
+//! [OUTPUT]: 读取冻结镜像默认池和 ACP 资格，验证提案证据并持久化回执。
 //! [POS]: 业务状态与独立 Coordinator 之间的事务边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -43,6 +43,7 @@ pub(crate) struct PlanningEventCommit<'a> {
     pub kind: &'a str,
     pub payload: &'a Value,
     pub validation: Option<String>,
+    pub artifact_measurement: Option<Value>,
 }
 
 fn cumulative_usage(current: Value, incoming: &Value) -> Value {
@@ -63,9 +64,166 @@ fn cumulative_usage(current: Value, incoming: &Value) -> Value {
     Value::Object(usage)
 }
 
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct DiagnosticEvidence {
+    task_id: Uuid,
+    evidence_ids: Vec<String>,
+}
+
+async fn validate_diagnostic_evidence(
+    tx: &mut toasty::db::Transaction<'_>,
+    run: Uuid,
+    build: Uuid,
+    payload: &Value,
+) -> Result<Option<DiagnosticEvidence>> {
+    let Some(value) = payload["payload"].get("diagnostic_evidence") else {
+        return Ok(None);
+    };
+    let evidence: DiagnosticEvidence =
+        serde_json::from_value(value.clone()).context("invalid diagnostic evidence")?;
+    let generation = payload["generation"]
+        .as_i64()
+        .context("invalid diagnostic evidence")?;
+    let ids: Option<Value> = sql::optional_scalar(
+        tx,
+        "
+        SELECT d.result->'evidence_ids' FROM acp_diagnostic_tasks d
+        JOIN builds b ON b.id=d.build_id AND b.tenant_id=d.tenant_id
+        JOIN source_manifests s ON s.id=b.source_manifest_id AND s.digest=d.source_digest
+        JOIN planning_runs r ON r.id=d.run_id AND r.build_id=b.id
+        WHERE d.id=$1 AND d.run_id=$2 AND d.build_id=$3 AND d.generation=$4
+          AND d.state='succeeded' AND d.source_trial IS NULL AND r.purpose='revision'",
+        params![evidence.task_id, run, build, generation],
+    )
+    .await?;
+    let mut unique = std::collections::HashSet::new();
+    anyhow::ensure!(
+        (1..=64).contains(&evidence.evidence_ids.len())
+            && ids.as_ref().and_then(Value::as_array).is_some_and(|ids| {
+                evidence.evidence_ids.iter().all(|id| {
+                    unique.insert(id) && ids.iter().any(|value| value.as_str() == Some(id))
+                })
+            }),
+        "invalid diagnostic evidence"
+    );
+    Ok(Some(evidence))
+}
+
+async fn validate_preflight_evidence(
+    tx: &mut toasty::db::Transaction<'_>,
+    run: Uuid,
+    build: Uuid,
+    payload: &Value,
+) -> Result<Vec<Uuid>> {
+    let Some(value) = payload["payload"].get("preflight_task_ids") else {
+        return Ok(Vec::new());
+    };
+    let tasks: Vec<Uuid> =
+        serde_json::from_value(value.clone()).context("invalid preflight_task_ids")?;
+    let generation = payload["generation"]
+        .as_i64()
+        .context("invalid preflight evidence generation")?;
+    let unique: std::collections::HashSet<_> = tasks.iter().collect();
+    anyhow::ensure!(
+        (1..=4).contains(&tasks.len()) && unique.len() == tasks.len(),
+        "invalid preflight_task_ids"
+    );
+    let usable: Vec<Uuid> = sql::scalars(
+        tx,
+        "SELECT d.id FROM acp_diagnostic_tasks d
+         JOIN builds b ON b.id=d.build_id AND b.tenant_id=d.tenant_id
+         JOIN source_manifests s ON s.id=b.source_manifest_id AND s.digest=d.source_digest
+         JOIN planning_runs r ON r.id=d.run_id AND r.build_id=b.id
+         JOIN projects p ON p.id=b.project_id
+         JOIN tenants t ON t.id=b.tenant_id
+         JOIN nodes n ON n.id=d.node_id
+         WHERE d.id=ANY($1) AND d.run_id=$2 AND d.build_id=$3 AND d.generation=$4
+           AND r.purpose='initial' AND d.state='succeeded'
+           AND d.preflight_target=ANY(b.selected_targets) AND d.preflight_observation IS NOT NULL
+           AND (d.result->'evidence_ids') ? 'preflight-tools'
+           AND n.acp_enabled
+           AND t.status='active' AND p.status='active'
+           AND (coalesce(p.acp_policy->'adapter_priority','[]'::jsonb)='[]'::jsonb
+                OR (p.acp_policy->'adapter_priority') ? d.adapter_id)
+           AND (n.metadata->'emissary.acp_preflight_adapters') ? d.adapter_id
+           AND EXISTS (
+               SELECT 1 FROM jsonb_array_elements(n.metadata->'emissary.acp'->'adapters') AS adapter
+               WHERE adapter->>'id'=d.adapter_id
+                 AND (t.acp_policy->'model_origins') @> (adapter->'model_origins')
+           )
+           AND NOT n.revoked AND n.startup_id=d.startup_id AND build_node_allowed(b.id,n.id)
+         ORDER BY n.id FOR SHARE OF n",
+        params![&tasks, run, build, generation],
+    )
+    .await?;
+    anyhow::ensure!(
+        usable.len() == tasks.len(),
+        "invalid or expired native preflight evidence"
+    );
+    Ok(tasks)
+}
+
+async fn validate_source_trial_evidence(
+    tx: &mut toasty::db::Transaction<'_>,
+    run: Uuid,
+    build: Uuid,
+    payload: &Value,
+) -> Result<Vec<Uuid>> {
+    let Some(value) = payload["payload"].get("source_trial_task_ids") else {
+        return Ok(Vec::new());
+    };
+    let tasks: Vec<Uuid> = serde_json::from_value(value.clone())?;
+    let generation = payload["generation"]
+        .as_i64()
+        .context("trial evidence generation missing")?;
+    anyhow::ensure!(
+        (1..=4).contains(&tasks.len())
+            && tasks.iter().collect::<std::collections::HashSet<_>>().len() == tasks.len(),
+        "invalid source trial task IDs"
+    );
+    let candidate_digest = crate::crypto::hash(serde_json::to_vec(&payload["payload"]["plan"])?);
+    let rows = sql::scalars::<Value>(
+        tx,
+        "SELECT to_jsonb(d) FROM acp_diagnostic_tasks d
+         JOIN nodes n ON n.id=d.node_id
+         WHERE d.id=ANY($1) AND d.run_id=$2 AND d.build_id=$3 AND d.generation=$4
+           AND d.state='succeeded' AND d.source_trial IS NOT NULL
+           AND n.startup_id=d.startup_id AND n.active_session=d.control_session
+         ORDER BY n.id FOR SHARE OF n",
+        params![&tasks, run, build, generation],
+    )
+    .await?;
+    anyhow::ensure!(
+        rows.len() == tasks.len(),
+        "invalid or expired source trial evidence"
+    );
+    for value in rows {
+        let task: super::acp::Task = serde_json::from_value(value)?;
+        let trial = task
+            .source_trial
+            .as_ref()
+            .context("trial specification missing")?;
+        anyhow::ensure!(
+            task.source_trial_observation
+                .as_ref()
+                .is_some_and(|receipt| {
+                    receipt.exit_code == Some(0) && trial.verifies(&task.source_digest, receipt)
+                })
+                && trial
+                    .revision
+                    .as_ref()
+                    .is_none_or(|revision| revision.candidate_plan_sha256 == candidate_digest)
+                && super::acp::current_candidate(tx, &task).await?,
+            "source trial does not verify this plan"
+        );
+    }
+    Ok(tasks)
+}
+
 impl ControlStore {
     pub(crate) async fn planning_tool_build(&self, run: Uuid) -> Result<Uuid> {
-        let build:Uuid=sql::scalar(&mut self.pool.clone(), "SELECT b.id FROM builds b JOIN planning_runs r ON r.build_id=b.id WHERE r.id=$1 AND NOT b.cancel_requested AND (b.status IN ('planning','replanning') OR (r.purpose='placement' AND b.status IN ('queued','running'))) AND r.state IN ('queued','leased') AND (r.deadline_at IS NULL OR r.deadline_at>clock_timestamp())", params![run]).await?;
+        let build:Uuid=sql::scalar(&mut self.pool.clone(), "SELECT b.id FROM builds b JOIN planning_runs r ON r.build_id=b.id WHERE r.id=$1 AND NOT b.cancel_requested AND (b.status IN ('planning','replanning') OR (r.purpose='placement' AND b.status IN ('queued','running')) OR (r.purpose='artifact_verification' AND b.status='succeeded')) AND r.state IN ('queued','leased') AND (r.deadline_at IS NULL OR r.deadline_at>clock_timestamp())", params![run]).await?;
         Ok(build)
     }
 
@@ -123,9 +281,32 @@ impl ControlStore {
             kind,
             payload,
             validation,
+            artifact_measurement,
         } = input;
         let mut tx_db = self.pool.clone();
         let mut tx = tx_db.transaction().await?;
+
+        if payload["kind"] == "submit_artifact_verification"
+            || payload["kind"] == "submit_plan"
+                && (payload["payload"].get("preflight_task_ids").is_some()
+                    || payload["payload"].get("source_trial_task_ids").is_some())
+        {
+            // 与 ACP 准入共用租户、项目、构建、运行和设备的加锁顺序。
+            sql::execute(
+                &mut tx,
+                "SELECT t.id FROM tenants t JOIN builds b ON b.tenant_id=t.id
+                 WHERE b.id=$1 FOR SHARE OF t",
+                params![build],
+            )
+            .await?;
+            sql::execute(
+                &mut tx,
+                "SELECT p.id FROM projects p JOIN builds b ON b.project_id=p.id
+                 WHERE b.id=$1 FOR SHARE OF p",
+                params![build],
+            )
+            .await?;
+        }
 
         sql::execute(
             &mut tx,
@@ -158,15 +339,24 @@ impl ControlStore {
         let stale_generation = payload["generation"]
             .as_i64()
             .is_some_and(|generation| generation < latest_generation);
-        let placement = row.decode::<String>("purpose")? == "placement";
+        let purpose = row.decode::<String>("purpose")?;
+        let placement = purpose == "placement";
+        let verification = purpose == super::artifact_verification::PURPOSE;
+        let build_status: String = row.decode("build_status")?;
+        let status_matches = if verification {
+            build_status == "succeeded"
+        } else if placement {
+            matches!(build_status.as_str(), "queued" | "running")
+        } else {
+            matches!(
+                build_status.as_str(),
+                "planning" | "replanning" | "resolving"
+            )
+        };
         let active = !row.decode::<bool>("cancel_requested")?
             && ["queued", "leased"].contains(&row.decode::<String>("state")?.as_str())
-            && (["planning", "replanning", "resolving"]
-                .contains(&row.decode::<String>("build_status")?.as_str())
-                || placement
-                    && ["queued", "running"]
-                        .contains(&row.decode::<String>("build_status")?.as_str()))
-            && (!placement
+            && status_matches
+            && (!(placement || verification)
                 || row
                     .decode::<Option<chrono::DateTime<chrono::Utc>>>("deadline_at")?
                     .is_some_and(|deadline| deadline > chrono::Utc::now()));
@@ -185,6 +375,9 @@ impl ControlStore {
             )
             .await?;
         }
+        let mut diagnostic_evidence = None;
+        let mut preflight_task_ids = Vec::new();
+        let mut source_trial_task_ids = Vec::new();
         let result = if let Some(plan) = existing {
             json!({"accepted":true,"plan_revision_id":plan})
         } else if stale_generation {
@@ -248,15 +441,17 @@ impl ControlStore {
                 ],
             )
             .await?;
-            sql::execute(
+            if !placement && !verification {
+                sql::execute(
                 &mut tx,
-                "UPDATE builds SET status='failed',error=$2,finished_at=clock_timestamp() WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM planning_runs WHERE id=$3 AND purpose='placement')",
+                "UPDATE builds SET status='failed',error=$2,finished_at=clock_timestamp() WHERE id=$1",
                 params![
                     build,
-                    payload["error"].as_str().unwrap_or("Pi planning failed"),run
+                    payload["error"].as_str().unwrap_or("Pi planning failed")
                 ],
             )
             .await?;
+            }
             json!({"ok":true})
         } else if kind != "proposal" {
             json!({"error":"unknown coordinator event"})
@@ -267,6 +462,19 @@ impl ControlStore {
             json!({"error":"planning deadline reached"})
         } else if let Some(error) = validation {
             json!({"error":error})
+        } else if verification {
+            match artifact_measurement {
+                Some(measurement) if payload["kind"] == "submit_artifact_verification" => {
+                    super::artifact_verification::record_verification(
+                        &mut tx,
+                        run,
+                        payload,
+                        measurement,
+                    )
+                    .await?
+                }
+                _ => json!({"error":"a measured artifact verification is required"}),
+            }
         } else if payload["kind"] == "submit_placements" {
             let mut savepoint = tx.transaction().await?;
             let result =
@@ -306,14 +514,24 @@ impl ControlStore {
         } else if payload["kind"] == "submit_plan" {
             let mut savepoint = tx.transaction().await?;
             let result = async {
+                let evidence =
+                    validate_diagnostic_evidence(&mut savepoint, run, build, payload).await?;
+                let preflight =
+                    validate_preflight_evidence(&mut savepoint, run, build, payload).await?;
+                let trials =
+                    validate_source_trial_evidence(&mut savepoint, run, build, payload).await?;
                 let context = super::planning::submission_context(&mut savepoint, &row).await?;
                 let plan = prepare(context).await?;
-                super::planning::persist_plan(&mut savepoint, &row, plan).await
+                let value = super::planning::persist_plan(&mut savepoint, &row, plan).await?;
+                Ok::<_, anyhow::Error>((value, evidence, preflight, trials))
             }
             .await;
             match result {
-                Ok(value) => {
+                Ok((value, evidence, preflight, trials)) => {
                     savepoint.commit().await?;
+                    diagnostic_evidence = evidence;
+                    preflight_task_ids = preflight;
+                    source_trial_task_ids = trials;
                     value
                 }
                 Err(error) => {
@@ -332,10 +550,20 @@ impl ControlStore {
             .generation(payload["generation"].as_i64())
             .exec(&mut tx)
             .await?;
+        let mut audit = result.clone();
+        if let Some(evidence) = diagnostic_evidence {
+            audit["diagnostic_evidence"] = serde_json::to_value(evidence)?;
+        }
+        if !preflight_task_ids.is_empty() {
+            audit["preflight_task_ids"] = json!(preflight_task_ids);
+        }
+        if !source_trial_task_ids.is_empty() {
+            audit["source_trial_task_ids"] = json!(source_trial_task_ids);
+        }
         super::models::PlanningEvent::create()
             .run_id(run)
             .kind("planning_result")
-            .payload(toasty::Json(result.clone()))
+            .payload(toasty::Json(audit))
             .exec(&mut tx)
             .await?;
         tx.commit().await?;
@@ -391,9 +619,60 @@ impl ControlStore {
         let build: Uuid = row.decode("build_id")?;
         let current:Option<Value>=sql::optional_scalar(&mut self.pool.clone(), "SELECT contents FROM plan_revisions WHERE id=(SELECT current_plan_id FROM builds WHERE id=$1)", params![build]).await?;
         let failed:Vec<Value>=sql::scalars(&mut self.pool.clone(), &format!("WITH failures AS ({}) SELECT jsonb_strip_nulls(jsonb_build_object('target',target,'error',error,'failure_kind',failure_kind,'attempt_id',attempt_id,'image_execution_id',image_execution_id)) FROM failures WHERE build_id=$1 ORDER BY target", super::failures::LATEST_FAILURES), params![build]).await?;
-        let placement = row.decode::<String>("purpose")? == "placement";
+        let purpose: String = row.decode("purpose")?;
+        if purpose == super::artifact_verification::PURPOSE {
+            let artifact = self.verification_artifact(run).await?;
+            return Ok(PlanningIntentContext {
+                tenant_id: row.decode("tenant_id")?,
+                build_id: build,
+                project_id: row.decode("project_id")?,
+                source_manifest_id: None,
+                digest: None,
+                source_resolution: None,
+                model: row.decode("model_config")?,
+                context: json!({"purpose": purpose, "artifact": artifact.map(|artifact| artifact.context())}),
+            });
+        }
+        let placement = purpose == "placement";
         let source_manifest_id: Option<Uuid> = row.decode("source_manifest_id")?;
-        let context = json!({"purpose":row.decode::<String>("purpose")?,"placement_task":self.placement_context(run).await?,"build_id":build,"goal":row.decode::<Option<String>>("goal")?,"ref":row.decode::<String>("requested_ref")?,"commit":row.decode::<Option<String>>("commit_sha")?,"parameters":row.decode::<Value>("parameters")?,"target_requirements":row.decode::<Value>("target_requirements")?,"project_context":row.decode::<Value>("planning_context")?,"source_manifest":if placement{None}else{row.decode::<Option<Value>>("manifest")?},"revision":row.decode::<i32>("revision_count")?,"current_plan":current,"failed_targets":failed,"nodes":self.planning_nodes(build).await?});
+        let mut context = json!({"purpose":purpose,"placement_task":self.placement_context(run).await?,"build_id":build,"goal":row.decode::<Option<String>>("goal")?,"ref":row.decode::<String>("requested_ref")?,"commit":row.decode::<Option<String>>("commit_sha")?,"parameters":row.decode::<Value>("parameters")?,"target_requirements":row.decode::<Value>("target_requirements")?,"project_context":row.decode::<Value>("planning_context")?,"source_manifest":if placement{None}else{row.decode::<Option<Value>>("manifest")?},"revision":row.decode::<i32>("revision_count")?,"current_plan":current,"failed_targets":failed,"nodes":self.planning_nodes(build).await?});
+        if purpose == "initial" {
+            let targets = self.acp_preflight_targets(run).await?;
+            if !targets.is_empty() {
+                context["acp_preflight"] = json!({"targets": targets});
+            }
+        }
+        if purpose == "revision" && source_manifest_id.is_some() {
+            let now = chrono::Utc::now().timestamp_millis();
+            let diagnostics: Vec<Value> = self
+                .acp_candidates(run, None)
+                .await?
+                .into_iter()
+                .filter(|candidate| candidate.ready_adapter(now).is_some())
+                .map(|candidate| {
+                    let failure = failed.iter().find(|failure| {
+                        failure["attempt_id"]
+                            .as_str()
+                            .and_then(|id| Uuid::parse_str(id).ok())
+                            == candidate.attempt_id
+                    });
+                    let mut diagnostic = json!({
+                        "attempt_id": candidate.attempt_id,
+                        "target": candidate.target,
+                        "summary": failure.and_then(|value| value["error"].as_str())
+                            .map(|summary| summary.chars().take(240).collect::<String>()),
+                    });
+                    if candidate.supports_source_trial() {
+                        diagnostic["node_id"] = json!(candidate.node_id);
+                        diagnostic["source_trial_supported"] = json!(true);
+                    }
+                    diagnostic
+                })
+                .collect();
+            if !diagnostics.is_empty() {
+                context["acp_diagnostics"] = json!(diagnostics);
+            }
+        }
         Ok(PlanningIntentContext {
             tenant_id: row.decode("tenant_id")?,
             build_id: build,

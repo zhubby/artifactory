@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖当前计划身份、历史、实时摘要和澄清接口。
+ * [INPUT]: 依赖当前计划身份、规划历史、实时摘要和澄清接口。
  * [OUTPUT]: 展示结构化方案、修订切换、统计与澄清草稿。
- * [POS]: 构建详情的计划工作台；保留方案选择与澄清草稿。
+ * [POS]: 构建详情的计划工作台，按主体规划运行展示状态和用量。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -124,7 +124,7 @@ export function BuildPlanning({ build, user, refresh }: { build: Build; user: Us
     previous.current = { id: build.id, terminal };
   }, [build.id, terminal, history.reload]);
 
-  const run = history.data?.runs.at(-1);
+  const run = history.data?.runs.findLast(run => !["placement", "artifact_verification"].includes(run.purpose));
   const activeRun = run && !terminal && !["canceling", "needs_input"].includes(build.status) && ["queued", "leased"].includes(run.state);
   const runtime = activeRun ? run.runtime : undefined;
   const runtimeUnavailable = activeRun && !runtime && run.runtime_unavailable;

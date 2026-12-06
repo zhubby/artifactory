@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 init 准备的只读源码目录和固定清单。
- * [OUTPUT]: 提供行范围读取、目录范围搜索与有界续页。
+ * [OUTPUT]: 提供行范围读取、目录范围搜索、有界续页与诊断源码片段。
  * [POS]: 模型只读取任务目录；源码查询不经过平台 RPC。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,6 +11,25 @@ import { resolve, join, relative } from "node:path";
 export interface SourceManifest {
   id: string; digest: string;
   repositories: { path: string; upstream_url: string; commit_sha: string; tags: Record<string,string>; lfs_objects: {path:string;oid:string;size:number}[] }[];
+}
+export type SourceReader = (name: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+export interface SourceRange { path: string; first_line: number; last_line: number }
+
+export async function diagnosticExcerpts(read: SourceReader, ranges: SourceRange[]) {
+  const excerpts: { id: string; text: string }[] = [];
+  for (const [index, range] of ranges.entries()) {
+    const { path, first_line: first, last_line: last } = range;
+    const { content, total_lines } = await read("read_file", {
+      path,
+      offset: first - 1,
+      limit: last - first + 1,
+    });
+    if (typeof content !== "string" || typeof total_lines !== "number" || total_lines < last) {
+      throw new Error("diagnostic source range is outside the file");
+    }
+    excerpts.push({ id: `source-${index + 1}`, text: `${path}:${first}-${last}\n${content}` });
+  }
+  return excerpts;
 }
 const MAX_FILE = 128 * 1024;
 const PAGE = 200;

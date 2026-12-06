@@ -159,6 +159,14 @@ impl Storage {
     pub fn emissary_download_url(&self, key: &str) -> Result<String> {
         self.ticket(key, "GET", 900)
     }
+    pub(crate) fn trial_download_url(&self, key: &str, deadline_ms: i64) -> Result<String> {
+        let seconds = deadline_ms / 1000 - chrono::Utc::now().timestamp();
+        ensure!(
+            (1..=15).contains(&seconds),
+            "artifact trial download lease expired"
+        );
+        self.ticket(key, "GET", seconds)
+    }
     pub fn resolve_ticket(&self, ticket: &str, method: &str) -> Result<String> {
         Ok(self.resolve_object_ticket(ticket, method)?.url)
     }
@@ -251,8 +259,50 @@ impl Storage {
         expected_size: i64,
         expected_hash: &str,
     ) -> Result<()> {
-        use tokio::io::{AsyncSeekExt, AsyncWriteExt};
+        use tokio::io::AsyncSeekExt;
         let _permit = self.verifications.acquire().await?;
+        let mut verified = tokio::fs::File::from_std(tempfile::tempfile_in(&self.temporary_dir)?);
+        self.verify_bytes(key, expected_size, expected_hash, &mut verified)
+            .await?;
+        verified.seek(std::io::SeekFrom::Start(0)).await?;
+        let url = self
+            .bucket
+            .put_object(Some(&self.credentials), final_key)
+            .sign(Duration::from_secs(300));
+        self.client
+            .put(url)
+            .header(reqwest::header::CONTENT_LENGTH, expected_size)
+            .body(reqwest::Body::wrap_stream(
+                tokio_util::io::ReaderStream::new(verified),
+            ))
+            .send()
+            .await
+            .map_err(reqwest::Error::without_url)?
+            .error_for_status()
+            .map_err(|error| error.without_url())?;
+        Ok(())
+    }
+
+    pub(crate) async fn verify_artifact(
+        &self,
+        key: &str,
+        expected_size: i64,
+        expected_hash: &str,
+    ) -> Result<()> {
+        let _permit = self.verifications.acquire().await?;
+        self.verify_bytes(key, expected_size, expected_hash, &mut tokio::io::sink())
+            .await
+    }
+
+    async fn verify_bytes(
+        &self,
+        key: &str,
+        expected_size: i64,
+        expected_hash: &str,
+        output: &mut (impl tokio::io::AsyncWrite + Unpin),
+    ) -> Result<()> {
+        use tokio::io::AsyncWriteExt;
+        let expected_size = u64::try_from(expected_size)?;
         let url = self
             .bucket
             .get_object(Some(&self.credentials), key)
@@ -264,44 +314,24 @@ impl Storage {
             .await
             .map_err(reqwest::Error::without_url)?
             .error_for_status()
-            .map_err(|error| error.without_url())?;
+            .map_err(reqwest::Error::without_url)?;
         if let Some(size) = response.content_length() {
-            ensure!(size == expected_size as u64, "artifact size does not match");
+            ensure!(size == expected_size, "artifact size does not match");
         }
         let mut size = 0_u64;
         let mut digest = Sha256::new();
-        let mut verified = tokio::fs::File::from_std(tempfile::tempfile_in(&self.temporary_dir)?);
         let mut stream = response.bytes_stream();
         while let Some(chunk) = stream.next().await {
-            let chunk = chunk?;
+            let chunk = chunk.map_err(reqwest::Error::without_url)?;
             size += chunk.len() as u64;
-            ensure!(
-                size <= expected_size as u64,
-                "artifact exceeds expected size"
-            );
+            ensure!(size <= expected_size, "artifact exceeds expected size");
             digest.update(&chunk);
-            verified.write_all(&chunk).await?;
+            output.write_all(&chunk).await?;
         }
         ensure!(
-            size == expected_size as u64 && hex::encode(digest.finalize()) == expected_hash,
+            size == expected_size && hex::encode(digest.finalize()) == expected_hash,
             "artifact integrity verification failed"
         );
-        verified.seek(std::io::SeekFrom::Start(0)).await?;
-        let url = self
-            .bucket
-            .put_object(Some(&self.credentials), final_key)
-            .sign(Duration::from_secs(300));
-        self.client
-            .put(url)
-            .header(reqwest::header::CONTENT_LENGTH, size)
-            .body(reqwest::Body::wrap_stream(
-                tokio_util::io::ReaderStream::new(verified),
-            ))
-            .send()
-            .await
-            .map_err(reqwest::Error::without_url)?
-            .error_for_status()
-            .map_err(|error| error.without_url())?;
         Ok(())
     }
 }
@@ -309,6 +339,58 @@ impl Storage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn candidate_integrity_reads_and_validates_the_object_stream() {
+        use axum::{Router, body::Body, response::Response, routing::get};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let router = Router::new().route(
+                "/artifacts/candidate",
+                get(|| async {
+                    Response::new(Body::from_stream(futures::stream::iter([
+                        Ok::<_, std::convert::Infallible>("can"),
+                        Ok("didate"),
+                    ])))
+                }),
+            );
+            axum::serve(listener, router).await.unwrap();
+        });
+        let mut storage = storage();
+        storage.bucket = Bucket::new(
+            endpoint.parse().unwrap(),
+            UrlStyle::Path,
+            "artifacts",
+            "us-east-1",
+        )
+        .unwrap();
+        let hash = hex::encode(Sha256::digest(b"candidate"));
+        storage
+            .verify_artifact("candidate", 9, &hash)
+            .await
+            .unwrap();
+        assert!(
+            storage
+                .verify_artifact("candidate", 9, &"0".repeat(64))
+                .await
+                .is_err()
+        );
+        assert!(
+            storage
+                .verify_artifact("candidate", 8, &hash)
+                .await
+                .is_err()
+        );
+        assert!(
+            storage
+                .verify_artifact("candidate", 10, &hash)
+                .await
+                .is_err()
+        );
+        server.abort();
+    }
+
     fn storage() -> Storage {
         Storage {
             bucket: Bucket::new(

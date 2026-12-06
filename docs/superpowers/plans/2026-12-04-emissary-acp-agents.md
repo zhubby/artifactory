@@ -313,6 +313,8 @@ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLess
 
 ## 任务 6　真实节点试点与发布验收
 
+隔离回归与真实节点的当前验收状态见[诊断验收记录](../../acceptance/emissary/2026-12-04-acp-pilot.md)。
+
 **文件**
 
 - 新增 `docs/acceptance/emissary/2026-12-04-acp-pilot.md`，更新所在模块地图及 `docs/SUMMARY.md`。

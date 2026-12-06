@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖控制平面公开 JSON 契约。
- * [OUTPUT]: 提供 Git 凭据来源、构建目标、设备、交付与审计类型。
+ * [OUTPUT]: 提供 Git 凭据来源、构建平台、节点池、设备 ACP 开关、交付与审计类型。
  * [POS]: API 数据与组件的类型边界；不定义私钥响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -299,6 +299,7 @@ export interface Node {
   pool_name: string;
   labels: Record<string, string>;
   capabilities: string[];
+  acp_enabled: boolean;
   signing_profiles: string[];
   slots: number;
   active_jobs: number;
@@ -409,6 +410,17 @@ export interface NodeMetadataSnapshot {
   digest?: string | null;
   received_at: string | null;
   metadata: Record<string, unknown>;
+  acp?: {
+    observed_at: string | null;
+    adapters: {
+      id: string;
+      adapter_version: string;
+      protocol_version: number;
+      state: "ready" | "unavailable" | "authentication_required" | "checking" | "busy";
+      available: boolean;
+      preflight_verified?: boolean;
+    }[];
+  };
 }
 export interface NodeAccelerator {
   id: string;

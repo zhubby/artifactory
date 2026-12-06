@@ -4,8 +4,9 @@
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::internal;
 use artifactory_database::{params, sql};
-use artifactory_emissary_protocol::{InventoryObservation, telemetry_negotiation::RejectionReason};
-use artifactory_service_transport::crypto;
+use artifactory_emissary_protocol::{
+    InventoryObservation, inventory::inventory_fingerprint, telemetry_negotiation::RejectionReason,
+};
 use chrono::{DateTime, Utc};
 use toasty::Db;
 use tonic::Status;
@@ -41,8 +42,8 @@ pub async fn ingest_inventory(
     if observed > received + chrono::Duration::minutes(5) {
         return Err(RejectionReason::ClockFuture.status());
     }
-    let value = serde_json::to_value(inventory).map_err(internal)?;
-    let digest = crypto::hash(serde_json::to_vec(&value).map_err(internal)?);
+    let mut value = serde_json::to_value(inventory).map_err(internal)?;
+    let digest = inventory_fingerprint(&mut value).map_err(internal)?;
     let mut db = pool.clone();
     let mut tx = db.transaction().await.map_err(internal)?;
     sql::execute(

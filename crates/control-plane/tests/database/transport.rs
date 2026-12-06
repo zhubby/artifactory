@@ -12,6 +12,8 @@ use std::{
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::transport::{Certificate, Channel, ClientTlsConfig, Identity, Server, ServerTlsConfig};
 
+#[path = "acp_capabilities.rs"]
+mod acp_capabilities;
 #[path = "device_load.rs"]
 mod load;
 #[path = "node_metadata.rs"]

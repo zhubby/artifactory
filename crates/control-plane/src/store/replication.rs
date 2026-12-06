@@ -1,8 +1,8 @@
 //! [INPUT]: 依赖控制副本所有权、已授权升级、任务状态与持久化唤醒。
-//! [OUTPUT]: 提供跨副本任务调度、已接受升级候选和设备命令领取。
+//! [OUTPUT]: 提供跨副本任务调度、维护后资源复验、升级候选和设备命令领取。
 //! [POS]: 镜像任务使用独立执行身份，排除设备队列。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
-use super::ControlStore;
+use super::{ControlStore, acp_candidates::native_capacity_available};
 use crate::{crypto, recipe::Target};
 use anyhow::Result;
 use artifactory_database::{params, sql};
@@ -187,6 +187,7 @@ impl ControlStore {
         } else {
             "n.id"
         };
+        let capacity = native_capacity_available("$7");
         let node = if target
             .signing_profiles
             .iter()
@@ -197,14 +198,27 @@ impl ControlStore {
                         .as_array()
                         .is_some_and(|frozen| frozen.iter().any(|v| v.as_str() == Some(profile)))
                 })) {
-            sql::optional_record(&mut tx, &format!("SELECT n.id FROM nodes n WHERE build_node_allowed($8,n.id) AND $1::uuid[] IS NOT NULL AND n.os=$2 AND n.arch=$3 AND n.labels @> $4 AND n.capabilities @> $5 AND $6::text[] <@ n.signing_profiles AND n.active_session IS NOT NULL AND n.connection_owner IS NOT NULL AND NOT n.revoked AND NOT n.draining AND NOT n.ota_draining AND n.certificate_expires_at>clock_timestamp() AND n.last_seen>clock_timestamp()-interval '30 seconds' AND ($7::jsonb IS NULL OR EXISTS(SELECT 1 FROM jsonb_to_recordset($7) r(node_id uuid,digest text,startup_id uuid,sampled_at timestamptz,received_at timestamptz) WHERE r.node_id=n.id AND r.digest=n.metadata_digest AND r.startup_id=n.startup_id AND r.sampled_at BETWEEN clock_timestamp()-interval '90 seconds' AND clock_timestamp()+interval '30 seconds' AND r.received_at BETWEEN clock_timestamp()-interval '90 seconds' AND clock_timestamp()+interval '30 seconds')) AND n.slots>(SELECT count(*) FROM attempts a WHERE a.node_id=n.id AND a.status IN ('leased','running') AND a.lease_expires_at>clock_timestamp()) ORDER BY {order} LIMIT 1 FOR UPDATE OF n SKIP LOCKED"), params![&pools, &target.os, &target.arch, serde_json::to_value(&target.labels)?, json!(capabilities), &target.signing_profiles, &admitted,build], &[("id", Type::Uuid)]).await?
+            sql::optional_record(&mut tx, &format!("SELECT n.id FROM nodes n WHERE build_node_allowed($8,n.id) AND $1::uuid[] IS NOT NULL AND n.os=$2 AND n.arch=$3 AND n.labels @> $4 AND n.capabilities @> $5 AND $6::text[] <@ n.signing_profiles AND n.active_session IS NOT NULL AND n.connection_owner IS NOT NULL AND NOT n.revoked AND NOT n.draining AND NOT n.ota_draining AND n.certificate_expires_at>clock_timestamp() AND n.last_seen>clock_timestamp()-interval '30 seconds' AND {capacity} ORDER BY {order} LIMIT 1 FOR UPDATE OF n SKIP LOCKED"), params![&pools, &target.os, &target.arch, serde_json::to_value(&target.labels)?, json!(capabilities), &target.signing_profiles, &admitted,build], &[("id", Type::Uuid)]).await?
         } else {
             None
         };
         let node = if let Some(node) = node {
             // Use a new READ COMMITTED snapshot after acquiring the node lock.
             // Another assignment may have committed after the selection began.
-            let valid: bool = sql::scalar(&mut tx, "SELECT active_session IS NOT NULL AND connection_owner IS NOT NULL AND NOT revoked AND NOT draining AND NOT ota_draining AND certificate_expires_at>clock_timestamp() AND last_seen>clock_timestamp()-interval '30 seconds' AND ($2::jsonb IS NULL OR EXISTS(SELECT 1 FROM jsonb_to_recordset($2) r(node_id uuid,digest text,startup_id uuid,sampled_at timestamptz,received_at timestamptz) WHERE r.node_id=id AND r.digest=metadata_digest AND r.startup_id=nodes.startup_id AND r.sampled_at BETWEEN clock_timestamp()-interval '90 seconds' AND clock_timestamp()+interval '30 seconds' AND r.received_at BETWEEN clock_timestamp()-interval '90 seconds' AND clock_timestamp()+interval '30 seconds')) AND build_node_allowed($3,id) AND slots>(SELECT count(*) FROM attempts WHERE node_id=$1 AND status IN ('leased','running') AND lease_expires_at>clock_timestamp()) FROM nodes WHERE id=$1", params![node.decode::<Uuid>("id")?, &admitted,build]).await?;
+            let capacity = native_capacity_available("$2");
+            let valid: bool = sql::scalar(
+                &mut tx,
+                &format!(
+                    "SELECT active_session IS NOT NULL AND connection_owner IS NOT NULL
+                    AND NOT revoked AND NOT draining AND NOT ota_draining
+                    AND certificate_expires_at>clock_timestamp()
+                    AND last_seen>clock_timestamp()-interval '30 seconds'
+                    AND build_node_allowed($3,n.id) AND {capacity}
+                    FROM nodes n WHERE n.id=$1"
+                ),
+                params![node.decode::<Uuid>("id")?, &admitted, build],
+            )
+            .await?;
             valid.then_some(node)
         } else {
             None

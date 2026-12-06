@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖构建活动快照、时间区间和共享状态图标。
- * [OUTPUT]: 提供横向时间刻度、阶段泳道、缩放与事件详情。
+ * [OUTPUT]: 提供横向刻度、阶段泳道、缩放、ACP 委派证据和制品核验结果。
  * [POS]: 构建详情的时间线标签，保留当前缩放与选中事件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import type { BuildActivity } from "@/lib/build-activity";
 import { buildTimeline, type TimelineItem } from "@/lib/build-timeline";
 import type { Build } from "@/lib/types";
+import { bytes } from "@/lib/utils";
 
 const stages = ["build", "source", "planning", "dispatch", "execution", "artifacts"] as const;
 const stageIcons = {
@@ -133,6 +134,9 @@ export function BuildTimeline({ build, activity, failed, retry }: {
   const ticks = Array.from({ length: Math.floor(span / step) + 1 }, (_, i) => i * step);
   const position = (offset: number) => `${offset / span * 100}%`;
   const active = timeline.items.find(item => item.id === selected);
+  const probes = Object.entries(active?.event.details.preflight_observation ?? {});
+  const trial = active?.event.details.source_trial_observation;
+  const maintenance = active?.event.details.maintenance_observation;
   const selection = active ? position(active.start - timeline.start) : undefined;
   const chartStyle = {
     width: labelWidth + windowWidth * zoom,
@@ -146,6 +150,12 @@ export function BuildTimeline({ build, activity, failed, retry }: {
     const action = item.event.action;
     if (item.end !== undefined) {
       if (action === "planning_finished") return t("process.stages.planning");
+      if (action === "acp_diagnostic_finished") return t("timeline.acpDiagnostic");
+      if (action === "acp_preflight_finished") return t("timeline.acpPreflight");
+      if (action === "acp_source_trial_finished") return t("timeline.acpSourceTrial");
+      if (action === "acp_maintenance_finished") return t("timeline.acpMaintenance");
+      if (action === "acp_artifact_smoke_finished") return t("acp.verifyNative");
+      if (action === "artifact_verification_finished") return t("artifactVerification.title");
       if (action === "execution_finished") return t("process.stages.execution");
       if (action === "image_finished") return t("timeline.imageBuild");
     }
@@ -254,7 +264,46 @@ export function BuildTimeline({ build, activity, failed, retry }: {
               </>}
               {active.event.details.target && <div><dt>{t("buildDetail.targetsTab")}</dt><dd>{active.event.details.target}</dd></div>}
               {active.event.details.actor && <div><dt>{t("process.actor")}</dt><dd>{active.event.details.actor}</dd></div>}
+              {active.event.details.node_id && <div><dt>{t("nodes.nodeId")}</dt><dd>{active.event.details.node_id}</dd></div>}
+              {active.event.details.adapter_id && <div><dt>{t("timeline.acpAdapter")}</dt><dd>{active.event.details.adapter_id}</dd></div>}
+              {!!active.event.details.evidence_ids?.length && <div><dt>{t("timeline.acpEvidence")}</dt><dd>{active.event.details.evidence_ids.join(", ")}</dd></div>}
+              {active.event.details.source_trial_recipe && <div><dt>{t("timeline.trialRecipe")}</dt><dd>{active.event.details.source_trial_recipe}</dd></div>}
+              {trial && <>
+                <div><dt>{t("buildDetail.exitCode")}</dt><dd>{trial.exit_code ?? t("timeline.noExitCode")}</dd></div>
+                <div><dt>{t("audit.sourceDigest")}</dt><dd className="font-mono">{trial.source_digest}</dd></div>
+              </>}
+              {maintenance?.kind === "reclaim_cache" && <>
+                <div><dt>{t("timeline.reclaimedCache")}</dt><dd>{maintenance.id}</dd></div>
+                <div><dt>{t("timeline.freeSpaceBefore")}</dt><dd>{bytes(maintenance.before_bytes)}</dd></div>
+                <div><dt>{t("timeline.freeSpaceAfter")}</dt><dd>{bytes(maintenance.after_bytes)}</dd></div>
+              </>}
+              {maintenance?.kind === "prepare_dependency" && <>
+                <div><dt>{t("timeline.preparedDependency")}</dt><dd>{maintenance.id} · {maintenance.version}</dd></div>
+                <div><dt>{t("artifactVerification.digest")}</dt><dd className="font-mono">{maintenance.sha256}</dd></div>
+                <div><dt>{t("artifactVerification.size")}</dt><dd>{bytes(maintenance.size_bytes)}</dd></div>
+              </>}
+              {active.event.details.artifact_id && <div><dt>{t("artifactVerification.artifact")}</dt><dd>{active.event.details.artifact_id}</dd></div>}
+              {active.event.details.verification_rule && <div><dt>{t("artifactVerification.rule")}</dt><dd>{active.event.details.verification_rule}</dd></div>}
+              {active.event.details.sha256 && active.event.details.artifact_id && <div><dt>{t("artifactVerification.digest")}</dt><dd className="font-mono">{active.event.details.sha256}</dd></div>}
+              {active.event.details.artifact_size != null && <div><dt>{t("artifactVerification.size")}</dt><dd>{bytes(active.event.details.artifact_size)}</dd></div>}
             </dl>
+            {active.event.details.summary && <p className="mt-3 whitespace-pre-wrap wrap-anywhere text-foreground">{active.event.details.summary}</p>}
+            {probes.length > 0 && (
+              <div className="mt-3">
+                <p className="font-medium text-foreground">{t("timeline.preflightProbes")}</p>
+                <dl>
+                  {probes.map(([id, probe]) => (
+                    <div key={id}>
+                      <dt>{id}</dt>
+                      <dd>
+                        {t(`nodeActions.probes.${probe.status}`)}
+                        {probe.version && ` · ${probe.version}`}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
           </>
         ) : <p className="build-timeline-detail-hint"><MousePointer2 size={16} aria-hidden="true" />{t("timeline.selectEvent")}</p>}
       </div>

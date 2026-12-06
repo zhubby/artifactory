@@ -57,7 +57,10 @@ export function workspaceNavigation(context: NavigationContext): NavigationGroup
   const tokens = setting("tokens", "security.tokens", KeyRound);
   const access = [tokens];
   if (tenantAdmin) {
-    infrastructure.push(setting("ai", "ai.settings", Sparkles), setting("emissary", "ota.settingsTitle", Workflow));
+    infrastructure.push(
+      setting("ai", "ai.settings", Sparkles),
+      setting("emissary", "ota.settingsTitle", Workflow),
+    );
     access.unshift(setting("credentials", "security.credentials", BookOpen));
     access.push(setting("audit", "security.audit", FileClock));
   }
@@ -79,6 +82,7 @@ export function workspaceNavigation(context: NavigationContext): NavigationGroup
 
 export function canonicalSettingsSection(section: string | undefined, context: NavigationContext): string {
   if (!section) return !context.project && !context.tenantAdmin ? "tokens" : "general";
+  if (section === "acp") return context.project ? "resources" : "ai";
   if (!context.project && section === "security") return "tokens";
   if (!context.project && section === "resources") return "ai";
   return section;
