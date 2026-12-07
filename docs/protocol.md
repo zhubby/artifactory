@@ -1,6 +1,6 @@
 <!--
 [INPUT]: Emissary 公共协议、设备执行与规划协调器身份。
-[OUTPUT]: 定义设备会话、命令目录、有限操作、执行租约和 OTA 边界。
+[OUTPUT]: 定义设备会话、双向心跳确认、命令目录、有限操作、执行租约和 OTA 边界。
 [POS]: 设备通信入口；规划 Pod 的恢复细节由规划协调器协议定义。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -18,6 +18,15 @@
 4. 所有 `Control` RPC 校验客户端证书链和数据库登记的证书摘要，并检查吊销 / 到期状态。TLS 层允许无证书连接只为注册；这不意味着 Control 可匿名调用。
 5. `Connect` 为双向流。hello 绑定节点 ID、协议版本和运行诊断；新版节点另提交进程启动时采集的 `startup` 快照，内含 `startup_id`、metadata 和 capabilities。新连接会替代旧 session；旧 session 不能继续改写任务或 metadata。
 6. 每 10 秒心跳。35 秒未收到消息关闭连接；是否重派由 90 秒持久化任务租约决定，而不是简单的 online 标志。
+
+客户端连接超时为 10 秒，双向流建立超时为 30 秒。HTTP/2 每 15 秒保活，等待响应最多 10 秒。
+设备在启动快照声明 `heartbeat-ack-v1` 后，由 Control 在 `capabilities_ack` 确认该能力。
+Control 记录每次普通心跳后发送 `heartbeat_ack`，回显心跳 ID 和当前控制会话 ID。
+客户端只接受当前会话已发送且未确认的心跳。连续 35 秒未得到有效确认时关闭本次流。
+旧版 Control 未确认该能力时，客户端使用传输层保活。
+连接失败采用带随机抖动的指数退避，最长 30 秒，连接稳定 35 秒后重置退避。
+心跳诊断记录连接状态、最近确认时间、往返延迟、进程内重连次数和最近断线原因。
+OTA 继续使用独立的 `emissary_health` 确认。
 
 节点证书到期前需要排空、吊销并以新配置重新注册；本版没有自动续证；Emissary 升级见 [OTA 协议与运维](emissary-ota.md)。吊销不可反向恢复，防止旧私钥重新有效。
 

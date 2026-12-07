@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖节点授权、Emissary 目标版本、终端路由与 OTA API。
- * [OUTPUT]: 提供链路观测、有限探测、终端、升级、配置和吊销。
+ * [INPUT]: 依赖节点在线状态与连接诊断、节点授权、Emissary 目标版本、终端路由与 OTA API。
+ * [OUTPUT]: 提供控制连接与遥测链路观测、有限探测、终端、升级、配置和吊销。
  * [POS]: 设备详情的运维分区；保留授权校验、轮询与嵌套弹窗流程。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,7 @@
 
 import { useRef, useState } from "react";
 import { Settings2, Terminal } from "lucide-react";
-import { ErrorBox } from "@/components/common";
+import { ErrorBox, Status } from "@/components/common";
 import { FiniteNodeOperations } from "@/components/finite-node-operations";
 import { NodeTelemetryStatus } from "@/components/node-telemetry-status";
 import { NodeOTA } from "@/components/emissary-ota";
@@ -19,6 +19,7 @@ import {
   NodeFacts,
   NodeRawData,
   NodeSection,
+  NodeTimestamp,
 } from "@/components/node-detail-parts";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
@@ -49,6 +50,12 @@ export function NodeOperations({
   const content = useRef<HTMLDivElement>(null);
   const version = useRemote<EmissaryVersion>("/emissary-version", 30000);
   const updates = useRemote<EmissaryUpdate[]>("/emissary-updates", 3000);
+  const connection = node.diagnostics.connection;
+  const connectionState = node.revoked ? "revoked" : !node.online ? "offline"
+    : connection?.state === "connecting" || connection?.state === "reconnecting" || connection?.state === "connected"
+      ? connection.state : "online";
+  const disconnectReason = connection?.last_disconnect_reason;
+  const reasonKey = `nodes.connectionReasons.${disconnectReason}`;
   async function refresh() {
     await Promise.all([reload(), version.reload(), updates.reload()]);
   }
@@ -81,6 +88,17 @@ export function NodeOperations({
   }
   return (
     <div className="node-section-stack node-operations" ref={content}>
+      <NodeSection title={t("nodes.controlConnection")}>
+        <div data-testid="node-connection-diagnostics">
+          <NodeFacts entries={[
+            [t("nodes.connectionState"), <Status small value={connectionState} />],
+            [t("nodes.connectionLastAck"), <NodeTimestamp value={connection?.last_ack_at} />],
+            [t("nodes.connectionRtt"), connection?.rtt_ms == null ? undefined : t("telemetryDelivery.milliseconds", { count: connection.rtt_ms })],
+            [t("nodes.connectionReconnectCount"), connection?.reconnect_count],
+            [t("nodes.connectionLastDisconnect"), disconnectReason && t.has(reasonKey) ? t(reasonKey) : disconnectReason],
+          ]} />
+        </div>
+      </NodeSection>
       <NodeTelemetryStatus node={node} />
       <FiniteNodeOperations key={node.id} node={node} user={user} />
       {user.role === "admin" && <NodeSection title={t("terminal.title")}>

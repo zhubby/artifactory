@@ -33,7 +33,7 @@ node-installation.md: 定义设备地址、安装命令、签名材料和内置 
 notifications.md: 定义顶栏收件箱、项目星标、事务事件、渠道订阅和通知运维。
 operations.md: 定义部署、迁移、备份恢复、内置 Pi 启用和自定义适配器配置。
 operator-operations.md: 定义临时源码、池级出口代理、内部直连和任务收尾。
-protocol.md: 定义设备会话、有限操作、心跳预算与 OTA 状态迁移。
+protocol.md: 定义设备会话、双向心跳保活与重连、有限操作、执行租约和 OTA 状态迁移。
 registration-acceptance-2026-11-11.md: 记录用户注册的本地验收。
 planning-protocol.md: 定义固定源码、规划租约、设备 ACP 委派和预检证据引用。
 ephemeral-source-acceptance-2026-11-18.md: 记录临时源码验证、存储回收与正式切换。

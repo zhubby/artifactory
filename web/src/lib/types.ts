@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖控制平面公开 JSON 契约。
- * [OUTPUT]: 提供 Git 凭据来源、构建平台、节点池、设备 ACP 开关、交付与审计类型。
+ * [OUTPUT]: 提供 Git 凭据来源、构建平台、节点池、设备连接诊断与 ACP 开关、交付与审计类型。
  * [POS]: API 数据与组件的类型边界；不定义私钥响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -328,6 +328,13 @@ export interface Node {
     protocol_major?: number;
     configured_signing_profiles?: string[];
     buffered_log_bytes?: number;
+    connection?: {
+      state: "connecting" | "connected" | "reconnecting";
+      last_ack_at?: string | null;
+      rtt_ms?: number | null;
+      reconnect_count: number;
+      last_disconnect_reason?: string | null;
+    };
     metrics?: {
       telemetry?: NodeTelemetryDelivery;
       logical_cpus?: number;

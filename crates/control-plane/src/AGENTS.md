@@ -12,9 +12,9 @@ crypto.rs: 加密私有凭据并计算认证摘要。
 dispatch.rs: 复验当前连接授权，重放构建命令与有限操作。
 error.rs: 将业务失败转换为 HTTP 错误。
 execution_plan.rs: 要求显式应用分类，校验并密封 AI 执行计划。
-grpc.rs: 认证设备会话，协商 ACP 能力，转交推理请求，校验心跳、构建事件和有限操作结果。
-grpc_capabilities.rs: 验证启动 ACP 目录和当前心跳，构造设备能力确认。
-grpc_tests.rs: 验证完整 hello 的组合预算、重连与超额拒绝。
+grpc.rs: 认证设备会话，协商能力，确认当前会话心跳，转交推理请求，校验构建事件和有限操作结果。
+grpc_capabilities.rs: 验证启动 ACP 目录和当前心跳，构造含心跳确认能力的设备能力确认。
+grpc_tests.rs: 验证完整 hello 的组合预算、心跳能力协商、重连与超额拒绝。
 lib.rs: 导出控制平面模块、统一版本与协议。
 lifecycle.rs: 按游标执行工作区清理并清扫镜像日志前缀。
 main.rs: 首次创建默认管理员，启动 HTTP、gRPC、规划运行时、通知和后台协调。

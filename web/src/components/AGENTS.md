@@ -40,7 +40,7 @@ node-overview.tsx: 展示设备摘要、ACP 状态、接口与标签，按需展
 node-resources.tsx: 展示当前资源采样，按需加载分钟趋势，按设备 ID 查找图形设备型号。
 node-resource-trends.tsx: 读取分钟历史，以实色曲线呈现 CPU 和已用内存，保留缺失断点。
 node-tools.tsx: 组合设备 ACP 分区、工具列表和签名配置。
-node-operations.tsx: 组合链路观测、有限操作、终端、升级与授权吊销。
+node-operations.tsx: 按服务端在线状态展示控制连接诊断，组合遥测链路观测、有限操作、终端、升级与授权吊销。
 finite-node-operations.tsx: 按当前管理员权限发起有限探测，保留幂等请求、取消和分页结果。
 node-telemetry-status.tsx: 从心跳缓存解释队列进展、持久清单冲突、永久拒收、采样裁剪、磁盘占用与未知值。
 emissary-update-progress.tsx: 按实际启动器能力显示真实字节、阶段和排空计数。

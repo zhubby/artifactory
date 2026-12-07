@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖节点启动快照、心跳与会话身份。
-//! [OUTPUT]: 校验 ACP 目录和健康，生成当前连接的能力确认。
+//! [OUTPUT]: 校验 ACP 目录和健康，确认当前连接的命令及心跳能力。
 //! [POS]: gRPC 连接握手的能力协商边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::protocol::Command;
@@ -82,6 +82,13 @@ pub(super) fn capability_ack(
         return None;
     }
     let mut responses = vec!["command_rejected".into(), "node_operation_update".into()];
+    if snapshot
+        .capabilities
+        .iter()
+        .any(|value| value == commands::HEARTBEAT_ACK_CAPABILITY)
+    {
+        responses.push(commands::HEARTBEAT_ACK_CAPABILITY.into());
+    }
     if snapshot
         .capabilities
         .iter()

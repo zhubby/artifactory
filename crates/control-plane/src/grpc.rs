@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 mTLS 身份、共享名称和心跳预算校验与持久化授权。
-//! [OUTPUT]: 提供节点注册、ACP 能力协商、任务、模型推理、有限操作结果与材料 RPC。
+//! [OUTPUT]: 提供节点注册、能力协商、心跳确认、任务、模型推理、有限操作结果与材料 RPC。
 //! [POS]: 节点与控制平面的认证传输边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -399,6 +399,12 @@ impl protocol::control_server::Control for EmissaryService {
         let capabilities_ack = startup
             .as_ref()
             .and_then(|snapshot| capability_ack(snapshot, session, acp_catalog.is_some()));
+        let heartbeat_ack_enabled = capabilities_ack.is_some()
+            && startup.as_ref().is_some_and(|snapshot| {
+                snapshot.capabilities.iter().any(|value| {
+                    value == artifactory_emissary_protocol::commands::HEARTBEAT_ACK_CAPABILITY
+                })
+            });
         // A scheduler reading the hello's ACP observation can dispatch as soon as
         // this connection is published. The current session's ACK must arrive first.
         if acp_catalog.is_some()
@@ -453,7 +459,7 @@ impl protocol::control_server::Control for EmissaryService {
                         return Err(Status::permission_denied("node ID mismatch"));
                     }
                     if event.kind == "heartbeat" {
-                        heartbeat(&state, node, session, &event, &sender, acp_catalog.as_ref()).await?;
+                        heartbeat(&state, node, session, &event, &sender, acp_catalog.as_ref(), heartbeat_ack_enabled).await?;
                     } else if event.kind == "node_operation_update" {
                         node_operation_update(&state,node,session,&event,&sender).await?;
                     } else if event.kind == "acp_update" {
@@ -666,9 +672,13 @@ async fn heartbeat(
     event: &EmissaryEvent,
     sender: &mpsc::Sender<Result<Command, Status>>,
     acp_catalog: Option<&AdapterCatalog>,
+    heartbeat_ack_enabled: bool,
 ) -> Result<(), Status> {
     let payload = heartbeat_payload(event)?;
     let acp_health = validate_acp_health(&payload, acp_catalog)?;
+    if heartbeat_ack_enabled && !Uuid::parse_str(&event.command_id).is_ok_and(|id| !id.is_nil()) {
+        return Err(Status::invalid_argument("invalid heartbeat request ID"));
+    }
     state
         .store
         .record_heartbeat(
@@ -679,6 +689,18 @@ async fn heartbeat(
             crate::store::SessionUpdate::Current,
         )
         .await?;
+    if heartbeat_ack_enabled {
+        // 当前会话授权及心跳记录成功后，独立确认控制链路。
+        sender
+            .send(Ok(Command {
+                kind: "heartbeat_ack".into(),
+                request_id: event.command_id.clone(),
+                signing_session_id: session.to_string(),
+                ..Default::default()
+            }))
+            .await
+            .map_err(|_| Status::unavailable("connection closed"))?;
+    }
     report_heartbeat(state, node, session, event, &payload, sender).await
 }
 

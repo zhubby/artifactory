@@ -284,6 +284,61 @@ fn capability_ack_requires_explicit_command_rejection_response() {
 }
 
 #[test]
+fn heartbeat_ack_is_a_session_bound_notification_with_an_exact_envelope() {
+    let heartbeat = Uuid::new_v4();
+    let session = Uuid::new_v4();
+    let ack = Command {
+        kind: "heartbeat_ack".into(),
+        request_id: heartbeat.to_string(),
+        signing_session_id: session.to_string(),
+        ..Default::default()
+    };
+    assert!(matches!(
+        commands::decode(&ack).unwrap(),
+        DecodedCommand::Notification("heartbeat_ack")
+    ));
+    for invalid in [
+        Command {
+            request_id: String::new(),
+            ..ack.clone()
+        },
+        Command {
+            request_id: Uuid::nil().to_string(),
+            ..ack.clone()
+        },
+        Command {
+            signing_session_id: "invalid".into(),
+            ..ack.clone()
+        },
+        Command {
+            signing_session_id: Uuid::nil().to_string(),
+            ..ack.clone()
+        },
+        Command {
+            lease_seconds: 90,
+            ..ack.clone()
+        },
+        Command {
+            assignment: Some(Default::default()),
+            ..ack.clone()
+        },
+        Command {
+            payload_json: "{}".into(),
+            ..ack.clone()
+        },
+        Command {
+            ignorable_notification: true,
+            ..ack.clone()
+        },
+    ] {
+        assert_eq!(
+            commands::decode(&invalid).unwrap_err().code,
+            RejectionCode::InvalidPayload
+        );
+    }
+}
+
+#[test]
 fn typed_command_debug_does_not_expose_ota_tickets_or_build_environment() {
     let command = Command {
         kind: "emissary_update".into(),
@@ -378,6 +433,21 @@ fn catalog_exposes_executor_authority_and_lifecycle_without_granting_work_to_rep
         DeduplicationPolicy::AttemptAndLeaseToken
     );
     assert!(entry("capabilities_ack").result_schema.is_none());
+    let heartbeat_ack = entry("heartbeat_ack");
+    assert!(!heartbeat_ack.executes_work);
+    assert_eq!(
+        heartbeat_ack.required_capability,
+        Some(commands::HEARTBEAT_ACK_CAPABILITY)
+    );
+    assert_eq!(
+        heartbeat_ack.authorization,
+        AuthorizationPolicy::NodeControlSession
+    );
+    assert_eq!(heartbeat_ack.deadline, DeadlinePolicy::HeartbeatAnchor);
+    assert_eq!(
+        heartbeat_ack.deduplication,
+        DeduplicationPolicy::HeartbeatAnchor
+    );
     for entry in commands::catalog() {
         assert_eq!(entry.input_schema.version, entry.schema_version);
         assert!(entry.result_schema.is_none_or(|schema| schema.version == 1));

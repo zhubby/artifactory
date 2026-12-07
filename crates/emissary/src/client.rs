@@ -1,5 +1,5 @@
 //! [INPUT]: 节点配置、固定 CA、节点证书与平台控制协议。
-//! [OUTPUT]: 建立校验地址 SAN 的 TLS 通道，注册节点身份。
+//! [OUTPUT]: 建立校验地址 SAN 的 TLS 通道，启用 HTTP/2 保活，注册节点身份。
 //! [POS]: 执行节点的控制连接边界；网关只透传 TLS。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -65,6 +65,9 @@ pub async fn dial(cfg: &Config, enrollment: bool) -> Result<Channel> {
     let authority = &address[url::Position::BeforeHost..url::Position::AfterPort];
     Ok(Endpoint::from_shared(format!("http://{authority}"))?
         .connect_timeout(Duration::from_secs(10))
+        .http2_keep_alive_interval(Duration::from_secs(15))
+        .keep_alive_timeout(Duration::from_secs(10))
+        .keep_alive_while_idle(true)
         .connect_with_connector(tower::service_fn(move |_| {
             let connector = connector.clone();
             let server_name = server_name.clone();

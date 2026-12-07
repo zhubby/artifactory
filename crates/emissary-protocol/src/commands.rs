@@ -1,5 +1,5 @@
 // [INPUT]: 现有命令信封、终端输入与能力握手JSON。
-// [OUTPUT]: 静态目录、显式通知边界与有限解码拒收。
+// [OUTPUT]: 静态目录、连接心跳确认、显式通知边界与有限解码拒收。
 // [POS]: 共享命令名称边界；执行生命周期仍由各执行器负责。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -14,6 +14,8 @@ use uuid::Uuid;
 pub const CAPABILITY: &str = "command-catalog-v1";
 /// Control只向声明此能力的设备发送显式可忽略扩展通知。
 pub const NOTIFICATION_CAPABILITY: &str = "command-notification-v1";
+/// Control 仅对协商此能力的设备发送与当前连接绑定的心跳确认。
+pub const HEARTBEAT_ACK_CAPABILITY: &str = "heartbeat-ack-v1";
 pub const MAX_COMMAND_JSON_BYTES: usize = 128 << 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +26,7 @@ pub enum DeliveryPolicy {
     TerminalSession,
     StartupSnapshot,
     Connection,
+    HeartbeatAck,
     NodeOperation,
     NodeOperationResume,
     NodeOperationResultAck,
@@ -210,6 +213,14 @@ const CATALOG: &[CommandDescriptor] = &[
         None,
     ),
     descriptor(
+        "heartbeat_ack",
+        Some(HEARTBEAT_ACK_CAPABILITY),
+        DeliveryPolicy::HeartbeatAck,
+        false,
+        "heartbeat_ack",
+        None,
+    ),
+    descriptor(
         "emissary_update",
         Some("emissary-ota-v1"),
         DeliveryPolicy::UpdateGeneration,
@@ -326,6 +337,12 @@ const fn descriptor(
             AuthorizationPolicy::NodeControlSession,
             DeadlinePolicy::CurrentConnection,
             DeduplicationPolicy::CurrentConnection,
+            CancellationPolicy::None,
+        ),
+        DeliveryPolicy::HeartbeatAck => (
+            AuthorizationPolicy::NodeControlSession,
+            DeadlinePolicy::HeartbeatAnchor,
+            DeduplicationPolicy::HeartbeatAnchor,
             CancellationPolicy::None,
         ),
         DeliveryPolicy::AcpGrant => (
@@ -595,6 +612,23 @@ pub fn decode(command: &Command) -> Result<DecodedCommand<'_>, CommandRejected> 
         "metadata_ack" | "event_ack" | "emissary_health" => {
             Ok(DecodedCommand::Notification(&command.kind))
         }
+        "heartbeat_ack" => {
+            if !Uuid::parse_str(&command.request_id).is_ok_and(|id| !id.is_nil())
+                || !Uuid::parse_str(&command.signing_session_id).is_ok_and(|id| !id.is_nil())
+                || command.ignorable_notification
+                || !command.command_id.is_empty()
+                || command.assignment.is_some()
+                || !command.attempt_id.is_empty()
+                || !command.lease_token.is_empty()
+                || command.lease_seconds != 0
+                || command.ack_sequence != 0
+                || !command.payload_json.is_empty()
+                || !command.message.is_empty()
+            {
+                return Err(reject(RejectionCode::InvalidPayload));
+            }
+            Ok(DecodedCommand::Notification(&command.kind))
+        }
         "emissary_update" => {
             let request: UpdateRequest = json(command).map_err(reject)?;
             if request.generation <= 0
@@ -629,7 +663,7 @@ pub fn decode(command: &Command) -> Result<DecodedCommand<'_>, CommandRejected> 
                 return Err(reject(RejectionCode::SchemaMismatch));
             }
             if ack.server_time_ms < 0
-                || ack.responses.len() > 8
+                || ack.responses.len() > 9
                 || ack
                     .responses
                     .iter()

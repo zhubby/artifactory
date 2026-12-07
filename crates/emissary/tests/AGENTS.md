@@ -25,6 +25,7 @@ process_tree.rs: 验证前台与服务入口在配置缺失时退出。
 native_service.rs: 隔离账户验证维护、生命周期与持久补报；Linux私有ext4场景验证原生满盘恢复。
 native_service/: 共享有界命令、签名候选、冻结源队列、维护及补报断言。
 runtime.rs: 验证 EOF、租约、SIGTERM 回收和 OTA 邮箱锁竞争，可用旧启动器验证 Pi 发行候选升级和回滚。
+connection_health.rs: 通过真实 mTLS 验证握手及心跳确认超时重连与启动身份保留。
 ota_runtime_health.rs: 验证真实Runner的会话、健康及排空保存故障保持进程与mTLS连接，恢复后再确认。
 terminal_protocol.rs: 通过真实 Emissary、mTLS 和 PTY 验证输入突发、locale、租约与退出码。
 support/: 共享平台证书夹具、首连超时诊断与真实租户协议夹具。

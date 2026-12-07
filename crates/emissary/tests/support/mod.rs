@@ -558,11 +558,14 @@ impl Fixture {
         serde_json::to_string(manifest).unwrap()
     }
     pub async fn connection(&mut self) -> Connection {
-        match tokio::time::timeout(Duration::from_secs(30), self.connections.recv()).await {
+        self.connection_after(Duration::from_secs(30)).await
+    }
+    pub async fn connection_after(&mut self, timeout: Duration) -> Connection {
+        match tokio::time::timeout(timeout, self.connections.recv()).await {
             Ok(connection) => connection.expect("mTLS fixture connection channel closed"),
             Err(_) => {
                 self.connection_diagnostics();
-                panic!("runtime did not establish an mTLS control connection within 30 seconds");
+                panic!("runtime did not establish an mTLS control connection within {timeout:?}");
             }
         }
     }

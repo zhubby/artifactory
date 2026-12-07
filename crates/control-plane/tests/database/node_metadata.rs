@@ -1,5 +1,5 @@
 //! [INPUT]: 隔离数据库、固定构建输入和 mTLS 规划夹具。
-//! [OUTPUT]: 验证快照、改名持久性与租户查询。
+//! [OUTPUT]: 验证快照、会话心跳确认、改名持久性与租户查询。
 //! [POS]: placement 和 tools 子模块复用本模块的隔离服务。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 #[path = "node_placement.rs"]
@@ -38,6 +38,114 @@ async fn connect_snapshot(
         .await?
         .into_inner();
     Ok((events, commands))
+}
+
+#[tokio::test]
+#[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
+async fn heartbeat_ack_requires_negotiation_and_current_session_independent_of_ota() {
+    use artifactory_emissary_protocol::commands;
+
+    let database = Database::with_tenant().await;
+    let certificates = Certificates::new();
+    let replica = Replica::start(database.state.clone(), &certificates).await;
+    let mut device = Device::new(&database.pool, &replica, &certificates).await;
+    let pulse = |node: Uuid, ota: Value| pb::EmissaryEvent {
+        kind: "heartbeat".into(),
+        emissary_id: node.to_string(),
+        command_id: Uuid::new_v4().to_string(),
+        payload_json: json!({"ota":ota,"active_attempts":[]}).to_string(),
+        ..Default::default()
+    };
+    let legacy = pulse(device.id, json!({}));
+    device.events.send(legacy.clone()).await.unwrap();
+    let health = device.commands.message().await.unwrap().unwrap();
+    assert_eq!(health.kind, "emissary_health");
+    assert_eq!(health.request_id, legacy.command_id);
+
+    let snapshot = MetadataSnapshot::new(
+        Uuid::new_v4(),
+        Default::default(),
+        vec![
+            commands::CAPABILITY.into(),
+            commands::HEARTBEAT_ACK_CAPABILITY.into(),
+        ],
+    )
+    .unwrap();
+    let (events, mut stream) = connect_snapshot(&mut device, &snapshot).await.unwrap();
+    let capabilities = stream.message().await.unwrap().unwrap();
+    let session = capabilities.signing_session_id.clone();
+    let commands::DecodedCommand::CapabilitiesAck(ack) = commands::decode(&capabilities).unwrap()
+    else {
+        panic!("expected negotiated capabilities");
+    };
+    assert!(
+        ack.responses
+            .iter()
+            .any(|value| value == commands::HEARTBEAT_ACK_CAPABILITY)
+    );
+    assert_eq!(
+        stream.message().await.unwrap().unwrap().kind,
+        "metadata_ack"
+    );
+
+    for ota in [Value::Null, json!({})] {
+        let event = pulse(device.id, ota);
+        let request = event.command_id.clone();
+        events.send(event).await.unwrap();
+        let ack = tokio::time::timeout(Duration::from_secs(5), stream.message())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert!(matches!(
+            commands::decode(&ack).unwrap(),
+            commands::DecodedCommand::Notification("heartbeat_ack")
+        ));
+        assert_eq!(ack.request_id, request);
+        assert_eq!(ack.signing_session_id, session);
+    }
+    assert_eq!(
+        stream.message().await.unwrap().unwrap().kind,
+        "emissary_health"
+    );
+
+    let (current, mut current_stream) = connect_snapshot(&mut device, &snapshot).await.unwrap();
+    let new_session = current_stream
+        .message()
+        .await
+        .unwrap()
+        .unwrap()
+        .signing_session_id;
+    assert_ne!(new_session, session);
+    assert_eq!(
+        current_stream.message().await.unwrap().unwrap().kind,
+        "metadata_ack"
+    );
+    assert_eq!(
+        stream.message().await.unwrap_err().code(),
+        tonic::Code::Aborted
+    );
+
+    let event = pulse(device.id, Value::Null);
+    let request = event.command_id.clone();
+    current.send(event).await.unwrap();
+    let ack = current_stream.message().await.unwrap().unwrap();
+    assert_eq!(ack.kind, "heartbeat_ack");
+    assert_eq!(ack.request_id, request);
+    assert_eq!(ack.signing_session_id, new_session);
+    sql::execute(
+        &mut database.pool.clone(),
+        "UPDATE nodes SET revoked=true WHERE id=$1",
+        params![device.id],
+    )
+    .await
+    .unwrap();
+    current.send(pulse(device.id, Value::Null)).await.unwrap();
+    assert_eq!(
+        current_stream.message().await.unwrap_err().code(),
+        tonic::Code::Unauthenticated
+    );
+    replica.stop().await;
 }
 
 #[tokio::test]

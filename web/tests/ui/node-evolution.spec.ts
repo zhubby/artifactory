@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖节点HTTP夹具、真实组件和浏览器交互。
- * [OUTPUT]: 验证队列进展、清单冲突、采样裁剪、未知与零值、OTA身份和请求恢复。
+ * [OUTPUT]: 验证连接状态、队列进展、清单冲突、采样裁剪、未知与零值、OTA身份和请求恢复。
  * [POS]: Emissary演进的Web回归；不代替设备和服务验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -32,6 +32,9 @@ test("old device preserves unknown telemetry and does not request unsupported op
   const calls: string[]=[];
   page.on("request", request => { if (request.url().includes("/operations?")) calls.push(request.url()); });
   const dialog=await operations(page);
+  const connection = dialog.getByTestId("node-connection-diagnostics");
+  await expect(connection.getByRole("img", { name: "Online", exact: true })).toBeVisible();
+  await expect(connection.locator(".node-facts > div").filter({ hasText: "Reconnect count" }).locator("dd")).toHaveText("Unknown");
   const telemetry=dialog.getByTestId("node-telemetry-status");
   await expect(telemetry.getByRole("status").getByRole("img", { name: "Unknown", exact: true })).toBeVisible();
   await expect(telemetry.locator(".node-facts > div").filter({hasText:"Historical records"}).locator("dd")).toHaveText("Unknown");
@@ -41,6 +44,34 @@ test("old device preserves unknown telemetry and does not request unsupported op
   await expect(dialog.getByRole("button",{name:"Collect diagnostics",exact:true})).toHaveCount(0);
   await expect(dialog.getByTestId("emissary-update-progress")).toContainText("maintenance upgrade");
   expect(calls).toEqual([]);
+});
+
+test("control connection diagnostics preserve zero counts and report offline instead of stale connected state", async ({ page, baseURL }) => {
+  const lastAck = "2026-11-26T05:03:00Z";
+  const node: Node = {
+    ...nodes[0],
+    diagnostics: {
+      ...nodes[0].diagnostics,
+      connection: { state: "connected", last_ack_at: lastAck, rtt_ms: 0, reconnect_count: 0, last_disconnect_reason: "heartbeat_ack_timeout" },
+    },
+  };
+  await page.setViewportSize({ width: 320, height: 900 });
+  await setup(page, node, baseURL);
+  let dialog = await operations(page);
+  let diagnostics = dialog.getByTestId("node-connection-diagnostics");
+  await expect(diagnostics.getByRole("img", { name: "Connected", exact: true })).toBeVisible();
+  await expect(diagnostics.locator(`time[datetime="${lastAck}"]`)).toBeVisible();
+  await expect(diagnostics.locator(".node-facts > div").filter({ hasText: "Heartbeat round-trip time" }).locator("dd")).toHaveText("0ms");
+  await expect(diagnostics.locator(".node-facts > div").filter({ hasText: "Reconnect count" }).locator("dd")).toHaveText("0");
+  await expect(diagnostics.locator(".node-facts > div").filter({ hasText: "Last disconnect reason" }).locator("dd")).toHaveText("Heartbeat confirmation timed out");
+  await page.route("**/api/v1/nodes?*", route => route.fulfill({ json: [{ ...node, online: false }] }));
+  await page.reload();
+  dialog = await operations(page);
+  diagnostics = dialog.getByTestId("node-connection-diagnostics");
+  await expect(diagnostics.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
+  await expect(diagnostics.getByRole("img", { name: "Connected", exact: true })).toHaveCount(0);
+  await expect(diagnostics.locator(`time[datetime="${lastAck}"]`)).toBeVisible();
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
 });
 
 test("reports backlog and actual OTA bytes only for the current frozen update", async ({ page, baseURL }) => {

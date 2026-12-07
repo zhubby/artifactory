@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 mTLS 会话、固定主机诊断、遥测缓存和持久化事件队列。
-//! [OUTPUT]: 准备内置 Pi 组件，提供任务领取、租约心跳、ACP 能力发布、OTA 重试与 Worker 监督。
+//! [OUTPUT]: 准备内置 Pi 组件，监督双向控制心跳、重连、任务租约、ACP、OTA 与 Worker。
 //! [POS]: 节点主进程；向 Worker 仅交付被授权的本机方案。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -24,6 +24,7 @@ use tokio_util::sync::CancellationToken;
 mod acp_health;
 mod acp_tasks;
 mod command_gate;
+mod connection_health;
 mod operations;
 mod ota_cache;
 mod state;
@@ -192,6 +193,7 @@ struct State {
     metadata_acked: bool,
     terminal_workers: usize,
     command_gate: command_gate::Gate,
+    connection_health: connection_health::Health,
     acp: acp_health::Health,
     operation_active: std::sync::Arc<std::sync::atomic::AtomicBool>,
     operation_expired: std::sync::Arc<std::sync::atomic::AtomicU64>,
@@ -204,7 +206,7 @@ enum Action {
 
 enum Message {
     Connected(String, mpsc::Sender<pb::EmissaryEvent>),
-    Disconnected(String),
+    Disconnected(String, &'static str),
     Command(String, Box<pb::Command>),
     Event(String, Event),
     Exit(String),
@@ -220,24 +222,34 @@ async fn connect(
     cancel: CancellationToken,
 ) {
     let result = async {
-        let mut control = client::control(&cfg).await?;
+        let mut control = client::control(&cfg)
+            .await
+            .map_err(|_| "connection_failed")?;
         let (tx, rx) = mpsc::channel(256);
-        tx.send(hello).await?;
-        let mut stream = control.connect(ReceiverStream::new(rx)).await?.into_inner();
-        send.send(Message::Connected(session.clone(), tx)).await?;
-        while let Some(command) = stream.message().await? {
+        tx.send(hello).await.map_err(|_| "stream_closed")?;
+        let mut stream = tokio::time::timeout(
+            Duration::from_secs(30),
+            control.connect(ReceiverStream::new(rx)),
+        )
+        .await
+        .map_err(|_| "handshake_timeout")?
+        .map_err(|_| "handshake_failed")?
+        .into_inner();
+        send.send(Message::Connected(session.clone(), tx))
+            .await
+            .map_err(|_| "stream_closed")?;
+        while let Some(command) = stream.message().await.map_err(|_| "stream_error")? {
             send.send(Message::Command(session.clone(), Box::new(command)))
-                .await?;
+                .await
+                .map_err(|_| "stream_closed")?;
         }
-        Ok::<_, anyhow::Error>(())
+        Ok::<_, &'static str>(())
     };
-    tokio::select! {
-        _=cancel.cancelled()=>{},
-        outcome=result=>if let Err(error)=outcome {
-            eprintln!("control stream ended: {error}");
-        },
-    }
-    let _ = send.send(Message::Disconnected(session)).await;
+    let reason = tokio::select! {
+        _=cancel.cancelled()=>return,
+        outcome=result=>outcome.err().unwrap_or("stream_closed"),
+    };
+    let _ = send.send(Message::Disconnected(session, reason)).await;
 }
 pub async fn run(mut cfg: Config, cancel: CancellationToken) -> Result<()> {
     ensure!(
@@ -271,6 +283,7 @@ pub async fn run(mut cfg: Config, cancel: CancellationToken) -> Result<()> {
     let (diagnostics, mut capabilities) = doctor::doctor(&cfg).await;
     capabilities.push(artifactory_emissary_protocol::commands::CAPABILITY.into());
     capabilities.push(artifactory_emissary_protocol::commands::NOTIFICATION_CAPABILITY.into());
+    capabilities.push(artifactory_emissary_protocol::commands::HEARTBEAT_ACK_CAPABILITY.into());
     capabilities.push(artifactory_emissary_protocol::operations::CAPABILITY.into());
     if std::env::var_os("ARTIFACTORY_OTA_DIRECTORY").is_some() {
         capabilities.push("emissary-ota-v1".into());
@@ -376,7 +389,7 @@ pub async fn run(mut cfg: Config, cancel: CancellationToken) -> Result<()> {
     );
     let (send, mut recv) = mpsc::channel(256);
     let mut jobs = JoinSet::new();
-    let transport = CancellationToken::new();
+    let mut transport = CancellationToken::new();
     let mut outbound: Option<mpsc::Sender<pb::EmissaryEvent>> = None;
     let mut connecting = false;
     let mut session = String::new();
@@ -400,11 +413,28 @@ pub async fn run(mut cfg: Config, cancel: CancellationToken) -> Result<()> {
     let mut tick = tokio::time::interval(Duration::from_millis(250));
     let mut heartbeat = Instant::now();
     let mut shutdown: Option<Instant> = None;
+    let mut disconnect_reason = None;
     loop {
+        if let Some(reason) = disconnect_reason.take() {
+            transport.cancel();
+            state.connection_health.disconnected(reason);
+            acp_tasks.set_session(None);
+            let _ = operations.try_send(operations::Input::Disconnected);
+            terminals.disconnect();
+            outbound = None;
+            connecting = false;
+            retry = Instant::now() + client::retry_delay(backoff);
+            backoff = (backoff * 2).min(30);
+            if shutdown.is_none() {
+                eprintln!("control connection interrupted ({reason}); reconnecting");
+            }
+        }
         if !connecting && outbound.is_none() && Instant::now() >= retry && shutdown.is_none() {
             session = uuid::Uuid::new_v4().to_string();
             if state.reset_ota_session(&session) {
                 connecting = true;
+                transport = CancellationToken::new();
+                state.connection_health.connecting();
                 state.metadata_acked = false;
                 state.command_gate.reset(Instant::now());
                 let hello = state.heartbeat("hello");
@@ -441,6 +471,10 @@ pub async fn run(mut cfg: Config, cancel: CancellationToken) -> Result<()> {
                 let draining = state.terminal_draining() || source::ready(&cfg).is_err();
                 terminals.set_draining(draining);
                 let now=Instant::now();
+                if outbound.is_some() && state.connection_health.expired(now) {
+                    disconnect_reason=Some("heartbeat_ack_timeout");
+                    continue;
+                }
                 if draining {acp_tasks.cancel("node_draining");}
                 acp_tasks.tick(now,&mut state.acp).await;
                 let probe_session=state.command_gate.control_session.filter(|_| {
@@ -477,18 +511,29 @@ pub async fn run(mut cfg: Config, cancel: CancellationToken) -> Result<()> {
                             });
                         }
                 }
-                if now>=heartbeat {if let Some(tx)=&outbound {let _=tx.try_send(state.heartbeat("heartbeat")); if !state.metadata_acked && let Some(snapshot)=&state.startup { let _=tx.try_send(pb::EmissaryEvent { emissary_id:cfg.emissary_id.clone(), kind:"metadata".into(),protocol_major:1,payload_json:serde_json::to_string(snapshot)?,..Default::default() }); }}heartbeat=now+Duration::from_secs(10);}
+                if now>=heartbeat {if let Some(tx)=&outbound {
+                    let event=state.heartbeat("heartbeat");
+                    let request=event.command_id.clone();
+                    if tx.try_send(event).is_ok() {state.connection_health.sent(request, now);}
+                    if !state.metadata_acked && let Some(snapshot)=&state.startup { let _=tx.try_send(pb::EmissaryEvent { emissary_id:cfg.emissary_id.clone(), kind:"metadata".into(),protocol_major:1,payload_json:serde_json::to_string(snapshot)?,..Default::default() }); }
+                }heartbeat=now+Duration::from_secs(10);}
+                if outbound.is_some() && state.connection_health.stable(now) {backoff=1;}
                 if let Some(deadline)=shutdown&& (now>=deadline || (state.workers==0 && state.tasks.values().all(|t|!t.started) && state.spool.bytes==0 && !state.acp.is_busy())) {break;}
             },
             Some(message)=recv.recv()=>match message {
                 Message::Connected(id,tx) if id==session=>{
-                    outbound=Some(tx);connecting=false;backoff=1;
+                    outbound=Some(tx);connecting=false;
+                    state.connection_health.connected(Instant::now());
+                    heartbeat=Instant::now();
                     for task in state.tasks.values_mut() {
                         task.sent_sequence=0;task.replay_at=None;task.last_accept_at=None;
                     }
                 },
-                Message::Disconnected(id) if id==session=>{acp_tasks.set_session(None);let _=operations.try_send(operations::Input::Disconnected);terminals.disconnect();outbound=None;connecting=false;retry=Instant::now()+client::retry_delay(backoff);backoff=(backoff*2).min(30);if shutdown.is_none(){eprintln!("control connection interrupted; reconnecting");}},
-                Message::Command(id,command) if id==session=>{
+                Message::Disconnected(id,reason) if id==session && (connecting || outbound.is_some())=>{
+                    disconnect_reason=Some(reason);
+                    continue;
+                },
+                Message::Command(id,command) if id==session && outbound.is_some() && !transport.is_cancelled()=>{
                     match state.command_gate.admit(&command, &cfg.emissary_id) {
                         command_gate::Admission::Proceed => {},
                         command_gate::Admission::Acp(command) => {
@@ -501,6 +546,10 @@ pub async fn run(mut cfg: Config, cancel: CancellationToken) -> Result<()> {
                         },
                         command_gate::Admission::Ignored => continue,
                         command_gate::Admission::Consumed => {
+                            if state.command_gate.heartbeat_ack
+                                && let Some(current)=state.command_gate.control_session {
+                                state.connection_health.negotiate(current, Instant::now());
+                            }
                             acp_tasks.set_session(state.command_gate.control_session.filter(|_|state.command_gate.acp_diagnostics));
                             if let (Some(tx),Some(current),Some(server_time_ms),Some(started),Some(received))=(&outbound,state.command_gate.control_session,state.command_gate.server_time_ms,state.command_gate.started,state.command_gate.received) {
                                 let _=operations.try_send(operations::Input::Connected{sender:tx.clone(),session:current,server_time_ms,started,received});
@@ -511,6 +560,10 @@ pub async fn run(mut cfg: Config, cancel: CancellationToken) -> Result<()> {
                             if let (Some(event),Some(tx))=(event,&outbound) {let _=tx.try_send(event);}
                             continue;
                         },
+                    }
+                    if command.kind == "heartbeat_ack" {
+                        state.connection_health.ack(&command, Instant::now());
+                        continue;
                     }
                     if command.kind.starts_with("node_operation") {let _=operations.try_send(operations::Input::Command(command));continue;}
                     if command.kind == "metadata_ack" && command.request_id == startup_id.to_string()

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖真实 gRPC 心跳接收校验与节点启动契约。
-//! [OUTPUT]: 验证合法组合 hello、重连与完整事件的字节边界。
+//! [OUTPUT]: 验证合法组合 hello、心跳能力协商、重连与完整事件的字节边界。
 //! [POS]: grpc.rs 的本地接收回归，不连接数据库。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -74,4 +74,49 @@ fn heartbeat_retains_invalid_json_and_legacy_capabilities_rejection() {
             tonic::Code::InvalidArgument
         );
     }
+}
+
+#[test]
+fn heartbeat_ack_negotiation_preserves_legacy_and_full_capability_budgets() {
+    use artifactory_emissary_protocol::{
+        acp, commands, maintenance, nodes::MetadataSnapshot, ota, source_trial,
+    };
+    let mut capabilities = vec![
+        commands::CAPABILITY.into(),
+        ota::CAPABILITY.into(),
+        acp::CAPABILITY.into(),
+        acp::PREFLIGHT_CAPABILITY.into(),
+        acp::SOURCE_TRIAL_CAPABILITY.into(),
+        source_trial::ARTIFACT_CAPABILITY.into(),
+        maintenance::CAPABILITY.into(),
+    ];
+    for advertised in [false, true] {
+        if advertised {
+            capabilities.push(commands::HEARTBEAT_ACK_CAPABILITY.into());
+        }
+        let snapshot =
+            MetadataSnapshot::new(Uuid::new_v4(), Default::default(), capabilities.clone())
+                .unwrap();
+        let session = Uuid::new_v4();
+        let command = capability_ack(&snapshot, session, true).unwrap();
+        let commands::DecodedCommand::CapabilitiesAck(ack) = commands::decode(&command).unwrap()
+        else {
+            panic!("expected capabilities_ack");
+        };
+        assert_eq!(command.signing_session_id, session.to_string());
+        assert_eq!(ack.responses.len(), if advertised { 9 } else { 8 });
+        assert_eq!(
+            ack.responses
+                .iter()
+                .any(|value| value == commands::HEARTBEAT_ACK_CAPABILITY),
+            advertised
+        );
+    }
+    let snapshot = MetadataSnapshot::new(
+        Uuid::new_v4(),
+        Default::default(),
+        vec![commands::HEARTBEAT_ACK_CAPABILITY.into()],
+    )
+    .unwrap();
+    assert!(capability_ack(&snapshot, Uuid::new_v4(), false).is_none());
 }

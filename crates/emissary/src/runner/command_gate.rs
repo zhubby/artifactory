@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖共享命令目录与当前连接的能力确认。
-//! [OUTPUT]: 校验命令，拒收执行请求并累计显式可忽略通知。
+//! [OUTPUT]: 校验命令，记录心跳确认能力，拒收执行请求并累计显式可忽略通知。
 //! [POS]: Runner入口；重连清除确认，进程内计数保留。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::protocol as pb;
@@ -22,6 +22,7 @@ pub(super) enum Admission {
 pub(super) struct Gate {
     accepted: bool,
     pub ota_observability: bool,
+    pub heartbeat_ack: bool,
     pub acp_diagnostics: bool,
     pub acp_preflight: bool,
     acp_source_trial: bool,
@@ -57,6 +58,13 @@ impl Gate {
                 self.server_time_ms = Some(ack.server_time_ms);
                 self.received = Some(Instant::now());
                 self.control_session = uuid::Uuid::parse_str(&command.signing_session_id).ok();
+                self.heartbeat_ack = self
+                    .control_session
+                    .is_some_and(|session| !session.is_nil())
+                    && ack
+                        .responses
+                        .iter()
+                        .any(|value| value == commands::HEARTBEAT_ACK_CAPABILITY);
                 self.acp_diagnostics = self
                     .control_session
                     .is_some_and(|session| !session.is_nil())

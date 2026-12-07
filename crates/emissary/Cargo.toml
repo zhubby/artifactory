@@ -4,7 +4,7 @@
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 [package]
 name = "artifactory-emissary"
-version = "0.2.6"
+version = "0.2.7"
 edition.workspace = true
 default-run = "artifactory-emissary"
 

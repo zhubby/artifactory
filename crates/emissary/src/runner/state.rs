@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖固定启动快照、构建任务、当前会话命令与OTA邮箱。
-//! [OUTPUT]: 提供 ACP 心跳、构建租约、OTA 排空投影和保存重试。
+//! [OUTPUT]: 提供连接诊断、ACP 心跳、构建租约、OTA 排空投影和保存重试。
 //! [POS]: Runner的内存状态机；进程执行交由独立Worker。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -26,6 +26,7 @@ impl State {
             metadata_acked: false,
             terminal_workers: 0,
             command_gate: command_gate::Gate::default(),
+            connection_health: connection_health::Health::default(),
             acp: acp_health::Health::default(),
             operation_active: Default::default(),
             operation_expired: Default::default(),
@@ -69,6 +70,7 @@ impl State {
         }
         diagnostics["metrics"] = metrics;
         diagnostics["buffered_log_bytes"] = json!(self.spool.bytes);
+        diagnostics["connection"] = self.connection_health.diagnostics();
         diagnostics["command_notifications_ignored"] =
             json!(self.command_gate.ignored_notifications);
         diagnostics["operation_result_expired"] = json!(

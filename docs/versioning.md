@@ -19,10 +19,10 @@
 
 ```sh
 python3 scripts/version.py --set 0.2.7
-python3 scripts/version.py --set-emissary 0.2.6
+python3 scripts/version.py --set-emissary 0.2.7
 python3 scripts/version.py --check
 python3 scripts/version.py --check --tag v0.2.7
-python3 scripts/version.py --check --emissary-tag emissary-v0.2.6
+python3 scripts/version.py --check --emissary-tag emissary-v0.2.7
 python3 -m unittest scripts.test_version scripts.test_release_changes -v
 cargo metadata --locked --no-deps --format-version 1 > /dev/null
 ```
