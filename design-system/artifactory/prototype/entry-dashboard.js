@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖授权项目索引、DashboardData 窗口、深链和 ui.js。
- * [OUTPUT]: 导出窗口指标、圆角结果柱、柔和周转曲线及近期活动。
+ * [OUTPUT]: 导出默认近 7 天的窗口指标、构建结果、周转曲线及近期活动。
  * [POS]: 工作空间与项目概览共用示例聚合，不从截断列表推算统计。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,10 +8,11 @@ import * as U from './ui.js';
 import { builds } from './data.js';
 import { getWorkspaceProjects } from './entry-data.js';
 const { panel, sectionTitle, metric, badge, esc, icon, select } = U;
+const ranges = { '近 7 天': 7, '近 30 天': 30, '近 90 天': 90 };
 const category = value => ({ 成功: 'succeeded', 失败: 'failed', 构建中: 'ongoing', 等待设备: 'ongoing' })[value] || 'canceled';
 export function dashboardSnapshot(state, project) {
     const scoped = getWorkspaceProjects(state).filter(item => !project || item.id === project.id), knownWeights = { orbital: 1, atlas: .7, beacon: .3, docs: .2 };
-    const days = ({ '近 7 天': 7, '近 90 天': 90 })[state.range] || 30, factor = scoped.reduce((sum, item) => sum + (knownWeights[item.id] || 0), 0);
+    const days = ranges[state.range] ?? 7, factor = scoped.reduce((sum, item) => sum + (knownWeights[item.id] || 0), 0);
     const daily = Array.from({ length: days }, (_, i) => {
         const date = new Date(Date.UTC(2026, 10, 28 - days + i)).toISOString().slice(0, 10), succeeded = Math.round((6 + i % 5) * factor), failed = factor && i % 6 === 0 ? 1 : 0, canceled = factor && i % 9 === 0 ? 1 : 0, ongoing = factor && i === days - 1 ? 1 : 0;
         return { date, succeeded, failed, canceled, ongoing, total: succeeded + failed + canceled + ongoing, median_turnaround_seconds: !factor || i % 8 === 4 ? null : Math.round(330 - i * 3 + Math.sin(i * .8) * 26) };
@@ -58,5 +59,5 @@ export function renderDashboard(state, project) {
     const metrics = `${!project ? workspaceMetric : ''}${metric('构建次数', summary.builds_created, `${data.window.days} 天完整聚合`, 'neutral', [])}${metric('成功率', summary.success_rate === null ? '—' : `${summary.success_rate.toFixed(1)}<small>%</small>`, '成功 ÷（成功 + 失败），排除取消', 'neutral', [])}${project ? projectMetric : ''}${metric('当前进行中', summary.current_ongoing, '当前所有非终态构建，不限日期', 'neutral', [])}`;
     const activity = project ? data.recent_builds : data.recent_projects;
     const activityRows = activity.map(build => `<a class="list-row" href="#${project ? `build/${build.number}` : `project/${build.project_id}`}" data-route="${project ? `build/${build.number}` : `project/${build.project_id}`}"><div><h3>${esc(project ? `构建 #${build.number}` : build.project_name)}</h3><p>${project ? '' : `#${build.number} · `}${esc(build.release_version)} · ${build.activity_at}</p></div>${badge(build.label, build.kind)}${icon('arrow', 16)}</a>`).join('');
-    return `<div class="stack entry-dashboard"><div class="row between wrap"><p class="small muted">${data.window.start}–${data.window.end} · UTC · 按自然日统计，包含今天</p>${select('overview-range', state.range || '近 30 天', ['近 7 天', '近 30 天', '近 90 天'])}</div><div class="metric-grid">${metrics}</div><div class="dashboard-body">${panel(sectionTitle('每日构建结果') + (summary.builds_created ? resultChart(data, id) : U.empty('还没有构建结果', '新的构建会出现在这个窗口。')))}${panel(sectionTitle('成功周转趋势') + turnaroundChart(data, id))}</div>${panel(sectionTitle(project ? '近期构建活动' : '近期活跃项目', project ? U.link('全部构建', `project/${project.id}/builds`) : U.link('全部项目', 'projects')) + (activity.length ? activityRows : U.empty('还没有构建活动', '创建版本后发起第一次构建。')) + (project ? `<div class="entry-dashboard-footer">${U.link('制品', `project/${project.id}/artifacts`)}</div>` : ''))}<p class="field-help">示例按 DashboardData 合同提供完整窗口，指标不从上方近期列表推算。</p></div>`;
+    return `<div class="stack entry-dashboard"><div class="row between wrap"><p class="small muted">${data.window.start}–${data.window.end} · UTC · 按自然日统计，包含今天</p>${select('overview-range', `近 ${data.window.days} 天`, Object.keys(ranges))}</div><div class="metric-grid">${metrics}</div><div class="dashboard-body">${panel(sectionTitle('每日构建结果') + (summary.builds_created ? resultChart(data, id) : U.empty('还没有构建结果', '新的构建会出现在这个窗口。')))}${panel(sectionTitle('成功周转趋势') + turnaroundChart(data, id))}</div>${panel(sectionTitle(project ? '近期构建活动' : '近期活跃项目', project ? U.link('全部构建', `project/${project.id}/builds`) : U.link('全部项目', 'projects')) + (activity.length ? activityRows : U.empty('还没有构建活动', '创建版本后发起第一次构建。')) + (project ? `<div class="entry-dashboard-footer">${U.link('制品', `project/${project.id}/artifacts`)}</div>` : ''))}<p class="field-help">示例按 DashboardData 合同提供完整窗口，指标不从上方近期列表推算。</p></div>`;
 }

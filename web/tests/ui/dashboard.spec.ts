@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖完整窗口概览夹具、真实导航、共享下拉和无障碍扫描。
- * [OUTPUT]: 验证双层概览、统计权威、范围切换、请求隔离与文字状态图表。
+ * [OUTPUT]: 验证双层概览的默认时间范围、范围切换、服务端统计、请求隔离与图表。
  * [POS]: 概览聚合与项目目录拆分的浏览器验收，不从构建列表计算统计。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -78,17 +78,17 @@ test("reporting period sends browser timezone and discards a late earlier range"
     const query = new URL(route.request().url()).searchParams;
     queries.push(query);
     const days = Number(query.get("days"));
-    if (days === 7) { started(); await earlier; }
+    if (days === 30) { started(); await earlier; }
     const response = dashboardFixture({ days, timezone: query.get("timezone")! });
     response.summary.builds_created = days * 100;
     await route.fulfill({ json: response }).catch(() => undefined);
   });
   try {
     await page.goto(tenantURL("/"));
-    await expect(metric(page, "构建次数")).toContainText(numberPattern(3000));
+    await expect(metric(page, "构建次数")).toHaveText(numberPattern(700));
     const period = page.getByRole("combobox", { name: "统计时间范围", exact: true });
-    await expect(period).toHaveAttribute("data-value", "30");
-    await chooseOption(period, "7");
+    await expect(period).toHaveAttribute("data-value", "7");
+    await chooseOption(period, "30");
     await earlierStarted;
     await chooseOption(period, "90");
     await expect(metric(page, "构建次数")).toContainText(numberPattern(9000));
@@ -96,7 +96,7 @@ test("reporting period sends browser timezone and discards a late earlier range"
     await expect(period).toHaveAttribute("data-value", "90");
     await page.waitForTimeout(150);
     await expect(metric(page, "构建次数")).toContainText(numberPattern(9000));
-    expect(queries.map(query => query.get("days"))).toEqual(["30", "7", "90"]);
+    expect(queries.map(query => query.get("days"))).toEqual(["7", "30", "90"]);
     expect(queries.every(query => query.get("timezone") === "Asia/Shanghai")).toBe(true);
     expect(queries.every(query => !query.has("project_id"))).toBe(true);
   } finally { releaseEarlier(); }
@@ -144,10 +144,11 @@ test("initial failure retries and background failures retain metrics without for
 
 test("project overview requests its own aggregate and links recent activity to the build", async ({ page }) => {
   await fixtureAPI(page);
-  const projects: (string | null)[] = [];
+  const queries: URLSearchParams[] = [];
   await page.route("**/api/v1/dashboard?**", route => {
-    projects.push(new URL(route.request().url()).searchParams.get("project_id"));
-    return route.fulfill({ json: dashboardFixture({ projectId: project.id }) });
+    const query = new URL(route.request().url()).searchParams;
+    queries.push(query);
+    return route.fulfill({ json: dashboardFixture({ days: Number(query.get("days")), projectId: query.get("project_id") }) });
   });
   await page.goto(tenantURL(`/projects/${project.slug}`));
   await expect(page.getByRole("region", { name: "项目构建概览", exact: true })).toBeVisible();
@@ -155,7 +156,8 @@ test("project overview requests its own aggregate and links recent activity to t
   await expect(metric(page, "当前进行中")).toHaveText("14");
   await expect(page.getByRole("heading", { name: "近期构建活动", exact: true })).toBeVisible();
   await expect(page.locator(".main table,.project-focus,.project-shortcuts")).toHaveCount(0);
-  expect(projects).toEqual([project.id]);
+  await expect(page.getByRole("combobox", { name: "统计时间范围", exact: true })).toHaveAttribute("data-value", "7");
+  expect(queries.map(query => [query.get("project_id"), query.get("days")])).toEqual([[project.id, "7"]]);
   const url = tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/128`);
   await page.locator(`.dashboard-activity a[href="${url}"]`).first().click();
   await expect(page).toHaveURL(url);

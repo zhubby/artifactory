@@ -33,7 +33,7 @@ entry-webhooks.js: 演示令牌密钥一次清理、端点投递、测试与同�
 entry-management.js: 使用侧栏分区标题，分别呈现项目资源授权与凭据表单。
 entry-management-actions.js: 验证管理表单、范围隔离与本地状态写入。
 entry-management.css: 定义账户、设置、订阅、通知和生命周期影响布局。
-entry-dashboard.js: 按授权项目限定窗口样例、四结果柱和断点周转线。
+entry-dashboard.js: 默认近 7 天，按授权项目限定窗口样例、四结果柱和断点周转线。
 entry-dashboard.css: 对齐四结果色阶、等宽图表和独立数据披露，保留筛选尺寸。
 device-data.js: 提供设备身份快照、节点池字段与100字节名称校验。
 device-detail.js: 呈现五标签设备侧面板，约束焦点与阅读位置。

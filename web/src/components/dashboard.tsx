@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖完整窗口统计 API、项目身份、共享下拉与租户路由。
- * [OUTPUT]: 提供两层概览的指标、趋势与等高的近期构建活动。
+ * [OUTPUT]: 提供默认近 7 天的两层概览指标、趋势与近期构建活动。
  * [POS]: 只读取服务端聚合；图表延迟加载，页面标题和创建操作由工作区提供。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -159,7 +159,7 @@ function DashboardActivity({ data, project }: { data: DashboardData; project?: P
 
 export function Dashboard({ project }: { project?: Project }) {
   const { t } = useUI();
-  const [days, setDays] = useState("30");
+  const [days, setDays] = useState("7");
   const [timezone, setTimezone] = useState<string>();
   useEffect(() => {
     setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");

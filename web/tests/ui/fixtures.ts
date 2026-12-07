@@ -303,7 +303,7 @@ export const release: Release = {
   artifacts: [artifact],
 };
 
-export function dashboardFixture({ days = 30, timezone = "UTC", projectId }: {
+export function dashboardFixture({ days = 7, timezone = "UTC", projectId }: {
   days?: number;
   timezone?: string;
   projectId?: string | null;
