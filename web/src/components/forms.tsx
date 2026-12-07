@@ -155,6 +155,8 @@ export function ProjectForm({
   section = "all",
   disabled,
   onCancel,
+  modalCancel = false,
+  onSubmittingChange,
   done,
 }: {
   pools?: Pool[];
@@ -165,6 +167,8 @@ export function ProjectForm({
   section?: "all" | "general" | "resources" | "credentials";
   disabled?: boolean;
   onCancel?: () => void;
+  modalCancel?: boolean;
+  onSubmittingChange?: (submitting: boolean) => void;
   done: () => void;
 }) {
   const { t } = useUI();
@@ -379,7 +383,7 @@ export function ProjectForm({
     <>
       <Field
         label={t("tenants.deviceMode")}
-        hint={t("tenants.deviceDetail")}
+        hint={creating ? t("tenants.deviceDetail") : undefined}
       >
         <Select
           className="input"
@@ -509,10 +513,17 @@ export function ProjectForm({
     </>
   );
   if (!creating) return (
-    <SubmitForm disabled={disabled} onCancel={onCancel ?? done} onSubmit={async (form) => {
+    <SubmitForm disabled={disabled} modalCancel={modalCancel}
+      onCancel={modalCancel ? undefined : onCancel ?? done} onSubmit={async (form, markSaved) => {
       if (general) validateName(string(form, "name"));
-      await mutation(`/projects/${project!.id}`, projectInput(form), "PATCH");
-      done();
+      onSubmittingChange?.(true);
+      try {
+        await mutation(`/projects/${project!.id}`, projectInput(form), "PATCH");
+        markSaved();
+        done();
+      } finally {
+        onSubmittingChange?.(false);
+      }
     }}>
       {general && <>{nameField}{repositoryField}</>}
       <ErrorBox message={models.error} />

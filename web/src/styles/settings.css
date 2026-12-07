@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设置分区、表单、成员列表与控制台主题。
- * [OUTPUT]: 提供全宽设置正文、底部操作栏和固定行高的管理列表。
+ * [OUTPUT]: 提供全宽设置正文、资源摘要、底部操作栏和等高管理列表。
  * [POS]: 为工作空间、项目和账户设置补充业务布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -42,6 +42,16 @@
   scroll-margin-block-end: 72px;
 }
 .settings-editor-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.settings-editor-heading > h2 { margin-bottom: 0; }
+.settings-readout { border-top: 1px solid var(--border); }
+.settings-readout > div { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: 8px 16px; padding: 12px 0; }
+.settings-readout > div + div { border-top: 1px solid var(--border); }
+.settings-readout dt { color: var(--muted-foreground); }
+.settings-readout dd { min-width: 0; overflow-wrap: anywhere; }
+.settings-readout li + li { margin-block-start: 4px; }
+@container (max-width: 400px) {
+  .settings-readout > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
 .settings-workspace .settings-editor > .form-stack > .form-footer {
   position: sticky;
   bottom: 0;

@@ -1,16 +1,18 @@
 /**
  * [INPUT]: 依赖当前作用域、ACP 策略接口、双语文案和设置表单。
- * [OUTPUT]: 提供工作空间模型来源、项目适配器排序和发布前制品核验规则。
+ * [OUTPUT]: 提供工作空间模型来源表单与项目 ACP 策略摘要、编辑弹窗。
  * [POS]: 保留 ACP 设置草稿，使用读取时的策略作为写入条件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { useState } from "react";
+import { Pencil } from "lucide-react";
 import { ErrorBox, Field, Loading } from "@/components/common";
 import { SubmitForm } from "@/components/forms";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/input";
 import { mutation, useRemote } from "@/lib/api";
 import { LocalizedError } from "@/lib/errors";
@@ -26,60 +28,111 @@ export function AcpPolicySettings({ projectId, readOnly }: {
   const { t } = useUI();
   const [formVersion, setFormVersion] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [conflicted, setConflicted] = useState(false);
   const path = projectId ? `/projects/${projectId}/acp-policy` : "/tenant/acp-policy";
   const { data, error, reload, setData } = useRemote<Policy>(path, false);
   const project = Boolean(projectId);
 
+  const form = data ? (
+    <SubmitForm
+      key={formVersion}
+      disabled={readOnly || saving}
+      modalCancel={project}
+      onCancel={project ? undefined : () => {
+        setData(undefined);
+        void reload();
+      }}
+      onSubmit={async (form, markSaved) => {
+        const list = String(form.get("values") ?? "").split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+        const policy = project
+          ? {
+            adapter_priority: list,
+            artifact_verification_rule: form.has("verify_artifacts")
+              ? form.has("verify_native") ? "native-smoke-v1" : "identity-v1"
+              : undefined,
+          }
+          : { model_origins: list };
+        setSaving(true);
+        try {
+          const saved = await mutation<Policy>(path, { expected: data, policy }, "PATCH");
+          markSaved();
+          setData(saved);
+          setFormVersion(version => version + 1);
+          setConflicted(false);
+          setOpen(false);
+        } catch (failure) {
+          if (failure instanceof Error) {
+            if (failure.message === "ACP policy changed; reload before saving") {
+              if (project) setConflicted(true);
+              throw new LocalizedError(project ? "acp.projectConflict" : "acp.conflict");
+            }
+            if (failure.message === "invalid ACP model origins")
+              throw new LocalizedError("acp.invalidOrigins");
+            if (failure.message === "invalid ACP adapter priority")
+              throw new LocalizedError("acp.invalidPriority");
+          }
+          throw failure;
+        } finally {
+          setSaving(false);
+        }
+      }}
+    >
+      <PolicyFields data={data} />
+    </SubmitForm>
+  ) : null;
+  const loading = !data && (
+    error ? <Button variant="secondary" onClick={() => void reload()}>{t("common.retry")}</Button>
+      : <Loading variant="form" />
+  );
+  if (project) return (
+    <section className="panel management-section">
+      <div className="settings-editor-heading">
+        <h2>{t("acp.projectTitle")}</h2>
+        {!readOnly && data && (
+          <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+            <Pencil aria-hidden="true" />{t("acp.editProjectPolicy")}
+          </Button>
+        )}
+      </div>
+      <ErrorBox message={error} />
+      {loading}
+      {data && "adapter_priority" in data && (
+        <dl className="settings-readout">
+          <div>
+            <dt>{t("acp.priority")}</dt>
+            <dd>{data.adapter_priority.length ? (
+              <ol aria-label={t("acp.priority")} className="list-decimal pl-5">
+                {data.adapter_priority.map(adapter => <li className="font-mono" key={adapter}>{adapter}</li>)}
+              </ol>
+            ) : t("acp.priorityAutomatic")}</dd>
+          </div>
+          <div>
+            <dt>{t("acp.verificationRule")}</dt>
+            <dd>{t(data.artifact_verification_rule === "native-smoke-v1"
+              ? "acp.verificationNative"
+              : data.artifact_verification_rule === "identity-v1" ? "acp.verificationIdentity" : "common.none")}</dd>
+          </div>
+        </dl>
+      )}
+      <Modal open={open && !readOnly} onOpenChange={next => {
+        setOpen(next);
+        if (!next && conflicted) {
+          setConflicted(false);
+          setData(undefined);
+          void reload();
+        }
+      }} title={t("acp.editProjectPolicy")} description={t("acp.priorityHint")} size="wizard" dismissible={!saving}>
+        {open && form}
+      </Modal>
+    </section>
+  );
   return (
     <section className="panel management-section settings-editor">
-      <h2>{t(project ? "acp.projectTitle" : "acp.workspaceTitle")}</h2>
-      {!project && <p className="management-description">{t("acp.workspaceDescription")}</p>}
+      <h2>{t("acp.workspaceTitle")}</h2>
+      <p className="management-description">{t("acp.workspaceDescription")}</p>
       <ErrorBox message={error} />
-      {!data ? (
-        error ? <Button variant="secondary" onClick={() => void reload()}>{t("common.retry")}</Button>
-          : <Loading variant="form" />
-      ) : (
-        <SubmitForm
-          key={`${JSON.stringify(data)}/${formVersion}`}
-          disabled={readOnly || saving}
-          onCancel={() => {
-            setData(undefined);
-            void reload();
-          }}
-          onSubmit={async (form, markSaved) => {
-            const list = String(form.get("values") ?? "").split(/\r?\n/).map(value => value.trim()).filter(Boolean);
-            const policy = project
-              ? {
-                adapter_priority: list,
-                artifact_verification_rule: form.has("verify_artifacts")
-                  ? form.has("verify_native") ? "native-smoke-v1" : "identity-v1"
-                  : undefined,
-              }
-              : { model_origins: list };
-            setSaving(true);
-            try {
-              const saved = await mutation<Policy>(path, { expected: data, policy }, "PATCH");
-              markSaved();
-              setData(saved);
-              setFormVersion(version => version + 1);
-            } catch (failure) {
-              if (failure instanceof Error) {
-                if (failure.message === "ACP policy changed; reload before saving")
-                  throw new LocalizedError("acp.conflict");
-                if (failure.message === "invalid ACP model origins")
-                  throw new LocalizedError("acp.invalidOrigins");
-                if (failure.message === "invalid ACP adapter priority")
-                  throw new LocalizedError("acp.invalidPriority");
-              }
-              throw failure;
-            } finally {
-              setSaving(false);
-            }
-          }}
-        >
-          <PolicyFields data={data} />
-        </SubmitForm>
-      )}
+      {loading || form}
     </section>
   );
 }
@@ -91,7 +144,7 @@ function PolicyFields({ data }: { data: Policy }) {
   const [verify, setVerify] = useState(project && Boolean(data.artifact_verification_rule));
   const [native, setNative] = useState(project && data.artifact_verification_rule === "native-smoke-v1");
   return <>
-    <Field label={t(project ? "acp.priority" : "acp.origins")} hint={t(project ? "acp.priorityHint" : "acp.originsHint")}>
+    <Field label={t(project ? "acp.priority" : "acp.origins")} hint={project ? undefined : t("acp.originsHint")}>
       <Textarea
         name="values"
         defaultValue={values.join("\n")}

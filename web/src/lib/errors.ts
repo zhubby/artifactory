@@ -16,6 +16,7 @@ type LocalErrorKey =
   | "nodePools.invalidName"
   | "security.credentialInUse"
   | "acp.conflict"
+  | "acp.projectConflict"
   | "acp.invalidOrigins"
   | "acp.invalidPriority"
   | "wizard.invalidProject"

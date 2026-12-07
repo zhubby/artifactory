@@ -427,7 +427,12 @@ test("device authorization preserves both modes and saves explicit empty grants"
     return route.fulfill({ json: current });
   });
   await page.goto(tenantURL(`/projects/${project.slug}/settings/resources`));
-  const dialog = page.locator(".management-content");
+  const readout = page.locator(".management-content");
+  const edit = page.getByRole("button", { name: "修改资源授权", exact: true });
+  await expect(readout.getByRole("list", { name: "授权节点池", exact: true })).toHaveText("default");
+  await expect(readout.locator("form")).toHaveCount(0);
+  await edit.click();
+  const dialog = page.getByRole("dialog", { name: "修改资源授权", exact: true });
   const mode = dialog.getByRole("combobox", {
     name: /^设备授权方式/,
   });
@@ -449,13 +454,27 @@ test("device authorization preserves both modes and saves explicit empty grants"
   expect(writes[0].node_access).toEqual({ mode: "nodes", ids: [nodes[0].id] });
   expect(writes[0].credential_id).toBe(project.credential_id);
   expect(writes[0]).not.toHaveProperty("pool_ids");
+  await expect(dialog).toBeHidden();
+  await expect(readout.getByText(nodes[0].name, { exact: true })).toBeVisible();
 
+  await edit.click();
   await dialog
     .getByRole("checkbox", { name: nodes[0].name, exact: true })
     .uncheck();
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  const discard = page.getByRole("alertdialog");
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "放弃修改", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(edit).toBeFocused();
+  expect(writes).toHaveLength(1);
+  await edit.click();
+  await expect(dialog.getByRole("checkbox", { name: nodes[0].name, exact: true })).toBeChecked();
+  await dialog.getByRole("checkbox", { name: nodes[0].name, exact: true }).uncheck();
   await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect.poll(() => writes.length).toBe(2);
   expect(writes[1].node_access).toEqual({ mode: "nodes", ids: [] });
+  await expect(dialog).toBeHidden();
 });
 
 test("new projects wait for the tenant default pool before initializing grants", async ({
@@ -511,13 +530,13 @@ test("project administrators can edit configuration while device and credential 
   });
   await page.goto(tenantURL(`/projects/${project.slug}/settings/resources`));
   const dialog = page.locator(".management-content");
-  await expect(
-    dialog.getByRole("combobox", { name: /^设备授权方式/ }),
-  ).toBeDisabled();
-  await expect(dialog.locator('input[name="signing_profiles"]')).toBeDisabled();
+  await expect(dialog.getByRole("list", { name: "授权节点池", exact: true })).toHaveText("default");
+  await expect(dialog.getByText("apple-internal", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "修改资源授权", exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("combobox", { name: /^设备授权方式/ })).toHaveCount(0);
   await expect(dialog.locator('[role="combobox"][data-name="credential_id"]')).toHaveCount(0);
   await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
-  await expect(dialog.locator('[role="combobox"][data-name="credential_id"]')).toBeDisabled();
+  await expect(dialog.getByRole("group", { name: "Git 凭据", exact: true }).getByRole("checkbox").first()).toBeDisabled();
   await expect(dialog.getByRole("combobox", { name: /^设备授权方式/ })).toHaveCount(0);
   await page.goto(tenantURL(`/projects/${project.slug}/settings/general`));
   await dialog.locator('input[name="name"]').fill("Updated App");

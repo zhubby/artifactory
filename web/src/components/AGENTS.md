@@ -2,7 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 account.tsx: 检查根路径及账户页面的会话。保持单实例账户菜单、设置草稿和焦点，退出后发出会话清理信号。
-acp-policy-settings.tsx: 在智能体供应商设置保存设备模型来源，在项目资源保存适配器顺序和发布核验规则。
+acp-policy-settings.tsx: 编辑工作空间模型来源，在项目资源展示 ACP 策略并通过弹窗修改。
 ai-settings.tsx: 模型目录单行显示标题、标识和 API 类型。编辑弹窗用图标区分接口类型，提供连接、预算和兼容字段。
 auth-shell.tsx: 登录、注册和邀请共用居中表单卡片及顶栏账户插槽。
 brand-mark.tsx: 渲染 Artifactory 品牌标记。
@@ -27,7 +27,8 @@ dashboard-charts.tsx: 用 Recharts 呈现构建结果和成功周转。图例与
 emissary-ota.tsx: 通过横向标签呈现节点安装、版本、节点池策略与升级历史，切换保留草稿；节点确认后发起固定目标版本升级。
 node-installation-settings.tsx: 按权限配置全局设备公开地址，使用底部操作栏并在取消时恢复地址。
 node-enrollment-dialog.tsx: 按部署指定的 Emissary 版本，展示对应平台安装命令、单用凭证与过期状态。
-forms.tsx: 项目接入与设置共用 Git 凭据多选和 Markdown 构建说明。已选凭据保留现有仓库关联。
+forms.tsx: 项目接入和设置共用资源授权、Git 凭据多选及 Markdown 构建说明。
+project-resources.tsx: 显示设备和签名授权。复用项目表单在弹窗中修改授权。
 credential-dialog.tsx: 新增 HTTPS 与 SSH 凭据。关闭时保护草稿。
 lifecycle.tsx: 分别等待影响与当前操作，使用 HTTP 幂等键提交归档、恢复与删除。
 node-card.tsx: 呈现列表快照中的身份、硬件和槽位。骨架复用身份、池、槽位、状态与详情位置。
@@ -60,7 +61,7 @@ space-switcher.tsx: 提供可搜索的工作空间与项目切换菜单。工作
 tenant-chooser.tsx: 确认会话后从根路径跳转到工作空间目录。目录支持搜索、项目入口和幂等创建。
 top-progress.tsx: 根据并发前台计数延迟显示顶部细进度条，最后请求结束后淡出。
 tenant-members.tsx: 直接呈现完整成员列表和邀请历史，在弹窗添加成员或生成邀请链接。
-workspace-management.tsx: 按权限拆分项目资源和凭据。提供全宽编辑、底部操作栏及 ACP 约束表单。
+workspace-management.tsx: 按权限拆分项目资源摘要、凭据和智能体供应商设置。
 workspace-navigation.tsx: 显示工作空间图标和名称，分组展示业务与设置入口。高亮当前页。
 workspace-skeletons.tsx: 复用标题、版本与构建详情、设备趋势的布局类，提供首读骨架。
 ui/: 提供统一基础控件。

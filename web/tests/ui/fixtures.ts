@@ -467,6 +467,7 @@ export async function fixtureAPI(page: Page, role: User["role"] = "admin") {
         {os:"darwin",arch:"arm64",device_count:1,online_count:0},
       ],
       [`/projects/${project.id}/signing-preview`]: [],
+      [`/projects/${project.id}/acp-policy`]: { adapter_priority: [] },
       [`/projects/${project.id}/image-credentials`]: [],
       "/builds": [
         build,

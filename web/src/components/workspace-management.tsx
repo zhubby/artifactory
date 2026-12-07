@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖统一设置导航、项目 API、Webhook、签名与 ACP 配置。
- * [OUTPUT]: 提供资源、凭据和智能体供应商分区及独立的 ACP 约束表单。
+ * [OUTPUT]: 提供项目资源摘要、凭据分区和智能体供应商设置。
  * [POS]: 按分区隔离设置状态，将归档只读状态传给弹窗和 Emissary 设置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 import { NotificationWebhooks } from "@/components/notification-webhooks";
 import { AcpPolicySettings } from "@/components/acp-policy-settings";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { useUI } from "@/components/providers";
 import { useRemote, mutation } from "@/lib/api";
@@ -15,7 +15,6 @@ import type {
   TenantContext,
   Project,
   User,
-  Pool,
   Credential,
 } from "@/lib/types";
 import { ImageCredentials } from "@/components/image-credentials";
@@ -26,6 +25,7 @@ import { AISettings } from "@/components/ai-settings";
 import { EmissarySettings } from "@/components/emissary-ota";
 import { TenantMembers, ProjectMembers } from "@/components/tenant-members";
 import { ProjectForm, SubmitForm } from "@/components/forms";
+import { ProjectResources } from "@/components/project-resources";
 import { CredentialDialog } from "@/components/credential-dialog";
 import { PageTitle, Field, ErrorBox, Loading } from "@/components/common";
 import { Input } from "@/components/ui/input";
@@ -71,13 +71,9 @@ export function WorkspaceManagement({
   const readOnly =
     context.tenant.status !== "active" ||
     (!!project && project.status !== "active");
-  const projectSection = section === "resources" || section === "credentials" ? section : "general";
-  const poolsRequired = !!project && admin && section === "resources";
+  const projectSection = section === "credentials" ? section : "general";
   const credentialsRequired = !!project && admin && user.role === "admin" && section === "credentials";
-  const pools = useRemote<Pool[]>(poolsRequired ? "/pools" : null);
   const credentials = useRemote<Credential[]>(credentialsRequired ? "/credentials" : null);
-  const projectResourcesReady = (!poolsRequired || !!pools.data) && (!credentialsRequired || !!credentials.data);
-  const projectResourcesError = pools.error || credentials.error;
   let content;
   if (section === "signing")
     content = project ? (
@@ -120,20 +116,26 @@ export function WorkspaceManagement({
         )}
       </fieldset>
     );
+  else if (project && section === "resources")
+    content = (
+      <Fragment key={project.id}>
+        <ProjectResources project={project} editable={user.role === "admin" && !readOnly} reload={reload} />
+        <AcpPolicySettings projectId={project.id} readOnly={readOnly} />
+      </Fragment>
+    );
   else if (project)
     content = (
       <>
       {projectSection === "credentials" && <ImageCredentials projectId={project.id} editable={admin && !readOnly} />}
       <section className="panel management-section settings-editor">
         <div className="settings-editor-heading">
-          <h2>{t(projectSection === "credentials" ? "security.credentials" :
-            projectSection === "resources" ? "workspace.section_resources" : "workspace.projectConfiguration")}</h2>
+          <h2>{t(projectSection === "credentials" ? "security.credentials" : "workspace.projectConfiguration")}</h2>
           {credentialsRequired && !readOnly && <AddGitCredential onCreated={() => void credentials.reload({ progress: "background" })} />}
         </div>
-        <ErrorBox message={projectResourcesError} />
-        {!projectResourcesReady ? (
-          projectResourcesError ? (
-            <Button variant="secondary" onClick={() => void Promise.all([pools.reload(), credentials.reload()])}>
+        <ErrorBox message={credentials.error} />
+        {credentialsRequired && !credentials.data ? (
+          credentials.error ? (
+            <Button variant="secondary" onClick={() => void credentials.reload()}>
               {t("common.retry")}
             </Button>
           ) : <Loading variant="form" />
@@ -142,7 +144,6 @@ export function WorkspaceManagement({
             key={`${project.id}/${section}/${formVersion}`}
             section={projectSection}
             project={project}
-            pools={pools.data}
             credentials={credentials.data || []}
             canManageResources={user.role === "admin"}
             disabled={readOnly || (projectSection !== "general" && user.role !== "admin")}
@@ -151,9 +152,6 @@ export function WorkspaceManagement({
           />
         )}
       </section>
-      {projectSection === "resources" && (
-        <AcpPolicySettings key={project.id} projectId={project.id} readOnly={readOnly} />
-      )}
       </>
     );
   else if (section === "general")

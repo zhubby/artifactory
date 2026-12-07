@@ -72,7 +72,8 @@ test("project resources load independently and the Git form waits for credential
   try {
     await page.goto(tenantURL(`/projects/${project.slug}/settings/resources`));
     const resources = page.locator(".management-section").filter({ has: page.getByRole("heading", { name: "共享资源", exact: true }) });
-    await expect(resources.locator("form")).toBeVisible();
+    await expect(resources.getByRole("list", { name: "授权节点池", exact: true })).toHaveText("default");
+    await expect(resources.locator("form")).toHaveCount(0);
     expect(credentialReads).toBe(0);
     await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
     const git = page.locator(".management-section").filter({ has: page.getByRole("heading", { name: "Git 凭据", exact: true }) });
@@ -85,13 +86,10 @@ test("project resources load independently and the Git form waits for credential
     failed = false;
     await git.getByRole("button", { name: "重试", exact: true }).click();
     await expect(git.locator("form")).toBeVisible();
-    const picker = git.getByRole("combobox", { name: "只读 Git 凭据", exact: true });
-    await expect(picker).toContainText("Read-only deploy");
-    await picker.click();
-    const option = page.getByRole("option", { name: /Read-only deploy/ });
-    await expect(option.locator("span > svg.lucide-git-branch:first-child")).toBeVisible();
+    const option = git.locator("label").filter({ has: page.getByRole("checkbox", { name: /Read-only deploy/ }) });
+    await expect(option.getByRole("checkbox")).toBeChecked();
+    await expect(option.locator("svg.lucide-git-branch")).toBeVisible();
     await expect(option.locator(".tag")).toHaveText("HTTPS");
-    await page.keyboard.press("Escape");
     expect(events.writes).toEqual([]);
   } finally { release(); }
 });

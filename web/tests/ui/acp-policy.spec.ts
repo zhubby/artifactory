@@ -64,8 +64,12 @@ test("project resources save adapter order and the artifact verification rule", 
     return route.fulfill({ json: current });
   });
   await page.goto(tenantURL(`/projects/${project.slug}/settings/resources`));
-  const form = page.getByRole("heading", { name: "适配器优先级与制品核验" }).locator("..");
-  await expect(form).toBeVisible();
+  const summary = page.locator(".management-section").filter({ has: page.getByRole("heading", { name: "适配器优先级与制品核验", exact: true }) });
+  await expect(summary.getByText("自动选择", { exact: true })).toBeVisible();
+  await expect(summary.locator("form")).toHaveCount(0);
+  const edit = summary.getByRole("button", { name: "修改适配器与制品核验", exact: true });
+  await edit.click();
+  const form = page.getByRole("dialog", { name: "修改适配器与制品核验", exact: true });
   await expect(page.locator('.sidebar a[href$="/settings/acp"]')).toHaveCount(0);
   await expect(form.getByRole("checkbox")).toHaveCount(2);
   const priority = form.getByRole("textbox", { name: /适配器优先级/ });
@@ -75,6 +79,10 @@ test("project resources save adapter order and the artifact verification rule", 
   await verify.check();
   await priority.fill(" pi\n\ncodex  \nclaude-code");
   await form.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(form).toBeHidden();
+  await expect(summary.getByRole("list", { name: "适配器优先级", exact: true }).getByRole("listitem")).toHaveText(["pi", "codex", "claude-code"]);
+  await expect(summary.getByText("校验 SHA-256 和文件大小", { exact: true })).toBeVisible();
+  await edit.click();
   await expect(priority).toHaveValue("pi\ncodex\nclaude-code");
   await expect(verify).toBeChecked();
   await verify.uncheck();
@@ -91,4 +99,39 @@ test("project resources save adapter order and the artifact verification rule", 
       policy: { adapter_priority: ["pi", "codex", "claude-code"] },
     },
   ]);
+});
+
+test("project policy rejects a stale draft and waits for a fresh read before editing", async ({ page }) => {
+  await fixtureAPI(page);
+  const concurrent = { adapter_priority: ["pi"] };
+  let current = { adapter_priority: [] as string[] };
+  let failedRead = false;
+  await page.route(`**/api/v1/projects/${project.id}/acp-policy`, route => {
+    if (route.request().method() === "PATCH") {
+      current = concurrent;
+      failedRead = true;
+      return route.fulfill({ status: 409, json: { error: "ACP policy changed; reload before saving" } });
+    }
+    if (failedRead) {
+      failedRead = false;
+      return route.fulfill({ status: 503, json: { error: "Policy temporarily unavailable" } });
+    }
+    return route.fulfill({ json: current });
+  });
+  await page.goto(tenantURL(`/projects/${project.slug}/settings/resources`));
+  const edit = page.getByRole("button", { name: "修改适配器与制品核验", exact: true });
+  await edit.click();
+  const dialog = page.getByRole("dialog", { name: "修改适配器与制品核验", exact: true });
+  const priority = dialog.getByRole("textbox", { name: /适配器优先级/ });
+  await priority.fill("codex");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByRole("alert").getByText(/ACP 策略已变更/)).toBeVisible();
+  await expect(priority).toHaveValue("codex");
+  await page.keyboard.press("Escape");
+  await page.getByRole("alertdialog").getByRole("button", { name: "放弃修改" }).click();
+  await expect(page.getByText("Policy temporarily unavailable")).toBeVisible();
+  await expect(edit).toHaveCount(0);
+  await page.getByRole("button", { name: "重试", exact: true }).click();
+  await edit.click();
+  await expect(priority).toHaveValue("pi");
 });
