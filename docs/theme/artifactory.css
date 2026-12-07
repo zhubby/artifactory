@@ -4,7 +4,7 @@
  * [POS]: 将文档外观与控制台设计规范对齐。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-@font-face { font-family: "Inter Variable"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("../../fonts/inter-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: "Leon Sans"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("../../fonts/leon-sans.woff2") format("woff2"); }
 @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("../../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); }
 :root { --sidebar-width: 240px; --menu-bar-height: 48px; --content-max-width: 840px; --border: #e8e8e8; --focus: #737373; --mono-font: "IBM Plex Mono", monospace; }
 .light, .rust {
@@ -23,7 +23,7 @@
   --theme-popup-bg: #191919; --theme-popup-border: #2e2e2e; --theme-hover: #232323; --icons: #a1a1a1; --icons-hover: #ededed;
   --border: #2e2e2e; --focus: #b5b5b5;
 }
-html { font-family: "Inter Variable", "PingFang SC", "Microsoft YaHei", sans-serif; }
+html { font-family: "Leon Sans", "PingFang SC", "Microsoft YaHei", sans-serif; }
 body { font-size: 14px; line-height: 1.8; }
 .content { padding: 28px 32px 64px; }
 .content h1 { margin-top: 20px; font-size: 26px; font-weight: 600; letter-spacing: -.6px; }

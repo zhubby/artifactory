@@ -8,7 +8,6 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Providers } from "@/components/providers";
 import { isLocale, localeCookie } from "@/lib/preferences";
-import "@fontsource-variable/inter";
 import "@fontsource/ibm-plex-mono/400.css";
 import "./globals.css";
 

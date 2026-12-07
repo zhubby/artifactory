@@ -44,15 +44,14 @@ try {
   }
 
   // Keep generated fonts in the book's source assets so mdbook serve also
-  // retains them on rebuild. The dependency versions are pinned by npm.
+  // retains them on rebuild. Reuse the same font files as the console.
   const fonts = join(root, "docs/fonts");
   mkdirSync(fonts, { recursive: true });
-  for (const [packageName, file] of [
-    ["@fontsource-variable/inter", "inter-latin-wght-normal.woff2"],
-    ["@fontsource/ibm-plex-mono", "ibm-plex-mono-latin-400-normal.woff2"],
-  ]) {
-    cpSync(join(root, "web/node_modules", packageName, "files", file), join(fonts, file));
+  for (const file of ["leon-sans.woff2", "LeonSans-OFL.txt"]) {
+    cpSync(join(root, "web/public/fonts", file), join(fonts, file));
   }
+  const mono = "ibm-plex-mono-latin-400-normal.woff2";
+  cpSync(join(root, "web/node_modules/@fontsource/ibm-plex-mono/files", mono), join(fonts, mono));
 
   if (mode === "build") {
     const output = join(scratch, "book");

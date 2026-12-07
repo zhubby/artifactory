@@ -43,7 +43,7 @@ test("anonymous docs routes, nested chapters, assets and 404", async ({
     ["/docs/brand/artifactory-logo-kit.zip", "application/zip"],
     ["/docs/mermaid.min.js", "javascript"],
     ["/docs/docs/theme/appearance-init.js", "javascript"],
-    ["/docs/fonts/inter-latin-wght-normal.woff2", "font/woff2"],
+    ["/docs/fonts/leon-sans.woff2", "font/woff2"],
     ["/docs/fonts/ibm-plex-mono-latin-400-normal.woff2", "font/woff2"],
   ]) {
     const response = await request.get(path);
@@ -135,8 +135,8 @@ test("docs and console share explicit, system and cross-tab theme preferences", 
   await expect(page.locator("html")).toHaveClass(/navy/);
   await expect(page.locator(".mermaid svg").first()).toBeVisible();
   expect(await page.evaluate(async () => {
-    await document.fonts.load('14px "Inter Variable"');
-    return document.fonts.check('14px "Inter Variable"');
+    const faces = await document.fonts.load('650 14px "Leon Sans"', "Artifactory");
+    return faces.some((face) => face.status === "loaded");
   })).toBe(true);
   await page.goto(tenantURL("/projects/desktop-client/builds"));
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");

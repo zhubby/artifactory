@@ -6,10 +6,13 @@
 -->
 # Third-party typography and UI
 
-Artifactory uses locally bundled Inter Variable and IBM Plex Mono. Both font
-families are distributed under the SIL Open Font License 1.1; the complete
-licenses accompany the pinned `@fontsource-variable/inter` and
-`@fontsource/ibm-plex-mono` packages in `node_modules`.
+Artifactory bundles the official Leon Sans 2.0 variable webfont from commit
+`3e3123e0fcdd3f1562ae63d9f03787efc04e0aad`. The upstream SIL Open Font License
+1.1 accompanies the font in `public/fonts/LeonSans-OFL.txt`.
+[Upstream source](https://github.com/cmiscm/leonsansfont/tree/3e3123e0fcdd3f1562ae63d9f03787efc04e0aad)
+
+IBM Plex Mono is distributed under the SIL Open Font License 1.1. The license
+accompanies the pinned `@fontsource/ibm-plex-mono` package.
 
 The interface uses Radix UI (MIT), Tailwind CSS (MIT), and Lucide (ISC).
 Dashboard charts use Recharts 3.11.1 (MIT) and react-is (MIT).

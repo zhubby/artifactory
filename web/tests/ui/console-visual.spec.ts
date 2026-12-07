@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证多语言概览、独立项目目录、侧栏设置与个人设置布局。
+ * [OUTPUT]: 验证多语言工作台布局、本地字体、侧栏设置与个人设置。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -103,10 +103,14 @@ for (const locale of ["zh-CN", "en"] as const)
             () => document.documentElement.scrollWidth <= innerWidth + 1,
           ),
         ).toBe(true);
-        await page.evaluate(() => document.fonts.ready);
+        expect(await page.evaluate(async () => {
+          const faces = await document.fonts.load('650 14px "Leon Sans"', "Artifactory");
+          await document.fonts.ready;
+          return faces.some((face) => face.status === "loaded");
+        })).toBe(true);
         await page.addStyleTag({ content: "nextjs-portal { display:none !important; }" });
         if (name === "overview" || name === "project") await expect(page.locator(".dashboard-charts .recharts-wrapper")).toHaveCount(2);
-        await expect(page.locator("body")).toHaveCSS("font-family", /Inter Variable/);
+        await expect(page.locator("body")).toHaveCSS("font-family", /^"Leon Sans",/);
         await page.screenshot({
           path: resolve(directory, `${locale}-${theme}-${name}.png`),
           fullPage: true,
