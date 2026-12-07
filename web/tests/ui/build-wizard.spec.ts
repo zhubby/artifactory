@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖独立 Release 说明、Build 目标、源码夹具和共享下拉。
- * [OUTPUT]: 验证版本创建、目标与全局构建要求的提交及单构建交付。
+ * [OUTPUT]: 验证版本列表状态与构建入口、版本创建、构建合同及单构建交付。
  * [POS]: Release 与 Build 职责边界的浏览器回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -173,6 +173,62 @@ test("Release list searches notes and sorts SemVer",async({page})=>{
   await expect(versions).toHaveText(["1.2.0"]);
 });
 
+test("the version list starts a build for the selected pre-release", async ({ page }) => {
+  const events = await fixtureAPI(page);
+  const listURL = tenantURL(`/projects/${project.slug}/releases`);
+  const otherDraft: Release = { ...release, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", version: "1.3.0" };
+  const publishing: Release = { ...release, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", version: "1.1.0", status: "publishing" };
+  const failed: Release = { ...release, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", version: "1.0.0", status: "publish_failed" };
+  const published: Release = { ...release, id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", version: "0.9.0", status: "published" };
+  await page.route("**/api/v1/releases?*", route => route.fulfill({ json: [release, otherDraft, publishing, failed, published] }));
+  const writes: unknown[] = [];
+  await page.route(`**/api/v1/releases/${release.id}/builds`, async route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: build });
+  });
+
+  await page.goto(listURL);
+  const table = page.getByRole("region", { name: "版本", exact: true });
+  const row = (version: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name: version, exact: true }) });
+  const startBuild = { name: "发起构建", exact: true } as const;
+  await expect(table.getByRole("columnheader", { name: "操作", exact: true })).toBeVisible();
+  await expect(row(release.version).getByRole("img", { name: "pre-release", exact: true })).toBeVisible();
+  await expect(row(otherDraft.version).getByRole("button", startBuild)).toBeVisible();
+  for (const sealed of [publishing, failed, published]) {
+    await expect(row(sealed.version).getByRole("img", { name: sealed === published ? "release" : "pre-release", exact: true })).toBeVisible();
+    await expect(row(sealed.version).getByRole("button", startBuild)).toHaveCount(0);
+  }
+
+  const statusFilter = page.getByRole("combobox", { name: "按状态筛选", exact: true });
+  await statusFilter.click();
+  const options = page.getByRole("listbox").getByRole("option");
+  await expect(options).toHaveCount(3);
+  await expect(options.filter({ hasText: /^pre-release$/ })).toHaveCount(1);
+  await page.getByRole("option", { name: "release", exact: true }).click();
+  const versions = table.locator("tbody a");
+  await expect(versions).toHaveText([published.version]);
+  await statusFilter.click();
+  await page.getByRole("option", { name: "pre-release", exact: true }).click();
+  await expect(versions).toHaveText([otherDraft.version, release.version, publishing.version, failed.version]);
+
+  await row(release.version).getByRole("button", startBuild).click();
+  const dialog = page.getByRole("dialog", startBuild);
+  await expect(dialog.getByText(`版本 ${release.version}`, { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(listURL);
+  expect(writes).toEqual([]);
+
+  const source = dialog.locator('input[name="ref"]');
+  await source.fill("refs/heads/main");
+  await source.press("Enter");
+  await dialog.getByRole("button", { name: "继续", exact: true }).click();
+  await dialog.getByRole("button", { name: "继续", exact: true }).click();
+  await dialog.getByRole("button", { name: "确认发起构建", exact: true }).click();
+  await expect(page).toHaveURL(tenantURL(`${path}/builds/${build.number}`));
+  expect(writes).toEqual([expect.objectContaining({ ref: "refs/heads/main", target_requirements: defaultTargets })]);
+  expect(events.writes).toEqual([]);
+});
+
 test("Release notes expand with the keyboard without resizing the version row", async ({ page }, info) => {
   await fixtureAPI(page);
   const notes = "Release summary\n" + "Delivery detail with full evidence. ".repeat(70) + "\nFinal retained note.";
@@ -211,6 +267,10 @@ for (const role of ["viewer","archived"] as const) test(`${role} contexts expose
   await expect(page.getByRole("heading", { name: "版本", level: 1, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "新建版本", exact: true })).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "新建版本", exact: true })).toHaveCount(0);
+  const table = page.getByRole("region", { name: "版本", exact: true });
+  await expect(table.getByRole("link", { name: release.version, exact: true })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "操作", exact: true })).toBeVisible();
+  await expect(table.getByRole("button", { name: "发起构建", exact: true })).toHaveCount(0);
   expect(events.writes).toEqual([]);
 });
 test("versions list opens a focused Release form with version and notes only", async ({ page }) => {

@@ -193,6 +193,8 @@
     "unknown": "Unknown",
     "publish_failed": "Publication failed",
     "draft": "Draft",
+    "pre_release": "pre-release",
+    "release": "release",
     "publishing": "Publishing",
     "published": "Published"
   },

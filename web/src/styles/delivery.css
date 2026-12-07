@@ -4,7 +4,7 @@
  * [POS]: 项目的版本、构建和制品目录样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-.delivery-release-table { --record-table-width: 700px; }
+.delivery-release-table { --record-table-width: 780px; }
 .delivery-build-table { --record-table-width: 980px; }
 .delivery-artifact-table { --record-table-width: 870px; }
 .delivery-image-table { --record-table-width: 740px; }
@@ -14,8 +14,11 @@
 .release-notes-action { display: flex; flex-shrink: 0; align-items: center; gap: 5px; color: var(--primary); font-size: 12px; }
 .release-notes-toggle[aria-expanded=true] svg { rotate: 180deg; }
 .release-notes-body { line-height: 1.8; overflow-wrap: anywhere; }
-.delivery-release-table th:first-child { width: 25%; }
-.delivery-release-table th:last-child { width: 104px; }
+.delivery-release-table th:first-child { width: 20%; min-width: 160px; }
+.delivery-release-table th:nth-child(2) { width: 128px; }
+.delivery-release-table th:nth-child(4) { width: 116px; }
+.delivery-release-table th:last-child { width: 154px; }
+.release-build-action { min-height: 44px; }
 .delivery-build-table th:nth-child(5) { width: 94px; }
 .delivery-build-table th:nth-child(6) { width: 146px; }
 .delivery-build-table th:last-child,.delivery-artifact-table th:last-child { width: 72px; }
@@ -27,8 +30,7 @@
 .delivery-image-table th:nth-child(4) { width: 94px; }
 .delivery-build-table td:last-child a { display: grid; place-items: center; width: 44px; min-height: 44px; border-radius: var(--radius-md); }
 .delivery-build-table td:last-child a:hover { background: var(--accent); }
-.delivery-build-table th:nth-child(3),
-.delivery-release-table th:nth-child(2) { width: 164px; }
+.delivery-build-table th:nth-child(3) { width: 164px; }
 @media (max-width: 767px) {
   :is(.delivery-build-table, .delivery-image-table) { --record-row-height: 84px; }
 }

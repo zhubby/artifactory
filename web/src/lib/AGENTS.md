@@ -18,7 +18,7 @@ preferences.ts: 定义语言、主题类型与存储键，动画没有持久化�
 progress.ts: 保存前台并发计数，向请求和导航提供幂等结束函数及订阅入口。
 repository-refs.ts: 查询项目引用，取消过期请求并隔离迟到响应。
 build-platforms.ts: 查询项目授权原生平台，优先在线默认并隔离项目迟到响应。
-releases.ts: 校验严格 SemVer，按 SemVer 比较版本。
+releases.ts: 校验与比较 SemVer。将发布流程状态映射到两种版本状态。
 emissary-version.ts: 规范化设备历史标签与构建元数据，比较 Emissary 目标版本。
 build-targets.ts: 校验构建目标合同，汇总宿主、Android APK ABI、制品格式与 OCI 平台。
 routes.ts: 校验业务页面与设置地址，保留旧 ACP 设置书签。邮箱返回只接受确认页和单个令牌。

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作空间路由、目录筛选栏、租户业务和共享顶栏。
- * [OUTPUT]: 提供作用域控制台、交付目录、项目版本创建弹窗与可等待刷新的设置容器。
+ * [OUTPUT]: 提供作用域控制台、交付目录、版本构建入口与可等待刷新的设置容器。
  * [POS]: 由租户布局持续挂载，按租户与项目隔离状态，非法路径让位于 404。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -31,6 +31,7 @@ import { ImageBuildersSkeleton, ImageBuildersWorkspace } from "@/components/imag
 import { TerminalSkeleton, TerminalWorkspace } from "@/components/terminal-workspace";
 import { BuildTable } from "@/components/build-table";
 import { BuildDetail } from "@/components/build-detail";
+import { BuildWizard } from "@/components/build-wizard";
 import { ReleaseCreateDialog } from "@/components/release-form";
 import { ReleaseTable } from "@/components/release-table";
 import { ReleaseDetail } from "@/components/release-detail";
@@ -59,7 +60,7 @@ import type {
   Artifact,
   Release,
 } from "@/lib/types";
-import { compareReleaseVersions } from "@/lib/releases";
+import { compareReleaseVersions, releaseDisplayStatus } from "@/lib/releases";
 
 export function Console() {
   const pathname = usePathname();
@@ -395,7 +396,9 @@ function ProjectWorkspace({
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [order, setOrder] = useState("newest");
+  const [buildReleaseId, setBuildReleaseId] = useState<string>();
   const column = pieces[0] || "overview";
+  const releaseList = column === "releases" && !pieces[1];
   const builds = useRemote<Build[]>(
     column === "builds" && !pieces[1]
       ? `/builds?project_id=${project.id}`
@@ -406,11 +409,13 @@ function ProjectWorkspace({
     column === "artifacts" ? `/artifacts?project_id=${project.id}` : null,
   );
   const releases = useRemote<Release[]>(
-    column === "releases" && !pieces[1]
-      ? `/releases?project_id=${project.id}`
-      : null,
+    releaseList ? `/releases?project_id=${project.id}` : null,
+    buildReleaseId ? 3000 : 10000,
   );
   useEffect(() => { setQuery(""); setStatus(""); }, [column]);
+  useEffect(() => {
+    if (!releaseList) setBuildReleaseId(undefined);
+  }, [releaseList]);
   if (column === "settings")
     return (
       <WorkspaceManagement
@@ -435,7 +440,10 @@ function ProjectWorkspace({
   const visibleBuilds = builds.data?.filter(build => (!status || build.status === status) &&
     matches(String(build.number), build.requested_ref, build.release_version, build.status)).sort(chronological);
   const visibleArtifacts = artifacts.data?.filter(artifact => matches(artifact.delivery_filename,artifact.path,artifact.target,artifact.release_version)).sort(chronological);
-  const visibleReleases = releases.data?.filter(release => (!status || release.status === status) && matches(release.version, release.notes)).sort((a,b) => compareReleaseVersions(b.version,a.version) * (order === "newest" ? 1 : -1));
+  const visibleReleases = releases.data?.filter(release => (!status || releaseDisplayStatus(release.status) === status) && matches(release.version, release.notes)).sort((a,b) => compareReleaseVersions(b.version,a.version) * (order === "newest" ? 1 : -1));
+  const statusOptions = releaseList ? ["pre_release", "release"] : Array.from(new Set(builds.data?.map(build => build.status)));
+  const canStartBuild = !readOnly && (project.effective_role === "admin" || project.effective_role === "operator");
+  const buildRelease = releases.data?.find(release => release.id === buildReleaseId);
   const listRequest = column === "builds" ? builds : column === "artifacts" ? artifacts : releases;
   const resultCount = (column === "builds" ? visibleBuilds : column === "artifacts" ? visibleArtifacts : visibleReleases)?.length;
   return (
@@ -476,7 +484,7 @@ function ProjectWorkspace({
             searchLabel={t("search.label")} placeholder={t("search.placeholder")}>
             {["builds","releases"].includes(column) && <Select aria-label={t("redesign.filterStatus")} value={status} onChange={event => setStatus(event.target.value)}>
               <option value="">{t("redesign.allStatus")}</option>
-              {Array.from(new Set((column === "builds" ? builds.data : releases.data)?.map(item => item.status))).map(value => <option key={value} value={value}>{t("status." + value)}</option>)}
+              {statusOptions.map(value => <option key={value} value={value}>{t("status." + value)}</option>)}
             </Select>}
             <Select aria-label={t("redesign.order")} value={order} onChange={event => setOrder(event.target.value)}>
               <option value="newest">{t(column === "releases" ? "releaseFlow.versionDescending" : "redesign.newest")}</option><option value="oldest">{t(column === "releases" ? "releaseFlow.versionAscending" : "redesign.oldest")}</option>
@@ -492,8 +500,12 @@ function ProjectWorkspace({
             {listRequest.error && !listRequest.data ? <Button variant="secondary" className="m-4" onClick={() => void listRequest.reload()}>{t("common.retry")}</Button> :
               column === "builds" ? <BuildTable builds={visibleBuilds} /> :
               column === "artifacts" ? <ArtifactTable artifacts={visibleArtifacts} /> :
-              <ReleaseTable releases={visibleReleases} />}
+              <ReleaseTable releases={visibleReleases} onStartBuild={canStartBuild ? setBuildReleaseId : undefined} />}
           </section>
+          {releaseList && buildRelease && (
+            <BuildWizard key={buildRelease.id} release={buildRelease} project={project} canBuild={canStartBuild}
+              onClose={() => setBuildReleaseId(undefined)} />
+          )}
           {column === "artifacts" && <ImageCatalog projectId={project.id} query={query} order={order} />}
         </>
       )}

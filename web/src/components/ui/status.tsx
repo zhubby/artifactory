@@ -24,6 +24,8 @@ const appearances = {
   archived: [Archive, "neutral"],
   deleting: [Trash2, "danger"],
   draft: [FilePenLine, "neutral"],
+  pre_release: [FilePenLine, "neutral"],
+  release: [Check, "success"],
   publishing: [LoaderCircle, "info", true],
   published: [Check, "success"],
   publish_failed: [X, "danger"],

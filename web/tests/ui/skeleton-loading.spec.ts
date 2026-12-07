@@ -48,7 +48,7 @@ for (const entry of [
 }
 
 for (const entry of [
-  { section: "releases", table: ".delivery-release-table", columns: 4 },
+  { section: "releases", table: ".delivery-release-table", columns: 5 },
   { section: "builds", table: ".delivery-build-table", columns: 7 },
   { section: "artifacts", table: ".delivery-artifact-table", columns: 5 },
 ]) {

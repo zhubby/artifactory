@@ -52,7 +52,7 @@ Android APK 支持 `arm64-v8a` 和 `x86_64`。所选 ABI 写入目标合同和�
 
 ## 正式发布
 
-Release 生命周期为 `draft → publishing → published`。发布失败进入 `publish_failed`。
+版本页面显示 `pre-release` 或 `release`。发布流程使用 `draft → publishing → published`，发布失败进入 `publish_failed`。只有 `draft` 接受新构建，发布成功后显示 `release`。
 
 发布选择一次完整成功构建，按该构建自己的源码和目标检查结果。整个版本的源码任务、规划、原生 attempt、镜像执行与执行 Pod 均已停止。发布与构建创建、重试共享 Release 锁。
 

@@ -1,9 +1,15 @@
 /**
- * [INPUT]: 依赖 Release 版本字符串。
- * [OUTPUT]: 提供严格版本校验与 SemVer 排序。
+ * [INPUT]: 依赖 Release 版本字符串与发布状态。
+ * [OUTPUT]: 提供 SemVer 校验、排序及面向用户的两种版本状态。
  * [POS]: Release 表单和列表共用的客户端边界；服务端执行最终校验。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+
+import type { Release } from "@/lib/types";
+
+export function releaseDisplayStatus(status: Release["status"]) {
+  return status === "published" ? "release" : "pre_release";
+}
 
 const numeric = "(?:0|[1-9][0-9]*)";
 const identifier = "(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)";

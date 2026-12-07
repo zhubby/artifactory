@@ -193,6 +193,8 @@
     "unknown": "未知",
     "publish_failed": "发布失败",
     "draft": "草稿",
+    "pre_release": "pre-release",
+    "release": "release",
     "publishing": "正式发布中",
     "published": "已发布"
   },

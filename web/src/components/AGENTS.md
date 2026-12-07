@@ -53,9 +53,9 @@ image-builders-workspace.tsx: 搜索当前集群的 ImageBuild，按 UID 查询�
 notifications.tsx: 顶部居中显示通知，避开手机顶栏与抽屉导航，桥接校验和弹窗焦点。
 preferences-controls.tsx: 为认证页与个人设置提供带行内图标的语言和主题下拉。
 providers.tsx: 组合账户、语言、主题、顶部进度和全局通知，动效适配系统偏好。
-release-detail.tsx: 从版本工作台打开三步构建向导，轮询保留草稿与发布候选。已发布镜像使用固定版本标签分发。
+release-detail.tsx: 展示两种版本状态。打开三步构建向导，轮询保留草稿和发布候选。
 release-form.tsx: 在弹窗创建版本和编辑说明。共用底部操作和草稿保护。
-release-table.tsx: 版本与首读骨架共用表格列和行高。完整说明在独立展开行显示。
+release-table.tsx: 版本和首读骨架共用表格列。操作列按权限与发布状态打开构建向导。说明在独立行展开。
 settings.tsx: 列出令牌和 Git 凭据。凭据操作包含新增与删除。
 signing-settings.tsx: 在弹窗导入签名凭据或添加版本，按项目身份保留默认签名方案草稿。
 space-switcher.tsx: 提供可搜索的工作空间与项目切换菜单。工作空间选项显示名称和角色，项目选项显示名称。两个菜单均标记当前选项。

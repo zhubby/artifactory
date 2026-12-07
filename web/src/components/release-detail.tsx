@@ -16,6 +16,7 @@ import { buildDeliveryLabel } from "@/lib/build-targets";
 import { notify } from "@/lib/notify";
 import { Link } from "@/lib/tenant";
 import { buildPath, projectPath } from "@/lib/routes";
+import { releaseDisplayStatus } from "@/lib/releases";
 import { ArtifactTable, CopyButton, Empty, ErrorBox, Field, PageTitle, SectionTitle, Status } from "@/components/common";
 import { ReleaseDetailSkeleton } from "@/components/workspace-skeletons";
 import { BuildTable } from "@/components/build-table";
@@ -64,9 +65,9 @@ export function ReleaseDetail({ id, project, readOnly = false }: { id: string; p
     <ErrorBox key="release-feedback" message={error || remote.error || builds.error} />
     <Link href={`${projectPath(project.slug)}/releases`} className="mb-5 inline-flex items-center gap-2 text-xs text-muted-foreground"><ArrowLeft size={14} />{t("navigation.releases")}</Link>
     <PageTitle eyebrow={project.name} title={release.version} description={t("releaseFlow.workbenchDescription")}>
-      <Status value={release.status} />
+      <Status value={releaseDisplayStatus(release.status)} />
       {editable && <Button variant="secondary" onClick={() => {setEditing(release);setDialog("edit");}}><Pencil />{t("releaseFlow.editNotes")}</Button>}
-      {editable && draft && <Button onClick={() => setDialog("build")}><Play />{t("builds.start")}</Button>}
+      {editable && draft && <Button type="button" aria-haspopup="dialog" onClick={() => setDialog("build")}><Play aria-hidden="true" />{t("builds.start")}</Button>}
       {editable && (draft || release.status === "publish_failed") && <Button variant="secondary" disabled={draft ? !candidates.length : !chosen} onClick={() => {if (draft) setSelectedBuild(chosen);setDialog("publish");}}><ShieldCheck />{t(release.status === "publish_failed" ? "releaseFlow.retryPublish" : "releaseFlow.publish")}</Button>}
     </PageTitle>
     {release.publish_error && <p className="mb-5 whitespace-pre-wrap break-words text-sm text-destructive" role="status" aria-atomic="true">{release.publish_error}</p>}
