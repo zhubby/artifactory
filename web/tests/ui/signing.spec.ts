@@ -145,16 +145,22 @@ test("project defaults save profile names and display the fixed identity preview
   await page.goto(tenantURL(`/projects/${project.slug}/settings/general`));
   await openNavigation(page);
   await page.locator(".sidebar")
-    .getByRole("link", { name: "签名默认值", exact: true }).click();
+    .getByRole("link", { name: "签名", exact: true }).click();
   await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}/settings/signing`));
   await expect(page.locator('.sidebar a[href$="/settings/signing"]'))
     .toHaveAttribute("aria-current", "page");
   await expect(
     page.getByText("Android Release", { exact: false }),
   ).toBeVisible();
-  await chooseOption(page.locator('[role="combobox"][data-name="android"]'), "managed:release");
-  await page.getByRole("button", { name: "保存", exact: true }).click();
+  const edit = page.getByRole("button", { name: "修改默认签名方案", exact: true });
+  const dialog = page.getByRole("dialog", { name: "修改默认签名方案", exact: true });
+  await expect(page.locator(".management-content form")).toHaveCount(0);
+  await edit.click();
+  await chooseOption(dialog.locator('[role="combobox"][data-name="android"]'), "managed:release");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect.poll(() => saved).toBe(true);
+  await expect(dialog).toHaveCount(0);
+  await expect(edit).toBeFocused();
 });
 
 test("artifact evidence separates certificate verification and notarization", async ({
@@ -216,12 +222,16 @@ test("existing defaults survive an asynchronously loaded profile list", async ({
   await expect(
     page.getByRole("heading", { name: "默认签名方案", exact: true }),
   ).toBeVisible();
-  releaseProfiles();
-  await expect(page.locator('[role="combobox"][data-name="android"]')).toHaveAttribute(
-    "data-value",
-    binding.profile,
-  );
-  await page.getByRole("button", { name: "保存", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "修改默认签名方案", exact: true });
+  try {
+    await page.getByRole("button", { name: "修改默认签名方案", exact: true }).click();
+    await expect(dialog.locator(".loading-state")).toBeVisible();
+    await expect(dialog.locator("form")).toHaveCount(0);
+  } finally {
+    releaseProfiles();
+  }
+  await expect(dialog.locator('[role="combobox"][data-name="android"]')).toHaveAttribute("data-value", binding.profile);
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect.poll(() => saved).toEqual({ android: binding.profile });
 });
 
@@ -257,10 +267,19 @@ test("an unavailable current default stays explicit until the user clears it", a
       exact: true,
     }),
   ).toBeVisible();
-  await expect(page.locator('[role="combobox"][data-name="android"]')).toHaveAttribute(
-    "data-value",
-    binding.profile,
-  );
-  await page.getByRole("button", { name: "保存", exact: true }).click();
+  const edit = page.getByRole("button", { name: "修改默认签名方案", exact: true });
+  const dialog = page.getByRole("dialog", { name: "修改默认签名方案", exact: true });
+  await edit.click();
+  const preset = dialog.locator('[role="combobox"][data-name="android"]');
+  await expect(preset).toHaveAttribute("data-value", binding.profile);
+  await chooseOption(preset, "");
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "未保存的修改" })
+    .getByRole("button", { name: "放弃修改", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(edit).toBeFocused();
+  await edit.click();
+  await expect(preset).toHaveAttribute("data-value", binding.profile);
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect.poll(() => saved).toEqual({ android: binding.profile });
 });

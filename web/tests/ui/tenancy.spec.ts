@@ -521,7 +521,7 @@ test("project administrators can edit configuration and read device and Git cred
   );
   let saved: Record<string, unknown> | undefined;
   await page.route(`**/api/v1/projects/by-slug/${project.slug}`, (route) =>
-    route.fulfill({ json: project }),
+    route.fulfill({ json: { ...project, ...saved } }),
   );
   await page.route(`**/api/v1/projects/${project.id}`, (route) => {
     if (route.request().method() === "PATCH")
@@ -545,10 +545,14 @@ test("project administrators can edit configuration and read device and Git cred
   await expect(dialog.getByRole("button", { name: "新增凭据", exact: true })).toBeVisible();
   await expect(dialog.getByRole("combobox", { name: /^设备授权方式/ })).toHaveCount(0);
   await page.goto(tenantURL(`/projects/${project.slug}/settings/general`));
-  await dialog.locator('input[name="name"]').fill("Updated App");
-  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog.locator("form")).toHaveCount(0);
+  await page.getByRole("button", { name: "修改基本信息", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "修改基本信息", exact: true });
+  await editor.locator('input[name="name"]').fill("Updated App");
+  await editor.getByRole("button", { name: "保存", exact: true }).click();
   await expect.poll(() => saved?.name).toBe("Updated App");
-  expect(saved?.name).toBe("Updated App");
+  await expect(editor).toBeHidden();
+  await expect(dialog.getByText("Updated App", { exact: true })).toBeVisible();
   expect(saved).not.toHaveProperty("node_access");
   expect(saved?.credential_id).toBe(project.credential_id);
 });

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具。
- * [OUTPUT]: 验证凭据草稿、历史遍历、通知确认、Webhook 删除及退出重试。
+ * [OUTPUT]: 验证项目设置弹窗草稿、历史遍历、通知确认、Webhook 删除及退出重试。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,19 +8,34 @@ import { expect, test } from "@playwright/test";
 import { fixtureAPI, project, tenantURL, openNavigation } from "./fixtures";
 
 test("cancelling project configuration restores the saved fields and clears the leave warning", async ({ page }) => {
-  await fixtureAPI(page);
+  const events = await fixtureAPI(page);
   await page.goto(tenantURL(`/projects/${project.slug}/settings/general`));
-  const name = page.getByRole("textbox", { name: "项目名称", exact: true });
-  const repository = page.locator('input[name="repository_url"]');
-  const context = page.locator('textarea[name="build_context"]');
+  const edit = page.getByRole("button", { name: "修改基本信息", exact: true });
+  const editor = page.getByRole("dialog", { name: "修改基本信息", exact: true });
+  const name = editor.getByRole("textbox", { name: "项目名称", exact: true });
+  const repository = editor.locator('input[name="repository_url"]');
+  const context = editor.locator('textarea[name="build_context"]');
+  const content = page.locator(".management-content");
+  await expect(content.getByText(project.repository_url, { exact: true })).toBeVisible();
+  await expect(content.locator("form")).toHaveCount(0);
+  await edit.click();
   await expect(name).toHaveValue(project.name);
   await name.fill("Unsaved project name");
   await repository.fill("https://git.example.com/unsaved.git");
   await context.fill("Unsaved build instructions");
-  await page.getByRole("button", { name: "取消", exact: true }).click();
+  await editor.getByRole("button", { name: "取消", exact: true }).click();
+  const discard = page.getByRole("alertdialog", { name: "未保存的修改", exact: true });
+  await discard.getByRole("button", { name: "继续编辑", exact: true }).click();
+  await expect(context).toHaveValue("Unsaved build instructions");
+  await editor.getByRole("button", { name: "取消", exact: true }).click();
+  await discard.getByRole("button", { name: "放弃修改", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(edit).toBeFocused();
+  await edit.click();
   await expect(name).toHaveValue(project.name);
   await expect(repository).toHaveValue(project.repository_url);
   await expect(context).toHaveValue("");
+  await editor.getByRole("button", { name: "取消", exact: true }).click();
   let warnings = 0;
   page.on("dialog", async dialog => {
     warnings += 1;
@@ -30,6 +45,7 @@ test("cancelling project configuration restores the saved fields and clears the 
   await page.getByRole("link", { name: "成员与邀请", exact: true }).click();
   await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}/settings/members`));
   expect(warnings).toBe(0);
+  expect(events.writes).toEqual([]);
 });
 
 test("Git credential selections protect unsaved edits during navigation", async ({ page }) => {

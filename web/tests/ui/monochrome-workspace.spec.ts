@@ -31,14 +31,14 @@ test("keyboard quick navigation searches authorized projects and restores focus 
   expect(events.writes).toEqual([]);
 });
 
-test("quick navigation respects unsaved project drafts", async ({ page }) => {
+test("quick navigation respects unsaved workspace drafts", async ({ page }) => {
   const events = await fixtureAPI(page);
-  const settings = tenantURL("/projects/desktop-client/settings/general");
-  const draft = page.locator('textarea[name="build_context"]');
+  const settings = tenantURL("/settings/general");
+  const draft = page.locator('.management-content input[name="name"]');
   await page.goto(settings);
   await draft.fill("Preserve the exact draft");
   await page.keyboard.press("Control+k");
-  await page.getByRole("combobox", { name: "搜索项目或页面", exact: true }).fill("返回工作空间工作台");
+  await page.getByRole("combobox", { name: "搜索项目或页面", exact: true }).fill("原生节点");
   await page.keyboard.press("Enter");
   await page.getByRole("alertdialog", { name: "未保存的修改" })
     .getByRole("button", { name: "继续编辑", exact: true }).click();

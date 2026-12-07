@@ -1,11 +1,12 @@
 "use client";
 /**
  * [INPUT]: 依赖租户会话、签名公开 API、通知、统一表单、Modal 和 Select。
- * [OUTPUT]: 提供凭据导入、签名与版本摘要行、公证要求图标。
- * [POS]: 新增和轮换凭据共用弹窗；项目预览首读显示骨架，刷新保留草稿。
+ * [OUTPUT]: 提供凭据导入、项目签名摘要和默认方案编辑弹窗。
+ * [POS]: 项目预览展示证书信息。编辑弹窗读取可选方案并保护草稿。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { useState } from "react";
+import { Pencil } from "lucide-react";
 import { useRemote, mutation } from "@/lib/api";
 import { useUI } from "@/components/providers";
 import { Field, ErrorBox, Loading, SkeletonBlock, Status } from "@/components/common";
@@ -31,6 +32,11 @@ type Profile = SigningBinding & {
   credential_enabled: boolean;
   available: boolean;
 };
+
+const projectSigningPlatforms = [
+  { id: "macos", label: "macOS" },
+  { id: "android", label: "Android" },
+] as const;
 
 export function SigningSummary({ bindings }: { bindings: SigningBinding[] }) {
   const { t, locale } = useUI();
@@ -440,84 +446,125 @@ export function ProjectSigning({
   project: Project;
   editable: boolean;
   readOnly: boolean;
-  reload: () => void;
+  reload: () => void | Promise<void>;
 }) {
   const { t } = useUI();
-  const [formVersion, setFormVersion] = useState(0);
-  const profiles = useRemote<Profile[]>(editable ? "/signing/profiles" : null);
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const canEdit = editable && !readOnly;
+  const editing = canEdit && open;
+  const profiles = useRemote<Profile[]>(editing ? "/signing/profiles" : null, false);
+  const options = profiles.data;
   const preview = useRemote<SigningBinding[]>(
     `/projects/${project.id}/signing-preview`,
   );
+  const defaults = project.signing_defaults ?? {};
+  const bindings = preview.data?.filter(binding =>
+    !project.signing_defaults || defaults[binding.platform] === binding.profile,
+  );
+  const unpreviewedDefaults = projectSigningPlatforms.filter(({ id }) =>
+    defaults[id] && !bindings?.some(binding => binding.platform === id),
+  );
+
+  async function saveDefaults(form: FormData, markSaved: () => void) {
+    setSaving(true);
+    try {
+      const values = Object.fromEntries(
+        projectSigningPlatforms.map(({ id }) => [id, form.get(id)]).filter(([, value]) => value),
+      );
+      await mutation(`/projects/${project.id}/signing-defaults`, values, "PUT");
+      markSaved();
+      await Promise.all([preview.reload(), reload()]);
+      setOpen(false);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <section className="panel management-section settings-editor">
-      <h2>{t("signing.defaults")}</h2>
+    <section className="panel management-section">
+      <div className="settings-editor-heading">
+        <h2>{t("signing.defaults")}</h2>
+        {canEdit && (
+          <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+            <Pencil aria-hidden="true" />
+            {t("signing.editDefaults")}
+          </Button>
+        )}
+      </div>
       <p className="management-description">{t("signing.defaultsHint")}</p>
-      <ErrorBox message={profiles.error || preview.error} />
-      {((!preview.data && preview.error) || (editable && !profiles.data && profiles.error)) && (
-        <Button variant="secondary" onClick={() => void Promise.all([preview.reload(), profiles.reload()])}>
+      {unpreviewedDefaults.length > 0 && (
+        <dl className="settings-readout">
+          {unpreviewedDefaults.map(({ id, label }) => (
+            <div key={id}>
+              <dt>{label}</dt>
+              <dd className="font-mono">{defaults[id]}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <ErrorBox message={preview.error} />
+      {preview.error && (
+        <Button type="button" variant="secondary" onClick={() => void preview.reload()}>
           {t("common.retry")}
         </Button>
       )}
-      {!preview.data ? !preview.error && <Loading>
-        <div className="settings-signing-row settings-signing-summary">
-          <div className="min-w-0 flex-1 space-y-2">
-            <SkeletonBlock className="h-4 w-36" /><SkeletonBlock className="w-4/5" />
-            <SkeletonBlock className="w-1/2" /><SkeletonBlock className="w-3/5" />
+      {!preview.data && !preview.error && (
+        <Loading>
+          <div className="settings-signing-row settings-signing-summary">
+            <div className="min-w-0 flex-1 space-y-2">
+              <SkeletonBlock className="h-4 w-36" /><SkeletonBlock className="w-4/5" />
+              <SkeletonBlock className="w-1/2" /><SkeletonBlock className="w-3/5" />
+            </div>
           </div>
-        </div>
-      </Loading> : <SigningSummary bindings={preview.data} />}
-      {editable &&
-        (!profiles.data ? (
-          !profiles.error && <Loading variant="form" />
-        ) : (
-          <SubmitForm
-            key={`${project.id}/${formVersion}`}
-            disabled={readOnly}
-            onCancel={() => setFormVersion(version => version + 1)}
-            onSubmit={async (form) => {
-              const defaults = Object.fromEntries(
-                ["macos", "android"]
-                  .map((platform) => [platform, form.get(platform)])
-                  .filter(([, value]) => value),
+        </Loading>
+      )}
+      {bindings && (bindings.length > 0 || unpreviewedDefaults.length === 0) && (
+        <SigningSummary bindings={bindings} />
+      )}
+      <Modal
+        open={editing}
+        onOpenChange={setOpen}
+        title={t("signing.editDefaults")}
+        description={t("signing.defaultsHint")}
+        dismissible={!saving}
+      >
+        <ErrorBox message={profiles.error} />
+        {editing && options && (
+          <SubmitForm modalCancel disabled={saving} onSubmit={saveDefaults}>
+            {projectSigningPlatforms.map(({ id, label }) => {
+              const platformProfiles = options.filter(profile => profile.platform === id);
+              const current = defaults[id];
+              return (
+                <Field key={id} label={label}>
+                  <Select name={id} defaultValue={current || ""} disabled={saving}>
+                    <option value="">{t("signing.noDefault")}</option>
+                    {current && !platformProfiles.some(profile => profile.profile === current) && (
+                      <option value={current}>{current}</option>
+                    )}
+                    {platformProfiles.map(profile => (
+                      <option
+                        key={profile.profile}
+                        value={profile.profile}
+                        disabled={!profile.available && profile.profile !== current}
+                      >
+                        {profile.profile}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
               );
-              await mutation(
-                `/projects/${project.id}/signing-defaults`,
-                defaults,
-                "PUT",
-              );
-              await preview.reload();
-              reload();
-            }}
-          >
-            {["macos", "android"].map((platform) => (
-              <Field key={platform} label={platform}>
-                <Select
-                  name={platform}
-                  defaultValue={project.signing_defaults?.[platform] || ""}
-                >
-                  <option value="">{t("signing.noDefault")}</option>
-                  {profiles.data
-                    ?.filter((profile) => profile.platform === platform)
-                    .map((profile) => {
-                      const name = profile.profile;
-                      return (
-                        <option
-                          key={name}
-                          value={name}
-                          disabled={
-                            !profile.available &&
-                            name !== project.signing_defaults?.[platform]
-                          }
-                        >
-                          {name}
-                        </option>
-                      );
-                    })}
-                </Select>
-              </Field>
-            ))}
+            })}
           </SubmitForm>
-        ))}
+        )}
+        {editing && !options && (
+          profiles.error ? (
+            <Button type="button" variant="secondary" onClick={() => void profiles.reload()}>
+              {t("common.retry")}
+            </Button>
+          ) : <Loading variant="form" />
+        )}
+      </Modal>
     </section>
   );
 }

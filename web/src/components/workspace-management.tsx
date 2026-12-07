@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖统一设置导航、项目 API、Webhook、签名与 ACP 配置。
- * [OUTPUT]: 提供项目资源摘要、凭据标签和智能体供应商设置。
+ * [OUTPUT]: 提供项目基本信息、资源和签名摘要，以及凭据和智能体供应商设置。
  * [POS]: 按分区隔离设置状态，将归档只读状态传给弹窗和 Emissary 设置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,9 +21,10 @@ import { Settings } from "@/components/settings";
 import { AISettings } from "@/components/ai-settings";
 import { EmissarySettings } from "@/components/emissary-ota";
 import { TenantMembers, ProjectMembers } from "@/components/tenant-members";
-import { ProjectForm, SubmitForm } from "@/components/forms";
+import { SubmitForm } from "@/components/forms";
 import { ProjectResources } from "@/components/project-resources";
 import { ProjectCredentials } from "@/components/project-credentials";
+import { ProjectGeneral } from "@/components/project-general";
 import { PageTitle, Field } from "@/components/common";
 import { Input } from "@/components/ui/input";
 import { canonicalSettingsSection, workspaceNavigation } from "@/lib/workspace-navigation";
@@ -107,22 +108,8 @@ export function WorkspaceManagement({
   else if (project && section === "credentials")
     content = <ProjectCredentials key={project.id} project={project} tenantAdmin={user.role === "admin"} readOnly={readOnly} reload={reload} />;
   else if (project)
-    content = (
-      <section className="panel management-section settings-editor">
-        <div className="settings-editor-heading">
-          <h2>{t("workspace.projectConfiguration")}</h2>
-        </div>
-        <ProjectForm
-          key={`${project.id}/${section}/${formVersion}`}
-          section="general"
-          project={project}
-          canManageResources={user.role === "admin"}
-          disabled={readOnly}
-          onCancel={() => setFormVersion(value => value + 1)}
-          done={reload}
-        />
-      </section>
-    );
+    content = <ProjectGeneral key={project.id} project={project} editable={!readOnly}
+      tenantAdmin={user.role === "admin"} reload={reload} />;
   else if (section === "general")
     content = (
       <section className="panel management-section settings-editor">

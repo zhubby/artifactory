@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证目录行高、项目导航、凭据多选、设置操作栏及草稿保护。
+ * [OUTPUT]: 验证交付页面与导航、目录行高、设置弹窗和草稿保护。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -129,7 +129,7 @@ test("tenant and project sidebars group business and settings links within their
   const events = await fixtureAPI(page);
   const sidebar = page.locator(".sidebar");
   const tenantLabels = ["概览", "项目", "原生节点", "节点池", "镜像构建器", "智能体供应商", "Emissary", "基本信息", "成员与邀请", "签名管理", "通知集成", "Git 凭据", "访问令牌", "审计记录", "归档与删除"];
-  const projectLabels = ["项目概览", "版本", "构建", "原生制品", "镜像", "基本信息", "成员与邀请", "资源", "凭据", "签名默认值", "通知集成", "归档与删除"];
+  const projectLabels = ["项目概览", "版本", "构建", "原生制品", "镜像", "基本信息", "成员与邀请", "资源", "凭据", "签名", "通知集成", "归档与删除"];
   for (const [path, labels, active] of [
     ["/", tenantLabels, "概览"],
     ["/projects", tenantLabels, "项目"],
@@ -153,7 +153,7 @@ test("tenant and project sidebars group business and settings links within their
     }
     if (path === "/projects/desktop-client") {
       await expect(sidebar.getByRole("group", { name: "配置与集成" }).getByRole("link"))
-        .toHaveText(["资源", "凭据", "签名默认值", "通知集成"]);
+        .toHaveText(["资源", "凭据", "签名", "通知集成"]);
       await expect(sidebar.getByRole("group", { name: "构建与交付" }).getByRole("link"))
         .toHaveText(["构建", "原生制品", "镜像"]);
       await sidebar.screenshot({ path: info.outputPath("project-sidebar.png"), style: "nextjs-portal { visibility: hidden }" });
@@ -308,7 +308,7 @@ test("settings keep the full sidebar and select the canonical link for aliases",
       if (scope) {
         await expect(navigation.getByRole("link", { name: "资源", exact: true })).toBeVisible();
         await expect(navigation.getByRole("link", { name: "凭据", exact: true })).toBeVisible();
-        await expect(navigation.getByRole("link", { name: "签名默认值", exact: true })).toBeVisible();
+        await expect(navigation.getByRole("link", { name: "签名", exact: true })).toBeVisible();
       } else {
         await expect(navigation.getByRole("link", { name: "签名管理", exact: true })).toBeVisible();
       }
@@ -320,26 +320,33 @@ test("settings keep the full sidebar and select the canonical link for aliases",
   expect(events.writes).toEqual([]);
 });
 
-test("workspace and project settings anchor save and cancel at the content edge", async ({ page }, info) => {
+test("workspace keeps inline actions and project settings fit inside the edit dialog", async ({ page }, info) => {
   const events = await fixtureAPI(page);
-  const width = info.project.name === "desktop" ? 1280 : info.project.name === "tablet" ? 820 : 375;
-  for (const [path, original] of [
-    ["/settings/general", "Build Team"],
-    [`/projects/${project.slug}/settings/general`, project.name],
-  ] as const) {
+  const width = info.project.name === "desktop" ? 1280 : info.project.name === "tablet" ? 820 : 320;
+  for (const projectScope of [false, true]) {
+    const path = projectScope ? `/projects/${project.slug}/settings/general` : "/settings/general";
+    const original = projectScope ? project.name : "Build Team";
     await page.goto(tenantURL(path));
     const content = page.locator(".management-content");
-    const name = content.locator('input[name="name"]');
-    const save = content.getByRole("button", { name: "保存", exact: true });
-    const cancel = content.getByRole("button", { name: "取消", exact: true });
+    const edit = content.getByRole("button", { name: "修改基本信息", exact: true });
+    if (projectScope) {
+      await expect(content.locator("form")).toHaveCount(0);
+      await expect(content.getByText(original, { exact: true })).toBeVisible();
+      await edit.click();
+    }
+    const editor = projectScope ? page.getByRole("dialog", { name: "修改基本信息", exact: true }) : content;
+    const name = editor.locator('input[name="name"]');
+    const save = editor.getByRole("button", { name: "保存", exact: true });
+    const cancel = editor.getByRole("button", { name: "取消", exact: true });
     await expect(name).toHaveValue(original);
     await name.fill("Unsaved layout verification");
     for (const height of [1000, 600]) {
       await page.setViewportSize({ width, height });
+      if (projectScope) await save.scrollIntoViewIfNeeded();
       await expect(save).toBeInViewport({ ratio: 1 });
       await expect(cancel).toBeInViewport({ ratio: 1 });
       const geometry = await save.evaluate(element => {
-        const content = element.closest(".management-content")!.getBoundingClientRect();
+        const content = element.closest('[role="dialog"], .management-content')!.getBoundingClientRect();
         const action = element.getBoundingClientRect();
         return {
           rightGap: content.right - action.right,
@@ -350,7 +357,7 @@ test("workspace and project settings anchor save and cancel at the content edge"
       expect(geometry.rightGap, path).toBeGreaterThanOrEqual(-1);
       expect(geometry.rightGap, path).toBeLessThanOrEqual(32);
       expect(geometry.bottomGap, path).toBeGreaterThanOrEqual(-1);
-      expect(geometry.bottomGap, path).toBeLessThanOrEqual(40);
+      if (!projectScope) expect(geometry.bottomGap, path).toBeLessThanOrEqual(40);
       expect(geometry.overflow, path).toBeLessThanOrEqual(1);
     }
     const saveBounds = (await save.boundingBox())!;
@@ -358,7 +365,14 @@ test("workspace and project settings anchor save and cancel at the content edge"
     expect(cancelBounds.y, path).toBeCloseTo(saveBounds.y, 0);
     expect(cancelBounds.x + cancelBounds.width, path).toBeLessThanOrEqual(saveBounds.x);
     await cancel.click();
-    await expect(name).toHaveValue(original);
+    if (projectScope) {
+      await page.getByRole("alertdialog", { name: "未保存的修改" })
+        .getByRole("button", { name: "放弃修改", exact: true }).click();
+      await expect(editor).toHaveCount(0);
+      await expect(edit).toBeFocused();
+    } else {
+      await expect(name).toHaveValue(original);
+    }
     await expect(page).toHaveURL(tenantURL(path));
   }
   expect(events.writes).toEqual([]);
@@ -470,39 +484,34 @@ test("the topbar tenant selector resets every workspace scope and is keyboard ac
   expect(events.writes).toEqual([]);
 });
 
-for (const kind of ["tenant", "project"] as const) {
-  test(`${kind} switching rejects and then accepts leaving an unsaved project draft`, async ({ page }) => {
-    const events = await fixtureAPI(page);
-    await otherTenantAPI(page);
-    await page.route("**/api/v1/projects", route => route.fulfill({ json: [project, other] }));
-    await page.route("**/api/v1/projects/by-slug/server-api", route => route.fulfill({ json: other }));
-    const settings = tenantURL("/projects/desktop-client/settings/general");
-    const draft = page.locator('textarea[name="build_context"]');
-    await page.goto(settings);
-    await draft.fill("Keep this build draft");
-    for (const accept of [false, true]) {
-      if (kind === "project") await openNavigation(page);
-      const selector = page.locator(`.space-selector.${kind}`);
-      const search = selector.getByRole("textbox");
-      if (!await selector.evaluate(element => element.hasAttribute("open"))) {
-        await selector.locator("summary").click();
-        await expect(search).toBeFocused();
-      }
-      await search.fill(kind === "tenant" ? "Beta" : "Server");
-      await expect(selector.locator(".space-option")).toHaveCount(1);
-      await selector.locator(".space-option").click();
-      await page.getByRole("alertdialog", { name: "未保存的修改" })
-        .getByRole("button", { name: accept ? "放弃修改" : "继续编辑", exact: true }).click();
-      if (!accept) {
-        await expect(page).toHaveURL(settings);
-        await expect(draft).toHaveValue("Keep this build draft");
-      }
+test("tenant switching rejects and then accepts leaving an unsaved workspace draft", async ({ page }) => {
+  const events = await fixtureAPI(page);
+  await otherTenantAPI(page);
+  const settings = tenantURL("/settings/general");
+  const draft = page.locator('.management-content input[name="name"]');
+  await page.goto(settings);
+  await draft.fill("Keep this workspace draft");
+  for (const accept of [false, true]) {
+    const selector = page.locator(".space-selector.tenant");
+    const search = selector.getByRole("textbox");
+    if (!await selector.evaluate(element => element.hasAttribute("open"))) {
+      await selector.locator("summary").click();
+      await expect(search).toBeFocused();
     }
-    await expect(page).toHaveURL(kind === "tenant" ? tenantURL("/projects", betaTenant.slug) : tenantURL("/projects/server-api"));
-    await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");
-    expect(events.writes).toEqual([]);
-  });
-}
+    await search.fill("Beta");
+    await expect(selector.locator(".space-option")).toHaveCount(1);
+    await selector.locator(".space-option").click();
+    await page.getByRole("alertdialog", { name: "未保存的修改" })
+      .getByRole("button", { name: accept ? "放弃修改" : "继续编辑", exact: true }).click();
+    if (!accept) {
+      await expect(page).toHaveURL(settings);
+      await expect(draft).toHaveValue("Keep this workspace draft");
+    }
+  }
+  await expect(page).toHaveURL(tenantURL("/projects", betaTenant.slug));
+  await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");
+  expect(events.writes).toEqual([]);
+});
 
 test("searchable project switch preserves lists and handles legacy creation links", async ({
   page,
@@ -569,9 +578,9 @@ test("personal overlay preserves business drafts while profile writes are accoun
       account = { ...account, ...route.request().postDataJSON() };
     return route.fulfill({ json: account });
   });
-  await page.goto(tenantURL("/projects/desktop-client/settings/general"));
-  const draft = page.locator('textarea[name="build_context"]');
-  await draft.fill("Keep the exact build goal");
+  await page.goto(tenantURL("/settings/general"));
+  const draft = page.locator('.management-content input[name="name"]');
+  await draft.fill("Keep the exact workspace name");
   await page.locator(".account-trigger").click();
   const menu = page.getByRole("menu", { name: "个人菜单", exact: true });
   await expect(menu.getByRole("menuitem")).toHaveText(["个人设置", "退出登录"]);
@@ -602,13 +611,13 @@ test("personal overlay preserves business drafts while profile writes are accoun
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.locator('[data-notify][data-kind="success"]')).toContainText("修改已保存");
   await page.keyboard.press("Escape");
-  await expect(draft).toHaveValue("Keep the exact build goal");
+  await expect(draft).toHaveValue("Keep the exact workspace name");
   await expect(page.locator(".account-trigger")).toContainText("Alex Chen");
   await openPreferences(page);
   await chooseOption(page.getByRole("combobox", { name: "界面语言", exact: true }), "en");
   await chooseOption(page.getByRole("combobox", { name: "Theme", exact: true }), "light");
   await closePreferences(page);
-  await expect(draft).toHaveValue("Keep the exact build goal");
+  await expect(draft).toHaveValue("Keep the exact workspace name");
   expect(headers.every((value) => !value["x-artifactory-tenant"])).toBe(true);
 });
 

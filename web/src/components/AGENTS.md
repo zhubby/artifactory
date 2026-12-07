@@ -29,6 +29,7 @@ node-installation-settings.tsx: 按权限配置全局设备公开地址，使用
 node-enrollment-dialog.tsx: 按部署指定的 Emissary 版本，展示对应平台安装命令、单用凭证与过期状态。
 forms.tsx: 项目接入和设置共用资源授权、Git 凭据行和多选，以及 Markdown 构建说明。
 project-credentials.tsx: 分标签展示 Git 授权和镜像凭据。Git 新增及授权多选使用弹窗。
+project-general.tsx: 展示项目标识、仓库、模型和构建说明。复用项目表单弹窗修改。
 project-resources.tsx: 显示设备和签名授权。复用项目表单在弹窗中修改授权。
 credential-dialog.tsx: 新增 HTTPS 与 SSH 凭据。关闭时保护草稿。
 lifecycle.tsx: 分别等待影响与当前操作，使用 HTTP 幂等键提交归档、恢复与删除。
@@ -57,12 +58,12 @@ release-detail.tsx: 展示两种版本状态。打开三步构建向导，轮询
 release-form.tsx: 在弹窗创建版本和编辑说明。共用底部操作和草稿保护。
 release-table.tsx: 版本和首读骨架共用表格列。操作列按权限与发布状态打开构建向导。说明在独立行展开。
 settings.tsx: 列出令牌和 Git 凭据。凭据操作包含新增与删除。
-signing-settings.tsx: 在弹窗导入签名凭据或添加版本，按项目身份保留默认签名方案草稿。
+signing-settings.tsx: 展示项目默认签名方案与预览。在弹窗导入凭据、添加版本或修改默认方案。
 space-switcher.tsx: 提供可搜索的工作空间与项目切换菜单。工作空间选项显示名称和角色，项目选项显示名称。两个菜单均标记当前选项。
 tenant-chooser.tsx: 确认会话后从根路径跳转到工作空间目录。目录支持搜索、项目入口和幂等创建。
 top-progress.tsx: 根据并发前台计数延迟显示顶部细进度条，最后请求结束后淡出。
 tenant-members.tsx: 直接呈现完整成员列表和邀请历史，在弹窗添加成员或生成邀请链接。
-workspace-management.tsx: 按权限呈现项目资源摘要、凭据标签和智能体供应商设置。
+workspace-management.tsx: 按权限呈现项目基本信息、资源、签名摘要和凭据标签。
 workspace-navigation.tsx: 显示工作空间图标和名称，分组展示业务与设置入口。高亮当前页。
 workspace-skeletons.tsx: 复用标题、版本与构建详情、设备趋势的布局类，提供首读骨架。
 ui/: 提供统一基础控件。
