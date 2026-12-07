@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作空间路由、目录筛选栏、租户业务和共享顶栏。
- * [OUTPUT]: 提供作用域控制台、交付目录、项目版本创建弹窗和全宽设置容器。
+ * [OUTPUT]: 提供作用域控制台、交付目录、项目版本创建弹窗与可等待刷新的设置容器。
  * [POS]: 由租户布局持续挂载，按租户与项目隔离状态，非法路径让位于 404。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -274,10 +274,10 @@ function Workspace({
                   pieces={pieces.slice(2)}
                   readOnly={readOnly || project.status !== "active"}
                   onCreateRelease={openReleaseCreate}
-                  reload={() => {
-                    void detail.reload();
+                  reload={async () => {
                     void context.reload();
                     void projects.reload();
+                    await detail.reload();
                   }}
                 />
               ) : pieces[0] === "nodes" ? (
@@ -294,9 +294,8 @@ function Workspace({
                   user={user}
                   projects={projects.data || []}
                   section={pieces[1]}
-                  reload={() => {
-                    void context.reload();
-                    void projects.reload();
+                  reload={async () => {
+                    await Promise.all([context.reload(), projects.reload()]);
                   }}
                 />
               ) : pieces[0] === "projects" ? (
@@ -390,7 +389,7 @@ function ProjectWorkspace({
   pieces: string[];
   readOnly: boolean;
   onCreateRelease?: () => void;
-  reload: () => void;
+  reload: () => Promise<void>;
 }) {
   const { t, number } = useUI();
   const [query, setQuery] = useState("");

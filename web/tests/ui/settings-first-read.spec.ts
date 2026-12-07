@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设置分区、必需选项接口和可控首读与轮询响应。
- * [OUTPUT]: 验证设置首读、分区隔离与 Git 凭据选项和管理弹窗。
+ * [OUTPUT]: 验证设置首读、凭据标签隔离和 Git 授权弹窗。
  * [POS]: 设置数据生命周期回归；草稿只随明确分区导航重置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@ import { fixtureAPI, openNavigation, project, tenantURL } from "./fixtures";
 
 const reads = [
   { name: "project signing preview", path: `/projects/${project.slug}/settings/signing`, api: `/projects/${project.id}/signing-preview`, heading: "默认签名方案", result: [], empty: "项目尚未设置默认签名方案。" },
-  { name: "image credentials", path: `/projects/${project.slug}/settings/credentials`, api: `/projects/${project.id}/image-credentials`, heading: "镜像与构建凭据", result: [], empty: "暂无镜像与构建凭据" },
+  { name: "image credentials", path: `/projects/${project.slug}/settings/credentials`, tab: "镜像凭据", api: `/projects/${project.id}/image-credentials`, heading: "镜像与构建凭据", result: [], empty: "暂无镜像与构建凭据" },
   { name: "tenant invitations", path: "/settings/members", api: "/tenant/invitations", heading: "邀请链接", result: [] },
   { name: "OTA pools", path: "/settings/emissary", tab: "节点池升级策略", api: "/pools", heading: "节点池升级策略", result: [] },
   { name: "OTA history", path: "/settings/emissary", tab: "升级执行记录", api: "/emissary-updates", heading: "升级执行记录", result: [] },
@@ -55,7 +55,7 @@ for (const scenario of reads) {
   });
 }
 
-test("project resources load independently and the Git form waits for credential options", async ({ page }) => {
+test("project resources load independently and the Git list recovers its credential names", async ({ page }) => {
   const events = await fixtureAPI(page);
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
@@ -76,7 +76,7 @@ test("project resources load independently and the Git form waits for credential
     await expect(resources.locator("form")).toHaveCount(0);
     expect(credentialReads).toBe(0);
     await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
-    const git = page.locator(".management-section").filter({ has: page.getByRole("heading", { name: "Git 凭据", exact: true }) });
+    const git = page.getByRole("tabpanel", { name: "Git 凭据", exact: true });
     await expect(git.locator(".loading-state")).toBeVisible();
     await expect(git.locator("form")).toHaveCount(0);
     release();
@@ -85,8 +85,12 @@ test("project resources load independently and the Git form waits for credential
     await expect(git.locator("form")).toHaveCount(0);
     failed = false;
     await git.getByRole("button", { name: "重试", exact: true }).click();
-    await expect(git.locator("form")).toBeVisible();
-    const option = git.locator("label").filter({ has: page.getByRole("checkbox", { name: /Read-only deploy/ }) });
+    await expect(git.getByText("Read-only deploy", { exact: true })).toBeVisible();
+    await expect(git.getByText("HTTPS", { exact: true })).toBeVisible();
+    await expect(git.locator("form")).toHaveCount(0);
+    await git.getByRole("button", { name: "修改 Git 凭据授权", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "修改 Git 凭据授权", exact: true });
+    const option = editor.locator("label").filter({ has: page.getByRole("checkbox", { name: /Read-only deploy/ }) });
     await expect(option.getByRole("checkbox")).toBeChecked();
     await expect(option.locator("svg.lucide-git-branch")).toBeVisible();
     await expect(option.locator(".tag")).toHaveText("HTTPS");
@@ -188,8 +192,9 @@ test("the Git credential dialog protects its draft and refreshes after a success
   expect(writes).toEqual([expected, expected]);
 });
 
-test("project Git credential settings restore and replace earlier selections", async ({ page }) => {
+test("project credential tabs isolate records and the Git dialog restores and replaces selections", async ({ page }, info) => {
   await fixtureAPI(page);
+  if (info.project.name === "mobile") await page.setViewportSize({ width: 320, height: 760 });
   const credentials = [
     { id: "credential-main", name: "Read-only deploy", kind: "https" },
     { id: "credential-old", name: "Private modules", kind: "https" },
@@ -202,6 +207,11 @@ test("project Git credential settings restore and replace earlier selections", a
       { repository_url: "https://git.example.com/team/private.git", credential_id: "credential-old" },
     ] as { credential_id: string; repository_url?: string }[],
   };
+  let imageReads = 0;
+  await page.route(`**/api/v1/projects/${project.id}/image-credentials`, route => {
+    imageReads++;
+    return route.fulfill({ json: [] });
+  });
   await page.route("**/api/v1/credentials", route => route.fulfill({ json: credentials }));
   await page.route(`**/api/v1/projects/by-slug/${project.slug}`, route => route.fulfill({
     json: { ...project, ...saved },
@@ -213,23 +223,55 @@ test("project Git credential settings restore and replace earlier selections", a
     return route.fulfill({ json: { ...project, ...saved } });
   });
   await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
-  const main = page.getByRole("checkbox", { name: /Read-only deploy/ });
-  const previous = page.getByRole("checkbox", { name: /Private modules/ });
-  const shared = page.getByRole("checkbox", { name: /Shared modules/ });
-  const replacement = page.getByRole("checkbox", { name: /New deploy/ });
+  const gitTab = page.getByRole("tab", { name: "Git 凭据", exact: true });
+  const imageTab = page.getByRole("tab", { name: "镜像凭据", exact: true });
+  const git = page.getByRole("tabpanel", { name: "Git 凭据", exact: true });
+  const edit = git.getByRole("button", { name: "修改 Git 凭据授权", exact: true });
+  const dialog = page.getByRole("dialog", { name: "修改 Git 凭据授权", exact: true });
+  await expect(gitTab).toHaveAttribute("aria-selected", "true");
+  await expect(git.getByText("Read-only deploy", { exact: true })).toBeVisible();
+  await expect(git.getByText("Private modules", { exact: true })).toBeVisible();
+  await expect(git.getByText("Shared modules", { exact: true })).toHaveCount(0);
+  await expect(git.getByText("New deploy", { exact: true })).toHaveCount(0);
+  await expect(page.locator("main form")).toHaveCount(0);
+  expect(imageReads).toBe(0);
+  await gitTab.press("ArrowRight");
+  await expect(imageTab).toBeFocused();
+  await expect(imageTab).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel", { name: "镜像凭据" }).getByText("暂无镜像与构建凭据", { exact: true })).toBeVisible();
+  await expect(git).toHaveCount(0);
+  expect(imageReads).toBeGreaterThan(0);
+  await imageTab.press("ArrowLeft");
+  await expect(gitTab).toBeFocused();
+  await expect(gitTab).toHaveAttribute("aria-selected", "true");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await page.screenshot({ path: info.outputPath("project-git-credentials.png") });
+  await edit.click();
+  const main = dialog.getByRole("checkbox", { name: /Read-only deploy/ });
+  const previous = dialog.getByRole("checkbox", { name: /Private modules/ });
+  const shared = dialog.getByRole("checkbox", { name: /Shared modules/ });
+  const replacement = dialog.getByRole("checkbox", { name: /New deploy/ });
   await expect(main).toBeChecked();
   await expect(previous).toBeChecked();
-  await expect(page.getByText("主仓库凭据（旧方式）", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByText("主仓库凭据（旧方式）", { exact: true })).toHaveCount(0);
+  await dialog.screenshot({ path: info.outputPath("project-git-credentials-edit.png") });
   await shared.check();
   await replacement.check();
   await main.uncheck();
   await previous.uncheck();
-  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect.poll(() => saved).toEqual({
     credential_id: null,
     source_credentials: [{ credential_id: "credential-shared" }, { credential_id: "credential-new" }],
   });
+  await expect(dialog).toBeHidden();
+  await expect(edit).toBeFocused();
+  await expect(git.getByText("Shared modules", { exact: true })).toBeVisible();
+  await expect(git.getByText("New deploy", { exact: true })).toBeVisible();
+  await expect(git.getByText("Read-only deploy", { exact: true })).toHaveCount(0);
+  await expect(git.getByText("Private modules", { exact: true })).toHaveCount(0);
   await page.reload();
+  await edit.click();
   await expect(shared).toBeChecked();
   await expect(replacement).toBeChecked();
   await expect(main).not.toBeChecked();

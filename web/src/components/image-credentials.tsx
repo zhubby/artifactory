@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖项目权限、镜像凭据 API、共享弹窗和统一表单。
- * [OUTPUT]: 提供等高凭据摘要行、完整引用复制和新增弹窗。
+ * [OUTPUT]: 提供凭据摘要行、引用复制、新增弹窗和停用确认。
  * [POS]: 列表刷新保留弹窗草稿。提交成功后清除秘密。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,16 +15,14 @@ import { Modal } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { mutation, useRemote } from "@/lib/api";
-import { asError } from "@/lib/errors";
-import { notify } from "@/lib/notify";
 import type { ImageCredential } from "@/lib/types";
 export function ImageCredentials({ projectId, editable }: { projectId: string; editable: boolean }) {
   const { t } = useUI();
   const path = `/projects/${projectId}/image-credentials`;
   const remote = useRemote<ImageCredential[]>(path);
   const [kind, setKind] = useState("registry");
-  const [error, setError] = useState<Error>();
   const [adding, setAdding] = useState(false);
+  const [disableTarget, setDisableTarget] = useState<ImageCredential>();
   const [submitting, setSubmitting] = useState(false);
   const pending = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -37,14 +35,21 @@ export function ImageCredentials({ projectId, editable }: { projectId: string; e
         setAdding(true);
       }}><Plus aria-hidden="true" />{t("images.addCredential")}</Button>}
     </SectionTitle>
-    <ErrorBox message={remote.error || error} />
+    <ErrorBox message={remote.error} />
     <div className="settings-image-directory">{!remote.data ? remote.error ? <div className="settings-retry"><Button variant="secondary" onClick={() => void remote.reload()}>{t("common.retry")}</Button></div> : <Loading variant="list" /> : !remote.data.length ? <Empty title={t("images.noCredentials")} detail={t("images.noCredentialsHint")} /> : <ul className="settings-image-list">{remote.data.map(credential => <li key={credential.id} className="settings-image-credential">
       <div className="settings-image-identity">
         <div><h3 title={credential.name}>{credential.name}</h3><p>{credential.kind === "registry" ? t("images.registryCredential") : "BuildKit Secret"}</p></div>
         <Status value={credential.enabled ? "enabled" : "disabled"} label={t(credential.enabled ? "images.enabled" : "images.disabled")} small />
       </div>
       <div className="settings-image-reference"><span>{t("images.credentialReference")}</span><code title={credential.id}>{credential.id}</code></div>
-      <div className="settings-image-actions"><CopyButton value={credential.id} />{editable && credential.enabled && <Button size="sm" variant="secondary" onClick={async () => { setError(undefined); try { await mutation(`/projects/${projectId}/image-credentials/${credential.id}`, {}, "DELETE"); notify.success(t("common.operationSucceeded")); await remote.reload(); } catch (error) { setError(asError(error)); } }}>{t("images.disable")}</Button>}</div>
+      <div className="settings-image-actions">
+        <CopyButton value={credential.id} />
+        {editable && credential.enabled && (
+          <Button type="button" size="sm" variant="secondary" aria-haspopup="dialog" onClick={() => setDisableTarget(credential)}>
+            {t("images.disable")}
+          </Button>
+        )}
+      </div>
     </li>)}</ul>}</div>
     <Modal
       open={adding && editable}
@@ -100,6 +105,34 @@ export function ImageCredentials({ projectId, editable }: { projectId: string; e
           </Field>}
         </fieldset>
       </SubmitForm>
+    </Modal>
+    <Modal
+      open={!!disableTarget && editable}
+      onOpenChange={open => { if (!open) setDisableTarget(undefined); }}
+      dismissible={!submitting}
+      title={t("images.disableCredential")}
+      description={t("images.disableCredentialHint", { name: disableTarget?.name ?? "" })}
+      onCloseAutoFocus={() => {
+        if (document.activeElement === document.body) trigger.current?.focus();
+      }}
+    >
+      {disableTarget && (
+        <SubmitForm modalCancel label={t("images.disableCredential")} onSubmit={async () => {
+          setSubmitting(true);
+          try {
+            await mutation(`${path}/${disableTarget.id}`, {}, "DELETE");
+            remote.setData(rows => rows?.map(row => row.id === disableTarget.id ? { ...row, enabled: false } : row));
+            setDisableTarget(undefined);
+            void remote.reload({ progress: "background" });
+          } finally {
+            setSubmitting(false);
+          }
+        }}>
+          <p className="text-sm text-muted-foreground">
+            {t("images.credentialReference")} <code className="break-all">{disableTarget.id}</code>
+          </p>
+        </SubmitForm>
+      )}
     </Modal>
   </section>;
 }

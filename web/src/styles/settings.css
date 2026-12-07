@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设置分区、表单、成员列表与控制台主题。
- * [OUTPUT]: 提供全宽设置正文、资源摘要、底部操作栏和等高管理列表。
+ * [OUTPUT]: 提供设置正文、资源摘要、凭据标签与列表、底部操作栏。
  * [POS]: 为工作空间、项目和账户设置补充业务布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -186,7 +186,14 @@
 .settings-member-section > .loading-state { padding: 20px 24px; }
 .settings-member-section > .empty-state { padding: 40px 24px; }
 
-/* --- 镜像凭据只展示公开身份 --- */
+/* --- 项目凭据标签与公开身份 --- */
+.settings-project-credentials .ui-tabs { margin-bottom: 12px; }
+.settings-project-credentials > [role="tabpanel"] > .panel > .section-title { flex-wrap: wrap; }
+.settings-credential-actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.settings-git-credentials > .loading-state { padding: 24px; }
+.settings-git-credentials > .empty-state { padding: 40px 24px; }
+.settings-git-credential { min-height: 56px; block-size: auto; padding-block: 8px; }
+.settings-git-credential-note { margin: 0; padding: 12px 20px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 12px; }
 .settings-image-directory { min-width: 0; }
 .settings-image-directory > .loading-state { padding: 24px; }
 .settings-image-directory > .empty-state { padding: 40px 24px; }
@@ -222,6 +229,8 @@
   .settings-member-action > svg { display: block; }
   .settings-member-action > span { display: none; }
   .settings-member-row > [data-slot=button] { min-height: 44px; }
+  .settings-credential-actions > button { min-height: 44px; }
+  .settings-git-credential-note { padding-inline: 16px; }
   .settings-image-list { padding-inline: 16px; }
   .settings-image-credential { grid-template-columns: minmax(0,1fr) minmax(120px,auto); grid-template-rows: repeat(2,44px); gap: 4px 12px; block-size: 104px; align-content: center; }
   .settings-image-identity { grid-column: 1 / -1; }

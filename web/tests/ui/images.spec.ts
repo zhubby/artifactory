@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖镜像执行、发布和凭据 HTTP 夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证镜像分发、凭据弹窗、完整引用、秘密清空与刷新草稿。
+ * [OUTPUT]: 验证镜像分发、凭据标签与弹窗、完整引用、秘密清空与刷新草稿。
  * [POS]: 镜像控制台的浏览器流程回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -76,6 +76,7 @@ test("registry credential modal preserves failed submissions, clears private inp
     await route.fulfill({ json: { ok: true } });
   });
   await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
+  await page.getByRole("tab", { name: "镜像凭据", exact: true }).click();
   const section = page.locator(".settings-image-credentials");
   await expect(section.getByRole("heading", { name: "暂无镜像与构建凭据", exact: true })).toBeVisible();
   const trigger = section.getByRole("button", { name: "新增凭据", exact: true });
@@ -108,7 +109,19 @@ test("registry credential modal preserves failed submissions, clears private inp
   await dialog.getByRole("button", { name: "取消", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(section.getByRole("img", { name: "已启用", exact: true })).toBeVisible();
-  await section.getByRole("button", { name: "停用", exact: true }).click();
+  const disable = section.getByRole("button", { name: "停用", exact: true });
+  const confirmation = page.getByRole("dialog", { name: "停用凭据", exact: true });
+  await disable.click();
+  await expect(confirmation).toContainText(credential.name);
+  await expect(confirmation).toContainText(credential.id);
+  expect(enabled).toBe(true);
+  await confirmation.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(confirmation).toBeHidden();
+  await expect(disable).toBeFocused();
+  expect(enabled).toBe(true);
+  await disable.click();
+  await confirmation.getByRole("button", { name: "停用凭据", exact: true }).click();
+  await expect(confirmation).toBeHidden();
   await expect(section.getByRole("img", { name: "已停用", exact: true })).toBeVisible();
 });
 
@@ -123,6 +136,7 @@ for (const theme of ["light", "dark"] as const) test(`${theme}: credential recor
   let reads = 0;
   await page.route("**/api/v1/projects/project-main/image-credentials", route => { reads++; return route.fulfill({ json: rows }); });
   await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
+  await page.getByRole("tab", { name: "镜像凭据", exact: true }).click();
   const section = page.locator(".settings-image-credentials");
   await expect(section.locator(".settings-image-credential")).toHaveCount(2);
   await expect(section.locator(".settings-image-reference code")).toHaveText(rows.map(row => row.id));
@@ -150,9 +164,8 @@ for (const theme of ["light", "dark"] as const) test(`${theme}: credential recor
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   expect(await section.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   await page.evaluate(() => scrollTo(0, 0));
-  const save = page.locator(".settings-editor").getByRole("button", { name: "保存", exact: true });
-  await expect(save).toBeInViewport({ ratio: 1 });
-  expect(await save.evaluate(element => innerHeight - element.getBoundingClientRect().bottom)).toBeLessThanOrEqual(40);
+  await expect(page.locator("main form")).toHaveCount(0);
+  await expect(page.getByRole("tabpanel", { name: "镜像凭据", exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath(`image-credentials-${theme}.png`), fullPage: true });
 });
 

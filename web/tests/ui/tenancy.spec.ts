@@ -504,7 +504,7 @@ test("new projects wait for the tenant default pool before initializing grants",
   ).toBeChecked();
 });
 
-test("project administrators can edit configuration while device and credential grants stay disabled", async ({
+test("project administrators can edit configuration and read device and Git credential grants", async ({
   page,
 }) => {
   await fixtureAPI(page, "operator");
@@ -536,7 +536,13 @@ test("project administrators can edit configuration while device and credential 
   await expect(dialog.getByRole("combobox", { name: /^设备授权方式/ })).toHaveCount(0);
   await expect(dialog.locator('[role="combobox"][data-name="credential_id"]')).toHaveCount(0);
   await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
-  await expect(dialog.getByRole("group", { name: "Git 凭据", exact: true }).getByRole("checkbox").first()).toBeDisabled();
+  const git = dialog.getByRole("tabpanel", { name: "Git 凭据", exact: true });
+  await expect(git.getByText(project.credential_id!, { exact: true })).toBeVisible();
+  await expect(git.getByRole("button", { name: "修改 Git 凭据授权", exact: true })).toHaveCount(0);
+  await expect(git.getByRole("button", { name: "添加凭据", exact: true })).toHaveCount(0);
+  await expect(git.getByRole("checkbox")).toHaveCount(0);
+  await page.getByRole("tab", { name: "镜像凭据", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "新增凭据", exact: true })).toBeVisible();
   await expect(dialog.getByRole("combobox", { name: /^设备授权方式/ })).toHaveCount(0);
   await page.goto(tenantURL(`/projects/${project.slug}/settings/general`));
   await dialog.locator('input[name="name"]').fill("Updated App");

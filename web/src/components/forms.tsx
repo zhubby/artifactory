@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享 Select、MarkdownEditor、租户链接、业务 API、全局通知和 UI 词条。
- * [OUTPUT]: 提供三步项目接入、工作空间 Git 凭据多选、项目设置及密钥查看弹窗。
+ * [OUTPUT]: 提供项目接入与设置表单、Git 凭据行及已授权凭据索引。
  * [POS]: 收集业务输入；提交反馈不占用表单布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -111,7 +111,7 @@ const csv = (value: string) =>
     .map((part) => part.trim())
     .filter(Boolean);
 
-function GitCredentialOption({ name, kind }: {
+export function GitCredentialOption({ name, kind }: {
   name: string;
   kind?: string;
 }) {
@@ -122,6 +122,12 @@ function GitCredentialOption({ name, kind }: {
       {kind && <span className="tag shrink-0 font-mono">{kind.toUpperCase()}</span>}
     </span>
   );
+}
+
+export function projectCredentialIds(project?: Pick<Project, "credential_id" | "source_credentials">) {
+  const ids = new Set(project?.source_credentials?.map(binding => binding.credential_id));
+  if (project?.credential_id) ids.add(project.credential_id);
+  return ids;
 }
 
 const projectSteps = ["repository", "configuration", "review"] as const;
@@ -169,7 +175,7 @@ export function ProjectForm({
   onCancel?: () => void;
   modalCancel?: boolean;
   onSubmittingChange?: (submitting: boolean) => void;
-  done: () => void;
+  done: () => void | Promise<void>;
 }) {
   const { t } = useUI();
   const creating = !project;
@@ -222,8 +228,7 @@ export function ProjectForm({
       : null,
   );
   const storedBindings = project?.source_credentials ?? [];
-  const storedCredentialIds = new Set(storedBindings.map((binding) => binding.credential_id));
-  if (project?.credential_id) storedCredentialIds.add(project.credential_id);
+  const storedCredentialIds = projectCredentialIds(project);
   const [selectedCredentialIds, setSelectedCredentialIds] = useState(() => new Set(storedCredentialIds));
   useEffect(() => {
     if (!creating || !ready) return;
@@ -344,7 +349,7 @@ export function ProjectForm({
       <legend>{t("projects.gitCredentials")}</legend>
       {credentialChoices.size > 0 ? (
         <>
-          <p className="text-xs leading-5 text-muted-foreground">{t("projects.gitCredentialsHint")}</p>
+          {section !== "credentials" && <p className="text-xs leading-5 text-muted-foreground">{t("projects.gitCredentialsHint")}</p>}
           <div className="settings-model-options max-h-56 overflow-y-auto overscroll-contain p-0.5">
             {Array.from(credentialChoices, (id) => {
               const credential = credentialById.get(id);
@@ -520,7 +525,7 @@ export function ProjectForm({
       try {
         await mutation(`/projects/${project!.id}`, projectInput(form), "PATCH");
         markSaved();
-        done();
+        await done();
       } finally {
         onSubmittingChange?.(false);
       }

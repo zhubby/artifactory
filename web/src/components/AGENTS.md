@@ -21,13 +21,14 @@ build-target-picker.tsx: 默认勾选可用的原生和 OCI 类型。按实际�
 common.tsx: 提供骨架、标题动作和共享状态入口。制品表分开显示验签、公证及证书信息。
 command-palette.tsx: 分组搜索授权页面、项目和设置。关闭后将焦点交给版本创建弹窗。
 projects-workspace.tsx: 展示可筛选的项目双视图。首读骨架复用列表与网格的断点。
-console.tsx: 按工作空间与项目隔离状态。权限首读按当前路由呈现目录、概览、详情或设置骨架。
+console.tsx: 按工作空间与项目隔离状态。权限首读呈现对应骨架。项目设置可等待详情刷新。
 dashboard.tsx: 默认读取近 7 天的完整窗口指标与近期构建活动。首读与图表分包加载复用真实布局。
 dashboard-charts.tsx: 用 Recharts 呈现构建结果和成功周转。图例与提示共用文字状态和顺序。
 emissary-ota.tsx: 通过横向标签呈现节点安装、版本、节点池策略与升级历史，切换保留草稿；节点确认后发起固定目标版本升级。
 node-installation-settings.tsx: 按权限配置全局设备公开地址，使用底部操作栏并在取消时恢复地址。
 node-enrollment-dialog.tsx: 按部署指定的 Emissary 版本，展示对应平台安装命令、单用凭证与过期状态。
-forms.tsx: 项目接入和设置共用资源授权、Git 凭据多选及 Markdown 构建说明。
+forms.tsx: 项目接入和设置共用资源授权、Git 凭据行和多选，以及 Markdown 构建说明。
+project-credentials.tsx: 分标签展示 Git 授权和镜像凭据。Git 新增及授权多选使用弹窗。
 project-resources.tsx: 显示设备和签名授权。复用项目表单在弹窗中修改授权。
 credential-dialog.tsx: 新增 HTTPS 与 SSH 凭据。关闭时保护草稿。
 lifecycle.tsx: 分别等待影响与当前操作，使用 HTTP 幂等键提交归档、恢复与删除。
@@ -61,7 +62,7 @@ space-switcher.tsx: 提供可搜索的工作空间与项目切换菜单。工作
 tenant-chooser.tsx: 确认会话后从根路径跳转到工作空间目录。目录支持搜索、项目入口和幂等创建。
 top-progress.tsx: 根据并发前台计数延迟显示顶部细进度条，最后请求结束后淡出。
 tenant-members.tsx: 直接呈现完整成员列表和邀请历史，在弹窗添加成员或生成邀请链接。
-workspace-management.tsx: 按权限拆分项目资源摘要、凭据和智能体供应商设置。
+workspace-management.tsx: 按权限呈现项目资源摘要、凭据标签和智能体供应商设置。
 workspace-navigation.tsx: 显示工作空间图标和名称，分组展示业务与设置入口。高亮当前页。
 workspace-skeletons.tsx: 复用标题、版本与构建详情、设备趋势的布局类，提供首读骨架。
 ui/: 提供统一基础控件。
@@ -69,7 +70,7 @@ ui/: 提供统一基础控件。
 header-tools.tsx: 工作区、工作空间入口与通知页共用文档、通知和账户工具。
 image-builds.tsx: 只读展示镜像候选与增量平台日志，后台轮询和终态补读静默，正式分发从 Release 发起。
 image-catalog.tsx: 按项目展示正式镜像、所属版本与来源构建。拉取引用和复制按钮同行。
-image-credentials.tsx: 在弹窗中新增镜像凭据和 BuildKit Secret。列表展示公开身份与完整引用，支持首读重试。
+image-credentials.tsx: 展示镜像凭据与 BuildKit Secret 的公开身份和引用。新增和停用使用弹窗。
 
 notification-provider.tsx: 在账户边界维护单 SSE 连接，合并失效并静默补读摘要。
 notification-center.tsx: 铃铛与独立页面共用抽屉和未读数。后台重验保留阅读位置。退出设置时确认草稿。

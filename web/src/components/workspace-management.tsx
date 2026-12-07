@@ -1,23 +1,20 @@
 /**
  * [INPUT]: 依赖统一设置导航、项目 API、Webhook、签名与 ACP 配置。
- * [OUTPUT]: 提供项目资源摘要、凭据分区和智能体供应商设置。
+ * [OUTPUT]: 提供项目资源摘要、凭据标签和智能体供应商设置。
  * [POS]: 按分区隔离设置状态，将归档只读状态传给弹窗和 Emissary 设置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 import { NotificationWebhooks } from "@/components/notification-webhooks";
 import { AcpPolicySettings } from "@/components/acp-policy-settings";
-import { Fragment, useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { Fragment, useState } from "react";
 import { useUI } from "@/components/providers";
-import { useRemote, mutation } from "@/lib/api";
+import { mutation } from "@/lib/api";
 import type {
   TenantContext,
   Project,
   User,
-  Credential,
 } from "@/lib/types";
-import { ImageCredentials } from "@/components/image-credentials";
 import { SigningSettings, ProjectSigning } from "@/components/signing-settings";
 import { LifecycleSettings } from "@/components/lifecycle";
 import { Settings } from "@/components/settings";
@@ -26,23 +23,10 @@ import { EmissarySettings } from "@/components/emissary-ota";
 import { TenantMembers, ProjectMembers } from "@/components/tenant-members";
 import { ProjectForm, SubmitForm } from "@/components/forms";
 import { ProjectResources } from "@/components/project-resources";
-import { CredentialDialog } from "@/components/credential-dialog";
-import { PageTitle, Field, ErrorBox, Loading } from "@/components/common";
+import { ProjectCredentials } from "@/components/project-credentials";
+import { PageTitle, Field } from "@/components/common";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { canonicalSettingsSection, workspaceNavigation } from "@/lib/workspace-navigation";
-
-function AddGitCredential({ onCreated }: { onCreated: () => void }) {
-  const { t } = useUI();
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  return <>
-    <Button ref={trigger} type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-      <Plus aria-hidden="true" />{t("security.addCredential")}
-    </Button>
-    <CredentialDialog open={open} onOpenChange={setOpen} onCreated={onCreated} trigger={trigger} />
-  </>;
-}
 
 export function WorkspaceManagement({
   context,
@@ -57,7 +41,7 @@ export function WorkspaceManagement({
   projects: Project[];
   user: User;
   section?: string;
-  reload: () => void;
+  reload: () => Promise<void>;
 }) {
   const { t } = useUI();
   const [formVersion, setFormVersion] = useState(0);
@@ -71,9 +55,6 @@ export function WorkspaceManagement({
   const readOnly =
     context.tenant.status !== "active" ||
     (!!project && project.status !== "active");
-  const projectSection = section === "credentials" ? section : "general";
-  const credentialsRequired = !!project && admin && user.role === "admin" && section === "credentials";
-  const credentials = useRemote<Credential[]>(credentialsRequired ? "/credentials" : null);
   let content;
   if (section === "signing")
     content = project ? (
@@ -123,36 +104,24 @@ export function WorkspaceManagement({
         <AcpPolicySettings projectId={project.id} readOnly={readOnly} />
       </Fragment>
     );
+  else if (project && section === "credentials")
+    content = <ProjectCredentials key={project.id} project={project} tenantAdmin={user.role === "admin"} readOnly={readOnly} reload={reload} />;
   else if (project)
     content = (
-      <>
-      {projectSection === "credentials" && <ImageCredentials projectId={project.id} editable={admin && !readOnly} />}
       <section className="panel management-section settings-editor">
         <div className="settings-editor-heading">
-          <h2>{t(projectSection === "credentials" ? "security.credentials" : "workspace.projectConfiguration")}</h2>
-          {credentialsRequired && !readOnly && <AddGitCredential onCreated={() => void credentials.reload({ progress: "background" })} />}
+          <h2>{t("workspace.projectConfiguration")}</h2>
         </div>
-        <ErrorBox message={credentials.error} />
-        {credentialsRequired && !credentials.data ? (
-          credentials.error ? (
-            <Button variant="secondary" onClick={() => void credentials.reload()}>
-              {t("common.retry")}
-            </Button>
-          ) : <Loading variant="form" />
-        ) : (
-          <ProjectForm
-            key={`${project.id}/${section}/${formVersion}`}
-            section={projectSection}
-            project={project}
-            credentials={credentials.data || []}
-            canManageResources={user.role === "admin"}
-            disabled={readOnly || (projectSection !== "general" && user.role !== "admin")}
-            onCancel={() => setFormVersion(value => value + 1)}
-            done={reload}
-          />
-        )}
+        <ProjectForm
+          key={`${project.id}/${section}/${formVersion}`}
+          section="general"
+          project={project}
+          canManageResources={user.role === "admin"}
+          disabled={readOnly}
+          onCancel={() => setFormVersion(value => value + 1)}
+          done={reload}
+        />
       </section>
-      </>
     );
   else if (section === "general")
     content = (

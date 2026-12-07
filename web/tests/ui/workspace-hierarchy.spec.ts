@@ -354,7 +354,7 @@ test("workspace and project settings anchor save and cancel at the content edge"
   expect(events.writes).toEqual([]);
 });
 
-test("a long credential form keeps its last field and bottom actions reachable", async ({ page }, info) => {
+test("a long credential dialog keeps its last choice and actions reachable", async ({ page }, info) => {
   const events = await fixtureAPI(page);
   const width = info.project.name === "desktop" ? 1280 : info.project.name === "tablet" ? 820 : 375;
   await page.setViewportSize({ width, height: 665 });
@@ -370,7 +370,9 @@ test("a long credential form keeps its last field and bottom actions reachable",
     json: { ...project, credential_id: null, source_credentials: [{ credential_id: lastCredential.id }] },
   }));
   await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
-  const editor = page.locator(".settings-editor");
+  const edit = page.getByRole("button", { name: "修改 Git 凭据授权", exact: true });
+  const editor = page.getByRole("dialog", { name: "修改 Git 凭据授权", exact: true });
+  await edit.click();
   const lastChoice = editor.getByRole("checkbox", { name: new RegExp(lastCredential.name) });
   const save = editor.getByRole("button", { name: "保存", exact: true });
   const cancel = editor.getByRole("button", { name: "取消", exact: true });
@@ -387,6 +389,10 @@ test("a long credential form keeps its last field and bottom actions reachable",
   const footer = (await editor.locator(".form-footer").boundingBox())!;
   expect(choice.y + choice.height).toBeLessThanOrEqual(footer.y + 1);
   await cancel.click();
+  await page.getByRole("alertdialog", { name: "未保存的修改", exact: true }).getByRole("button", { name: "放弃修改", exact: true }).click();
+  await expect(editor).toBeHidden();
+  await expect(edit).toBeFocused();
+  await edit.click();
   await expect(lastChoice).toBeChecked();
   expect(events.writes).toEqual([]);
 });
