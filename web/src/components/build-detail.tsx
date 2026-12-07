@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Release 归属、构建快照、规划工作台、审计与日志事件。
- * [OUTPUT]: 提供构建元信息、错误弹窗、时间线与制品核验详情。
+ * [OUTPUT]: 提供构建元信息、执行步骤与日志筛选、时间线及制品核验。
  * [POS]: Release 内的构建详情；首次展示过程，轮询保留用户选择。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -400,24 +400,24 @@ export function BuildDetail({
               const state = attempt?.steps.find(
                 (entry) => entry.step_index === index,
               );
+              const phaseKey = `buildDetail.phases.${step.phase}`;
               return (
                 <button
                   key={index}
                   type="button"
                   aria-pressed={filter === step.name}
-                  className={cn(
-                    "flex w-full items-center gap-3 border-b border-border px-5 py-3.5 text-left last:border-0 hover:bg-secondary",
-                    filter === step.name && "bg-secondary",
-                  )}
+                  className="build-execution-step"
                   onClick={() =>
                     setFilter(filter === step.name ? undefined : step.name)
                   }
                 >
-                  <Status small value={state?.status || "not_started"} label={state ? undefined : t("process.states.not_started")} />
-                  <span className="min-w-0 flex-1 text-xs">{step.name}</span>
-                  <span className="tag">{step.phase}</span>
-                  <span className="w-16 text-right font-mono text-[10px] text-muted-foreground">
-                    {state ? elapsed(state.started_at, state.finished_at) : "—"}
+                  <span className="build-execution-step-name">{step.name}</span>
+                  <span className="build-execution-step-meta">
+                    <Status small value={state?.status || "not_started"} label={state ? undefined : t("process.states.not_started")} />
+                    <span className="tag">{t.has(phaseKey) ? t(phaseKey) : step.phase}</span>
+                    <span className="ml-auto whitespace-nowrap font-mono text-[11px] text-muted-foreground">
+                      {state ? elapsed(state.started_at, state.finished_at) : "—"}
+                    </span>
                   </span>
                 </button>
               );

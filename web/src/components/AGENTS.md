@@ -7,7 +7,7 @@ ai-settings.tsx: 模型目录单行显示标题、标识和 API 类型。编辑�
 auth-shell.tsx: 登录、注册和邀请共用居中表单卡片及顶栏账户插槽。
 brand-mark.tsx: 渲染 Artifactory 品牌标记。
 build-artifact-verification.tsx: 展示候选制品核验回执，按当前项目权限与规则重试。
-build-detail.tsx: 展示构建详情。过程、时间线和制品共用活动请求。
+build-detail.tsx: 展示构建详情。执行步骤筛选日志。过程、时间线和制品共用活动请求。
 build-process.tsx: 展示构建阶段、源码子步骤和构建规划记录。
 build-timeline.tsx: 绘制时间刻度和分轨事件。展示 ACP 预检、试跑、节点恢复和制品核验回执。
 build-log-history.tsx: 首读显示日志骨架，按 attempt 和步骤分页，追加旧日志时保留输出与阅读锚点。
@@ -61,7 +61,7 @@ tenant-chooser.tsx: 确认会话后从根路径跳转到工作空间目录。目
 top-progress.tsx: 根据并发前台计数延迟显示顶部细进度条，最后请求结束后淡出。
 tenant-members.tsx: 直接呈现完整成员列表和邀请历史，在弹窗添加成员或生成邀请链接。
 workspace-management.tsx: 按权限拆分项目资源和凭据。提供全宽编辑、底部操作栏及 ACP 约束表单。
-workspace-navigation.tsx: 按用途排列业务与设置链接，定位当前项并提供权限首读骨架。
+workspace-navigation.tsx: 显示工作空间图标和名称，分组展示业务与设置入口。高亮当前页。
 workspace-skeletons.tsx: 复用标题、版本与构建详情、设备趋势的布局类，提供首读骨架。
 ui/: 提供统一基础控件。
 

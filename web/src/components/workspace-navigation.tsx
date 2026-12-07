@@ -1,13 +1,13 @@
 /**
- * [INPUT]: 依赖租户与项目权限、路由类型、账户插槽和统一导航。
- * [OUTPUT]: 提供分组侧栏、当前页定位、首读骨架及面包屑。
+ * [INPUT]: 依赖租户与项目权限、账户插槽、统一导航和 Lucide 图标。
+ * [OUTPUT]: 提供工作空间标识、分组侧栏、当前页定位及面包屑。
  * [POS]: 在同一侧栏显示业务与授权设置，账户位于滚动区外。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { useLayoutEffect, useRef, type Ref } from "react";
-import { ArrowLeft, ChevronRight, X } from "lucide-react";
+import { ArrowLeft, Building2, ChevronRight, X } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { AccountSlot } from "@/components/account";
 import { ProjectSwitcher, TenantSwitcher } from "@/components/space-switcher";
@@ -105,8 +105,11 @@ export function WorkspaceSidebar({
           )}
           {project ? <ProjectSwitcher project={project} projects={projects} /> : (
             <div className="workspace-current-scope">
-              <small>{t("workspace.tenantWorkbench")}</small>
-              <strong title={tenant.name}>{tenant.name}</strong>
+              <Building2 size={17} aria-hidden="true" />
+              <span>
+                <small>{t("workspace.tenantWorkbench")}</small>
+                <strong title={tenant.name}>{tenant.name}</strong>
+              </span>
             </div>
           )}
         </div>

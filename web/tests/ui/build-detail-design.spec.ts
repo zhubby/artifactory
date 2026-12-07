@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖构建、版本计划、SSE 与澄清接口夹具。
- * [OUTPUT]: 验证元信息排版、目标标签、计划身份、执行归属、草稿和标签生命周期。
+ * [OUTPUT]: 验证元信息与执行步骤排版、计划身份、执行归属、草稿和标签生命周期。
  * [POS]: 构建详情工作台的响应式、双语和主题回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -324,6 +324,57 @@ test("the user's tab and mounted native log survive a planning-to-running transi
   await expect(log).toHaveAttribute("data-lifecycle-probe", "original");
   await expect(log).toContainText("retained native output");
   await expect(page.getByRole("button", { name: "跟随日志", exact: true })).toBeVisible();
+});
+
+test("execution steps keep their names and metadata readable and filter logs", async ({ page }, info) => {
+  if (info.project.name === "mobile") await page.setViewportSize({ width: 320, height: 760 });
+  const target = build.jobs![0];
+  const attempt = target.attempts[0];
+  const longName = "compile".repeat(12);
+  const state = await setup(page, {
+    locale: "en", status: "running",
+    jobs: [{
+      ...target,
+      target_config: {
+        ...target.target_config,
+        steps: [
+          { name: "test-and-build", phase: "build" },
+          { name: "verify-and-package", phase: "verify" },
+          { name: longName, phase: "sign" },
+        ],
+      },
+      attempts: [{
+        ...attempt,
+        steps: [{ ...attempt.steps[0], name: "test-and-build", finished_at: "2026-11-10T08:30:24Z" }],
+      }],
+    }],
+  });
+  await state.open();
+  const panel = page.locator("section.panel").filter({
+    has: page.getByRole("heading", { name: "Execution steps", exact: true }),
+  });
+  const row = panel.getByRole("button", { name: /test-and-build/ });
+  const status = row.getByRole("img", { name: "Succeeded", exact: true });
+  const name = row.getByText("test-and-build", { exact: true });
+  const elapsed = row.getByText("24s", { exact: true });
+  await expect(elapsed).toBeVisible();
+  expect(await status.locator(".status-label").evaluate(label => label.scrollWidth <= label.clientWidth + 1)).toBe(true);
+  const nameBounds = (await name.boundingBox())!;
+  expect(nameBounds.y + nameBounds.height).toBeLessThan((await status.boundingBox())!.y);
+  await expect(row.getByText("Build", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: /verify-and-package/ }).getByText("Verify", { exact: true })).toBeVisible();
+  expect(await panel.getByText(longName, { exact: true }).evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+
+  await row.focus();
+  await row.press("Enter");
+  await expect(row).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: "Logs · test-and-build", exact: true })).toBeVisible();
+  const screenshot = info.outputPath("execution-steps.png");
+  await panel.screenshot({ path: screenshot });
+  await row.press("Enter");
+  await expect(row).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("heading", { name: "Execution logs", exact: true })).toBeVisible();
 });
 
 for (const [locale, theme] of [["zh-CN", "light"], ["en", "dark"]]) {

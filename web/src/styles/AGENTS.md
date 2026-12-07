@@ -5,7 +5,7 @@
 AGENTS.md: 本目录职责、成员和依赖入口。
 components.css: 统一控件、焦点、Markdown 编辑与预览、状态标签和等高表格。
 command-palette.css: 为快捷导航固定搜索和键盘提示。分组结果独立滚动。
-build-detail.css: 对齐构建元信息与图标。窄屏分行显示标签。定义目标表和步骤命令。
+build-detail.css: 对齐构建元信息与图标。分行显示执行步骤名称与状态。定义目标表和步骤命令。
 build-process.css: 对齐阶段名称与状态。窄内容面将阶段排成列表。
 build-timeline.css: 定义时间网格、实色选中、诊断事件语义色和固定阶段列。
 planning-audit.css: 定义筛选栏、连续动作列表和独立滚动的证据面板。
@@ -23,7 +23,7 @@ delivery.css: 为构建、版本及验签状态预留列宽。版本说明使用
 projects.css: 项目双视图、仓库副标题截断与资源和交付目录共用的筛选栏。
 settings.css: 定义全宽设置正文和底部操作栏，约束模型、升级历史、成员和凭据布局。
 wizard.css: 定义构建和项目接入的步骤导航、平台图标与确认摘要。窄屏主操作独占一行。
-workspace.css: 对齐桌面品牌区与顶栏分割线。定义侧栏滚动区、手机面包屑和个人设置弹窗。
+workspace.css: 对齐桌面顶栏与分割线。固定工作空间图标，截断长名称。定义侧栏滚动区、手机面包屑和个人设置弹窗。
 
 notification-center.css: 定义通知页、实体抽屉、订阅与窄屏 Webhook 表单。
 

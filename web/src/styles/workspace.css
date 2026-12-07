@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖主题变量、范围导航、共享顶栏工具与账户插槽。
- * [OUTPUT]: 提供侧栏骨架、响应式顶栏、设置正文与固定高度的个人设置弹窗。
+ * [OUTPUT]: 提供侧栏标识与骨架、响应式顶栏、设置正文和个人设置弹窗。
  * [POS]: 桌面品牌区与顶栏等高，分割线在侧栏边界相交。手机面包屑独立换行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -18,9 +18,12 @@
 .sidebar-nav-group { display: grid; gap: 2px; min-width: 0; }
 .sidebar-nav-group .nav-label { padding: 2px 10px 4px; }
 .sidebar-context { flex-shrink: 0; min-width: 0; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
-.workspace-current-scope { padding: 8px 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
+.workspace-current-scope { display: flex; align-items: center; gap: 9px; padding: 8px 9px; font-size: 13px; font-weight: 500; }
+.workspace-current-scope > svg { flex-shrink: 0; color: var(--muted-foreground); }
+.workspace-current-scope > span { min-width: 0; white-space: nowrap; }
 .workspace-current-scope small { display: block; margin-bottom: 4px; color: var(--muted-foreground); font-size: 10px; font-weight: 400; }
-.workspace-current-scope strong { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.workspace-current-scope :is(small, strong) { overflow: hidden; text-overflow: ellipsis; }
+.workspace-current-scope strong { display: block; font-weight: 500; }
 .nav-item { @apply flex min-h-8 min-w-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-sm leading-5 transition-colors; }
 .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; }
 .nav-item:hover { background: var(--secondary); color: var(--foreground); }

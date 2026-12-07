@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖主题令牌、构建详情分区和计划工作台类名。
- * [OUTPUT]: 对齐构建元信息和图标。提供目标表、目标导航与响应式计划布局。
+ * [OUTPUT]: 对齐构建元信息和图标。定义执行步骤、目标导航和响应式计划布局。
  * [POS]: 由 globals.css 加载；只约束构建详情与计划工作台。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -75,6 +75,24 @@
 .build-detail .target-button > svg { flex-shrink: 0; }
 .build-detail .target-button > div { overflow-wrap: anywhere; }
 .build-detail .target-button .status { margin-left: auto; }
+.build-execution-step {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px;
+  border-top: 1px solid var(--border);
+  text-align: start;
+}
+.build-execution-step:is(:hover, [aria-pressed="true"]) { background: var(--secondary); }
+.build-execution-step-name {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.build-execution-step-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.build-execution-step-meta .status-label { white-space: normal; overflow-wrap: anywhere; }
 .build-detail-output { min-width: 0; }
 .build-detail .log-console { border-radius: 0 0 var(--radius-xl) var(--radius-xl); font-size: 13px; }
 .build-detail .build-layout article, .build-detail-output article { padding: 16px 0; border-width: 0 0 1px; border-radius: 0; }
@@ -177,7 +195,7 @@
 .build-plan-secondary li { min-width: 0; line-height: 1.8; overflow-wrap: anywhere; }
 .build-plan-secondary code { font-size: 11px; overflow-wrap: anywhere; }
 .build-plan-empty { padding: 24px 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }
-.build-detail :is(.build-detail-back, .build-detail-heading > a, summary, .target-button, .build-plan-nav-item):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.build-detail :is(.build-detail-back, .build-detail-heading > a, summary, .target-button, .build-execution-step, .build-plan-nav-item):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 
 @media (forced-colors: active) {
   .build-detail :is(.target-button.selected, .build-plan-nav-item[aria-pressed="true"]) { border: 1px solid Highlight; }
