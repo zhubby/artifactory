@@ -1,5 +1,5 @@
 //! [INPUT]: 发行构建内嵌的 Pi ZIP 与设备服务账户的受管根目录。
-//! [OUTPUT]: 校验并原子发布与发行摘要绑定的 Pi 组件目录。
+//! [OUTPUT]: 校验并发布 Pi 组件目录，生成 Node 可识别的读取权限路径。
 //! [POS]: 首次安装与 OTA 运行程序共用的本机组件准备入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{IsolationLauncher, LocalAdapter};
@@ -25,9 +25,9 @@ pub(crate) struct Bundle {
 
 impl Bundle {
     pub(crate) fn adapter(self) -> Result<LocalAdapter> {
-        // Node 权限路径与模块加载使用相同的真实目录。
-        let directory = self.directory.canonicalize()?;
-        let node = directory.join(NODE);
+        let canonical = self.directory.canonicalize()?;
+        let node = canonical.join(NODE);
+        let directory = node_bundle_path(&canonical)?;
         let entrypoint = directory.join(ENTRYPOINT);
         let mut env = std::collections::BTreeMap::new();
         #[cfg(windows)]
@@ -58,6 +58,22 @@ impl Bundle {
             preflight_mcp: true,
         })
     }
+}
+
+fn node_bundle_path(canonical: &Path) -> Result<PathBuf> {
+    #[cfg(windows)]
+    {
+        use std::path::Prefix;
+        if matches!(
+            canonical.components().next(),
+            Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::VerbatimDisk(_))
+        ) {
+            // Node 在读取时剥离长路径前缀，登记权限时保留前缀。
+            let path = canonical.to_str().context("invalid Pi bundle path")?;
+            return Ok(PathBuf::from(&path[4..]));
+        }
+    }
+    Ok(canonical.to_owned())
 }
 
 pub(crate) fn prepare(root: &Path) -> Result<Option<Bundle>> {
@@ -227,6 +243,19 @@ mod tests {
         io::{Cursor, Write},
     };
     use zip::{ZipWriter, write::SimpleFileOptions};
+
+    #[cfg(windows)]
+    #[test]
+    fn node_bundle_path_matches_windows_permission_lookup() {
+        use super::node_bundle_path;
+        use std::path::Path;
+
+        let canonical = Path::new(r"\\?\C:\Pi Bundle\verified");
+        assert_eq!(
+            node_bundle_path(canonical).unwrap(),
+            Path::new(r"C:\Pi Bundle\verified")
+        );
+    }
 
     fn bundle(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut zip = ZipWriter::new(Cursor::new(Vec::new()));

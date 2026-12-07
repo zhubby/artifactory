@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖节点管理员的资源目录、已授权动作 ID 与会话撤销。
-//! [OUTPUT]: 持久回收登记缓存或准备已校验的版本化依赖，返回同卷观测。
+//! [OUTPUT]: 持久回收登记缓存或准备已校验的版本化依赖，释放锁并返回同卷观测。
 //! [POS]: ACP 受管维护工具的本机文件与回执边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::config::{Config, atomic_json, private_dir};
@@ -179,7 +179,16 @@ fn regular_file(dir: &Dir, path: &str, device: u64) -> Result<fs::File> {
     Ok(file.into_std())
 }
 
-fn lock(dir: &Dir, name: &str, device: u64) -> Result<fs::File> {
+struct ManagedLock(fs::File);
+
+impl Drop for ManagedLock {
+    fn drop(&mut self) {
+        // 并行 fork 可暂时继承描述符，关闭本句柄前先释放独占权。
+        let _ = fs2::FileExt::unlock(&self.0);
+    }
+}
+
+fn lock(dir: &Dir, name: &str, device: u64) -> Result<ManagedLock> {
     let mut options = OpenOptions::new();
     options
         .read(true)
@@ -199,7 +208,7 @@ fn lock(dir: &Dir, name: &str, device: u64) -> Result<fs::File> {
     );
     let file = file.into_std();
     fs2::FileExt::try_lock_exclusive(&file).context("managed resource is busy")?;
-    Ok(file)
+    Ok(ManagedLock(file))
 }
 
 fn check_canceled(cancel: &CancellationToken) -> Result<()> {
@@ -549,6 +558,24 @@ pub(crate) async fn stage_dependencies(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn releases_managed_lock_while_descriptor_is_inherited() {
+        let root = tempfile::tempdir().unwrap();
+        let layout = Layout::open(root.path()).unwrap();
+        let locks = layout.directory("locks").unwrap();
+        for name in ["journal", "resource-browser"] {
+            let owner = lock(&locks, name, layout.device).unwrap();
+            let inherited = owner.0.try_clone().unwrap();
+            assert!(lock(&locks, name, layout.device).is_err());
+            drop(owner);
+            let next = lock(&locks, name, layout.device).unwrap();
+            drop(inherited);
+            assert!(lock(&locks, name, layout.device).is_err());
+            drop(next);
+        }
+    }
 
     fn test_policy(root: &Path) -> Settings {
         private_dir(&root.join("maintenance/cache")).unwrap();
