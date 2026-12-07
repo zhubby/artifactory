@@ -232,7 +232,8 @@ test("real console, native logs, artifact download and immutable release", async
   for (const [route, title] of [
     [`projects/${evidence.project_slug}/builds`, "构建"],
     ["nodes", "原生节点"],
-    [`projects/${evidence.project_slug}/artifacts`, "制品"],
+    [`projects/${evidence.project_slug}/artifacts`, "原生制品"],
+    [`projects/${evidence.project_slug}/images`, "镜像"],
     [`projects/${evidence.project_slug}/releases`, "版本"],
     ["settings", "基本信息"],
   ]) {

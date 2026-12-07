@@ -21,7 +21,7 @@ build-target-picker.tsx: 默认勾选可用的原生和 OCI 类型。按实际�
 common.tsx: 提供骨架、标题动作和共享状态入口。制品表分开显示验签、公证及证书信息。
 command-palette.tsx: 分组搜索授权页面、项目和设置。关闭后将焦点交给版本创建弹窗。
 projects-workspace.tsx: 展示可筛选的项目双视图。首读骨架复用列表与网格的断点。
-console.tsx: 按工作空间与项目隔离状态。权限首读呈现对应骨架。项目设置可等待详情刷新。
+console.tsx: 隔离项目状态。提供原生制品、镜像和版本目录。项目设置可等待详情刷新。
 dashboard.tsx: 默认读取近 7 天的完整窗口指标与近期构建活动。首读与图表分包加载复用真实布局。
 dashboard-charts.tsx: 用 Recharts 呈现构建结果和成功周转。图例与提示共用文字状态和顺序。
 emissary-ota.tsx: 通过横向标签呈现节点安装、版本、节点池策略与升级历史，切换保留草稿；节点确认后发起固定目标版本升级。
@@ -69,7 +69,7 @@ ui/: 提供统一基础控件。
 
 header-tools.tsx: 工作区、工作空间入口与通知页共用文档、通知和账户工具。
 image-builds.tsx: 只读展示镜像候选与增量平台日志，后台轮询和终态补读静默，正式分发从 Release 发起。
-image-catalog.tsx: 按项目展示正式镜像、所属版本与来源构建。拉取引用和复制按钮同行。
+image-catalog.tsx: 镜像目录共用首读表格。展示所属版本、来源构建和可复制拉取引用。
 image-credentials.tsx: 展示镜像凭据与 BuildKit Secret 的公开身份和引用。新增和停用使用弹窗。
 
 notification-provider.tsx: 在账户边界维护单 SSE 连接，合并失效并静默补读摘要。

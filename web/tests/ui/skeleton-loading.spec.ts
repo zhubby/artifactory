@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { build, fixtureAPI, tenantURL } from "./fixtures";
+import { build, fixtureAPI, project, release, tenantURL } from "./fixtures";
 
 for (const entry of [
   { path: "/projects", request: "/projects", layout: ".project-grid", row: ".project-card" },
@@ -51,12 +51,18 @@ for (const entry of [
   { section: "releases", table: ".delivery-release-table", columns: 5 },
   { section: "builds", table: ".delivery-build-table", columns: 7 },
   { section: "artifacts", table: ".delivery-artifact-table", columns: 5 },
+  { section: "images", table: ".delivery-image-table", columns: 5 },
 ]) {
   test(`${entry.section} keeps the table columns in the first read`, async ({ page }) => {
     await fixtureAPI(page);
     const pending = Promise.withResolvers<void>();
     await page.route(url => url.pathname === `/api/v1/${entry.section}`, async route => {
       await pending.promise;
+      if (entry.section === "images") return route.fulfill({ json: [{
+        id: "image-1", project_slug: project.slug, release_id: release.id, release_version: release.version,
+        name: "Runtime", repository: "project/runtime", digest: "sha256:abc", platforms: [],
+        build_number: build.number, created_at: release.created_at,
+      }] });
       await route.fallback();
     });
     const table = page.locator(entry.table);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户、项目 slug 和页面段。
- * [OUTPUT]: 提供业务与设置路由校验。接受旧 ACP 设置书签及邮箱返回地址。
+ * [OUTPUT]: 校验业务与设置路由，支持在交付目录中切换项目。
  * [POS]: 设置、业务页面与邮件确认的公开地址边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -39,7 +39,7 @@ export function projectFromPath(path: string) {
 export function projectSwitchPath(path: string, slug: string) {
   const base = projectPath(slug);
   const column =
-    /^\/tenants\/[^/]+\/projects\/[^/]+\/(builds|artifacts|releases)\/?$/.exec(
+    /^\/tenants\/[^/]+\/projects\/[^/]+\/(builds|artifacts|images|releases)\/?$/.exec(
       path,
     )?.[1];
   if (/^\/tenants\/[^/]+\/projects\/[^/]+\/releases\//.test(path)) return `${base}/releases`;
@@ -70,7 +70,7 @@ export function validTenantRoute(segments: string[]) {
   if (segments[0] === "projects" && isSlug(segments[1])) {
     if (segments.length === 2) return true;
     if (segments.length === 3)
-      return ["builds", "artifacts", "releases", "settings"].includes(
+      return ["builds", "artifacts", "images", "releases", "settings"].includes(
         segments[2],
       );
     if (segments.length === 4 && segments[2] === "settings")

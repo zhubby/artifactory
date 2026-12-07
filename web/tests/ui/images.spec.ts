@@ -177,7 +177,7 @@ test("formal delivery uses server filenames, version links and downloadable mani
  await page.route(`**/api/v1/releases/${release.id}`,route=>route.fulfill({json:{...release,status:"published",selected_build_id:build.id,artifacts:[{...artifact,delivery_filename:filename,release_id:release.id,release_version:release.version}],images:[image],image_registry:image.registry,delivery_manifest:{version:release.version}}}));
  await page.route(`**/api/v1/releases/${release.id}/manifest`,route=>route.fulfill({headers:{"Content-Disposition":`attachment; filename="desktop-client-${release.version}-release.json"`},json:{version:release.version}}));
  await page.route(`**/api/v1/releases/${release.id}/checksums`,route=>route.fulfill({headers:{"Content-Disposition":`attachment; filename="desktop-client-${release.version}-SHA256SUMS"`},contentType:"text/plain",body:`${artifact.sha256}  ${filename}\n`}));
- await page.goto(tenantURL(`/projects/${project.slug}/artifacts`));
+ await page.goto(tenantURL(`/projects/${project.slug}/images`));
  await expect(page.getByRole("link",{name:release.version,exact:true})).toHaveAttribute("href",tenantURL(`/projects/${project.slug}/releases/${release.id}`));
  await expect(page.getByRole("link",{name:"#128",exact:true})).toHaveAttribute("href",tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/128`));
  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}`));

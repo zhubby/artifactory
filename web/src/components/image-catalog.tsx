@@ -1,26 +1,20 @@
 /**
- * [INPUT]: 依赖项目镜像目录 API 和构建路由。
+ * [INPUT]: 依赖正式镜像列表与所属版本、来源构建路由。
  * [OUTPUT]: 展示固定行高的正式镜像目录，提供完整拉取引用复制。
- * [POS]: 与原生制品共享项目制品仓库页面。
+ * [POS]: 项目镜像页与首读骨架共用表格。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 import { useUI } from "@/components/providers";
-import { CopyButton, Empty, ErrorBox, SectionTitle, TableSkeleton } from "@/components/common";
-import { useRemote } from "@/lib/api";
+import { CopyButton, Empty, TableSkeleton } from "@/components/common";
 import { Link } from "@/lib/tenant";
 import { buildPath, releasePath } from "@/lib/routes";
 import type { ImageArtifact } from "@/lib/types";
 
-export function ImageCatalog({ projectId, query, order }: { projectId: string; query: string; order: string }) {
+export function ImageCatalog({ images }: { images?: ImageArtifact[] }) {
   const { t, date } = useUI();
-  const remote = useRemote<ImageArtifact[]>(`/images?project_id=${projectId}`);
-  const images = remote.data?.filter(image => [image.name, image.repository, image.digest, image.target].some(value => value?.toLowerCase().includes(query.toLowerCase())))
-    .sort((a, b) => (Date.parse(b.created_at) - Date.parse(a.created_at)) * (order === "newest" ? 1 : -1));
-  return <section className="panel mt-5">
-    <SectionTitle title={t("images.results")} />
-    <ErrorBox message={remote.error} />
-    {remote.error && !images ? null : images?.length === 0 ? <Empty title={t("images.empty")} detail={t("images.emptyDetail")} /> : <div className="table-scroll record-table delivery-image-table" tabIndex={0} role="region" aria-label={t("images.results")}><table>
+  if (images?.length === 0) return <Empty title={t("images.empty")} detail={t("images.emptyDetail")} />;
+  return <div className="table-scroll record-table delivery-image-table" tabIndex={0} role="region" aria-label={t("images.results")}><table>
       <thead><tr><th>{t("images.name")}</th><th>{t("images.repository")}</th><th>{t("images.platforms")}</th><th>{t("images.sourceBuild")}</th><th>{t("images.createdAt")}</th></tr></thead>
       {images ? <tbody>{images.map(image => {
         const ref = `${image.registry ? image.registry.replace(/^https?:\/\//, "").replace(/\/$/, "") + "/" : ""}${image.repository}@${image.digest}`;
@@ -36,6 +30,5 @@ export function ImageCatalog({ projectId, query, order }: { projectId: string; q
           <td><Link href={buildPath(image.project_slug, image.build_number,image.release_id)}>#{image.build_number}</Link></td><td>{date(image.created_at)}</td>
         </tr>;
       })}</tbody> : <TableSkeleton columns={["stacked", "text", "text", "text", "text"]} />}
-    </table></div>}
-  </section>;
+    </table></div>;
 }

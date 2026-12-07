@@ -21,13 +21,13 @@ build-platforms.ts: 查询项目授权原生平台，优先在线默认并隔离
 releases.ts: 校验与比较 SemVer。将发布流程状态映射到两种版本状态。
 emissary-version.ts: 规范化设备历史标签与构建元数据，比较 Emissary 目标版本。
 build-targets.ts: 校验构建目标合同，汇总宿主、Android APK ABI、制品格式与 OCI 平台。
-routes.ts: 校验业务页面与设置地址，保留旧 ACP 设置书签。邮箱返回只接受确认页和单个令牌。
+routes.ts: 校验业务与设置地址。交付目录切换项目时保留栏目。邮箱返回限制确认页和单个令牌。
 tenant.tsx: 提供租户作用域和请求头，以 Next 导航状态连接顶部进度并保留未保存保护。
 node-operation-types.ts: 定义有限操作、白名单探测结果和清单交付分页契约。
 types.ts: 定义 Git 凭据来源、构建平台、设备 ACP 开关与观测、交付、审计与 Pod 类型。
 unsaved.tsx: 拦截应用链接、程序导航和同文档历史遍历。通过站内对话框保护未保存编辑。
 utils.ts: 格式化日期、摘要和制品大小。
-workspace-navigation.ts: 为侧栏、设置正文和命令面板提供分组路由。旧 ACP 链接定位到现行设置。
+workspace-navigation.ts: 为侧栏、设置正文和命令面板提供版本、交付和设置路由。
 
 notification-types.ts: 声明账户收件箱、完整授权范围、修订、偏好与外部投递合同。
 notification-copy.ts: 共享通知中心、关注星标、Webhook 事件与投递的中英文文案。

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作空间路由、目录筛选栏、租户业务和共享顶栏。
- * [OUTPUT]: 提供作用域控制台、交付目录、版本构建入口与可等待刷新的设置容器。
+ * [OUTPUT]: 提供项目交付目录、版本构建入口与可等待刷新的设置容器。
  * [POS]: 由租户布局持续挂载，按租户与项目隔离状态，非法路径让位于 404。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -58,6 +58,7 @@ import type {
   Project,
   Build,
   Artifact,
+  ImageArtifact,
   Release,
 } from "@/lib/types";
 import { compareReleaseVersions, releaseDisplayStatus } from "@/lib/releases";
@@ -340,6 +341,7 @@ function WorkspaceContentSkeleton({ path, project }: { path: string[]; project: 
     case "releases": body = <section className="panel"><ReleaseTable /></section>; break;
     case "builds": body = <section className="panel"><BuildTable /></section>; break;
     case "artifacts": body = <section className="panel"><ArtifactTable /></section>; break;
+    case "images": body = <section className="panel"><ImageCatalog /></section>; break;
     case "settings":
       body = <div className="management-content settings-workspace">
         <section className="panel management-section settings-editor">
@@ -350,9 +352,9 @@ function WorkspaceContentSkeleton({ path, project }: { path: string[]; project: 
       break;
     default: body = <div className="dashboard"><DashboardSkeleton /></div>;
   }
-  const directory = ["projects", "nodes", "pools", "image-builders", "releases", "builds", "artifacts"].includes(section) && resource !== "terminal";
+  const directory = ["projects", "nodes", "pools", "image-builders", "releases", "builds", "artifacts", "images"].includes(section) && resource !== "terminal";
   const views = ["projects", "nodes", "pools"].includes(section);
-  const filterCounts: Record<string, number> = { projects: 2, nodes: 3, builds: 2, releases: 2, artifacts: 1 };
+  const filterCounts: Record<string, number> = { projects: 2, nodes: 3, builds: 2, releases: 2, artifacts: 1, images: 1 };
   return <>
     <PageTitleSkeleton action={directory} />
     {section === "projects" && <div aria-hidden="true">
@@ -408,6 +410,9 @@ function ProjectWorkspace({
   const artifacts = useRemote<Artifact[]>(
     column === "artifacts" ? `/artifacts?project_id=${project.id}` : null,
   );
+  const images = useRemote<ImageArtifact[]>(
+    column === "images" ? `/images?project_id=${project.id}` : null,
+  );
   const releases = useRemote<Release[]>(
     releaseList ? `/releases?project_id=${project.id}` : null,
     buildReleaseId ? 3000 : 10000,
@@ -440,12 +445,16 @@ function ProjectWorkspace({
   const visibleBuilds = builds.data?.filter(build => (!status || build.status === status) &&
     matches(String(build.number), build.requested_ref, build.release_version, build.status)).sort(chronological);
   const visibleArtifacts = artifacts.data?.filter(artifact => matches(artifact.delivery_filename,artifact.path,artifact.target,artifact.release_version)).sort(chronological);
+  const visibleImages = images.data?.filter(image =>
+    matches(image.name, image.repository, image.digest, image.target, image.release_version),
+  ).sort(chronological);
   const visibleReleases = releases.data?.filter(release => (!status || releaseDisplayStatus(release.status) === status) && matches(release.version, release.notes)).sort((a,b) => compareReleaseVersions(b.version,a.version) * (order === "newest" ? 1 : -1));
   const statusOptions = releaseList ? ["pre_release", "release"] : Array.from(new Set(builds.data?.map(build => build.status)));
   const canStartBuild = !readOnly && (project.effective_role === "admin" || project.effective_role === "operator");
   const buildRelease = releases.data?.find(release => release.id === buildReleaseId);
-  const listRequest = column === "builds" ? builds : column === "artifacts" ? artifacts : releases;
-  const resultCount = (column === "builds" ? visibleBuilds : column === "artifacts" ? visibleArtifacts : visibleReleases)?.length;
+  const directoryColumn = column === "builds" || column === "artifacts" || column === "images" ? column : "releases";
+  const listRequest = { builds, artifacts, images, releases }[directoryColumn];
+  const resultCount = { builds: visibleBuilds, artifacts: visibleArtifacts, images: visibleImages, releases: visibleReleases }[directoryColumn]?.length;
   return (
     <>
       <PageTitle
@@ -493,20 +502,18 @@ function ProjectWorkspace({
           <p className="directory-count" role="status">
             {resultCount !== undefined && t("redesign.results", { count: number(resultCount) })}
           </p>
-          <ErrorBox
-            message={builds.error || artifacts.error || releases.error}
-          />
+          <ErrorBox message={listRequest.error} />
           <section className="panel">
             {listRequest.error && !listRequest.data ? <Button variant="secondary" className="m-4" onClick={() => void listRequest.reload()}>{t("common.retry")}</Button> :
               column === "builds" ? <BuildTable builds={visibleBuilds} /> :
               column === "artifacts" ? <ArtifactTable artifacts={visibleArtifacts} /> :
+              column === "images" ? <ImageCatalog images={visibleImages} /> :
               <ReleaseTable releases={visibleReleases} onStartBuild={canStartBuild ? setBuildReleaseId : undefined} />}
           </section>
           {releaseList && buildRelease && (
             <BuildWizard key={buildRelease.id} release={buildRelease} project={project} canBuild={canStartBuild}
               onClose={() => setBuildReleaseId(undefined)} />
           )}
-          {column === "artifacts" && <ImageCatalog projectId={project.id} query={query} order={order} />}
         </>
       )}
     </>

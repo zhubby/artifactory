@@ -38,7 +38,7 @@ test("project overview creates a Release in place using version and multiline no
   });
   await page.goto(tenantURL(`/projects/${project.slug}`));
   await openNavigation(page);
-  await expect(page.locator(".sidebar").getByRole("group", { name: "构建与交付" }).getByRole("link")).toHaveText(["构建", "版本", "制品"]);
+  await expect(page.locator(".sidebar").getByRole("group", { name: "构建与交付" }).getByRole("link")).toHaveText(["构建", "原生制品", "镜像"]);
   if (page.viewportSize()!.width < 1024) await page.keyboard.press("Escape");
   await page.getByRole("button",{name:"新建版本",exact:true}).click();
   const dialog = page.getByRole("dialog", { name: "新建版本", exact: true });

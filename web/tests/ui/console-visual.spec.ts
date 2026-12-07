@@ -62,7 +62,12 @@ for (const locale of ["zh-CN", "en"] as const)
         [
           "artifacts",
           tenantURL("/projects/desktop-client/artifacts"),
-          en ? "Artifacts" : "制品",
+          en ? "Native artifacts" : "原生制品",
+        ],
+        [
+          "images",
+          tenantURL("/projects/desktop-client/images"),
+          en ? "Images" : "镜像",
         ],
         [
           "releases",

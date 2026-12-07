@@ -86,7 +86,8 @@ test("delivery lists share directory filters and center their row contents", asy
   for (const [path, count, tables] of [
     ["/releases", 3, [".delivery-release-table"]],
     ["/builds", 3, [".delivery-build-table"]],
-    ["/artifacts", 2, [".delivery-artifact-table", ".delivery-image-table"]],
+    ["/artifacts", 2, [".delivery-artifact-table"]],
+    ["/images", 2, [".delivery-image-table"]],
   ] as const) {
     await page.goto(tenantURL(`/projects/${project.slug}${path}`));
     const toolbar = page.locator(".directory-toolbar");
@@ -183,7 +184,7 @@ test("standalone searches and dashboard ranges share control sizing", async ({ p
     await page.goto(path);
     const search = page.locator(path === "/tenants" ? ".hall-search" : ".workspace-filter").first();
     await expect(search).toBeVisible();
-    expect((await search.boundingBox())!.height).toBe(path === "/tenants" ? 44 : height);
+    await expect.poll(async () => (await search.boundingBox())?.height).toBe(path === "/tenants" ? 44 : height);
     await expectNoPageOverflow(page);
   }
   await page.goto(tenantURL("/"));

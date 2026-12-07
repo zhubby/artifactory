@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖项目权限、项目路由和 Lucide 图标。
- * [OUTPUT]: 按用途组合业务页和授权设置页，解析旧设置路径。
+ * [OUTPUT]: 按用途组合版本、构建、交付和设置入口。
  * [POS]: 侧栏、面包屑、设置正文和命令面板共用此路由目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -30,11 +30,14 @@ export function workspaceNavigation(context: NavigationContext): NavigationGroup
   const integrations = setting("integrations", "workspace.settingsIntegrations", Webhook);
   if (project) {
     const groups: NavigationGroup[] = [
-      { items: [{ id: "overview", path: base, label: "navigation.overview", icon: LayoutDashboard }] },
+      { items: [
+        { id: "overview", path: base, label: "navigation.overview", icon: LayoutDashboard },
+        { id: "releases", path: `${base}/releases`, label: "navigation.releases", icon: Archive },
+      ] },
       { label: "workspace.settingsDelivery", items: [
         { id: "builds", path: `${base}/builds`, label: "navigation.builds", icon: Hammer },
-        { id: "releases", path: `${base}/releases`, label: "navigation.releases", icon: Archive },
         { id: "artifacts", path: `${base}/artifacts`, label: "navigation.artifacts", icon: Package },
+        { id: "images", path: `${base}/images`, label: "navigation.images", icon: Container },
       ] },
     ];
     if (project.effective_role === "admin") groups.push(

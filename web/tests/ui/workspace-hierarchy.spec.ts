@@ -129,7 +129,7 @@ test("tenant and project sidebars group business and settings links within their
   const events = await fixtureAPI(page);
   const sidebar = page.locator(".sidebar");
   const tenantLabels = ["概览", "项目", "原生节点", "节点池", "镜像构建器", "智能体供应商", "Emissary", "基本信息", "成员与邀请", "签名管理", "通知集成", "Git 凭据", "访问令牌", "审计记录", "归档与删除"];
-  const projectLabels = ["项目概览", "构建", "版本", "制品", "基本信息", "成员与邀请", "资源", "凭据", "签名默认值", "通知集成", "归档与删除"];
+  const projectLabels = ["项目概览", "版本", "构建", "原生制品", "镜像", "基本信息", "成员与邀请", "资源", "凭据", "签名默认值", "通知集成", "归档与删除"];
   for (const [path, labels, active] of [
     ["/", tenantLabels, "概览"],
     ["/projects", tenantLabels, "项目"],
@@ -154,6 +154,8 @@ test("tenant and project sidebars group business and settings links within their
     if (path === "/projects/desktop-client") {
       await expect(sidebar.getByRole("group", { name: "配置与集成" }).getByRole("link"))
         .toHaveText(["资源", "凭据", "签名默认值", "通知集成"]);
+      await expect(sidebar.getByRole("group", { name: "构建与交付" }).getByRole("link"))
+        .toHaveText(["构建", "原生制品", "镜像"]);
       await sidebar.screenshot({ path: info.outputPath("project-sidebar.png"), style: "nextjs-portal { visibility: hidden }" });
     }
     if (path.startsWith("/projects/")) {
@@ -168,7 +170,7 @@ test("tenant and project sidebars group business and settings links within their
   expect(events.writes).toEqual([]);
 });
 
-test("project sidebar opens scoped build history and artifacts for readers", async ({ page }) => {
+test("project sidebar opens scoped builds, native artifacts and images for readers", async ({ page }) => {
   const events = await fixtureAPI(page, "viewer");
   const image: ImageArtifact = {
     id: "image-main",
@@ -204,18 +206,26 @@ test("project sidebar opens scoped build history and artifacts for readers", asy
   );
   await openNavigation(page);
   await expect(sidebar.getByRole("link", { name: "构建", exact: true })).toHaveAttribute("aria-current", "page");
-  await sidebar.getByRole("link", { name: "制品", exact: true }).click();
+  await sidebar.getByRole("link", { name: "原生制品", exact: true }).click();
   await expect(page).toHaveURL(`${home}/artifacts`);
-  await expect(page.getByRole("heading", { name: "制品", level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "原生制品", level: 1, exact: true })).toBeVisible();
   await expect(page.getByText(artifact.path.split("/").at(-1)!, { exact: true })).toBeVisible();
-  const images = page.getByRole("region", { name: "镜像结果", exact: true });
+  expect(requests.has(`/api/v1/images?project_id=${project.id}`)).toBe(false);
+  await expect(page.locator(".delivery-image-table")).toHaveCount(0);
+  await openNavigation(page);
+  await expect(sidebar.getByRole("link", { name: "原生制品", exact: true })).toHaveAttribute("aria-current", "page");
+  await sidebar.getByRole("link", { name: "镜像", exact: true }).click();
+  await expect(page).toHaveURL(`${home}/images`);
+  await expect(page.getByRole("heading", { name: "镜像", level: 1, exact: true })).toBeVisible();
+  await expect(page.locator(".delivery-artifact-table")).toHaveCount(0);
+  const images = page.locator(".delivery-image-table");
   const imageRow = images.getByRole("row", { name: new RegExp(image.name) });
   await expect(imageRow).toBeVisible();
   await expect(imageRow.getByRole("link", { name: `#${image.build_number}`, exact: true })).toHaveAttribute(
     "href", `${home}/releases/${image.release_id}/builds/${image.build_number}`,
   );
   await openNavigation(page);
-  await expect(sidebar.getByRole("link", { name: "制品", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(sidebar.getByRole("link", { name: "镜像", exact: true })).toHaveAttribute("aria-current", "page");
   expect(requests).toEqual(new Set(["builds", "artifacts", "images"].map(kind => `/api/v1/${kind}?project_id=${project.id}`)));
   expect(events.writes).toEqual([]);
 });
@@ -510,6 +520,7 @@ test("searchable project switch preserves lists and handles legacy creation link
   for (const section of [
     "builds",
     "artifacts",
+    "images",
     "releases",
     "builds/128",
     "releases/new",
@@ -536,7 +547,7 @@ test("searchable project switch preserves lists and handles legacy creation link
     await page.keyboard.press("ArrowDown");
     await expect(options).toBeFocused();
     await page.keyboard.press("Enter");
-    const target = section === "releases/new" ? "/releases" : ["builds", "artifacts", "releases"].includes(section)
+    const target = section === "releases/new" ? "/releases" : ["builds", "artifacts", "images", "releases"].includes(section)
       ? `/${section}`
       : "";
     await expect(page).toHaveURL(tenantURL(`/projects/server-api${target}`));
