@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖审计阅读投影、已保存文本、剪贴板与统一通知。
- * [OUTPUT]: 呈现审计正文、文件路径表、动作结果与原始记录复制。
+ * [OUTPUT]: 呈现动作证据、所属会话的技术信息与原始记录复制。
  * [POS]: 审计详情阅读层；不执行 HTML，不请求或改写源码。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,6 +15,7 @@ import { auditObject, type AuditEntry } from "@/lib/planning-audit";
 import { asError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
 import { bytes } from "@/lib/utils";
+import type { PlanningConversation } from "@/lib/types";
 
 function inline(text: string): ReactNode {
   return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g).map((part, index) => part.startsWith("`") && part.endsWith("`")
@@ -111,7 +112,12 @@ export function AuditOutcome({ entry, terminal }: { entry: AuditEntry; terminal:
   return null;
 }
 
-export function AuditInspector({ entry, tab, setTab, terminal }: { entry: AuditEntry; tab: string; setTab: (value: string) => void; terminal: boolean }) {
+export function AuditInspector({ entry, tab, setTab, session }: {
+  entry: AuditEntry;
+  tab: string;
+  setTab: (value: string) => void;
+  session: PlanningConversation;
+}) {
   const { t, date } = useUI();
   const [copying, setCopying] = useState(false);
   const Icon = entry.kind === "tool" ? Wrench : entry.kind === "proposal" ? GitPullRequest
@@ -135,7 +141,7 @@ export function AuditInspector({ entry, tab, setTab, terminal }: { entry: AuditE
         <div className="audit-inspector-title"><p className="audit-inspector-eyebrow">{t(`audit.kinds.${entry.kind}`)}</p><h3>{auditTitle(entry, t)}</h3>{entry.name && <code className="audit-tool-name">{entry.name}</code>}</div>
       </div>
       <div className="audit-inspector-actions">
-        <AuditOutcome entry={entry} terminal={terminal} />
+        <AuditOutcome entry={entry} terminal={session.status !== "running"} />
         <Button type="button" variant="ghost" size="sm" disabled={copying} aria-busy={copying} title={`${t("common.copy")} · ${t("audit.raw")}`} onClick={() => void copy()}><Copy aria-hidden="true" />{t("common.copy")}</Button>
       </div>
     </header>
@@ -149,6 +155,20 @@ export function AuditInspector({ entry, tab, setTab, terminal }: { entry: AuditE
             : entry.result !== undefined ? <>{entry.kind === "context" ? <AuditContext value={entry.result} /> : <AuditValue value={entry.result} />}{entry.kind === "proposal" && entry.arguments !== undefined && <AuditValue value={entry.arguments} />}</>
               : entry.text ? <AuditDocument text={entry.text} /> : <p className="audit-muted">{t(entry.kind === "assistant" ? "audit.noPublicText" : "audit.noResult")}</p>}
     </div>}</Tabs>
-    <details className="audit-technical"><summary>{t("audit.technical")}</summary><dl><div><dt>{t("audit.recordSequences")}</dt><dd>{entry.records.map(record => record.sequence).join(", ")}</dd></div>{entry.callId && <div><dt>{t("audit.callId")}</dt><dd><code>{entry.callId}</code></dd></div>}</dl></details>
+    <details className="audit-technical">
+      <summary>{t("audit.technical")}</summary>
+      <dl>
+        <div><dt>{t("audit.recordSequences")}</dt><dd>{entry.records.map(record => record.sequence).join(", ")}</dd></div>
+        {entry.callId && <div><dt>{t("audit.callId")}</dt><dd><code>{entry.callId}</code></dd></div>}
+      </dl>
+      <h4 className="mb-2 font-medium">{t("audit.sessionTechnical")}</h4>
+      <dl>
+        <div><dt>Run ID</dt><dd><code>{session.run_id}</code> · {t("ai.generation", { generation: session.generation })}</dd></div>
+        <div><dt>Pod UID</dt><dd><code>{session.pod_uid}</code></dd></div>
+        {session.model && <div><dt>{t("ai.model")}</dt><dd><code>{session.model}</code></dd></div>}
+        {session.source_digest && <div><dt>{t("audit.sourceDigest")}</dt><dd><code>{session.source_digest}</code></dd></div>}
+        <div><dt>{t("common.status")}</dt><dd><Status small value={session.status} /></dd></div>
+      </dl>
+    </details>
   </section>;
 }

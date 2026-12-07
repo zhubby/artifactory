@@ -153,7 +153,7 @@ GET /api/v1/builds/{build}/planning/conversations
 GET /api/v1/builds/{build}/planning/conversations/{run}/{generation}/messages?after=0&limit=50
 ```
 
-会话摘要包含 Pod、模型、源码摘要、开始和结束时间及状态。消息分页按条数和 1 MiB 响应预算截断。界面按需加载，提供继续读取和活跃会话增量轮询。
+会话摘要包含 Pod、模型、源码摘要、开始和结束时间及状态。消息分页按条数和 1 MiB 响应预算截断。AI 审计按时间合并同一构建的消息，按需分页读取并增量轮询活动会话。
 
 Pod 丢失后旧会话标记 `interrupted`。新 generation 重新读取同一固定源码并开启新会话，不重放历史对话。累计调用预算和原 deadline 保留。旧 Pod grant 因 generation fencing 失效。未知模型响应仍消费已预留次数。持久提案和回执独立恢复，防止确认丢失引起重复推理或重复接纳。
 

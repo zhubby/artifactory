@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖真实构建页面与包含乱序结果、提案和分片的审计响应。
- * [OUTPUT]: 验证独立审计标签、精确调用关联与切换后的阅读状态。
+ * [INPUT]: 依赖构建页面和多个规划会话的持久审计响应。
+ * [OUTPUT]: 验证连续记录的时间顺序、调用关联、分页和阅读状态。
  * [POS]: AI 审计阅读回归；不调用模型或创建真实构建。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,8 +8,11 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { build, fixtureAPI, project, release, tenantURL } from "./fixtures";
 
-const session = { run_id: "audit-initial", generation: 1, purpose: "initial", status: "succeeded", model: "custom-model", pod_uid: "pod-audit", source_digest: "a".repeat(64), started_at: build.created_at, ended_at: build.created_at };
-const msg = (sequence: number, payload: Record<string, unknown>, kind = "message") => ({ sequence, kind, payload, created_at: build.created_at });
+const timestamp = (seconds: number) => new Date(Date.parse(build.created_at) + seconds * 1000).toISOString();
+const session = { run_id: "audit-initial", generation: 1, purpose: "initial", status: "succeeded", model: "custom-model", pod_uid: "pod-audit", source_digest: "a".repeat(64), started_at: build.created_at, ended_at: timestamp(15) };
+const msg = (sequence: number, payload: Record<string, unknown>, kind = "message", offset = 0) => ({
+  sequence, kind, payload, created_at: timestamp(offset + sequence),
+});
 const entries = [
   msg(1, { text: "Inspect pinned source only." }, "system"),
   msg(2, { role: "user", content: JSON.stringify({ build_id: build.id, goal: "Build native application", commit: "a".repeat(40), target_requirements: [{ key: "macos", os: "darwin", arch: "arm64" }] }) }),
@@ -23,18 +26,32 @@ const entries = [
   msg(10, { name: "submit_plan", proposal_id: "proposal-a", result: { accepted: true, plan_revision_id: "plan-a" } }, "proposal_result"),
   msg(11, { message_id: "chunk-a", kind: "message", index: 0, total: 2, text: '{"role":"assistant","content":[{"type":"text","text":"Completed audit' }, "message_chunk"),
 ];
+const revision = {
+  ...session, run_id: "audit-revision", purpose: "revision", status: "interrupted",
+  generation: 2, started_at: timestamp(10), ended_at: timestamp(25),
+};
+const revisionEntries = [
+  msg(1, { role: "assistant", content: "Revision evidence retained." }, "message", 10),
+  msg(3, { role: "assistant", content: [{ type: "toolCall", id: "read-a", name: "read_file", arguments: { path: "RELEASE.md" } }] }, "message", 10),
+  msg(6, { role: "toolResult", toolCallId: "read-a", toolName: "read_file", durationMs: 9, content: [{ type: "text", text: "Revision release notes." }] }, "message", 10),
+];
 
 async function openAudit(page: Page, locale = "zh-CN", theme = "light", live = false) {
   await fixtureAPI(page);
   await page.context().addCookies([{ name: "artifactory-locale", value: locale, url: "http://127.0.0.1" }]);
   await page.addInitScript(value => localStorage.setItem("artifactory-theme", value), theme);
   await page.route(`**/api/v1/builds/${build.id}/plans`, route => route.fulfill({ json: { plans: [], runs: [], events: [] } }));
-  await page.route(`**/api/v1/builds/${build.id}/planning/conversations`, route => route.fulfill({ json: { conversations: [{ ...session, status: live ? "running" : session.status }, { ...session, run_id: "audit-revision", purpose: "revision", status: "interrupted", generation: 2 }] } }));
+  await page.route(`**/api/v1/builds/${build.id}/planning/conversations`, route => route.fulfill({
+    json: { conversations: [{ ...session, status: live ? "running" : session.status, ended_at: live ? null : session.ended_at }, revision] },
+  }));
   await page.route(`**/api/v1/builds/${build.id}/planning/conversations/*/*/messages?*`, route => {
     const url = new URL(route.request().url());
-    return route.fulfill({ json: url.pathname.includes("audit-revision") ? { messages: [msg(1, { role: "assistant", content: [{ type: "text", text: "Revision evidence retained." }] })], next_cursor: null }
+    return route.fulfill({ json: url.pathname.includes("audit-revision") ? { messages: revisionEntries, next_cursor: null }
       : url.searchParams.get("after") === "0" ? { messages: entries, next_cursor: 11 }
-      : { messages: [msg(12, { message_id: "chunk-a", kind: "message", index: 1, total: 2, text: ' after pagination."}]}' }, "message_chunk")], next_cursor: null } });
+      : { messages: [
+        msg(12, { message_id: "chunk-a", kind: "message", index: 1, total: 2, text: ' after pagination."}]}' }, "message_chunk"),
+        msg(13, { role: "assistant", content: "Earlier session final evidence." }, "message", 1),
+      ], next_cursor: null } });
   });
   await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: { ...build, status: live ? "planning" : "succeeded", jobs: [], goal: "Build native application" } }));
   await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
@@ -76,6 +93,9 @@ test("pairs same-name tools by identity and renders nested file text without exe
   await expect(detail.getByText("Read the lock file.", { exact: true })).toBeVisible();
   await expect(detail.getByText("1 ms", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as Record<string, unknown>).auditInjected)).toBeUndefined();
+  await audit.getByRole("button", { name: /读取文件.*RELEASE.md/ }).click();
+  await expect(detail.getByText("Revision release notes.", { exact: true })).toBeVisible();
+  await expect(detail.getByText("9 ms", { exact: true })).toBeVisible();
   await audit.getByRole("button", { name: /读取文件.*Dockerfile/ }).click();
   await expect(detail.getByText("file not found: Dockerfile", { exact: true })).toBeVisible();
   await expect(detail.getByText("7 ms", { exact: true })).toBeVisible();
@@ -110,7 +130,7 @@ test("loaded search and attention filter keep the selected evidence and paginati
   await expect(audit.locator(".audit-feed").getByRole("button", { name: /Dockerfile/ })).toBeVisible();
   await expect(audit.locator(".audit-feed").getByRole("button", { name: /README.md/ })).toHaveCount(0);
   await expect(detail.getByRole("heading", { name: "Build demo", exact: true })).toBeVisible();
-  await expect(audit.locator(".audit-summary")).toContainText("3 个已加载工具与提案");
+  await expect(audit.locator(".audit-summary")).toContainText("4 个已加载工具与提案");
 });
 
 test("copy uses the selected raw records and reports clipboard failure", async ({ page }) => {
@@ -148,7 +168,7 @@ test("background audit polling preserves the selected raw record and reading pos
   let polls = 0;
   await page.route(`**/api/v1/builds/${build.id}/planning/conversations/audit-initial/1/messages?*`, route => {
     polls++;
-    return route.fulfill({ json: { messages: [msg(13, { role: "assistant", content: "New audit evidence arrived." })], next_cursor: null } });
+    return route.fulfill({ json: { messages: [msg(14, { role: "assistant", content: "New audit evidence arrived." }, "message", 3)], next_cursor: null } });
   });
   await page.clock.fastForward(3100);
   await expect(audit.getByRole("button", { name: /New audit evidence arrived/ })).toBeAttached();
@@ -158,26 +178,33 @@ test("background audit polling preserves the selected raw record and reading pos
   await expect(raw).toContainText('"toolCallId": "read-a"');
 });
 
-test("classifies injected runtime hints separately and preserves raw records and round selection", async ({ page }) => {
+test("classifies injected runtime hints separately from user messages", async ({ page }) => {
   const audit = await openAudit(page);
   await audit.getByRole("button", { name: /读取文件.*README.md/ }).click();
   await audit.getByRole("tab", { name: "原始记录", exact: true }).click();
   await expect(audit.getByRole("region", { name: "动作详情", exact: true })).toContainText('"toolCallId": "read-a"');
-  await audit.getByRole("button", { name: /失败修订 1/ }).click();
-  await expect(audit.getByText("本次会话已中断", { exact: false })).toBeVisible();
-  await audit.getByRole("button", { name: /首次规划/ }).click();
-  await expect(audit.getByRole("tab", { name: "原始记录", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(audit.getByRole("button", { name: /用户消息.*Planning budget: please/ })).toBeVisible();
   await audit.locator(".audit-hints > summary").click();
   await audit.getByRole("button", { name: /平台提示/ }).click();
   await expect(audit.getByRole("region", { name: "动作详情", exact: true })).toContainText("Planning budget: 19 model calls remain");
 });
 
-test("completes chunked messages across pages without changing the selected tool", async ({ page }) => {
+test("combines planning messages in time order while filling earlier pages", async ({ page }) => {
   const audit = await openAudit(page);
+  await expect(audit.getByRole("navigation", { name: "规划轮次" })).toHaveCount(0);
+  await expect(audit.getByText(/首次规划|失败修订 1/)).toHaveCount(0);
+  const rows = audit.locator(".audit-feed .audit-action-list").first().getByRole("button");
+  const initial = /模型消息.*I will check the project entry points/;
+  const revised = /模型消息.*Revision evidence retained/;
+  const late = /模型消息.*Earlier session final evidence/;
+  await expect(rows.filter({ hasText: initial })).toBeVisible();
+  await expect(rows.filter({ hasText: revised })).toBeVisible();
   await audit.getByRole("button", { name: /读取文件.*README.md/ }).click();
   await audit.getByRole("button", { name: "加载更多消息", exact: true }).click();
-  await expect(audit.getByRole("button", { name: /模型消息.*Completed audit after pagination/ })).toBeVisible();
+  const completed = /模型消息.*Completed audit after pagination/;
+  await expect(rows.filter({ hasText: completed })).toBeVisible();
+  await expect(rows.filter({ hasText: new RegExp([initial.source, completed.source, revised.source, late.source].join("|")) }))
+    .toHaveText([initial, completed, revised, late]);
   await expect(audit.getByRole("region", { name: "动作详情", exact: true }).getByRole("heading", { name: "Build demo", exact: true })).toBeVisible();
 });
 

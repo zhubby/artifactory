@@ -13,8 +13,8 @@ build-timeline.tsx: 绘制时间刻度和分轨事件。展示 ACP 预检、试�
 build-log-history.tsx: 首读显示日志骨架，按 attempt 和步骤分页，追加旧日志时保留输出与阅读锚点。
 build-planning.tsx: 按主体规划运行展示计划状态和用量，保留历史选择与澄清草稿。
 build-plan-target.tsx: 结构化呈现原生顺序步骤与 OCI 参数，按计划身份对齐执行并标明沿用成功来源。
-planning-conversations.tsx: 搜索已加载审计动作并筛选异常。单行动作名称与摘要关联完整证据。
-planning-audit-content.tsx: 安全渲染任务上下文、正文、源码和日志，区分证据类型并复制当前原文。
+planning-conversations.tsx: 展示同一构建的连续审计动作。分页和筛选保留所选证据。
+planning-audit-content.tsx: 渲染动作证据和所属会话的技术信息。复制已保存原文。
 build-table.tsx: 以可键盘滚动的表格展示构建归属、源码、目标和状态。首读复用同一表头和行高。
 build-wizard.tsx: 三步选择源码与平台，确认时补充自然语言要求并创建构建。
 build-target-picker.tsx: 默认勾选可用的原生和 OCI 类型。按实际选中的平台生成目标，保留各组草稿。

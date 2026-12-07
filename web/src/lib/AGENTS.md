@@ -6,6 +6,7 @@ build-state.ts: 定义日志事件类型与构建终态判断。
 build-activity.ts: 定义原生委派回执，按制品身份跟踪核验等待。依据当前 Pod 的记录投影源码阶段。
 build-timeline.ts: 按运行、代次、尝试、步骤和 ACP 工单配对实际时间记录。将制品核验记录投影至产出泳道。
 planning-audit.ts: 合并完整分片，按调用与提案身份关联结果，隔离平台提示并保留原文。
+planning-audit-history.ts: 按会话读取审计消息与游标，按记录时间合并同一构建的动作。
 dashboard-types.ts: 定义完整窗口、成功率、周转中位数、自然日序列和近期构建活动契约。
 errors.ts: 转换本地化错误并判定轮询错误等价。
 events.ts: 订阅构建事件，维护游标并在 complete 后停止重连。

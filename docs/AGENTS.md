@@ -7,7 +7,7 @@ SUMMARY.md: 定义 mdBook 导航顺序。
 404.md: 提供文档缺页入口。
 acceptance.md: 汇总实施状态和验收边界。
 agent-ota-acceptance-2026-11-11.md: 记录旧 Agent OTA 验收。
-ai-builds.md: 定义模型兼容、目标准入、两类执行失败修订与构建发布流程。
+ai-builds.md: 定义模型兼容、目标准入、执行失败修订、构建发布与审计阅读。
 ai-builds-acceptance-2026-11-11.md: 记录零侵入 AI 构建验收。
 ai-workspace-build-acceptance-2026-11-16.md: 记录固定源码的双平台真实构建、故障修复与内部发布证据。
 ai-workspace-signing-acceptance-2026-11-17.md: 记录真实 Developer ID 托管签名、制品读回、材料清理及公证边界。
@@ -20,7 +20,7 @@ direct-pod-execution-2026-11-19.md: 记录直接 Pod 编排、执行围栏、启
 control-ha.md: 定义控制平面多副本和容量验证。
 emissary-ota.md: 定义签名目标、内置 Pi 交付、手动升级和启动器维护。
 emissary-native-acceptance.md: 定义专用宿主、Linux原生满盘补报、文件系统门禁及阶段读回。
-frontend-experience.md: 定义导航首读、草稿、偏好、日志与审计筛选、复制和焦点体验。
+frontend-experience.md: 定义导航首读、草稿、偏好、日志与连续审计阅读体验。
 helm.md: 定义 Kubernetes 1.28 安装、接单排空、双库协议切换与持久身份保留。
 image-builds.md: 定义镜像平台与变体、池准入、租户实例查询、生命周期与交付。
 image-builds-kubernetes-acceptance-2026-11-17.md: 记录镜像、独立 Operator、网关迁移与空闲连接验收。

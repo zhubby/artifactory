@@ -2,7 +2,7 @@
 
 <!--
 [INPUT]: 读取源码、模型协议、项目设备和执行契约。
-[OUTPUT]: 定义模型兼容、目标准入、失败分类和构建发布流程。
+[OUTPUT]: 定义模型兼容、目标准入、失败分类、构建发布和审计阅读。
 [POS]: 用户构建指南，连接控制台操作与运行时约束。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -112,7 +112,7 @@ Pi 工具仅能列目录、读文件、搜索、读取 Git 元数据、节点能
 
 规划协调器按 run 和 generation 保存会话。完成消息在继续执行前获得持久化确认；异常中断保留已确认消息。大消息按块传输，proposal 与接受回执由规划协调器同一事务登记。日志、执行计划和制品继续持久化，对话引用的源码片段随对话保留。
 
-控制台在构建规划页按需加载会话和消息。公开接口为 `GET /api/v1/builds/{id}/planning/conversations` 和 `GET /api/v1/builds/{id}/planning/conversations/{run}/{generation}/messages?after=&limit=`。两者都检查当前租户与项目读取权限，不随构建详情一次性返回完整对话。
+在构建详情打开「AI 审计」，按时间浏览同一构建的连续记录。模型消息、工具调用和平台结果共用一个动作列表。公开接口为 `GET /api/v1/builds/{id}/planning/conversations` 和 `GET /api/v1/builds/{id}/planning/conversations/{run}/{generation}/messages?after=&limit=`。两者都检查当前租户与项目读取权限，并按需返回会话摘要和分页消息。
 
 ## 验收
 
