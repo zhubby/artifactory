@@ -8,4 +8,6 @@ release-images.yml: 校验平台标签和发布输入变更，发布双架构镜
 trial-image-mirrors.yml: 保留数据库、S3、tls-edge、Registry 与 BuildKit 固定 digest。
 web-image.yml: 单独发布固定源码的 Web 镜像。
 
+emissary-native-candidate.yml: 在候选分支验证六平台原生制品、Pi 启动、服务维护与回退。
+
 [PROTOCOL]: Update this header on change, then check AGENTS.md
