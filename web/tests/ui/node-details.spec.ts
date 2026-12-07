@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具。
- * [OUTPUT]: 验证节点详情布局、分区查询、ACP 开关与 Code Agent 信息。
+ * [OUTPUT]: 验证节点详情布局、分区查询、ACP 开关、Code Agent 信息与吊销状态。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -521,7 +521,12 @@ test("saving configuration and revoking a node refresh the open detail and card"
   await page
     .getByRole("button", { name: "Confirm revocation", exact: true })
     .click();
-  await expect(dialog.getByRole("img", { name: "Revoked", exact: true })).toBeVisible();
+  await expect(
+    dialog.getByRole("heading", { name: /Mac Studio/ }).getByRole("img", { name: "Revoked", exact: true }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByTestId("node-connection-diagnostics").getByRole("img", { name: "Revoked", exact: true }),
+  ).toBeVisible();
   await expect(
     dialog.getByRole("button", { name: "Configure", exact: true }),
   ).toBeEnabled();

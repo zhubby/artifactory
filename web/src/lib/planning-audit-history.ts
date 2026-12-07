@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖构建审计会话、各会话的增量消息接口和标签激活状态。
- * [OUTPUT]: 提供连续动作记录、后续分页与失败请求重试。
+ * [OUTPUT]: 提供连续动作记录、终态补读、后续分页与失败请求重试。
  * [POS]: 保留各会话的消息边界，再按记录时间合并展示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -95,7 +95,7 @@ export function usePlanningAuditHistory(buildId: string, sessions: PlanningConve
       const page = pages[sessionKey(session)];
       if (page?.error) continue;
       if (!page?.read) void load(session, 0);
-      else if (!page.settled && page.next === null && session.status !== "running") {
+      else if (!page.settled && session.status !== "running") {
         void load(session, page.messages.at(-1)?.sequence ?? 0, true);
       }
     }
