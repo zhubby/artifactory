@@ -11,7 +11,7 @@ build-detail.tsx: 展示构建详情。执行步骤筛选日志。过程、时�
 build-process.tsx: 展示构建阶段、源码子步骤和构建规划记录。
 build-timeline.tsx: 绘制时间刻度和分轨事件。展示 ACP 预检、试跑、节点恢复和制品核验回执。
 build-log-history.tsx: 首读显示日志骨架，按 attempt 和步骤分页，追加旧日志时保留输出与阅读锚点。
-build-planning.tsx: 按主体规划运行展示计划状态和用量，保留历史选择与澄清草稿。
+build-planning.tsx: 展示 Markdown 计划摘要、主体规划状态与用量。保留历史选择与澄清草稿。
 build-plan-target.tsx: 结构化呈现原生顺序步骤与 OCI 参数，按计划身份对齐执行并标明沿用成功来源。
 planning-conversations.tsx: 展示同一构建的连续审计动作。分页和筛选保留所选证据。
 planning-audit-content.tsx: 渲染动作证据和所属会话的技术信息。复制已保存原文。

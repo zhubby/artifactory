@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖共享 Tabs、原生 Textarea 与 GitHub Flavored Markdown 解析器。
+ * [INPUT]: 依赖共享 Tabs、原生 Textarea 与 Markdown 正文组件。
  * [OUTPUT]: 提供保留原生表单提交的 Markdown 编辑和预览。
  * [POS]: 项目表单在编辑和预览之间共用同一份草稿。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,8 +7,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { MarkdownBody } from "@/components/ui/markdown-body";
 import { Textarea } from "@/components/ui/input";
 import { Tabs } from "@/components/ui/tabs";
 
@@ -46,18 +45,7 @@ export function MarkdownEditor({ name, defaultValue = "", maxLength, label, hint
             />
           </div>
           {activeMode === "preview" && <div className="markdown-preview">
-            {value.trim() ? (
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                skipHtml
-                components={{
-                  a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
-                  img: ({ alt }) => alt,
-                }}
-              >
-                {value}
-              </ReactMarkdown>
-            ) : <p className="text-muted-foreground">{emptyPreview}</p>}
+            {value.trim() ? <MarkdownBody source={value} /> : <p className="text-muted-foreground">{emptyPreview}</p>}
           </div>}
         </>}
       </Tabs>

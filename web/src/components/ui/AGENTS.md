@@ -11,7 +11,8 @@ combobox.module.css: 定义引用筛选、固定行高、浮层边界和加载�
 dialog.tsx: 为弹窗关闭和站内导航共用草稿确认，恢复焦点。宽弹窗和向导独立滚动正文。
 directory-toolbar.tsx: 共用资源和交付目录的搜索筛选栏及对应骨架。资源目录提供视图切换。
 input.tsx: TypeScript；提供 Input、Textarea。
-markdown-editor.tsx: 通过共享标签切换 Markdown 源码与预览。原生文本框提交源码并发出草稿变更事件。
+markdown-body.tsx: 共用只读 Markdown 正文。跳过 HTML，图片显示替代文字。
+markdown-editor.tsx: 切换 Markdown 源码与正文预览。原生文本框提交源码并发出草稿变更事件。
 list-toolbar.tsx: 统一单行筛选和局部滚动，查询伸缩，计数独立对齐。
 select.tsx: 提供行内图标、可定制选项和等宽浮层，保留文本搜索与表单字段。
 status.tsx: 按业务状态选择语义图标与颜色。支持文字标签、圆点、就地文字和具名图标。

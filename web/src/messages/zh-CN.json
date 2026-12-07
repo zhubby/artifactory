@@ -56,6 +56,7 @@
     "syncing": "正在同步当前计划…",
     "displayedRevision": "当前显示修订 {revision}",
     "clarification": "需要补充信息",
+    "summary": "计划摘要",
     "expandSummary": "展开完整摘要",
     "collapseSummary": "收起摘要",
     "originalGoal": "原始构建目标",

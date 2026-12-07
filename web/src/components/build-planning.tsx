@@ -1,13 +1,13 @@
 /**
- * [INPUT]: 依赖当前计划身份、规划历史、实时摘要和澄清接口。
- * [OUTPUT]: 展示结构化方案、修订切换、统计与澄清草稿。
+ * [INPUT]: 依赖计划身份、规划历史、实时摘要、澄清接口和 Markdown 正文组件。
+ * [OUTPUT]: 展示可展开的计划摘要、结构化方案、修订统计与澄清草稿。
  * [POS]: 构建详情的计划工作台，按主体规划运行展示状态和用量。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, FileText } from "lucide-react";
 import { useUI } from "@/components/providers";
 import { ErrorBox, Field, Loading, SkeletonBlock, Status, TargetPlatformLabel } from "@/components/common";
 import { BuildPlanTarget, PlanCode } from "@/components/build-plan-target";
@@ -15,6 +15,7 @@ import { SubmitForm } from "@/components/forms";
 import { Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { MarkdownBody } from "@/components/ui/markdown-body";
 import { mutation, useRemote } from "@/lib/api";
 import { isBuildTerminal } from "@/lib/build-state";
 import type { Build, PlanRevision, PlanningHistory, User } from "@/lib/types";
@@ -22,22 +23,38 @@ import type { Build, PlanRevision, PlanningHistory, User } from "@/lib/types";
 function PlanSummary({ summary }: { summary: string }) {
   const { t } = useUI();
   const id = useId();
-  const text = useRef<HTMLParagraphElement>(null);
+  const text = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [overflow, setOverflow] = useState(false);
   useEffect(() => {
     const element = text.current;
-    if (!element || expanded) return;
+    const body = element?.firstElementChild;
+    if (!element || !body || expanded) return;
     const measure = () => setOverflow(element.scrollHeight > element.clientHeight + 1);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
+    observer.observe(body);
     return () => observer.disconnect();
   }, [summary, expanded]);
-  return <div className="build-plan-summary">
-    <p id={id} ref={text} className="build-plan-summary-text" data-expanded={expanded}>{summary}</p>
-    {(overflow || expanded) && <Button variant="ghost" size="sm" className="build-plan-summary-toggle" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>{t(expanded ? "buildDetail.collapseSummary" : "buildDetail.expandSummary")}</Button>}
-  </div>;
+  return (
+    <section className="build-plan-summary" aria-labelledby={`${id}-title`}>
+      <header className="build-plan-summary-header">
+        <h3 id={`${id}-title`}><FileText size={16} aria-hidden="true" />{t("buildDetail.summary")}</h3>
+        {(overflow || expanded) && (
+          <Button type="button" variant="ghost" size="sm" aria-expanded={expanded} aria-controls={id}
+            onClick={() => setExpanded(value => !value)}>
+            {t(expanded ? "buildDetail.collapseSummary" : "buildDetail.expandSummary")}
+            <ChevronDown aria-hidden="true" />
+          </Button>
+        )}
+      </header>
+      <div id={id} ref={text} className="build-plan-summary-text" data-expanded={expanded}
+        data-overflow={overflow} onFocusCapture={() => { if (overflow) setExpanded(true); }}>
+        <MarkdownBody source={summary} />
+      </div>
+    </section>
+  );
 }
 
 function PlanContents({ plan, build, plans, currentView, selectedTarget, selectTarget }: {
@@ -166,8 +183,8 @@ export function BuildPlanning({ build, user, refresh }: { build: Build; user: Us
       {syncing && <p className="build-plan-sync" role="status"><span>{t("buildDetail.syncing")}</span>{plan && plan.id !== build.current_plan_id && <span className="ml-2">{t("buildDetail.displayedRevision", { revision: plan.revision })}</span>}</p>}
       {explicitId && <p className="build-plan-historical">{t("buildDetail.historicalRevision")}</p>}
       {plan ? <PlanContents key={plan.id} plan={plan} build={build} plans={plans} currentView={!explicitId && plan.id === build.current_plan_id} selectedTarget={selectedTarget} selectTarget={setSelectedTarget} /> : !history.data ? !history.error && <Loading>
-        <div className="build-plan-summary space-y-2">
-          <SkeletonBlock className="w-4/5" /><SkeletonBlock className="w-3/5" />
+        <div className="build-plan-summary space-y-3">
+          <SkeletonBlock className="w-24" /><SkeletonBlock className="w-4/5" /><SkeletonBlock className="w-3/5" />
         </div>
         <div className="build-plan-workspace">
           <div className="build-plan-nav space-y-3"><SkeletonBlock className="w-16" /><SkeletonBlock className="h-12 w-full" /></div>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖构建、版本计划、SSE 与澄清接口夹具。
- * [OUTPUT]: 验证元信息与执行步骤排版、计划身份、执行归属、草稿和标签生命周期。
+ * [OUTPUT]: 验证元信息、计划摘要排版、计划身份、执行归属、草稿和标签生命周期。
  * [POS]: 构建详情工作台的响应式、双语和主题回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -208,7 +208,8 @@ test("current_plan_id selects the accepted plan regardless of response order and
   expect(await steps(page).first().locator("pre").evaluate(element => getComputedStyle(element).whiteSpace)).toMatch(/^pre/);
   const summaryText = planPanel(page).locator(".build-plan-summary-text");
   await expect(summaryText).toHaveAttribute("data-expanded", "false");
-  expect(await summaryText.evaluate(element => getComputedStyle(element).webkitLineClamp)).toBe("4");
+  await expect(summaryText).toHaveAttribute("data-overflow", "true");
+  expect(await summaryText.locator("p").evaluate(element => getComputedStyle(element).whiteSpace)).toBe("pre-line");
   await page.getByRole("button", { name: "展开完整摘要", exact: true }).click();
   await expect(summaryText).toHaveAttribute("data-expanded", "true");
   await page.getByRole("button", { name: "收起摘要", exact: true }).click();
@@ -219,6 +220,64 @@ test("current_plan_id selects the accepted plan regardless of response order and
   await steps(page).first().getByRole("button", { name: "复制", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-copied-command", native.steps[0].run);
   expect(state.events.writes).toEqual([]);
+});
+
+test("plan summary renders Markdown and expands to reveal code and links", async ({ page }, info) => {
+  if (info.project.name === "mobile") await page.setViewportSize({ width: 320, height: 760 });
+  const current = plan(2);
+  current.contents.summary = [
+    "### 构建策略",
+    "",
+    "使用 **固定源码**，在 `CARGO_TARGET_DIR` 中构建。",
+    "",
+    "1. 编译命令行程序。",
+    "2. 检查并归档制品。",
+    "",
+    "```sh",
+    "cargo build --locked --release",
+    "  cargo test --locked",
+    "```",
+    "",
+    "[构建指南](https://example.com/build)",
+    "",
+    "![示例制品](https://example.com/artifact.png)",
+    "",
+    "<img src='https://example.com/raw.png' alt='raw image'>",
+  ].join("\n");
+  const state = await setup(page, { plans: [current, plan(1)], theme: info.project.name === "tablet" ? "dark" : "light" });
+  await state.open();
+  const summaryPanel = page.getByRole("region", { name: "计划摘要", exact: true });
+  const expand = summaryPanel.getByRole("button", { name: "展开完整摘要", exact: true });
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await expect(summaryPanel.getByRole("heading", { name: "构建策略", exact: true })).toBeVisible();
+  await expect(summaryPanel.locator("strong")).toHaveText("固定源码");
+  const code = summaryPanel.locator("p code").filter({ hasText: "CARGO_TARGET_DIR" });
+  await expect(code).toBeVisible();
+  expect(await code.evaluate(element => getComputedStyle(element).fontFamily)).toContain("PT Mono");
+  await summaryPanel.screenshot({ path: info.outputPath("summary-collapsed.png") });
+  await expand.focus();
+  await expand.press("Enter");
+  const collapse = summaryPanel.getByRole("button", { name: "收起摘要", exact: true });
+  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  await expect(collapse).toBeFocused();
+  await expect(summaryPanel.getByRole("listitem")).toHaveCount(2);
+  const codeBlock = summaryPanel.locator("pre");
+  await expect(codeBlock).toHaveCSS("white-space", "pre-wrap");
+  expect(await codeBlock.textContent()).toBe("cargo build --locked --release\n  cargo test --locked\n");
+  expect(await codeBlock.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  const link = summaryPanel.getByRole("link", { name: "构建指南" });
+  await expect(link).toHaveAttribute("href", "https://example.com/build");
+  await expect(summaryPanel.getByText("示例制品", { exact: true })).toBeVisible();
+  await expect(summaryPanel.locator("img")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await summaryPanel.screenshot({ path: info.outputPath("summary-expanded.png") });
+  await collapse.press("Enter");
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await link.focus();
+  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  await chooseOption(revision(page), "plan-v1");
+  await expect(summaryPanel.getByText("Plan revision 1 implementation", { exact: true })).toBeVisible();
+  await expect(summaryPanel.getByRole("button")).toHaveCount(0);
 });
 
 test("an explicit historical revision and expanded command survive polling and a newer current plan", async ({ page }) => {

@@ -56,6 +56,7 @@
     "syncing": "Synchronizing current plan…",
     "displayedRevision": "Showing revision {revision}",
     "clarification": "More information needed",
+    "summary": "Plan summary",
     "expandSummary": "Show full summary",
     "collapseSummary": "Collapse summary",
     "originalGoal": "Original goal",

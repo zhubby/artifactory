@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 tokens.css 的语义变量。
- * [OUTPUT]: 提供共享控件、Markdown 编辑与预览样式、状态标签、等高表格和弹窗布局。
+ * [OUTPUT]: 提供共享控件、Markdown 正文与编辑样式、状态标签、等高表格和弹窗布局。
  * [POS]: 业务组件共享的视觉基础。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -34,29 +34,31 @@ textarea.input { resize: vertical; line-height: 1.7; }
   min-height: 10rem;
   max-height: 24rem;
   overflow: auto;
-  overflow-wrap: anywhere;
   border: 1px solid var(--input);
   border-radius: var(--radius-md);
   padding: 12px;
+}
+.markdown-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
   line-height: 1.7;
 }
-.markdown-preview > * + * { margin-top: .75em; }
-.markdown-preview :is(h1, h2, h3, h4, h5, h6) { font-weight: 650; line-height: 1.35; }
-.markdown-preview h1 { font-size: 1.5em; }
-.markdown-preview h2 { font-size: 1.25em; }
-.markdown-preview h3 { font-size: 1.125em; }
-.markdown-preview :is(ol, ul) { padding-inline-start: 1.5em; }
-.markdown-preview ol { list-style: decimal; }
-.markdown-preview ul { list-style: disc; }
-.markdown-preview .task-list-item { list-style: none; }
-.markdown-preview .task-list-item input { width: 1em; height: 1em; vertical-align: middle; }
-.markdown-preview a { text-decoration: underline; text-underline-offset: 2px; }
-.markdown-preview blockquote { border-inline-start: 3px solid var(--border); padding-inline-start: 12px; color: var(--muted-foreground); }
-.markdown-preview :is(pre, :not(pre) > code) { border-radius: var(--radius-sm); background: var(--muted); }
-.markdown-preview :not(pre) > code { padding: .1em .3em; }
-.markdown-preview pre { overflow-x: auto; padding: 8px 12px; }
-.markdown-preview table { white-space: normal; }
-.markdown-preview :is(th, td) { min-width: 0; height: auto; padding: 4px 8px; border: 1px solid var(--border); white-space: normal; }
+.markdown-body > * + * { margin-block-start: .75em; }
+.markdown-body :is(h1, h2, h3, h4, h5, h6) { font-weight: 650; line-height: 1.35; }
+.markdown-body h1 { font-size: 1.5em; }
+.markdown-body h2 { font-size: 1.25em; }
+.markdown-body h3 { font-size: 1.125em; }
+.markdown-body :is(ol, ul) { padding-inline-start: 1.5em; }
+.markdown-body ol { list-style: decimal; }
+.markdown-body ul { list-style: disc; }
+.markdown-body .task-list-item { list-style: none; }
+.markdown-body .task-list-item input { width: 1em; height: 1em; vertical-align: middle; }
+.markdown-body a { text-decoration: underline; text-underline-offset: 2px; }
+.markdown-body blockquote { border-inline-start: 3px solid var(--border); padding-inline-start: 12px; color: var(--muted-foreground); }
+.markdown-body :is(pre, :not(pre) > code) { border-radius: var(--radius-sm); background: var(--muted); }
+.markdown-body :not(pre) > code { padding: .1em .3em; }
+.markdown-body pre { overflow-x: auto; padding: 8px 12px; }
+.markdown-body :is(th, td) { min-width: 0; height: auto; padding: 4px 8px; border: 1px solid var(--border); white-space: normal; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); width: 16px; height: 16px; flex-shrink: 0; }
 .form-stack { display: grid; gap: 20px; }
 .form-footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--border); padding-top: 16px; margin-top: 4px; }

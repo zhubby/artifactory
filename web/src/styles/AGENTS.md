@@ -3,9 +3,9 @@
 
 成员列表
 AGENTS.md: 本目录职责、成员和依赖入口。
-components.css: 统一控件、焦点、Markdown 编辑与预览、状态标签和等高表格。
+components.css: 统一控件、焦点、Markdown 正文与编辑、状态标签和等高表格。
 command-palette.css: 为快捷导航固定搜索和键盘提示。分组结果独立滚动。
-build-detail.css: 对齐构建元信息与图标。分行显示执行步骤名称与状态。定义目标表和步骤命令。
+build-detail.css: 对齐构建元信息与图标。定义计划摘要、目标导航和执行步骤布局。
 build-process.css: 对齐阶段名称与状态。窄内容面将阶段排成列表。
 build-timeline.css: 定义时间网格、实色选中、诊断事件语义色和固定阶段列。
 planning-audit.css: 定义筛选栏、连续动作列表和独立滚动的证据面板。

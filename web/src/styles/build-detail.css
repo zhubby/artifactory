@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖主题令牌、构建详情分区和计划工作台类名。
- * [OUTPUT]: 对齐构建元信息和图标。定义执行步骤、目标导航和响应式计划布局。
+ * [INPUT]: 依赖主题令牌、构建详情分区与 Markdown 正文样式。
+ * [OUTPUT]: 对齐构建元信息和图标。定义计划摘要、目标导航和执行步骤布局。
  * [POS]: 由 globals.css 加载；只约束构建详情与计划工作台。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -118,11 +118,37 @@
 .build-plan-clarification p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }
 .build-plan-clarification textarea { min-height: 100px; }
 .build-plan-clarification form { min-width: 0; }
-.build-plan-summary { min-width: 0; }
-.build-plan-summary-text { margin: 0; font-size: 14px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
-.build-plan-summary-text[data-expanded="false"] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
-.build-plan-summary > button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; margin-top: 4px; padding: 4px 0; color: var(--muted-foreground); font-size: 12px; }
-.build-plan-summary > button:hover { color: var(--foreground); }
+.build-plan-summary {
+  --plan-summary-surface: color-mix(in oklab, var(--muted) 40%, var(--card));
+  min-width: 0;
+  padding: 14px 18px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--plan-summary-surface);
+}
+.build-plan-summary-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 32px; margin-bottom: 8px; }
+.build-plan-summary-header h3 { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 650; line-height: 1.4; }
+.build-plan-summary-header h3 > svg { flex: none; color: var(--muted-foreground); }
+.build-plan-summary-header > button { color: var(--muted-foreground); font-size: 12px; }
+.build-plan-summary-header > button:hover { color: var(--foreground); }
+.build-plan-summary-header > button[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.build-plan-summary-text { position: relative; max-inline-size: 82ch; font-size: 14px; }
+.build-plan-summary-text .markdown-body { line-height: 1.75; }
+.build-plan-summary-text .markdown-body :is(p, li) { white-space: pre-line; }
+.build-plan-summary-text .markdown-body li + li { margin-block-start: .2em; }
+.build-plan-summary-text .markdown-body pre { border: 1px solid var(--border); white-space: pre-wrap; }
+.build-plan-summary-text[data-expanded="false"] { max-block-size: 7.5em; overflow: clip; }
+.build-plan-summary-text[data-expanded="false"][data-overflow="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1.25em;
+  background: linear-gradient(transparent, var(--plan-summary-surface));
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .build-plan-summary-text[data-expanded="false"][data-overflow="true"]::after { display: none; }
+}
 .build-plan-sync, .build-plan-historical { color: var(--muted-foreground); font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
 .build-plan-historical { padding: 10px 12px; border-left: 2px solid var(--border); background: var(--muted); }
 .build-plan-fold { min-width: 0; border-top: 1px solid var(--border); }
@@ -230,7 +256,8 @@
   .build-plan-revision .select-trigger { flex: 1; width: 100%; }
   .build-plan-body { gap: 20px; padding: 16px; }
   .build-plan-clarification { gap: 12px; padding: 12px; }
-  .build-plan-summary > button { min-height: 44px; }
+  .build-plan-summary { padding: 12px; }
+  .build-plan-summary-header > button { min-height: 44px; }
   .build-plan-target-header { gap: 8px; padding-bottom: 12px; }
   .build-plan-target-header h3 { font-size: 13px; }
   .build-plan-target-meta { width: 100%; }
@@ -243,6 +270,6 @@
 @media (pointer: coarse) {
   .build-detail-meta dd, .build-detail-meta dd > button { min-height: 44px; }
   .build-detail-meta dd > button { min-width: 44px; }
-  .build-detail-actions [data-slot="button"], .build-plan-summary > button, .build-plan-revision .select-trigger { min-height: 44px; }
+  .build-detail-actions [data-slot="button"], .build-plan-summary-header > button, .build-plan-revision .select-trigger { min-height: 44px; }
   .build-plan-code-toolbar [data-slot="button"] { min-width: 44px; min-height: 44px; }
 }

@@ -10,7 +10,7 @@ accessibility.spec.ts: 验证租户卡片、业务页面与覆盖面板的 WCAG 
 browser-audit.spec.ts: 验证凭据草稿、历史遍历、通知设置及 Webhook 删除使用站内确认。覆盖退出重试。
 build-source-edge.spec.ts: 验证万级引用搜索与虚拟滚动、键盘定位、显式确认和读取重试。
 build-history.spec.ts: 验证显式执行标签的终态静态日志、分页锚点、尾部事件与发布状态轮询。
-build-detail-design.spec.ts: 验证元信息对齐、执行步骤换行与日志筛选、原生和镜像目标、计划身份、草稿与双语无障碍。
+build-detail-design.spec.ts: 验证元信息、Markdown 摘要、执行步骤、原生和镜像目标、计划身份、草稿与双语无障碍。
 build-execution-states.spec.ts: 验证无设备尝试的镜像执行、混合目标切换和无任务、无计划的终态说明。
 build-process.spec.ts: 验证本代就绪、错误弹窗、时间线比例、窄屏缩放、明暗主题与共享请求。
 build-guide.spec.ts: 验证三步构建、交付目标、320px 确认按钮完整显示、草稿和失败重试。
