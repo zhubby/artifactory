@@ -2,7 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 index.html: 提供应用容器、跳过导航入口和资源声明。
-build.mjs: 使用 Bun 和锁定的 Tailwind 编译离线 HTML，嵌入控制台的 Leon Sans。
+build.mjs: 使用 Bun 和锁定的 Tailwind 编译离线 HTML，嵌入控制台的本地字体。
 theme.css: 导入控制台语义令牌并编译原型工具类。
 tokens.css: 注册离线字体和原型尺寸，映射高对比偏好。
 styles.css: 定义贴边侧栏、顶栏、状态标签和响应式布局。
@@ -62,6 +62,6 @@ flows.js: 组合交付证据，复用范围快照并标注跨项目概念聚合�
 entry-project-delivery.js: 按项目隔离构建、原生文件与正式镜像列表。
 entry-project-delivery.css: 定义项目交付列表、文件换行和窄屏工具布局。
 admin.js: 组合按节点池筛选的设备目录、五标签侧面板、终端和节点池。
-assets/: 保存字体、许可与官方品牌符号。
+assets/: 保存官方品牌符号。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

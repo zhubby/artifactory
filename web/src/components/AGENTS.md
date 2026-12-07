@@ -76,6 +76,6 @@ notification-settings.tsx: 配置站内偏好、邮箱订阅及项目名称旁�
 notification-webhooks.tsx: 端点配置支持多选事件和一次性签名密钥。端点支持测试和重试。删除前显示站内确认。
 
 terminal-workspace.tsx: 提供独立设备终端、显式创建结束、权限状态和粘贴确认。
-terminal-view.tsx: 按需加载 xterm，读取主题色，反馈字节消费并隔离终端键盘。关闭后清除屏幕及播报缓存。
+terminal-view.tsx: 按需加载 xterm，等待等宽字体后测量列宽。反馈字节消费，关闭时清除屏幕和播报缓存。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

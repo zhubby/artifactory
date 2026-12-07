@@ -47,11 +47,9 @@ try {
   // retains them on rebuild. Reuse the same font files as the console.
   const fonts = join(root, "docs/fonts");
   mkdirSync(fonts, { recursive: true });
-  for (const file of ["leon-sans.woff2", "LeonSans-OFL.txt"]) {
+  for (const file of ["leon-sans.woff2", "LeonSans-OFL.txt", "pt-mono.ttf", "PTMono-OFL.txt"]) {
     cpSync(join(root, "web/public/fonts", file), join(fonts, file));
   }
-  const mono = "ibm-plex-mono-latin-400-normal.woff2";
-  cpSync(join(root, "web/node_modules/@fontsource/ibm-plex-mono/files", mono), join(fonts, mono));
 
   if (mode === "build") {
     const output = join(scratch, "book");

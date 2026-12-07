@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖按需加载的 xterm、fit、主题变量和会话输入回调。
+ * [INPUT]: 依赖 xterm、fit、本地等宽字体、主题变量和会话输入回调。
  * [OUTPUT]: 提供字节渲染、完整清屏、窗口调整和受控粘贴。
  * [POS]: 只渲染终端，不创建会话或持有网络票据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -58,13 +58,17 @@ export const TerminalView = forwardRef<TerminalViewHandle, {
   useEffect(() => {
     let disposed = false;
     let cleanup = () => {};
-    void Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit")]).then(([{ Terminal }, { FitAddon }]) => {
+    void Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit")]).then(async ([{ Terminal }, { FitAddon }]) => {
+      const fontFamily = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim();
+      const fontSize = 13;
+      // 等待字体就绪，让首次列宽测量使用终端字体。
+      await document.fonts.load(`${fontSize}px ${fontFamily}`, "W").catch(() => {});
       if (disposed || !container.current) return;
       const host = container.current;
       const fit = new FitAddon();
       const term = new Terminal({
-        fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim(),
-        fontSize: 13,
+        fontFamily,
+        fontSize,
         lineHeight: 1.35,
         cursorBlink: false,
         scrollback: 2000,

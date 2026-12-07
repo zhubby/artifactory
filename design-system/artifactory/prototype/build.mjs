@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 Bun、控制台的 Tailwind CSS 和 Leon Sans，以及原型资源。
+ * [INPUT]: 依赖 Bun、控制台的 Tailwind CSS 和本地字体，以及原型资源。
  * [OUTPUT]: 将原型、字体与品牌打包成可离线运行的单个 HTML。
  * [POS]: 交互原型构建入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -18,14 +18,15 @@ const readText = (name) => readFile(file(name), "utf8");
 const dataUrl = async (name, mime) => `data:${mime};base64,${(await readFile(file(name))).toString("base64")}`;
 
 const leonPath = "../../../web/public/fonts/leon-sans.woff2";
+const monoPath = "../../../web/public/fonts/pt-mono.ttf";
 const [html, theme, brand, leon, mono, leonLicense, monoLicense, bundle] = await Promise.all([
   readText("index.html"),
   readText("theme.css"),
   dataUrl("assets/brand.svg", "image/svg+xml"),
   dataUrl(leonPath, "font/woff2"),
-  dataUrl("assets/mono.woff2", "font/woff2"),
+  dataUrl(monoPath, "font/ttf"),
   readText("../../../web/public/fonts/LeonSans-OFL.txt"),
-  readText("assets/Mono-OFL.txt"),
+  readText("../../../web/public/fonts/PTMono-OFL.txt"),
   Bun.build({
     entrypoints: [file("app.js")],
     target: "browser",
@@ -43,7 +44,7 @@ const compiler = await compile(theme, {
 const scanner = new Scanner({ sources: compiler.sources });
 const css = compiler.build(scanner.scan())
   .replaceAll(leonPath, leon)
-  .replaceAll("assets/mono.woff2", mono);
+  .replaceAll(monoPath, mono);
 const script = (await bundle.outputs[0].text())
   .replaceAll("assets/brand.svg", brand)
   .replace(/<\/script/gi, "<\\/script");

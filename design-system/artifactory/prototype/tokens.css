@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖控制台共用主题、Leon Sans 与本地等宽字体。
+ * [INPUT]: 依赖控制台共用主题和本地字体。
  * [OUTPUT]: 定义原型字体、布局与浮层层级。
  * [POS]: 补充原型尺寸与独立主题偏好。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -12,8 +12,8 @@
 }
 
 @font-face {
-  font-family: "IBM Plex Mono";
-  src: url("assets/mono.woff2") format("woff2");
+  font-family: "PT Mono";
+  src: url("../../../web/public/fonts/pt-mono.ttf") format("truetype");
   font-weight: 400;
   font-display: swap;
 }

@@ -11,8 +11,9 @@ Artifactory bundles the official Leon Sans 2.0 variable webfont from commit
 1.1 accompanies the font in `public/fonts/LeonSans-OFL.txt`.
 [Upstream source](https://github.com/cmiscm/leonsansfont/tree/3e3123e0fcdd3f1562ae63d9f03787efc04e0aad)
 
-IBM Plex Mono is distributed under the SIL Open Font License 1.1. The license
-accompanies the pinned `@fontsource/ibm-plex-mono` package.
+Artifactory bundles ParaType's original PT Mono Regular. The SIL Open Font
+License 1.1 accompanies the font in `public/fonts/PTMono-OFL.txt`.
+[Source font and license](https://github.com/google/fonts/tree/4662aa00aa3cbe69de11428b65ead922c2ab9683/ofl/ptmono)
 
 The interface uses Radix UI (MIT), Tailwind CSS (MIT), and Lucide (ISC).
 Dashboard charts use Recharts 3.11.1 (MIT) and react-is (MIT).

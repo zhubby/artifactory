@@ -104,10 +104,14 @@ for (const locale of ["zh-CN", "en"] as const)
           ),
         ).toBe(true);
         expect(await page.evaluate(async () => {
-          const faces = await document.fonts.load('650 14px "Leon Sans"', "Artifactory");
+          const [sans, mono] = await Promise.all([
+            document.fonts.load('650 14px "Leon Sans"', "Artifactory"),
+            document.fonts.load('400 14px "PT Mono"', "sha256:0ac"),
+          ]);
           await document.fonts.ready;
-          return faces.some((face) => face.status === "loaded");
+          return [sans, mono].every((faces) => faces.some((face) => face.status === "loaded"));
         })).toBe(true);
+        await expect(page.locator("html")).toHaveCSS("--font-mono", /^"PT Mono",/);
         await page.addStyleTag({ content: "nextjs-portal { display:none !important; }" });
         if (name === "overview" || name === "project") await expect(page.locator(".dashboard-charts .recharts-wrapper")).toHaveCount(2);
         await expect(page.locator("body")).toHaveCSS("font-family", /^"Leon Sans",/);
