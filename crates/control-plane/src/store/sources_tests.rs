@@ -1,5 +1,5 @@
 //! [INPUT]: 隔离 PostgreSQL、新初始化基线和真实源码事务。
-//! [OUTPUT]: 验证固定对象、阶段诊断、锁等待后的授权与凭据来源过滤。
+//! [OUTPUT]: 验证固定对象、阶段诊断、锁等待后的授权与多选凭据范围。
 //! [POS]: 源码元数据存储的并发与权限回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{
@@ -583,11 +583,15 @@ async fn scoped_source_material_matches_repositories_and_preserves_explicit_bind
         let exact = Uuid::new_v4();
         let first = Uuid::new_v4();
         let second = Uuid::new_v4();
+        let unscoped = Uuid::new_v4();
+        let same_origin = Uuid::new_v4();
         let unrelated = Uuid::new_v4();
         for (id, name, origin) in [
             (exact, "explicit", None),
             (first, "root", Some("https://example.invalid")),
             (second, "child", Some("https://other.invalid")),
+            (unscoped, "unscoped", None),
+            (same_origin, "root fallback", Some("https://example.invalid")),
             (unrelated, "unused", Some("https://unused.invalid")),
         ] {
             let credential = GitCredential {
@@ -606,18 +610,44 @@ async fn scoped_source_material_matches_repositories_and_preserves_explicit_bind
         let bindings = json!([
             {"credential_id": first},
             {"credential_id": second},
+            {"credential_id": unscoped},
+            {"credential_id": same_origin},
             {"credential_id": unrelated}
         ]);
         let refs = source_credentials_with(
             &mut db.pool.clone(), &[7; 32], tenant, root, None, bindings.clone(),
             CredentialScope::Root,
         ).await?;
-        ensure!(refs.len() == 1 && refs[0].upstream_url == root && refs[0].credential.username == "root");
+        let pairs = |material: Vec<artifactory_source_checkout::SourceCredential>| {
+            material
+                .into_iter()
+                .map(|entry| (entry.upstream_url, entry.credential.username.clone()))
+                .collect::<Vec<_>>()
+        };
+        let expected = |values: &[(&str, &str)]| {
+            values
+                .iter()
+                .map(|(url, username)| (url.to_string(), username.to_string()))
+                .collect::<Vec<_>>()
+        };
+        ensure!(pairs(refs) == expected(&[(root, "root"), (root, "unscoped"), (root, "root fallback")]));
         let discover = source_credentials_with(
             &mut db.pool.clone(), &[7; 32], tenant, root, None, bindings.clone(),
             CredentialScope::Discover,
         ).await?;
-        ensure!(discover.iter().any(|entry| entry.upstream_url == "origin:https://other.invalid"));
+        ensure!(pairs(discover) == expected(&[
+            ("origin:https://example.invalid", "root"),
+            ("origin:https://other.invalid", "child"),
+            ("origin:https://example.invalid", "unscoped"),
+            ("origin:https://example.invalid", "root fallback"),
+            ("origin:https://unused.invalid", "unused"),
+        ]));
+        let http_root = "http://example.invalid/app.git";
+        let http_refs = source_credentials_with(
+            &mut db.pool.clone(), &[7; 32], tenant, http_root, None, bindings.clone(),
+            CredentialScope::Root,
+        ).await?;
+        ensure!(pairs(http_refs) == expected(&[(http_root, "unscoped")]));
         let manifest = SourceManifest::new(
             Uuid::new_v4(),
             [("", root), ("lib", child), ("public", "https://public.invalid/lib.git")]
@@ -635,10 +665,13 @@ async fn scoped_source_material_matches_repositories_and_preserves_explicit_bind
             &mut db.pool.clone(), &[7; 32], tenant, root, Some(exact), bindings,
             CredentialScope::Manifest(&manifest),
         ).await?;
-        let actual: Vec<_> = frozen.iter().map(|entry| {
-            (entry.upstream_url.as_str(), entry.credential.username.as_str())
-        }).collect();
-        ensure!(actual == [(root, "explicit"), (child, "child")]);
+        ensure!(pairs(frozen) == expected(&[
+            (root, "explicit"),
+            (root, "root"),
+            (root, "unscoped"),
+            (root, "root fallback"),
+            (child, "child"),
+        ]));
         Ok(())
     }.await;
     result.and(db.close().await)

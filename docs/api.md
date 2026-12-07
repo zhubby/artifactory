@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前 HTTP 路由、模型能力和租户项目授权。
-[OUTPUT]: 定义节点池管理、设备 ACP 开关、首次安装与目标准入。
+[OUTPUT]: 定义节点池管理、项目凭据多选、设备 ACP 开关、首次安装与目标准入。
 [POS]: 控制台与外部集成共用的 HTTP 契约入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -56,8 +56,8 @@
 | `PATCH /nodes/{id}` | `{draining,revoked,slots,labels,signing_profiles,pool_id}`；吊销不可逆 |
 | `PATCH /nodes/{id}/name` | 仅租户 owner/admin 会话；`{name}`，成功返回 `{ok:true}`，只更新名称 |
 | `PATCH /nodes/{id}/acp-policy` | 仅设备所在租户的 owner/admin 会话，接收并返回 `{"enabled":boolean}` |
-| `GET, POST /credentials` | 创建 `{name,kind,username,secret,known_hosts,source_origin?}`。列表提供服务器来源和凭据摘要。 |
-| `PATCH /credentials/{id}` | 当前租户 owner/admin 登记 `{source_origin}`。同一来源可重复提交。变更已登记来源返回 `409`。 |
+| `GET, POST /credentials` | 创建 `{name,kind,username,secret,known_hosts,source_origin?}`。列表返回凭据摘要和可选的来源。 |
+| `PATCH /credentials/{id}` | 当前租户 owner/admin 可通过 `{source_origin}` 设置凭据来源。同一来源可重复提交。变更已登记来源返回 `409`。 |
 | `DELETE /credentials/{id}` | 仅当前租户 owner/admin 会话。成功返回 `{ok:true}` 并写入审计。项目、构建或源码任务仍有引用时返回 `409`。 |
 | `GET /audit` | 最近 200 条审计事件，仅管理员 |
 | `GET, POST /projects` | 创建 `{name,repository_url,credential_id,pool_ids,signing_profiles,model_profile_id?,build_context?,source_credentials?}` |
@@ -94,7 +94,9 @@
 
 创建租户和项目返回 `{id,slug}`，构建返回 `{id,number,project_slug}`；其他资源创建通常返回 `{id}`；Token 类创建还返回明文值；修改操作通常返回 `{ok:true}`。所有查询使用真实数据库，不返回演示对象。
 
-项目的 `source_credentials` 接受 `{credential_id}`，每个服务器来源选择一份凭据。历史项目仍接受 `{repository_url,credential_id}`。拉取时优先使用显式仓库关联，再匹配服务器来源，最后使用已有的同源继承规则。
+项目的 `source_credentials` 接受多条 `{credential_id}`。每条凭据必须属于当前租户。接口兼容 `credential_id` 和历史的 `{repository_url,credential_id}` 仓库关联。
+
+拉取先使用显式仓库关联，再按数组顺序使用来源匹配的凭据。身份验证失败时尝试下一条匹配的凭据。来源匹配协议、主机和端口。缺少 `source_origin` 时，类型匹配的凭据使用主仓库来源。没有适用凭据的同源子模块仍可继承父仓库凭据。
 
 首次安装响应包含 `token`、`expires_at`、`device_endpoint`、`ca_pem`、`ca_sha256`、`version`、`os`、`arch`、`download_url`、`sha256`、`size`、`public_keys`、`installer_url` 和 `installer_sha256`。
 版本与节点池必须属于当前租户。

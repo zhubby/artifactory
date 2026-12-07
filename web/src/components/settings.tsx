@@ -9,7 +9,7 @@
 import { useUI } from "@/components/providers";
 
 import { useEffect, useRef, useState } from "react";
-import { KeyRound, Plus, Server, ShieldCheck, Trash2 } from "lucide-react";
+import { KeyRound, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import {
   Empty,
   ErrorBox,
@@ -46,12 +46,10 @@ export function Settings({
   const [secret, setSecret] = useState<string>();
   const [identity, setIdentity] = useState<{ label: string; value: string }>();
   const [credentialToDelete, setCredentialToDelete] = useState<Credential>();
-  const [credentialToScope, setCredentialToScope] = useState<Credential>();
   const [deletingCredential, setDeletingCredential] = useState(false);
   const credentialDeletePending = useRef(false);
   const addButton = useRef<HTMLButtonElement>(null);
   const credentialDeleteTrigger = useRef<HTMLButtonElement>(null);
-  const credentialScopeTrigger = useRef<HTMLButtonElement>(null);
   const cancelCredentialDelete = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<Error>();
   const [tokenProjects, setTokenProjects] = useState<string[]>([]);
@@ -164,7 +162,6 @@ export function Settings({
                               t("common.name"),
                               t("common.type"),
                               t("common.createdAt"),
-                              t("credentials.sourceOrigin"),
                             ]
                           : [
                               t("common.time"),
@@ -236,41 +233,21 @@ export function Settings({
                               <td className="font-mono text-xs text-muted-foreground">
                                 {date(credential.created_at)}
                               </td>
-                              <td className="text-xs text-muted-foreground" title={credential.source_origin ?? undefined}>
-                                {credential.source_origin ?? t("credentials.noSourceOrigin")}
-                              </td>
                               <td>
-                                <div className="flex items-center gap-1">
-                                  {!credential.source_origin && (
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon"
-                                      disabled={readOnly}
-                                      aria-label={t("credentials.setSourceOriginFor", { name: credential.name })}
-                                      onClick={(event) => {
-                                        credentialScopeTrigger.current = event.currentTarget;
-                                        setCredentialToScope(credential);
-                                      }}
-                                    >
-                                      <Server aria-hidden="true" />
-                                    </Button>
-                                  )}
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    disabled={readOnly}
-                                    aria-label={t("security.deleteCredential", { name: credential.name })}
-                                    onClick={(event) => {
-                                      credentialDeleteTrigger.current = event.currentTarget;
-                                      setError(undefined);
-                                      setCredentialToDelete(credential);
-                                    }}
-                                  >
-                                    <Trash2 aria-hidden="true" />
-                                  </Button>
-                                </div>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  disabled={readOnly}
+                                  aria-label={t("security.deleteCredential", { name: credential.name })}
+                                  onClick={(event) => {
+                                    credentialDeleteTrigger.current = event.currentTarget;
+                                    setError(undefined);
+                                    setCredentialToDelete(credential);
+                                  }}
+                                >
+                                  <Trash2 aria-hidden="true" />
+                                </Button>
                               </td>
                             </tr>
                           ))
@@ -335,13 +312,6 @@ export function Settings({
         title={identity?.label} description={t("security.audit")}>
         <code className="block break-all select-all">{identity?.value}</code>
       </Modal>
-      {credentialToScope && <CredentialDialog
-        open={!readOnly}
-        credential={credentialToScope}
-        onOpenChange={(open) => { if (!open) setCredentialToScope(undefined); }}
-        onCreated={() => void remote.reload({ progress: "background" })}
-        trigger={credentialScopeTrigger}
-      />}
       {tab === "credentials" ? (
         <CredentialDialog
           open={adding && !readOnly}

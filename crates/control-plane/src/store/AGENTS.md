@@ -21,7 +21,7 @@ models.rs: 定义 Toasty 私有 CRUD 投影。
 management.rs: 管理节点池与 Git 凭据。凭据来源登记和删除与审计共用事务。
 node_operations.rs: 锁后复核管理员与设备会话，持久化有限操作和摘要结果。
 node_installation.rs: 保存系统设备地址，按真实账户角色授权，原子签发安装凭证和审计。
-projects.rs: 在租户锁内校验并写入项目配置和源码授权。
+projects.rs: 在租户锁内校验并写入项目配置和多选源码凭据。
 signing.rs: 写入凭据版本、默认方案并投影方案当前可用性。
 signing_execution.rs: 锁定当前授权并执行材料领取及最终证据登记。
 tenancy.rs: 锁定租户权限并校验资源范围。
@@ -40,10 +40,10 @@ planning_management.rs: 写入模型方案，从主体规划继承澄清上下�
 placements.rs: 保存候选和重选轮次，投影冻结资源门槛及当前授权内的维护回执。
 replication.rs: 协调副本归属、升级候选和持久化唤醒。持节点锁复验维护后的构建卷采样。
 planning_bridge.rs: 围栏规划代次，投影 ACP 资格并核验计划采信的证据。
-sources.rs: 固定 CR UID 与根提交，在项目锁内按来源授权凭据与准备材料。
+sources.rs: 固定 CR UID 与根提交，在项目锁内按仓库范围提供所选凭据。
 source_preparation.rs: 原子绑定清单，单调保存 Pod 摘要，补齐乱序和迟到历史。
 source_preparation_tests.rs: 验证清单接纳、首次预检门槛、乱序重放、迟到历史与锁等待取消围栏。
-sources_tests.rs: 验证 CR UID、执行围栏、事务幂等和独立构建源码取消。
+sources_tests.rs: 验证执行围栏、事务幂等、源码取消与多选凭据范围。
 source_progress_tests.rs: 验证阶段重放、执行围栏、安全诊断和独立源码准备摘要。
 source_progress.rs: 在现有源码锁与执行围栏内幂等追加有界阶段记录。
 build_activity.rs: 按当前租户读取有界构建过程，不读取秘密数据。

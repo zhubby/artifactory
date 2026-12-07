@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 Toasty 项目模型、节点授权与源码凭据绑定。
-//! [OUTPUT]: 提供项目输入、租户锁内的凭据校验与源码路由投影。
+//! [OUTPUT]: 提供项目输入、租户锁内的凭据多选校验与源码路由投影。
 //! [POS]: 项目存储边界；保留未提交的节点授权和签名默认方案。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::dto;
@@ -159,24 +159,9 @@ impl ControlStore {
         if let Some(id) = input.model_profile_id {
             self.authorize_owned_with(tx, "model_profiles", id).await?;
         }
-        let mut selected = BTreeSet::new();
         for binding in &input.source_credentials {
-            if binding.repository_url.is_some() {
-                self.authorize_owned_with(tx, "credentials", binding.credential_id)
-                    .await?;
-                continue;
-            }
-            let origin: Option<String> = sql::optional_scalar(
-                tx,
-                "SELECT source_origin FROM credentials WHERE id=$1 AND tenant_id=$2 AND source_origin IS NOT NULL",
-                params![binding.credential_id, self.tenant()?],
-            )
-            .await?;
-            if !origin.is_some_and(|origin| selected.insert(origin)) {
-                return Err(ApiError::BadRequest(
-                    "select one registered Git credential per server in this workspace".into(),
-                ));
-            }
+            self.authorize_owned_with(tx, "credentials", binding.credential_id)
+                .await?;
         }
         Ok(())
     }
@@ -218,7 +203,7 @@ impl ControlStore {
             .await?;
         if !tenant_admin
             && (input.credential_id != current.credential_id
-                || ((input.credential_id.is_some()
+                || ((current.credential_id.is_some()
                     || !current
                         .source_credentials
                         .as_array()

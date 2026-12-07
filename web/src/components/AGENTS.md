@@ -27,8 +27,8 @@ dashboard-charts.tsx: 用 Recharts 呈现构建结果和成功周转。图例与
 emissary-ota.tsx: 通过横向标签呈现节点安装、版本、节点池策略与升级历史，切换保留草稿；节点确认后发起固定目标版本升级。
 node-installation-settings.tsx: 按权限配置全局设备公开地址，使用底部操作栏并在取消时恢复地址。
 node-enrollment-dialog.tsx: 按部署指定的 Emissary 版本，展示对应平台安装命令、单用凭证与过期状态。
-forms.tsx: 项目接入与设置共用 Git 凭据选择和 Markdown 构建说明。凭据选项标记协议，仓库关联可移除。
-credential-dialog.tsx: 新增 Git 凭据或补登记服务器来源。关闭时保护草稿。
+forms.tsx: 项目接入与设置共用 Git 凭据多选和 Markdown 构建说明。已选凭据保留现有仓库关联。
+credential-dialog.tsx: 新增 HTTPS 与 SSH 凭据。关闭时保护草稿。
 lifecycle.tsx: 分别等待影响与当前操作，使用 HTTP 幂等键提交归档、恢复与删除。
 node-card.tsx: 呈现列表快照中的身份、硬件和槽位。骨架复用身份、池、槽位、状态与详情位置。
 node-detail-dialog.tsx: 组合设备身份、详情标签与遥测。概览和工具链共用 ACP 元数据请求。
@@ -54,7 +54,7 @@ providers.tsx: 组合账户、语言、主题、顶部进度和全局通知，�
 release-detail.tsx: 从版本工作台打开三步构建向导，轮询保留草稿与发布候选。已发布镜像使用固定版本标签分发。
 release-form.tsx: 在弹窗创建版本和编辑说明。共用底部操作和草稿保护。
 release-table.tsx: 版本与首读骨架共用表格列和行高。完整说明在独立展开行显示。
-settings.tsx: 列出令牌和 Git 凭据。凭据操作包含新增、登记服务器与删除。
+settings.tsx: 列出令牌和 Git 凭据。凭据操作包含新增与删除。
 signing-settings.tsx: 在弹窗导入签名凭据或添加版本，按项目身份保留默认签名方案草稿。
 space-switcher.tsx: 提供可搜索的工作空间与项目切换菜单。工作空间选项显示名称和角色，项目选项显示名称。两个菜单均标记当前选项。
 tenant-chooser.tsx: 确认会话后从根路径跳转到工作空间目录。目录支持搜索、项目入口和幂等创建。

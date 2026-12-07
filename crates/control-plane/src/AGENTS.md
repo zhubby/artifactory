@@ -31,7 +31,7 @@ planning_bridge.rs: 传递获准意图、材料与 ACP 工单。按当前候选�
 scheduler.rs: 注入固定版本与项目身份，分配任务并验证停止后的交付推广。
 signing/: 提供托管材料加密、导入和默认签名约束。
 settings.rs: 读取启动配置、独立 Emissary 目标与密钥路径。
-source.rs: 复用共享仓库校验与凭据引用契约。
+source.rs: 复用共享仓库校验，定义直接选择和已有仓库凭据引用。
 source_tasks.rs: 固定 CR UID 与 OCI 平台身份，授权直接 Pod 的材料、阶段进度与结果。
 source_tasks_tests.rs: 验证绑定令牌、直接 CR 归属、重试身份及授权响应。
 state.rs: 组合存储、配置和进程内连接状态。

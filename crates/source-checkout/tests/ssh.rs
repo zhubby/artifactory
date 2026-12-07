@@ -1,16 +1,16 @@
 //! [INPUT]: 依赖独立 sshd、临时密钥与启用所有权检查的真实 Git。
-//! [OUTPUT]: 验证 SSH 固定提交、密钥认证及主机信任拒绝。
+//! [OUTPUT]: 验证 SSH 固定提交、密钥切换和主机信任拒绝。
 //! [POS]: SSH 传输验收，不扫描宿主密钥或修改系统配置。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 #![cfg(unix)]
 
 use artifactory_source_checkout::{
-    Checkout, GitCredential, Options, SourceCredential, SourceManifest, SourceRepository,
+    Checkout, GitCredential, GitFailure, GitFailureKind, Options, SourceCredential, SourceManifest,
+    SourceRepository,
 };
 use process_wrap::tokio::{CommandWrap, KillOnDrop, ProcessGroup};
 use std::{
     fs,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
@@ -227,50 +227,59 @@ async fn ssh_checkout_requires_bound_key_and_host_trust_for_fixed_commit() {
     )
     .unwrap();
     let auth = root.path().join("auth");
-    let git_log = root.path().join("git.log");
-    let git_launcher = root.path().join("git-launcher");
-    fs::write(
-        &git_launcher,
-        format!(
-            "#!/bin/sh\nexec {} \"$@\" 2>>{}\n",
-            shell_quote(Path::new(&command("which", &["git"]))),
-            shell_quote(&git_log)
-        ),
-    )
-    .unwrap();
-    fs::set_permissions(&git_launcher, fs::Permissions::from_mode(0o700)).unwrap();
     let checkout = Checkout::new(Options {
-        git: git_launcher.to_str().unwrap().to_owned(),
         auth_root: auth.clone(),
         timeout: Duration::from_secs(10),
         ..Default::default()
     });
     let cancel = CancellationToken::new();
-    for (name, identity, known_hosts) in [
-        ("wrong-host", &client, host_trust(&wrong, port)),
-        ("wrong-client", &wrong, host_trust(&host, port)),
-        ("trusted", &client, host_trust(&host, port)),
+    for (name, identity, known_hosts, fallback, expected) in [
+        (
+            "wrong-host",
+            &client,
+            &wrong,
+            true,
+            Some(GitFailureKind::Tls),
+        ),
+        (
+            "wrong-client",
+            &wrong,
+            &host,
+            false,
+            Some(GitFailureKind::Authentication),
+        ),
+        ("trusted", &client, &host, false, None),
+        ("fallback", &wrong, &host, true, None),
     ] {
-        let credentials = [SourceCredential {
+        let credential = |identity: &Path, known_hosts: &Path| SourceCredential {
             upstream_url: url.clone(),
             credential: GitCredential {
                 kind: "ssh".into(),
                 username: username.clone(),
                 secret: fs::read_to_string(identity).unwrap(),
-                known_hosts,
+                known_hosts: host_trust(known_hosts, port),
             },
-        }];
+        };
+        let mut credentials = vec![credential(identity, known_hosts)];
+        if fallback {
+            credentials.push(credential(&client, &host));
+        }
         let workspace = root.path().join(name);
-        fs::write(&git_log, "").unwrap();
         let result = checkout
             .checkout(&manifest, &credentials, &workspace, &cancel)
             .await;
-        if name == "trusted" {
+        if let Some(expected) = expected {
+            let error = result.expect_err("SSH checkout must reject this fixture");
+            assert_eq!(
+                error.downcast_ref::<GitFailure>().map(GitFailure::kind),
+                Some(expected),
+                "{name}: {error:#}"
+            );
+        } else {
             result.unwrap_or_else(|error| {
                 panic!(
-                    "SSH checkout failed: {error:#}; daemon: {}; Git: {}",
-                    fs::read_to_string(&diagnostics).unwrap(),
-                    fs::read_to_string(&git_log).unwrap()
+                    "SSH checkout failed: {error:#}; daemon: {}",
+                    fs::read_to_string(&diagnostics).unwrap()
                 )
             });
             assert_eq!(git(&workspace, &["rev-parse", "HEAD"]), fixed);
@@ -278,8 +287,6 @@ async fn ssh_checkout_requires_bound_key_and_host_trust_for_fixed_commit() {
                 fs::read_to_string(workspace.join("main.c")).unwrap(),
                 "pinned source\n"
             );
-        } else {
-            assert!(result.is_err(), "{name} bypassed SSH trust");
         }
         assert_eq!(
             fs::read_dir(&auth).unwrap().count(),

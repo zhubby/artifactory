@@ -364,7 +364,7 @@ for (const locale of ["zh-CN", "en"]) {
       json: [
         { id: "credential-main", name: "Read-only deploy", kind: english ? "ssh" : "https", source_origin: sourceOrigin },
         { id: "credential-replaced", name: "Previous deploy", kind: english ? "ssh" : "https", source_origin: sourceOrigin },
-        { id: "credential-shared", name: "Shared modules", kind: "https", source_origin: "https://shared.example.com" },
+        { id: "credential-shared", name: "Shared modules", kind: "https" },
       ],
     }));
     await page.context().addCookies([{
@@ -398,7 +398,7 @@ for (const locale of ["zh-CN", "en"]) {
     await expect(credentialOption.locator(".tag")).toHaveText(english ? "SSH" : "HTTPS");
     await previousCredential.check();
     await credential.check();
-    await expect(previousCredential).not.toBeChecked();
+    await expect(previousCredential).toBeChecked();
     await sharedCredential.check();
     await repository.fill(repositoryUrl);
     await next.click();
@@ -439,7 +439,7 @@ for (const locale of ["zh-CN", "en"]) {
     await next.click();
     await expect(dialog.getByText(repositoryUrl, { exact: true })).toBeVisible();
     await expect(dialog.getByText(projectName, { exact: true })).toBeVisible();
-    await expect(dialog.getByText("Read-only deploy, Shared modules", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Previous deploy, Read-only deploy, Shared modules", { exact: true })).toBeVisible();
     await expect(dialog.locator(".project-connection-review")).toContainText("## Build requirements");
     expect(requests).toEqual([]);
     await back.click();
@@ -449,6 +449,7 @@ for (const locale of ["zh-CN", "en"]) {
     await back.click();
     await expect(repository).toHaveValue(repositoryUrl);
     await expect(credential).toBeChecked();
+    await expect(previousCredential).toBeChecked();
     await expect(sharedCredential).toBeChecked();
     await next.click();
     await next.click();
@@ -460,7 +461,11 @@ for (const locale of ["zh-CN", "en"]) {
       name: projectName,
       repository_url: repositoryUrl,
       credential_id: null,
-      source_credentials: [{ credential_id: "credential-main" }, { credential_id: "credential-shared" }],
+      source_credentials: [
+        { credential_id: "credential-replaced" },
+        { credential_id: "credential-main" },
+        { credential_id: "credential-shared" },
+      ],
       node_access: { mode: "pools", ids: ["pool-main"] },
       build_context: buildInstructions,
     });

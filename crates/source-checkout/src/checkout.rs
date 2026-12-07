@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖固定清单、上游 Git/LFS 和临时认证目录。
+//! [INPUT]: 依赖固定清单、同源凭据候选和临时 Git 进程。
 //! [OUTPUT]: 在最终目录发现仓库、冻结标签、下载 LFS 并验证清单。
 //! [POS]: 规划 init 分阶段复用同一目录；执行器按固定清单检出。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -64,14 +64,11 @@ impl Checkout {
                 .repositories
                 .iter()
                 .filter(|p| p.path.is_empty() || repo.path.starts_with(&format!("{}/", p.path)))
-                .filter_map(|p| {
-                    credentials.iter().find(|c| {
-                        c.upstream_url == p.upstream_url
-                            && same_origin(&p.upstream_url, &repo.upstream_url)
-                    })
+                .rfind(|p| {
+                    same_origin(&p.upstream_url, &repo.upstream_url)
+                        && credentials.iter().any(|c| c.upstream_url == p.upstream_url)
                 })
-                .next_back()
-                .map(|c| (c.upstream_url.as_str(), &c.credential));
+                .map(|p| p.upstream_url.as_str());
             let target = managed_path(workspace, &repo.path)?;
             self.fetch(
                 repo,
@@ -118,13 +115,10 @@ impl Checkout {
         selection: TagSelection,
         cancel: &CancellationToken,
     ) -> Result<InspectedRepository> {
-        let inherited = inherited_url
-            .and_then(|url| credentials.iter().find(|c| c.upstream_url == url))
-            .map(|c| (c.upstream_url.as_str(), &c.credential));
         self.fetch(
             repository,
             credentials,
-            inherited,
+            inherited_url,
             target,
             FetchOptions {
                 tags: selection,
@@ -137,7 +131,7 @@ impl Checkout {
             &self.options,
             &repository.upstream_url,
             credentials,
-            inherited,
+            inherited_url,
         )?;
         let result = inspect(&git, target, repository, cancel).await;
         git.close()?;
@@ -153,13 +147,10 @@ impl Checkout {
         selection: TagSelection,
         cancel: &CancellationToken,
     ) -> Result<InspectedRepository> {
-        let inherited = inherited_url
-            .and_then(|url| credentials.iter().find(|c| c.upstream_url == url))
-            .map(|c| (c.upstream_url.as_str(), &c.credential));
         self.fetch(
             repository,
             credentials,
-            inherited,
+            inherited_url,
             target,
             FetchOptions {
                 tags: selection,
@@ -172,7 +163,7 @@ impl Checkout {
             &self.options,
             &repository.upstream_url,
             credentials,
-            inherited,
+            inherited_url,
         )?;
         let result = inspect(&git, target, repository, cancel).await;
         git.close()?;
@@ -194,10 +185,12 @@ impl Checkout {
                 ..repo.clone()
             }],
         )?;
-        let inherited = inherited_url
-            .and_then(|url| credentials.iter().find(|c| c.upstream_url == url))
-            .map(|c| (c.upstream_url.as_str(), &c.credential));
-        let git = Git::new(&self.options, &repo.upstream_url, credentials, inherited)?;
+        let git = Git::new(
+            &self.options,
+            &repo.upstream_url,
+            credentials,
+            inherited_url,
+        )?;
         for (name, _) in tags(&git, target, cancel).await? {
             if !repo.tags.contains_key(&name) {
                 git.run(
@@ -264,10 +257,12 @@ impl Checkout {
         target: &Path,
         cancel: &CancellationToken,
     ) -> Result<()> {
-        let inherited = inherited_url
-            .and_then(|url| credentials.iter().find(|c| c.upstream_url == url))
-            .map(|c| (c.upstream_url.as_str(), &c.credential));
-        let git = Git::new(&self.options, &repo.upstream_url, credentials, inherited)?;
+        let git = Git::new(
+            &self.options,
+            &repo.upstream_url,
+            credentials,
+            inherited_url,
+        )?;
         let result = download_lfs(&git, target, &repo.commit_sha, &repo.lfs_objects, cancel).await;
         git.close()?;
         result
@@ -276,7 +271,7 @@ impl Checkout {
         &self,
         repo: &SourceRepository,
         credentials: &[SourceCredential],
-        inherited: Option<(&str, &crate::GitCredential)>,
+        inherited: Option<&str>,
         target: &Path,
         options: FetchOptions,
         cancel: &CancellationToken,
@@ -478,7 +473,7 @@ pub async fn verify(
     checkout.verify(manifest, workspace, cancel).await
 }
 async fn tags(
-    git: &Git,
+    git: &Git<'_>,
     target: &Path,
     cancel: &CancellationToken,
 ) -> Result<BTreeMap<String, String>> {
@@ -502,7 +497,7 @@ async fn tags(
         .collect()
 }
 async fn inspect(
-    git: &Git,
+    git: &Git<'_>,
     target: &Path,
     repo: &SourceRepository,
     cancel: &CancellationToken,
@@ -617,7 +612,7 @@ struct Entry {
     size: Option<u64>,
 }
 async fn tree(
-    git: &Git,
+    git: &Git<'_>,
     target: &Path,
     commit: &str,
     cancel: &CancellationToken,
@@ -647,7 +642,7 @@ async fn tree(
         .collect()
 }
 async fn lfs_objects(
-    git: &Git,
+    git: &Git<'_>,
     target: &Path,
     commit: &str,
     cancel: &CancellationToken,
@@ -721,7 +716,11 @@ async fn lfs_objects(
     objects.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(objects)
 }
-async fn validate_lfs_config(git: &Git, target: &Path, cancel: &CancellationToken) -> Result<()> {
+async fn validate_lfs_config(
+    git: &Git<'_>,
+    target: &Path,
+    cancel: &CancellationToken,
+) -> Result<()> {
     if git
         .output(target, &["cat-file", "-e", "HEAD:.lfsconfig"], cancel)
         .await?
@@ -771,7 +770,7 @@ async fn verify_file(path: &Path, object: &LfsObject) -> Result<()> {
     Ok(())
 }
 async fn download_lfs(
-    git: &Git,
+    git: &Git<'_>,
     target: &Path,
     commit: &str,
     lfs: &[LfsObject],

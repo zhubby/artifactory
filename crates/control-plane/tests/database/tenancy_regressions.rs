@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离 PostgreSQL、租户会话与资源授权。
-//! [OUTPUT]: 验证直接 ID 授权、凭据来源登记与删除、事务连接预算。
+//! [OUTPUT]: 验证直接 ID 授权、凭据多选与删除、事务连接预算。
 //! [POS]: 租户管理 HTTP 和存储回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -233,6 +233,60 @@ async fn git_credential_origin_is_tenant_scoped_and_registered_once() {
     .await
     .unwrap();
     assert_eq!(audit_count, 1);
+    db.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
+async fn project_credentials_can_be_selected_without_a_source_origin() {
+    let db = Database::new().await;
+    let (_, owner) = account(&db, "selection-owner", "viewer").await;
+    let team = tenant(&db, &owner, "Selection team").await;
+    let other = tenant(&db, &owner, "Other team").await;
+    let mut selected = Vec::new();
+    for (workspace, name) in [(team, "First"), (team, "Second"), (other, "Other")] {
+        let (status, created) = request(
+            &db,
+            &owner,
+            Some(workspace),
+            "POST",
+            "/credentials",
+            json!({"name":name,"kind":"https","secret":"fixture-secret"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+        selected.push(json!({"credential_id":created["id"]}));
+    }
+    let mut input = json!({
+        "name":"Application",
+        "repository_url":"https://git.example.com/app.git",
+        "source_credentials":selected[..2],
+    });
+    let (status, created) =
+        request(&db, &owner, Some(team), "POST", "/projects", input.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let path = format!("/projects/{}", created["id"].as_str().unwrap());
+    let (status, detail) = request(&db, &owner, Some(team), "GET", &path, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["source_credentials"], input["source_credentials"]);
+
+    input["source_credentials"] = json!(selected[1..]);
+    assert_eq!(
+        request(&db, &owner, Some(team), "PATCH", &path, input.clone())
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    input["source_credentials"] = json!(selected[1..2]);
+    assert_eq!(
+        request(&db, &owner, Some(team), "PATCH", &path, input.clone())
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let (status, detail) = request(&db, &owner, Some(team), "GET", &path, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["source_credentials"], input["source_credentials"]);
     db.close().await;
 }
 

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享 Select、MarkdownEditor、租户链接、业务 API、全局通知和 UI 词条。
- * [OUTPUT]: 提供三步项目接入、带协议徽标的 Git 凭据选择、项目设置及密钥查看弹窗。
+ * [OUTPUT]: 提供三步项目接入、工作空间 Git 凭据多选、项目设置及密钥查看弹窗。
  * [POS]: 收集业务输入；提交反馈不占用表单布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -111,18 +111,14 @@ const csv = (value: string) =>
     .map((part) => part.trim())
     .filter(Boolean);
 
-function GitCredentialOption({ name, kind, origin }: {
+function GitCredentialOption({ name, kind }: {
   name: string;
   kind?: string;
-  origin?: string | null;
 }) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
       <GitBranch size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span className="min-w-0 flex-1">
-        <span className="record-line font-medium" title={name}>{name}</span>
-        {origin && <span className="record-line text-xs text-muted-foreground" title={origin}>{origin}</span>}
-      </span>
+      <span className="record-line min-w-0 flex-1 font-medium" title={name}>{name}</span>
       {kind && <span className="tag shrink-0 font-mono">{kind.toUpperCase()}</span>}
     </span>
   );
@@ -221,7 +217,10 @@ export function ProjectForm({
       ? `/nodes?limit=100&offset=${deviceOffset}&q=${encodeURIComponent(deviceQuery)}`
       : null,
   );
-  const [bindings, setBindings] = useState(project?.source_credentials || []);
+  const storedBindings = project?.source_credentials ?? [];
+  const storedCredentialIds = new Set(storedBindings.map((binding) => binding.credential_id));
+  if (project?.credential_id) storedCredentialIds.add(project.credential_id);
+  const [selectedCredentialIds, setSelectedCredentialIds] = useState(() => new Set(storedCredentialIds));
   useEffect(() => {
     if (!creating || !ready) return;
     question.current?.focus({ preventScroll: true });
@@ -236,15 +235,28 @@ export function ProjectForm({
   }
 
   function projectInput(form: FormData) {
+    const primaryCredentialId = project?.credential_id;
+    // 保留仍选中的旧关联，维持已有凭据的仓库范围。
+    const sourceCredentialBindings = credentialsEditable
+      ? [
+          ...storedBindings.filter((binding) => selectedCredentialIds.has(binding.credential_id)),
+          ...Array.from(selectedCredentialIds)
+            .filter((id) => !storedCredentialIds.has(id))
+            .map((id) => ({ credential_id: id })),
+        ]
+      : project?.source_credentials;
+    const credentialId = credentialsEditable
+      ? primaryCredentialId && selectedCredentialIds.has(primaryCredentialId) ? primaryCredentialId : null
+      : primaryCredentialId;
     return {
       name: general ? string(form, "name") : project!.name,
       repository_url: general ? string(form, "repository_url") : project!.repository_url,
-      credential_id: credentialsEditable ? string(form, "credential_id") || null : project?.credential_id,
+      credential_id: credentialId,
       node_access: grantsEditable ? { mode: accessMode, ids: selectedGrants } : undefined,
       signing_profiles: grantsEditable ? csv(string(form, "signing_profiles")) : project?.signing_profiles,
       model_profile_id: general ? model || null : project?.model_profile_id,
       build_context: general ? string(form, "build_context") : project?.build_context || "",
-      source_credentials: credentialsEditable ? bindings : project?.source_credentials,
+      source_credentials: sourceCredentialBindings,
     };
   }
 
@@ -321,98 +333,47 @@ export function ProjectForm({
       />
     </Field>
   );
-  const primaryCredential = credentials.find((credential) => credential.id === project?.credential_id);
-  const scopedCredentials = credentials.filter((credential) => credential.source_origin);
   const credentialById = new Map(credentials.map((credential) => [credential.id, credential]));
-  const legacyCredentials = creating
-    ? credentials.filter((credential) => !credential.source_origin)
-    : primaryCredential ? [primaryCredential] : [];
-  const selectedCredentials = new Set(bindings.filter((binding) => !binding.repository_url).map((binding) => binding.credential_id));
+  const credentialChoices = new Set([...credentialById.keys(), ...storedCredentialIds]);
   const credentialFields = (
-    <>
-      <fieldset className="settings-choice-group space-y-3">
-        <legend>{t("projects.gitCredentials")}</legend>
-        <p className="text-xs leading-5 text-muted-foreground">{t("projects.gitCredentialsHint")}</p>
-        {scopedCredentials.length > 0 ? (
+    <fieldset disabled={!credentialsEditable} className="settings-choice-group space-y-3">
+      <legend>{t("projects.gitCredentials")}</legend>
+      {credentialChoices.size > 0 ? (
+        <>
+          <p className="text-xs leading-5 text-muted-foreground">{t("projects.gitCredentialsHint")}</p>
           <div className="settings-model-options max-h-56 overflow-y-auto overscroll-contain p-0.5">
-            {scopedCredentials.map((credential) => (
-              <label key={credential.id}>
-                <input
-                  type="checkbox"
-                  name="source_credential_ids"
-                  value={credential.id}
-                  checked={selectedCredentials.has(credential.id)}
-                  onChange={(event) => {
-                    const checked = event.target.checked;
-                    setBindings((current) => {
-                      const remaining = current.filter((binding) => {
-                        if (binding.repository_url) return true;
-                        if (binding.credential_id === credential.id) return false;
-                        return !checked || credentialById.get(binding.credential_id)?.source_origin !== credential.source_origin;
+            {Array.from(credentialChoices, (id) => {
+              const credential = credentialById.get(id);
+              return (
+                <label key={id}>
+                  <input
+                    type="checkbox"
+                    name="source_credential_ids"
+                    value={id}
+                    checked={selectedCredentialIds.has(id)}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setSelectedCredentialIds((current) => {
+                        const selected = new Set(current);
+                        if (checked) selected.add(id);
+                        else selected.delete(id);
+                        return selected;
                       });
-                      return checked ? [...remaining, { credential_id: credential.id }] : remaining;
-                    });
-                  }}
-                />
-                <GitCredentialOption name={credential.name} kind={credential.kind} origin={credential.source_origin} />
-              </label>
-            ))}
+                    }}
+                  />
+                  <GitCredentialOption name={credential?.name ?? id} kind={credential?.kind} />
+                </label>
+              );
+            })}
           </div>
-        ) : <p className="text-sm text-muted-foreground">{t("projects.gitCredentialsEmpty")}</p>}
-        {credentialsEditable && (
-          <Link href="/settings/credentials" className="inline-flex min-h-8 items-center text-xs underline underline-offset-4">
-            {t("projects.manageGitCredentials")}
-          </Link>
-        )}
-      </fieldset>
-      {(project?.credential_id || legacyCredentials.length > 0) && (
-        <details className="wizard-advanced" open={creating ? undefined : true}>
-          <summary>{t("projects.legacyPrimary")}</summary>
-          <Field label={t("projects.credential")} hint={t("projects.legacyPrimaryHint")}>
-            <Select
-              name="credential_id"
-              aria-label={t("projects.credential")}
-              defaultValue={project?.credential_id || ""}
-              renderOption={(value, label) => value
-                ? <GitCredentialOption name={label} kind={credentialById.get(value)?.kind} />
-                : label}
-            >
-              <option value="">{t("common.none")}</option>
-              {legacyCredentials.map((credential) => <option key={credential.id} value={credential.id}>{credential.name}</option>)}
-              {project?.credential_id && !primaryCredential && <option value={project.credential_id}>{project.credential_id}</option>}
-            </Select>
-          </Field>
-        </details>
+        </>
+      ) : <p className="text-sm text-muted-foreground">{t("projects.gitCredentialsEmpty")}</p>}
+      {credentialsEditable && (
+        <Link href="/settings/credentials" className="inline-flex min-h-8 items-center text-xs underline underline-offset-4">
+          {t("projects.manageGitCredentials")}
+        </Link>
       )}
-      {bindings.some((binding) => binding.repository_url) && (
-        <fieldset className="space-y-3">
-          <legend className="text-sm font-medium">{t("projects.legacyRepositoryCredentials")}</legend>
-          <ul className="divide-y divide-border">
-            {bindings.map((binding, index) => binding.repository_url && (
-              <li key={`${binding.repository_url}:${binding.credential_id}:${index}`} className="flex min-w-0 items-center justify-between gap-3 py-2">
-                <div className="min-w-0">
-                  <span className="record-line text-sm" title={binding.repository_url}>{binding.repository_url}</span>
-                  <span className="record-line text-xs text-muted-foreground">
-                    {credentialById.get(binding.credential_id)?.name ?? binding.credential_id}
-                  </span>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  aria-label={t("projects.removeRepositoryCredential", { repository: binding.repository_url })}
-                  onClick={(event) => {
-                    event.currentTarget.form?.setAttribute("data-dirty", "true");
-                    setBindings((current) => current.filter((_, position) => position !== index));
-                  }}
-                >
-                  {t("ai.remove")}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </fieldset>
-      )}
-    </>
+    </fieldset>
   );
   const resourceFields = (
     <>
@@ -556,9 +517,7 @@ export function ProjectForm({
       {general && <>{nameField}{repositoryField}</>}
       <ErrorBox message={models.error} />
       {resources && <fieldset disabled={!grantsEditable} className="form-stack">{resourceFields}</fieldset>}
-      {sourceCredentials && <fieldset disabled={!credentialsEditable} className="form-stack">
-        {credentialFields}
-      </fieldset>}
+      {sourceCredentials && credentialFields}
       {(resources || sourceCredentials) && !canManageResources && <p className="notice">{t("tenants.resourcesAdminOnly")}</p>}
       {general && modelFields}
     </SubmitForm>

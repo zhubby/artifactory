@@ -32,18 +32,19 @@ test("cancelling project configuration restores the saved fields and clears the 
   expect(warnings).toBe(0);
 });
 
-test("Git credential selections and legacy removals protect unsaved edits during navigation", async ({ page }) => {
+test("Git credential selections protect unsaved edits during navigation", async ({ page }) => {
   await fixtureAPI(page);
   await page.route("**/api/v1/credentials", route => route.fulfill({ json: [
     { id: "credential-main", name: "Read-only deploy", kind: "https", source_origin: "https://git.example.com" },
+    { id: "credential-new", name: "Shared read-only", kind: "https" },
   ] }));
   const repository = "https://git.example.com/team/private.git";
   await page.route(`**/api/v1/projects/by-slug/${project.slug}`, route => route.fulfill({
     json: { ...project, source_credentials: [{ repository_url: repository, credential_id: "credential-main" }] },
   }));
   const credentials = tenantURL(`/projects/${project.slug}/settings/credentials`);
-  const remove = page.getByRole("button", { name: `移除 ${repository} 的凭据`, exact: true });
   const selected = page.getByRole("checkbox", { name: /Read-only deploy/ });
+  const unselected = page.getByRole("checkbox", { name: /Shared read-only/ });
   const discard = page.getByRole("alertdialog", { name: "未保存的修改", exact: true });
   const general = page.getByRole("link", { name: "基本信息", exact: true });
   const nativeDialogs: string[] = [];
@@ -52,28 +53,29 @@ test("Git credential selections and legacy removals protect unsaved edits during
     await dialog.dismiss();
   });
   await page.goto(credentials);
-  await remove.click();
+  await expect(selected).toBeChecked();
+  await selected.uncheck();
   await openNavigation(page);
   await general.click();
   await discard.getByRole("button", { name: "继续编辑", exact: true }).click();
   await expect(page).toHaveURL(credentials);
-  await expect(remove).toHaveCount(0);
+  await expect(selected).not.toBeChecked();
   await openNavigation(page);
   await general.click();
   await discard.getByRole("button", { name: "放弃修改", exact: true }).click();
   await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}/settings/general`));
   await openNavigation(page);
   await page.getByRole("link", { name: "凭据", exact: true }).click();
-  await expect(remove).toBeVisible();
-  await selected.check();
+  await expect(selected).toBeChecked();
+  await unselected.check();
   await openNavigation(page);
   await general.click();
   await discard.getByRole("button", { name: "继续编辑", exact: true }).click();
   await expect(page).toHaveURL(credentials);
   if (await page.getByRole("dialog", { name: "主导航", exact: true }).isVisible())
     await page.keyboard.press("Escape");
-  await expect(remove).toBeVisible();
   await expect(selected).toBeChecked();
+  await expect(unselected).toBeChecked();
   expect(nativeDialogs).toEqual([]);
 });
 

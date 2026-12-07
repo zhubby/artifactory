@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖源码清单、任务身份和项目凭据引用。
-//! [OUTPUT]: 创建引用任务，固定解析身份和清单，按仓库来源授权凭据。
+//! [OUTPUT]: 创建引用任务，固定解析身份和清单，按仓库范围提供所选凭据。
 //! [POS]: 源码任务以 Build 归属；按版本、构建、任务顺序加锁，隔离解析结果。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -580,11 +580,13 @@ pub(super) async fn source_credentials_with(
     scope: CredentialScope<'_>,
 ) -> Result<Vec<SourceCredential>> {
     let bindings: Vec<crate::source::CredentialBinding> = serde_json::from_value(bindings)?;
-    let mut references = std::collections::BTreeMap::new();
+    let root_origin = repository_credential_origin(repository);
+    let mut exact = std::collections::BTreeMap::new();
     if let Some(id) = primary {
-        references.insert(repository.to_owned(), id);
+        exact.insert(repository.to_owned(), id);
     }
-    let mut origins = std::collections::BTreeMap::new();
+    let mut candidates = Vec::new();
+    let mut http_candidates = Vec::new();
     for binding in bindings {
         if let Some(url) = binding.repository_url {
             let relevant = match scope {
@@ -596,45 +598,69 @@ pub(super) async fn source_credentials_with(
                     .any(|repo| repo.upstream_url == url),
             };
             if relevant {
-                references.insert(url, binding.credential_id);
+                exact.insert(url, binding.credential_id);
             }
         } else {
-            let origin: String = sql::scalar(
+            let row = sql::record(
                 tx,
-                "SELECT source_origin FROM credentials WHERE id=$1 AND tenant_id=$2 AND source_origin IS NOT NULL",
+                "SELECT source_origin,kind FROM credentials WHERE id=$1 AND tenant_id=$2",
                 params![binding.credential_id, tenant],
+                &[
+                    ("source_origin", toasty::stmt::Type::String),
+                    ("kind", toasty::stmt::Type::String),
+                ],
             )
             .await?;
-            origins.entry(origin).or_insert(binding.credential_id);
+            let origin: Option<String> = row.decode("source_origin")?;
+            let kind: String = row.decode("kind")?;
+            let origin = origin.as_deref().or_else(|| {
+                root_origin.as_deref().filter(|origin| {
+                    origin
+                        .split_once("://")
+                        .is_some_and(|(scheme, _)| scheme == kind)
+                })
+            });
+            if let Some(origin) = origin {
+                candidates.push((origin.to_owned(), binding.credential_id));
+            } else if kind == "https" && repository.starts_with("http://") {
+                http_candidates.push(binding.credential_id);
+            }
         }
     }
+    let mut references: Vec<_> = exact.into_iter().collect();
+    references.extend(
+        http_candidates
+            .into_iter()
+            .map(|id| (repository.to_owned(), id)),
+    );
+    let matching = |upstream_url: &str| {
+        let origin = repository_credential_origin(upstream_url);
+        candidates
+            .iter()
+            .filter(|(candidate, _)| Some(candidate) == origin.as_ref())
+            .map(|(_, id)| (upstream_url.to_owned(), *id))
+            .collect::<Vec<_>>()
+    };
     match scope {
-        CredentialScope::Root => {
-            if let Some(id) =
-                repository_credential_origin(repository).and_then(|origin| origins.get(&origin))
-            {
-                references.entry(repository.to_owned()).or_insert(*id);
-            }
-        }
-        CredentialScope::Discover => {
-            references.extend(
-                origins
-                    .into_iter()
-                    .map(|(origin, id)| (format!("origin:{origin}"), id)),
-            );
-        }
-        CredentialScope::Manifest(manifest) => {
-            for repo in &manifest.repositories {
-                if let Some(id) = repository_credential_origin(&repo.upstream_url)
-                    .and_then(|origin| origins.get(&origin))
-                {
-                    references.entry(repo.upstream_url.clone()).or_insert(*id);
-                }
-            }
-        }
-    }
+        CredentialScope::Root => references.extend(matching(repository)),
+        CredentialScope::Discover => references.extend(
+            candidates
+                .iter()
+                .map(|(origin, id)| (format!("origin:{origin}"), *id)),
+        ),
+        CredentialScope::Manifest(manifest) => references.extend(
+            manifest
+                .repositories
+                .iter()
+                .flat_map(|repo| matching(&repo.upstream_url)),
+        ),
+    };
     let mut credentials = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
     for (upstream_url, id) in references {
+        if !seen.insert((upstream_url.clone(), id)) {
+            continue;
+        }
         let ciphertext: String = sql::scalar(
             tx,
             "SELECT ciphertext FROM credentials WHERE id=$1 AND tenant_id=$2",
