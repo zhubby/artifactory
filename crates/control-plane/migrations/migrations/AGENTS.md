@@ -22,5 +22,6 @@
 0017_device_acp_policy.sql: 为原生设备追加默认关闭的 ACP 开关。
 0018_credential_source_origin.sql: 保存可空的 Git 来源并固定登记后的值。
 0019_acp_model_budget.sql: 保存节点探测频率和 ACP 工单推理预算。
+0020_edit_git_credential.sql: 要求凭据来源或认证方式变化与密文替换同事务写入。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享 Select、MarkdownEditor、租户链接、业务 API、全局通知和 UI 词条。
- * [OUTPUT]: 提供项目接入与设置表单、Git 凭据行及已授权凭据索引。
+ * [OUTPUT]: 提供项目接入与设置表单、带来源地址的 Git 凭据行及授权索引。
  * [POS]: 收集业务输入；提交反馈不占用表单布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -111,14 +111,23 @@ const csv = (value: string) =>
     .map((part) => part.trim())
     .filter(Boolean);
 
-export function GitCredentialOption({ name, kind }: {
+export function GitCredentialOption({ name, kind, origin }: {
   name: string;
   kind?: string;
+  origin?: string | null;
 }) {
+  const { t } = useUI();
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
       <GitBranch size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span className="record-line min-w-0 flex-1 font-medium" title={name}>{name}</span>
+      <span className="min-w-0 flex-1">
+        <span className="record-line font-medium" title={name}>{name}</span>
+        {kind && (
+          <span className="record-line font-mono text-xs text-muted-foreground" title={origin ?? undefined}>
+            {origin || t("credentials.originUnset")}
+          </span>
+        )}
+      </span>
       {kind && <span className="tag shrink-0 font-mono">{kind.toUpperCase()}</span>}
     </span>
   );
@@ -370,7 +379,7 @@ export function ProjectForm({
                       });
                     }}
                   />
-                  <GitCredentialOption name={credential?.name ?? id} kind={credential?.kind} />
+                  <GitCredentialOption name={credential?.name ?? id} kind={credential?.kind} origin={credential?.source_origin} />
                 </label>
               );
             })}

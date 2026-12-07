@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖租户鉴权、共享名称与来源校验、凭据加密。
-//! [OUTPUT]: 提供节点池管理、设备筛选与改名、Git 凭据管理与来源登记。
+//! [OUTPUT]: 提供节点池管理、设备筛选与改名、Git 凭据编辑与来源登记。
 //! [POS]: 管理写入先验证权限，再进入业务存储。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::auth::TenantState;
@@ -10,6 +10,7 @@ use crate::{
     crypto,
     error::{ApiError, Result},
     source::GitCredential,
+    store::{UpdateCredential, encrypted_git_credential, git_credential_origin},
 };
 use axum::{
     Json,
@@ -286,34 +287,15 @@ pub async fn create_credential(
 ) -> Result<Json<Value>> {
     actor.session_role("admin")?;
     let input_name = input.name;
-    let source_origin = input
-        .source_origin
-        .as_deref()
-        .map(|origin| artifactory_source_checkout::credential_origin(&input.kind, origin))
-        .transpose()
-        .map_err(|_| ApiError::BadRequest("invalid Git credential source origin".into()))?;
+    let source_origin = git_credential_origin(&input.kind, input.source_origin.as_deref())?;
     let input = GitCredential {
         kind: input.kind,
         username: input.username,
         secret: input.secret,
         known_hosts: input.known_hosts,
     };
-    if input_name.is_empty()
-        || input_name.len() > 100
-        || !["ssh", "https"].contains(&input.kind.as_str())
-        || input.secret.is_empty()
-        || input.secret.len() > 65536
-        || (input.kind == "ssh" && input.known_hosts.trim().is_empty())
-    {
-        return Err(ApiError::BadRequest(
-            "invalid credential; SSH requires known_hosts".into(),
-        ));
-    }
     let id = Uuid::new_v4();
-    let encrypted = crypto::seal(
-        &state.settings.master_key,
-        &serde_json::to_vec(&input).map_err(anyhow::Error::from)?,
-    )?;
+    let encrypted = encrypted_git_credential(&state.settings.master_key, &input_name, &input)?;
     state
         .store
         .create_credential(id, input_name, input.kind.clone(), encrypted, source_origin)
@@ -342,6 +324,21 @@ pub async fn register_credential_origin(
         .register_credential_origin(id, auth.user_id, &input.source_origin)
         .await?;
     Ok(Json(json!({"source_origin": origin})))
+}
+
+/// 保存当前工作空间的 Git 凭据。
+pub async fn update_credential(
+    TenantState(state): TenantState,
+    auth: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<UpdateCredential>,
+) -> Result<Json<Value>> {
+    auth.session_role("admin")?;
+    state
+        .store
+        .update_credential(id, auth.user_id, &state.settings.master_key, input)
+        .await?;
+    Ok(Json(json!({"ok":true})))
 }
 
 pub async fn delete_credential(

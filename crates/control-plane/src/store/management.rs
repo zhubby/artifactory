@@ -1,14 +1,19 @@
-//! [INPUT]: 依赖租户作用域、节点状态与数据库事务。
-//! [OUTPUT]: 提供节点池、设备筛选、Git 凭据来源及删除审计事务。
+//! [INPUT]: 依赖租户作用域、节点状态、数据库事务与凭据加解密。
+//! [OUTPUT]: 提供节点池、设备筛选与 Git 凭据编辑、来源登记及删除审计事务。
 //! [POS]: 管理接口的持久化边界。设备摘要保留公开诊断字段。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
 use super::dto;
-use crate::error::{ApiError, Result};
+use crate::{
+    crypto,
+    error::{ApiError, Result},
+    source::GitCredential,
+};
 use artifactory_database::{params, sql};
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
 use uuid::Uuid;
+use zeroize::{Zeroize, Zeroizing};
 
 use serde::Deserialize;
 
@@ -30,6 +35,53 @@ pub struct NodeUpdate {
     pub(crate) labels: Value,
     pub(crate) signing_profiles: Vec<String>,
     pub(crate) pool_id: Uuid,
+}
+
+/// Git 凭据编辑输入。省略认证材料时保留相同来源和协议的已有值。
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateCredential {
+    name: String,
+    kind: String,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    source_origin: Option<String>,
+    username: Option<String>,
+    secret: Option<String>,
+    known_hosts: Option<String>,
+}
+
+pub(crate) fn git_credential_origin(kind: &str, origin: Option<&str>) -> Result<Option<String>> {
+    origin
+        .map(|origin| artifactory_source_checkout::credential_origin(kind, origin))
+        .transpose()
+        .map_err(|_| ApiError::BadRequest("invalid Git credential source origin".into()))
+}
+
+pub(crate) fn encrypted_git_credential(
+    master: &[u8; 32],
+    name: &str,
+    credential: &GitCredential,
+) -> Result<String> {
+    validate_git_credential_metadata(name, &credential.kind)?;
+    if credential.secret.is_empty()
+        || credential.secret.len() > 65536
+        || (credential.kind == "ssh" && credential.known_hosts.trim().is_empty())
+    {
+        return Err(invalid_git_credential());
+    }
+    let plaintext = Zeroizing::new(serde_json::to_vec(credential).map_err(anyhow::Error::from)?);
+    Ok(crypto::seal(master, &plaintext)?)
+}
+
+fn validate_git_credential_metadata(name: &str, kind: &str) -> Result<()> {
+    if name.is_empty() || name.len() > 100 || !["ssh", "https"].contains(&kind) {
+        return Err(invalid_git_credential());
+    }
+    Ok(())
+}
+
+fn invalid_git_credential() -> ApiError {
+    ApiError::BadRequest("invalid credential; SSH requires known_hosts".into())
 }
 
 impl ControlStore {
@@ -366,6 +418,86 @@ impl ControlStore {
         .await?;
         tx.commit().await?;
         Ok(origin)
+    }
+
+    /// 在同一租户事务内更新凭据与审计记录。
+    pub(crate) async fn update_credential(
+        &self,
+        id: Uuid,
+        actor: Uuid,
+        master: &[u8; 32],
+        input: UpdateCredential,
+    ) -> Result<()> {
+        let tenant = self.tenant()?;
+        let mut db = self.pool.clone();
+        let mut tx = db.transaction().await?;
+        self.lock_admin(&mut tx).await?;
+        let row = sql::optional_record(
+            &mut tx,
+            "SELECT kind,source_origin,ciphertext FROM credentials WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
+            params![tenant, id],
+            &[
+                ("kind", toasty::stmt::Type::String),
+                ("source_origin", toasty::stmt::Type::String),
+                ("ciphertext", toasty::stmt::Type::String),
+            ],
+        )
+        .await?
+        .ok_or(ApiError::NotFound)?;
+        let stored_kind: String = row.decode("kind")?;
+        let stored_origin: Option<String> = row.decode("source_origin")?;
+        let origin = git_credential_origin(&input.kind, input.source_origin.as_deref())?;
+        let changed_scope = stored_kind != input.kind || stored_origin != origin;
+        let replaced =
+            input.secret.is_some() || input.username.is_some() || input.known_hosts.is_some();
+        let ciphertext: String = row.decode("ciphertext")?;
+        let ciphertext = if changed_scope {
+            let secret = input.secret.filter(|secret| !secret.is_empty()).ok_or_else(|| {
+                ApiError::BadRequest(
+                    "Git credential secret is required when changing the source origin or authentication method".into(),
+                )
+            })?;
+            let credential = GitCredential {
+                kind: input.kind.clone(),
+                secret,
+                username: input.username.unwrap_or_default(),
+                known_hosts: input.known_hosts.unwrap_or_default(),
+            };
+            encrypted_git_credential(master, &input.name, &credential)?
+        } else if replaced {
+            let plaintext = Zeroizing::new(crypto::open(master, &ciphertext)?);
+            let mut credential: GitCredential =
+                serde_json::from_slice(&plaintext).map_err(anyhow::Error::from)?;
+            if let Some(secret) = input.secret {
+                credential.secret.zeroize();
+                credential.secret = secret;
+            }
+            if let Some(username) = input.username {
+                credential.username.zeroize();
+                credential.username = username;
+            }
+            if let Some(known_hosts) = input.known_hosts {
+                credential.known_hosts = known_hosts;
+            }
+            encrypted_git_credential(master, &input.name, &credential)?
+        } else {
+            validate_git_credential_metadata(&input.name, &input.kind)?;
+            ciphertext
+        };
+        sql::execute(
+            &mut tx,
+            "UPDATE credentials SET name=$3,kind=$4,source_origin=$5,ciphertext=$6 WHERE tenant_id=$1 AND id=$2",
+            params![tenant, id, input.name, input.kind, &origin, ciphertext],
+        )
+        .await?;
+        sql::execute(
+            &mut tx,
+            "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,'credential_updated',$3,$4)",
+            params![tenant, actor.to_string(), id.to_string(), json!({"source_origin":origin,"material_replaced":replaced})],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     pub async fn delete_credential(&self, id: Uuid, actor: Uuid) -> Result<()> {

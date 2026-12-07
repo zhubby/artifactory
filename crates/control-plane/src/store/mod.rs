@@ -21,6 +21,7 @@ mod build_activity;
 mod dashboard;
 pub mod dto;
 mod management;
+pub(crate) use management::{UpdateCredential, encrypted_git_credential, git_credential_origin};
 mod models;
 mod node_installation;
 pub mod node_operations;

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖项目凭据引用、按权限读取的工作空间凭据目录和镜像凭据组件。
- * [OUTPUT]: 提供 Git 和镜像标签，以及 Git 授权多选和新增弹窗。
+ * [OUTPUT]: 提供 Git 和镜像标签，展示 Git 凭据地址并提供授权与新增弹窗。
  * [POS]: 项目凭据设置只挂载当前标签的内容。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -79,7 +79,7 @@ function GitCredentials({ project, tenantAdmin, readOnly, reload }: {
           {ids.map(id => {
             const credential = credentials.get(id);
             return <li key={id} className="settings-member-row settings-git-credential">
-              <GitCredentialOption name={credential?.name ?? id} kind={credential?.kind} />
+              <GitCredentialOption name={credential?.name ?? id} kind={credential?.kind} origin={credential?.source_origin} />
             </li>;
           })}
         </ul>
@@ -93,7 +93,7 @@ function GitCredentials({ project, tenantAdmin, readOnly, reload }: {
       <CredentialDialog
         open={editable && dialog === "add"}
         onOpenChange={open => setDialog(open ? "add" : undefined)}
-        onCreated={() => void directory.reload({ progress: "background" })}
+        onSaved={() => void directory.reload({ progress: "background" })}
         trigger={addTrigger}
       />
       <Modal open={editable && dialog === "edit"} onOpenChange={open => setDialog(open ? "edit" : undefined)}

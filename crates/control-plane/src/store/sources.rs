@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖源码清单、任务身份和项目凭据引用。
-//! [OUTPUT]: 创建引用任务，固定解析身份和清单，按仓库范围提供所选凭据。
+//! [OUTPUT]: 创建引用任务，固定解析身份和清单，复核 Git 凭据与仓库来源。
 //! [POS]: 源码任务以 Build 归属；按版本、构建、任务顺序加锁，隔离解析结果。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -580,6 +580,26 @@ pub(super) async fn source_credentials_with(
     scope: CredentialScope<'_>,
 ) -> Result<Vec<SourceCredential>> {
     let bindings: Vec<crate::source::CredentialBinding> = serde_json::from_value(bindings)?;
+    let ids: Vec<_> = primary
+        .into_iter()
+        .chain(bindings.iter().map(|binding| binding.credential_id))
+        .collect();
+    // 在同一次读取中固定来源与密文。
+    let stored_credentials = sql::records(
+        tx,
+        "SELECT id,kind,source_origin,ciphertext FROM credentials WHERE tenant_id=$1 AND id=ANY($2)",
+        params![tenant, ids],
+        &[
+            ("id", toasty::stmt::Type::Uuid),
+            ("kind", toasty::stmt::Type::String),
+            ("source_origin", toasty::stmt::Type::String),
+            ("ciphertext", toasty::stmt::Type::String),
+        ],
+    )
+    .await?
+    .into_iter()
+    .map(|row| Ok((row.decode::<Uuid>("id")?, row)))
+    .collect::<Result<std::collections::BTreeMap<_, _>>>()?;
     let root_origin = repository_credential_origin(repository);
     let mut exact = std::collections::BTreeMap::new();
     if let Some(id) = primary {
@@ -601,16 +621,9 @@ pub(super) async fn source_credentials_with(
                 exact.insert(url, binding.credential_id);
             }
         } else {
-            let row = sql::record(
-                tx,
-                "SELECT source_origin,kind FROM credentials WHERE id=$1 AND tenant_id=$2",
-                params![binding.credential_id, tenant],
-                &[
-                    ("source_origin", toasty::stmt::Type::String),
-                    ("kind", toasty::stmt::Type::String),
-                ],
-            )
-            .await?;
+            let row = stored_credentials
+                .get(&binding.credential_id)
+                .context("credential missing")?;
             let origin: Option<String> = row.decode("source_origin")?;
             let kind: String = row.decode("kind")?;
             let origin = origin.as_deref().or_else(|| {
@@ -661,12 +674,20 @@ pub(super) async fn source_credentials_with(
         if !seen.insert((upstream_url.clone(), id)) {
             continue;
         }
-        let ciphertext: String = sql::scalar(
-            tx,
-            "SELECT ciphertext FROM credentials WHERE id=$1 AND tenant_id=$2",
-            params![id, tenant],
-        )
-        .await?;
+        let row = stored_credentials.get(&id).context("credential missing")?;
+        let origin: Option<String> = row.decode("source_origin")?;
+        if let Some(origin) = origin {
+            let matches_origin = match upstream_url.strip_prefix("origin:") {
+                Some(target_origin) => target_origin == origin,
+                None => {
+                    repository_credential_origin(&upstream_url).as_deref() == Some(origin.as_str())
+                }
+            };
+            if !matches_origin {
+                continue;
+            }
+        }
+        let ciphertext: String = row.decode("ciphertext")?;
         let credential: GitCredential =
             serde_json::from_slice(&crate::crypto::open(master, &ciphertext)?)?;
         credentials.push(SourceCredential {

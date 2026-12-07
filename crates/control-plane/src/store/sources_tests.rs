@@ -672,6 +672,17 @@ async fn scoped_source_material_matches_repositories_and_preserves_explicit_bind
             (root, "root fallback"),
             (child, "child"),
         ]));
+        sql::execute(
+            &mut db.pool.clone(),
+            "UPDATE credentials SET source_origin='https://other.invalid' WHERE id=$1",
+            params![exact],
+        ).await?;
+        let outdated_bindings = json!([{"repository_url":root,"credential_id":exact}]);
+        let outdated = source_credentials_with(
+            &mut db.pool.clone(), &[7; 32], tenant, root, Some(exact), outdated_bindings,
+            CredentialScope::Discover,
+        ).await?;
+        ensure!(outdated.is_empty(), "explicit binding crossed the credential source");
         Ok(())
     }.await;
     result.and(db.close().await)

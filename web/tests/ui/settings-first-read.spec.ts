@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设置分区、必需选项接口和可控首读与轮询响应。
- * [OUTPUT]: 验证设置首读、凭据标签隔离和 Git 授权弹窗。
+ * [OUTPUT]: 验证设置首读、Git 凭据新增与编辑、凭据标签隔离和授权弹窗。
  * [POS]: 设置数据生命周期回归；草稿只随明确分区导航重置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -145,7 +145,7 @@ test("settings section changes discard previous rows until their own data arrive
 
 test("the Git credential dialog protects its draft and refreshes after a successful retry", async ({ page }) => {
   await fixtureAPI(page);
-  const credential = { id: "credential-created", name: "Read-only build", kind: "https", created_at: "2026-11-10T08:30:00Z" };
+  const credential = { id: "credential-created", name: "Read-only build", kind: "https", source_origin: "https://git.example.com", created_at: "2026-11-10T08:30:00Z" };
   const writes: unknown[] = [];
   await page.route("**/api/v1/credentials", route => {
     if (route.request().method() === "GET") return route.fulfill({ json: writes.length === 2 ? [credential] : [] });
@@ -159,13 +159,15 @@ test("the Git credential dialog protects its draft and refreshes after a success
   const add = page.getByRole("button", { name: "添加凭据", exact: true });
   const dialog = page.getByRole("dialog", { name: "添加只读 Git 凭据", exact: true });
   const name = dialog.getByRole("textbox", { name: "凭据名称", exact: true });
-  const origin = dialog.getByRole("textbox", { name: "Git 服务器", exact: true });
+  const origin = dialog.getByRole("textbox", { name: "Git 服务器地址", exact: true });
   const secret = dialog.locator('input[name="secret"]');
   const discard = page.getByRole("alertdialog");
   await add.click();
   await expect(name).toBeFocused();
-  await expect(origin).toHaveCount(0);
+  await expect(origin).toBeVisible();
+  await expect(origin).not.toHaveAttribute("required");
   await name.fill("Discarded draft");
+  await origin.fill("https://draft.example.com");
   await secret.fill("discarded-test-token");
   await dialog.getByRole("button", { name: "取消", exact: true }).click();
   await expect(discard).toBeVisible();
@@ -176,27 +178,108 @@ test("the Git credential dialog protects its draft and refreshes after a success
 
   await add.click();
   await expect(name).toHaveValue("");
+  await expect(origin).toHaveValue("");
   await expect(secret).toHaveValue("");
   await name.fill(credential.name);
+  await origin.fill(` ${credential.source_origin} `);
   await secret.fill("fixture-token");
   const save = dialog.getByRole("button", { name: "保存", exact: true });
   await save.click();
   await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("暂时无法保存 Git 凭据");
   await expect(secret).toHaveValue("fixture-token");
+  await expect(origin).toHaveValue(` ${credential.source_origin} `);
   await save.click();
   await expect(dialog).toBeHidden();
   await expect(add).toBeFocused();
   await expect(page.getByRole("cell", { name: credential.name, exact: true })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "Git 服务器", exact: true })).toHaveCount(0);
-  const expected = { name: credential.name, kind: "https", username: "", secret: "fixture-token", known_hosts: "" };
+  await expect(page.getByRole("columnheader", { name: "Git 服务器地址", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: credential.source_origin, exact: true })).toBeVisible();
+  const expected = { name: credential.name, kind: "https", username: "", secret: "fixture-token", known_hosts: "", source_origin: credential.source_origin };
   expect(writes).toEqual([expected, expected]);
+});
+
+test("editing a Git credential preserves stored secrets on rename and supports rotation", async ({ page }, info) => {
+  await fixtureAPI(page);
+  if (info.project.name === "mobile") await page.setViewportSize({ width: 320, height: 760 });
+  const credential = {
+    id: "credential-edit",
+    name: "Build server",
+    kind: "https",
+    source_origin: "https://git.example.com",
+    created_at: "2026-11-10T08:30:00Z",
+  };
+  const writes: unknown[] = [];
+  await page.route("**/api/v1/credentials", route => {
+    expect(route.request().method()).toBe("GET");
+    return route.fulfill({ json: [credential] });
+  });
+  await page.route(`**/api/v1/credentials/${credential.id}`, route => {
+    expect(route.request().method()).toBe("PUT");
+    const update = route.request().postDataJSON();
+    writes.push(update);
+    if (writes.length === 1) {
+      return route.fulfill({ status: 503, json: { error: "暂时无法保存 Git 凭据" } });
+    }
+    credential.name = update.name;
+    credential.source_origin = update.source_origin;
+    return route.fulfill({ json: { ok: true } });
+  });
+
+  await page.goto(tenantURL("/settings/credentials"));
+  const edit = (name: string) => page.getByRole("button", { name: `编辑 Git 凭据 ${name}`, exact: true });
+  const dialog = page.getByRole("dialog", { name: "编辑 Git 凭据", exact: true });
+  const name = dialog.getByRole("textbox", { name: "凭据名称", exact: true });
+  const address = dialog.getByRole("textbox", { name: "Git 服务器地址", exact: true });
+  const username = dialog.locator('input[name="username"]');
+  const secret = dialog.locator('input[name="secret"]');
+  const save = dialog.getByRole("button", { name: "保存", exact: true });
+
+  await edit("Build server").click();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("Build server");
+  await expect(address).toHaveValue("https://git.example.com");
+  await expect(username).toHaveValue("");
+  await expect(secret).toHaveValue("");
+  await dialog.screenshot({ path: info.outputPath("git-credential-edit.png") });
+  await name.fill("Renamed build server");
+  await save.click();
+  await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("暂时无法保存 Git 凭据");
+  await expect(name).toHaveValue("Renamed build server");
+  await expect(address).toHaveValue("https://git.example.com");
+  await expect(secret).toHaveValue("");
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await expect(edit("Renamed build server")).toBeFocused();
+  await expect(page.getByRole("cell", { name: "Renamed build server", exact: true })).toBeVisible();
+  const rename = { name: "Renamed build server", kind: "https", source_origin: "https://git.example.com" };
+  expect(writes).toEqual([rename, rename]);
+
+  await edit("Renamed build server").click();
+  await expect(name).toHaveValue(rename.name);
+  await expect(secret).toHaveValue("");
+  await address.fill("https://git-new.example.com:8443");
+  await username.fill("oauth2");
+  await secret.fill("rotated-fixture-token");
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("cell", { name: "https://git-new.example.com:8443", exact: true })).toBeVisible();
+  expect(writes).toEqual([rename, rename, {
+    ...rename,
+    source_origin: "https://git-new.example.com:8443",
+    username: "oauth2",
+    secret: "rotated-fixture-token",
+  }]);
+  await edit("Renamed build server").click();
+  await expect(address).toHaveValue("https://git-new.example.com:8443");
+  await expect(username).toHaveValue("");
+  await expect(secret).toHaveValue("");
 });
 
 test("project credential tabs isolate records and the Git dialog restores and replaces selections", async ({ page }, info) => {
   await fixtureAPI(page);
   if (info.project.name === "mobile") await page.setViewportSize({ width: 320, height: 760 });
   const credentials = [
-    { id: "credential-main", name: "Read-only deploy", kind: "https" },
+    { id: "credential-main", name: "Read-only deploy", kind: "https", source_origin: "https://git.example.com:8443" },
     { id: "credential-old", name: "Private modules", kind: "https" },
     { id: "credential-shared", name: "Shared modules", kind: "https" },
     { id: "credential-new", name: "New deploy", kind: "https" },
@@ -230,6 +313,7 @@ test("project credential tabs isolate records and the Git dialog restores and re
   const dialog = page.getByRole("dialog", { name: "修改 Git 凭据授权", exact: true });
   await expect(gitTab).toHaveAttribute("aria-selected", "true");
   await expect(git.getByText("Read-only deploy", { exact: true })).toBeVisible();
+  await expect(git.getByText("https://git.example.com:8443", { exact: true })).toBeVisible();
   await expect(git.getByText("Private modules", { exact: true })).toBeVisible();
   await expect(git.getByText("Shared modules", { exact: true })).toHaveCount(0);
   await expect(git.getByText("New deploy", { exact: true })).toHaveCount(0);
@@ -247,7 +331,7 @@ test("project credential tabs isolate records and the Git dialog restores and re
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.screenshot({ path: info.outputPath("project-git-credentials.png") });
   await edit.click();
-  const main = dialog.getByRole("checkbox", { name: /Read-only deploy/ });
+  const main = dialog.getByRole("checkbox", { name: /Read-only deploy.*https:\/\/git\.example\.com:8443/ });
   const previous = dialog.getByRole("checkbox", { name: /Private modules/ });
   const shared = dialog.getByRole("checkbox", { name: /Shared modules/ });
   const replacement = dialog.getByRole("checkbox", { name: /New deploy/ });

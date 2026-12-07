@@ -18,7 +18,7 @@ dashboard.sql: 以窄投影和统一读取时刻计算自然日、状态摘要�
 dashboard_tests.rs: 验证全量构建、状态分母、归档活动、空范围与夏令时边界。
 errors.rs: 转换数据库约束为业务错误。
 models.rs: 定义 Toasty 私有 CRUD 投影。
-management.rs: 管理节点池与 Git 凭据。凭据来源登记和删除与审计共用事务。
+management.rs: 管理节点池与 Git 凭据。在同一事务内写入凭据编辑、来源登记、删除及审计。
 node_operations.rs: 锁后复核管理员与设备会话，持久化有限操作和摘要结果。
 node_installation.rs: 保存系统设备地址，按真实账户角色授权，原子签发安装凭证和审计。
 projects.rs: 在租户锁内校验并写入项目配置和多选源码凭据。
@@ -40,7 +40,7 @@ planning_management.rs: 写入模型方案，从主体规划继承澄清上下�
 placements.rs: 保存候选和重选轮次，投影冻结资源门槛及当前授权内的维护回执。
 replication.rs: 协调副本归属、升级候选和持久化唤醒。持节点锁复验维护后的构建卷采样。
 planning_bridge.rs: 围栏规划代次，投影 ACP 资格并核验计划采信的证据。
-sources.rs: 固定 CR UID 与根提交，在项目锁内按仓库范围提供所选凭据。
+sources.rs: 固定 CR UID 与根提交。下发凭据时复核同一版本的来源和密文。
 source_preparation.rs: 原子绑定清单，单调保存 Pod 摘要，补齐乱序和迟到历史。
 source_preparation_tests.rs: 验证清单接纳、首次预检门槛、乱序重放、迟到历史与锁等待取消围栏。
 sources_tests.rs: 验证执行围栏、事务幂等、源码取消与多选凭据范围。

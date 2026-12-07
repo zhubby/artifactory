@@ -58,6 +58,7 @@
 | `PATCH /nodes/{id}/acp-policy` | 仅设备所在租户的 owner/admin 会话，接收并返回 `{"enabled":boolean}` |
 | `GET, POST /credentials` | 创建 `{name,kind,username,secret,known_hosts,source_origin?}`。列表返回凭据摘要和可选的来源。 |
 | `PATCH /credentials/{id}` | 当前租户 owner/admin 可通过 `{source_origin}` 设置凭据来源。同一来源可重复提交。变更已登记来源返回 `409`。 |
+| `PUT /credentials/{id}` | 当前租户 owner/admin 会话提交 `{name,kind,source_origin,username?,secret?,known_hosts?}`。无服务器地址时用 `null`。来源与认证方式一致时，省略的认证字段保留原值。更改来源或认证方式时须提交新密钥，SSH 须同时提供 `known_hosts`。成功返回 `{ok:true}` 并写入审计。 |
 | `DELETE /credentials/{id}` | 仅当前租户 owner/admin 会话。成功返回 `{ok:true}` 并写入审计。项目、构建或源码任务仍有引用时返回 `409`。 |
 | `GET /audit` | 最近 200 条审计事件，仅管理员 |
 | `GET, POST /projects` | 创建 `{name,repository_url,credential_id,pool_ids,signing_profiles,model_profile_id?,build_context?,source_credentials?}` |
@@ -96,7 +97,7 @@
 
 项目的 `source_credentials` 接受多条 `{credential_id}`。每条凭据必须属于当前租户。接口兼容 `credential_id` 和历史的 `{repository_url,credential_id}` 仓库关联。
 
-拉取先使用显式仓库关联，再按数组顺序使用来源匹配的凭据。身份验证失败时尝试下一条匹配的凭据。来源匹配协议、主机和端口。缺少 `source_origin` 时，类型匹配的凭据使用主仓库来源。没有适用凭据的同源子模块仍可继承父仓库凭据。
+拉取先使用显式仓库关联，再按数组顺序使用来源匹配的凭据。身份验证失败时尝试下一条匹配的凭据。已登记的来源约束所有关联，按协议、主机和端口匹配。缺少 `source_origin` 时，类型匹配的凭据使用主仓库来源。没有适用凭据的同源子模块仍可继承父仓库凭据。
 
 首次安装响应包含 `token`、`expires_at`、`device_endpoint`、`ca_pem`、`ca_sha256`、`version`、`os`、`arch`、`download_url`、`sha256`、`size`、`public_keys`、`installer_url` 和 `installer_sha256`。
 版本与节点池必须属于当前租户。

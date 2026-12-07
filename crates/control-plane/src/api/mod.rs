@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖租户 HTTP 处理器、统一鉴权和请求限制。
-//! [OUTPUT]: 组合节点池、Git 凭据来源、设备操作、通知与 ACP 策略路由。
+//! [OUTPUT]: 组合节点池、Git 凭据编辑、设备操作、通知与 ACP 策略路由。
 //! [POS]: 控制平面 HTTP 接口入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 mod acp_policy;
@@ -277,7 +277,9 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/api/v1/credentials/{id}",
-            patch(management::register_credential_origin).delete(management::delete_credential),
+            patch(management::register_credential_origin)
+                .put(management::update_credential)
+                .delete(management::delete_credential),
         )
         .route("/api/v1/audit", get(management::audit))
         .merge(signing_routes())

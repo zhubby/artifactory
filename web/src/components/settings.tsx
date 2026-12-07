@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设置 API、统一通知、表单及 UI 词条。
- * [OUTPUT]: 提供令牌目录、Git 凭据管理弹窗与审计身份详情。
+ * [OUTPUT]: 提供令牌目录、Git 凭据编辑与审计身份详情。
  * [POS]: 在独立分区实例内编辑设置；首读失败提供重试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@
 import { useUI } from "@/components/providers";
 
 import { useEffect, useRef, useState } from "react";
-import { KeyRound, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { KeyRound, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import {
   Empty,
   ErrorBox,
@@ -46,15 +46,18 @@ export function Settings({
   const [secret, setSecret] = useState<string>();
   const [identity, setIdentity] = useState<{ label: string; value: string }>();
   const [credentialToDelete, setCredentialToDelete] = useState<Credential>();
+  const [credentialToEdit, setCredentialToEdit] = useState<Credential>();
   const [deletingCredential, setDeletingCredential] = useState(false);
   const credentialDeletePending = useRef(false);
   const addButton = useRef<HTMLButtonElement>(null);
+  const credentialEditTrigger = useRef<HTMLButtonElement>(null);
   const credentialDeleteTrigger = useRef<HTMLButtonElement>(null);
   const cancelCredentialDelete = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<Error>();
   const [tokenProjects, setTokenProjects] = useState<string[]>([]);
   useEffect(() => {
     setAdding(false);
+    setCredentialToEdit(undefined);
     setSecret(undefined);
     setError(undefined);
   }, [tab]);
@@ -161,6 +164,7 @@ export function Settings({
                           ? [
                               t("common.name"),
                               t("common.type"),
+                              t("credentials.sourceOrigin"),
                               t("common.createdAt"),
                             ]
                           : [
@@ -172,7 +176,7 @@ export function Settings({
                       ).map((label, index) => (
                         <th key={index}>{label}</th>
                       ))}
-                      {tab === "credentials" && <th className="w-[100px]">{t("common.action")}</th>}
+                      {tab === "credentials" && <th className="w-32">{t("common.action")}</th>}
                     </tr>
                   </thead>
                   {entries ? <tbody>
@@ -230,24 +234,47 @@ export function Settings({
                               <td>
                                 <span className="tag">{credential.kind}</span>
                               </td>
+                              <td>
+                                <span className="record-line font-mono text-xs text-muted-foreground" title={credential.source_origin ?? undefined}>
+                                  {credential.source_origin || t("credentials.originUnset")}
+                                </span>
+                              </td>
                               <td className="font-mono text-xs text-muted-foreground">
                                 {date(credential.created_at)}
                               </td>
                               <td>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  disabled={readOnly}
-                                  aria-label={t("security.deleteCredential", { name: credential.name })}
-                                  onClick={(event) => {
-                                    credentialDeleteTrigger.current = event.currentTarget;
-                                    setError(undefined);
-                                    setCredentialToDelete(credential);
-                                  }}
-                                >
-                                  <Trash2 aria-hidden="true" />
-                                </Button>
+                                <div className="flex items-center gap-1">
+                                  {!readOnly && (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      aria-haspopup="dialog"
+                                      aria-label={t("credentials.editAction", { name: credential.name })}
+                                      title={t("credentials.edit")}
+                                      onClick={(event) => {
+                                        credentialEditTrigger.current = event.currentTarget;
+                                        setCredentialToEdit(credential);
+                                      }}
+                                    >
+                                      <Pencil aria-hidden="true" />
+                                    </Button>
+                                  )}
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    disabled={readOnly}
+                                    aria-label={t("security.deleteCredential", { name: credential.name })}
+                                    onClick={(event) => {
+                                      credentialDeleteTrigger.current = event.currentTarget;
+                                      setError(undefined);
+                                      setCredentialToDelete(credential);
+                                    }}
+                                  >
+                                    <Trash2 aria-hidden="true" />
+                                  </Button>
+                                </div>
                               </td>
                             </tr>
                           ))
@@ -313,12 +340,22 @@ export function Settings({
         <code className="block break-all select-all">{identity?.value}</code>
       </Modal>
       {tab === "credentials" ? (
-        <CredentialDialog
-          open={adding && !readOnly}
-          onOpenChange={setAdding}
-          onCreated={() => void remote.reload({ progress: "background" })}
-          trigger={addButton}
-        />
+        <>
+          <CredentialDialog
+            open={adding && !readOnly}
+            onOpenChange={setAdding}
+            onSaved={() => void remote.reload({ progress: "background" })}
+            trigger={addButton}
+          />
+          <CredentialDialog
+            open={!!credentialToEdit && !readOnly}
+            onOpenChange={(open) => { if (!open) setCredentialToEdit(undefined); }}
+            onSaved={() => void remote.reload({ progress: "background" })}
+            trigger={credentialEditTrigger}
+            fallbackTrigger={addButton}
+            credential={credentialToEdit}
+          />
+        </>
       ) : tab === "tokens" && (
         <Modal
           open={adding && !readOnly}

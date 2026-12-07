@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离 PostgreSQL、租户会话与资源授权。
-//! [OUTPUT]: 验证直接 ID 授权、凭据多选与删除、事务连接预算。
+//! [OUTPUT]: 验证直接 ID 授权、凭据多选、编辑与删除、事务连接预算。
 //! [POS]: 租户管理 HTTP 和存储回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -233,6 +233,143 @@ async fn git_credential_origin_is_tenant_scoped_and_registered_once() {
     .await
     .unwrap();
     assert_eq!(audit_count, 1);
+    db.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
+async fn git_credential_edit_preserves_bindings_and_rotates_material() {
+    let db = Database::new().await;
+    let (actor, owner) = account(&db, "edit-owner", "viewer").await;
+    let (_, member) = account(&db, "edit-member", "viewer").await;
+    let team = tenant(&db, &owner, "Credential team").await;
+    let other = tenant(&db, &owner, "Other team").await;
+    let application = project(&db, &owner, team, "Application").await;
+    assert_eq!(
+        request(
+            &db,
+            &owner,
+            Some(team),
+            "POST",
+            "/tenant/members",
+            json!({"username":"edit-member","role":"member"}),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (status, created) = request(
+        &db,
+        &owner,
+        Some(team),
+        "POST",
+        "/credentials",
+        json!({"name":"Existing Git","kind":"https","username":"old-user","secret":"old-token","source_origin":"https://git.example.com"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let id: Uuid = serde_json::from_value(created["id"].clone()).unwrap();
+    let path = format!("/credentials/{id}");
+    let bindings = json!([{"credential_id":id}]);
+    sql::execute(
+        &mut db.pool.clone(),
+        "UPDATE projects SET source_credentials=$2 WHERE id=$1",
+        params![application, &bindings],
+    )
+    .await
+    .unwrap();
+
+    let rename =
+        json!({"name":"Renamed Git","kind":"https","source_origin":"https://git.example.com:443"});
+    for (session, tenant, expected) in [
+        (&member, team, StatusCode::FORBIDDEN),
+        (&owner, other, StatusCode::NOT_FOUND),
+        (&owner, team, StatusCode::OK),
+    ] {
+        let (status, body) =
+            request(&db, session, Some(tenant), "PUT", &path, rename.clone()).await;
+        assert_eq!(status, expected, "{body}");
+    }
+    let ciphertext = |db: &Database| {
+        let mut pool = db.pool.clone();
+        async move {
+            sql::scalar::<String>(
+                &mut pool,
+                "SELECT ciphertext FROM credentials WHERE id=$1",
+                params![id],
+            )
+            .await
+            .unwrap()
+        }
+    };
+    let before_rotation = ciphertext(&db).await;
+    let stored = |encrypted: &str| -> artifactory_control_plane::source::GitCredential {
+        serde_json::from_slice(&crypto::open(&db.state.settings.master_key, encrypted).unwrap())
+            .unwrap()
+    };
+    let previous = stored(&before_rotation);
+    assert_eq!(previous.secret, "old-token");
+    assert_eq!(previous.username, "old-user");
+
+    let mut rotate = rename;
+    rotate["secret"] = json!("rotated-token");
+    assert_eq!(
+        request(&db, &owner, Some(team), "PUT", &path, rotate).await,
+        (StatusCode::OK, json!({"ok":true}))
+    );
+    let rotated_ciphertext = ciphertext(&db).await;
+    let rotated = stored(&rotated_ciphertext);
+    assert_eq!(rotated.secret, "rotated-token");
+    assert_eq!(rotated.username, "old-user");
+
+    let mut move_origin =
+        json!({"name":"Renamed Git","kind":"https","source_origin":"https://new.example.com"});
+    let (status, error) = request(&db, &owner, Some(team), "PUT", &path, move_origin.clone()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+    assert_eq!(
+        error["error"],
+        "Git credential secret is required when changing the source origin or authentication method"
+    );
+    assert_eq!(ciphertext(&db).await, rotated_ciphertext);
+    move_origin["secret"] = json!("new-token");
+    assert_eq!(
+        request(&db, &owner, Some(team), "PUT", &path, move_origin).await,
+        (StatusCode::OK, json!({"ok":true}))
+    );
+    let moved = stored(&ciphertext(&db).await);
+    assert_eq!(moved.secret, "new-token");
+    assert!(moved.username.is_empty());
+
+    let (_, listed) = request(&db, &owner, Some(team), "GET", "/credentials", json!({})).await;
+    assert_eq!(listed[0]["id"], id.to_string());
+    assert_eq!(listed[0]["name"], "Renamed Git");
+    assert_eq!(listed[0]["source_origin"], "https://new.example.com");
+    for private_field in ["ciphertext", "username", "secret", "known_hosts"] {
+        assert!(listed[0].get(private_field).is_none());
+    }
+    let saved_bindings: Value = sql::scalar(
+        &mut db.pool.clone(),
+        "SELECT source_credentials FROM projects WHERE id=$1",
+        params![application],
+    )
+    .await
+    .unwrap();
+    assert_eq!(saved_bindings, bindings);
+    let audits: Vec<Value> = sql::scalars(
+        &mut db.pool.clone(),
+        "SELECT details FROM audit_events WHERE tenant_id=$1 AND actor=$2 AND action='credential_updated' AND resource_id=$3 ORDER BY id",
+        params![team, actor.to_string(), id.to_string()],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        audits,
+        vec![
+            json!({"source_origin":"https://git.example.com","material_replaced":false}),
+            json!({"source_origin":"https://git.example.com","material_replaced":true}),
+            json!({"source_origin":"https://new.example.com","material_replaced":true}),
+        ]
+    );
     db.close().await;
 }
 

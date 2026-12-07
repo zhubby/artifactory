@@ -793,6 +793,14 @@
   },
   "credentials": {
     "name": "Credential name",
+    "sourceOrigin": "Git server address",
+    "sourceOriginHint": "Enter the protocol, hostname and optional port. Leave blank to match the main repository.",
+    "originUnset": "Not set",
+    "edit": "Edit Git credential",
+    "editAction": "Edit Git credential {name}",
+    "editHint": "Leave authentication fields blank to keep their values. Enter a new secret when changing the server address or authentication method.",
+    "invalidOrigin": "Enter a Git server address that matches the authentication method. Include the protocol, hostname and optional port.",
+    "replacementSecretRequired": "Enter a new password, token or deploy key when changing the Git server address or authentication method.",
     "method": "Authentication method",
     "https": "HTTPS · Username / Token",
     "ssh": "SSH · Private key / Host fingerprint",
@@ -800,6 +808,7 @@
     "privateKey": "Read-only deploy key",
     "secret": "Password or read-only access token",
     "secretHint": "Only encrypted content is stored. Secrets will not be shown again. Do not enter application signing keys here.",
+    "keepSecretHint": "Leave blank to keep the current secret.",
     "knownHosts": "Verified known_hosts",
     "knownHostsHint": "Verify fingerprints through a trusted channel. Unverified ssh-keyscan output is not sufficient."
   },

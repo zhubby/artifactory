@@ -793,6 +793,14 @@
   },
   "credentials": {
     "name": "凭据名称",
+    "sourceOrigin": "Git 服务器地址",
+    "sourceOriginHint": "填写协议、域名和可选端口。留空时按主仓库匹配。",
+    "originUnset": "未设置",
+    "edit": "编辑 Git 凭据",
+    "editAction": "编辑 Git 凭据 {name}",
+    "editHint": "认证信息留空时保留原值。更改服务器地址或认证方式时，请提供新密钥。",
+    "invalidOrigin": "请输入与认证方式相符的 Git 服务器地址，包含协议、域名和可选端口。",
+    "replacementSecretRequired": "更改 Git 服务器地址或认证方式时，请填写新的密码、Token 或部署私钥。",
     "method": "认证方式",
     "https": "HTTPS · 用户名 / Token",
     "ssh": "SSH · 私钥 / 主机指纹",
@@ -800,6 +808,7 @@
     "privateKey": "只读部署私钥",
     "secret": "密码或只读访问 Token",
     "secretHint": "提交后仅保存加密内容，界面不会回显。不要在此填写应用签名私钥。",
+    "keepSecretHint": "留空保留当前密钥。",
     "knownHosts": "已验证的 known_hosts",
     "knownHostsHint": "应通过可信渠道核对指纹，不能仅依赖未经核验的 ssh-keyscan 输出。"
   },

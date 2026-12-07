@@ -62,7 +62,7 @@ workspace-hierarchy.spec.ts: 验证项目导航、目录、可读状态标签、
 navigation-actions.spec.ts: 验证正文动作、账户就绪后的全局工具顺序、320px边界和星标失败恢复。
 navigation-followup.spec.ts: 验证大厅账户菜单层级、跨断点焦点与草稿、星标重试及骨架截图。
 navigation-readiness.spec.ts: 验证权限首读骨架、范围隔离、失败重试与已就绪导航保留。
-settings-first-read.spec.ts: 验证设置首读、凭据标签切换、Git 授权多选与旧项目回显，以及 Emissary 轮询草稿。
+settings-first-read.spec.ts: 验证设置首读、Git 凭据地址与密钥编辑、凭据标签与授权，以及 Emissary 轮询草稿。
 
 notification-center.spec.ts: 验证通知抽屉、账户请求、已读、邮箱确认及 Webhook 事件多选。
 
