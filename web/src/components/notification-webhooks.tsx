@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖租户或项目 Webhook API、统一表单与弹窗。
- * [OUTPUT]: 提供端点配置、删除确认、投递摘要、密钥轮换、测试和失败重试。
+ * [OUTPUT]: 展示端点和投递状态，在弹窗新增、编辑与删除端点。
  * [POS]: 设置的外部通知入口。创建弹窗集中显示表单操作和一次性签名密钥。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
-import { Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type Ref } from "react";
 import { useUI } from "@/components/providers";
 import { CopyButton, ErrorBox, Field, Loading, Status } from "@/components/common";
@@ -87,6 +87,7 @@ export function NotificationWebhooks({
             key={endpoint.id}
             endpoint={endpoint}
             path={path}
+            readOnly={readOnly}
             reveal={setSecret}
             reload={() => endpoints.reload({ progress: "background" })}
           />
@@ -260,11 +261,13 @@ function DeliveryStatus({ value }: { value: string }) {
 function WebhookRow({
   endpoint,
   path,
+  readOnly,
   reveal,
   reload,
 }: {
   endpoint: WebhookEndpoint;
   path: string;
+  readOnly: boolean;
   reveal: (value: string) => void;
   reload: () => Promise<void>;
 }) {
@@ -273,6 +276,8 @@ function WebhookRow({
   const base = `${path}/${endpoint.id}`;
   const [history, setHistory] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
   const deliveries = useRemote<WebhookDelivery[]>(
     history ? `${base}/deliveries` : null,
     false,
@@ -311,16 +316,17 @@ function WebhookRow({
             <span>v{endpoint.generation}</span>
           </small>
         </div>
-        <Button
+        {!readOnly && <Button
           variant="ghost"
+          aria-haspopup="dialog"
           disabled={busy}
           onClick={() => setConfirmDelete(true)}
         >
           {c("delete")}
-        </Button>
+        </Button>}
       </header>
       <Modal
-        open={confirmDelete}
+        open={!readOnly && confirmDelete}
         onOpenChange={setConfirmDelete}
         dismissible={!busy}
         title={c("deleteConfirm")}
@@ -337,42 +343,53 @@ function WebhookRow({
         </div>
       </Modal>
       <ErrorBox message={confirmDelete ? deliveries.error : error || deliveries.error} />
-      <details>
-        <summary>{c("settings")}</summary>
+      <Modal open={!readOnly && editing} onOpenChange={setEditing} dismissible={!saving}
+        title={c("editEndpoint")} description={endpoint.name}
+      >
         <SubmitForm
-          onSubmit={async (form) => {
+          modalCancel
+          disabled={readOnly || saving}
+          onSubmit={async (form, markSaved) => {
             const url = String(form.get("url") || "").trim();
-            await mutation(
-              base,
-              {
+            setSaving(true);
+            try {
+              await mutation(base, {
                 name: form.get("name"),
                 ...(url ? { url } : {}),
-                enabled: form.get("enabled") === "on",
+                enabled: form.has("enabled"),
                 event_types: form.getAll("event_types").map(String),
-              },
-              "PATCH",
-            );
-            await reload();
+              }, "PATCH");
+              markSaved();
+              setEditing(false);
+              await reload();
+            } finally {
+              setSaving(false);
+            }
           }}
         >
           <WebhookFields endpoint={endpoint} />
         </SubmitForm>
-      </details>
+      </Modal>
       <div className="notification-webhook-actions">
-        <Button
-          variant="secondary"
-          disabled={busy || !endpoint.enabled}
-          onClick={() => void action("/test")}
-        >
-          {c("test")}
-        </Button>
-        <Button
-          variant="secondary"
-          disabled={busy}
-          onClick={() => void action("/rotate")}
-        >
-          {c("rotate")}
-        </Button>
+        {!readOnly && <>
+          <Button variant="secondary" aria-haspopup="dialog" disabled={busy} onClick={() => setEditing(true)}>
+            <Pencil aria-hidden="true" />{c("editEndpoint")}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={busy || !endpoint.enabled}
+            onClick={() => void action("/test")}
+          >
+            {c("test")}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => void action("/rotate")}
+          >
+            {c("rotate")}
+          </Button>
+        </>}
         <Button
           variant="ghost"
           onClick={() => setHistory((v) => !v)}
@@ -399,7 +416,7 @@ function WebhookRow({
                     <small>{date(delivery.next_attempt_at)}</small>
                   )}
                 </div>
-                {["failed", "dead", "exhausted"].includes(delivery.status) && (
+                {!readOnly && ["failed", "dead", "exhausted"].includes(delivery.status) && (
                   <Button
                     variant="secondary"
                     disabled={busy}

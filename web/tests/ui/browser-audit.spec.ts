@@ -111,6 +111,8 @@ for (const useNavigationAPI of [true, false]) {
     await page.goto(tenantURL("/settings/general"));
     await openNavigation(page);
     await page.locator(".sidebar").getByRole("link", { name: "智能体供应商", exact: true }).click();
+    const edit = page.getByRole("button", { name: "修改模型来源" });
+    await edit.click();
     const draft = page.getByRole("textbox", { name: /^允许的模型来源/ });
     const discard = page.getByRole("alertdialog", { name: "未保存的修改" });
     const cdp = await page.context().newCDPSession(page);
@@ -131,10 +133,12 @@ for (const useNavigationAPI of [true, false]) {
     await expect(page).toHaveURL(tenantURL("/settings/general"));
     await page.evaluate(() => history.forward());
     await expect(page).toHaveURL(tenantURL(settings));
+    await edit.click();
     await expect(draft).toHaveValue("");
 
     await draft.fill("https://models.example.test");
     await page.reload();
+    await edit.click();
     await expect(draft).toHaveValue("");
     expect(nativeDialogs).toEqual([]);
     expect(events.writes).toEqual([]);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖控制平面公开 JSON 契约。
- * [OUTPUT]: 提供 Git 凭据来源、构建平台、节点池、设备连接诊断与 ACP 开关、交付与审计类型。
+ * [OUTPUT]: 提供 Git 与镜像凭据来源、构建平台、节点池、设备连接诊断与 ACP 开关、交付与审计类型。
  * [POS]: API 数据与组件的类型边界；不定义私钥响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -182,7 +182,13 @@ export interface Artifact {
   build_id?: string;
   attempt_status?: string;
 }
-export interface ImageCredential { id: string; name: string; kind: "registry" | "secret"; enabled: boolean }
+export interface ImageCredential {
+  id: string;
+  name: string;
+  kind: "registry" | "secret";
+  enabled: boolean;
+  registry_origin?: string | null;
+}
 export interface ImageExecution {
   parent_id: string | null; tags: string[];
   id: string; job_id: string; operation: "build" | "publish"; status: string;

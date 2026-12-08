@@ -74,8 +74,11 @@ for (const role of ["admin", "viewer"] as const) {
       await expect(content.getByRole("combobox")).toHaveCount(0);
       await expect(content.getByRole("spinbutton", { name: "同时升级节点数" })).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
-      await page.getByRole("textbox", { name: "GitHub Release 标签" }).fill("emissary-v0.2.0");
-      await page.getByRole("button", { name: "导入版本", exact: true }).click();
+      await expect(content.locator("form")).toHaveCount(0);
+      await content.getByRole("button", { name: "导入版本", exact: true }).click();
+      const importDialog = page.getByRole("dialog", { name: "导入版本" });
+      await importDialog.getByRole("textbox", { name: "GitHub Release 标签" }).fill("emissary-v0.2.0");
+      await importDialog.getByRole("button", { name: "导入版本", exact: true }).click();
       await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("UI fixtures do not accept writes");
       expect(events.writes).toEqual(["POST /emissary-releases"]);
     } else {
@@ -141,9 +144,13 @@ test("pool policy saves only concurrency and pause while following the configure
   await page.goto(tenantURL("/settings/emissary"));
   await page.getByRole("tab", { name: "节点池升级策略", exact: true }).click();
   const policy = page.locator("section.panel").filter({ has: page.getByRole("heading", { name: "节点池升级策略", exact: true }) });
-  await policy.getByRole("spinbutton", { name: "同时升级节点数" }).fill("3");
-  await policy.getByRole("checkbox", { name: "暂停新的升级操作" }).check();
-  await policy.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(policy.locator("form")).toHaveCount(0);
+  await policy.getByRole("button", { name: "修改升级策略" }).click();
+  const edit = page.getByRole("dialog", { name: "修改升级策略" });
+  await edit.getByRole("spinbutton", { name: "同时升级节点数" }).fill("3");
+  await edit.getByRole("checkbox", { name: "暂停新的升级操作" }).check();
+  await edit.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(edit).toBeHidden();
   expect(writes).toEqual([{ release_id: null, concurrency: 3, paused: true }]);
 });
 

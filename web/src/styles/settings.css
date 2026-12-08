@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设置分区、表单、成员列表与控制台主题。
- * [OUTPUT]: 提供设置正文、资源摘要、凭据标签与列表、底部操作栏。
+ * [OUTPUT]: 提供设置正文、资源摘要、成员列表、凭据列表与底部操作栏。
  * [POS]: 为工作空间、项目和账户设置补充业务布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -176,11 +176,8 @@
 .settings-member-row { display: flex; align-items: center; gap: 8px; min-width: 0; block-size: 60px; border-bottom: 1px solid var(--border); font-size: 13px; }
 .settings-member-row:last-child { border-color: transparent; }
 .settings-member-name { flex: 1 1 0; min-width: 0; font-size: 14px; line-height: 1.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.settings-member-row .select-trigger { flex: 0 1 160px; min-width: 0; }
 .settings-member-row > [data-slot=button] { min-height: 40px; }
 .settings-member-action > svg { display: none; }
-.settings-member-row > .form-stack { display: block; }
-.settings-member-row > .form-stack .form-footer { padding: 0; margin: 0; border: 0; }
 .settings-invitation-list .settings-member-name { font-size: 13px; color: var(--muted-foreground); }
 .settings-invitation-link { display: flex; align-items: center; gap: 12px; }
 .settings-member-section > .loading-state { padding: 20px 24px; }
@@ -209,6 +206,8 @@
 .settings-image-identity :is(h3, p), .settings-image-reference :is(span, code) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings-image-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .settings-image-actions [data-slot=button] { min-width: 44px; min-height: 44px; }
+.settings-storage-credentials > .section-title { flex-wrap: wrap; }
+.settings-storage-credentials .settings-image-credential { block-size: auto; min-block-size: 68px; padding-block: 8px; }
 
 .settings-signing-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; block-size: 64px; }
 .settings-signing-summary { block-size: 96px; }
@@ -224,7 +223,6 @@
   .settings-heading { align-items: flex-start; flex-direction: column; gap: 16px; }
   .settings-member-section > .section-title { padding: 16px; }
   .settings-member-list { padding-inline: 16px; }
-  .settings-member-row .select-trigger { flex-basis: min(112px, 32%); }
   .settings-member-row .settings-member-action { inline-size: 44px; padding-inline: 0; }
   .settings-member-action > svg { display: block; }
   .settings-member-action > span { display: none; }
@@ -234,6 +232,7 @@
   .settings-image-list { padding-inline: 16px; }
   .settings-image-credential { grid-template-columns: minmax(0,1fr) minmax(120px,auto); grid-template-rows: repeat(2,44px); gap: 4px 12px; block-size: 104px; align-content: center; }
   .settings-image-identity { grid-column: 1 / -1; }
+  .settings-storage-credentials .settings-image-credential { grid-template-columns: minmax(0,1fr); grid-template-rows: auto; }
 }
 @media (max-width: 600px) {
   .settings-model-fields { grid-template-columns: minmax(0,1fr); gap: 18px; }
@@ -241,7 +240,6 @@
   .settings-choice-group { padding: 14px 16px 18px; }
   .settings-compatibility { padding-inline: 16px; }
   .settings-models .section-title { padding: 20px; }
-  .settings-member-row .select-trigger { max-width: 100%; }
 }
 @media (forced-colors: active) {
   :is(.settings-project-choices, .settings-scope-choices, .settings-model-options) > label:has(input:checked) { border-color: Highlight; color: CanvasText; background: Canvas; }

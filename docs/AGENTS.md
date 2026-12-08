@@ -11,7 +11,7 @@ ai-builds.md: 定义模型兼容、目标准入、执行失败修订、构建发
 ai-builds-acceptance-2026-11-11.md: 记录零侵入 AI 构建验收。
 ai-workspace-build-acceptance-2026-11-16.md: 记录固定源码的双平台真实构建、故障修复与内部发布证据。
 ai-workspace-signing-acceptance-2026-11-17.md: 记录真实 Developer ID 托管签名、制品读回、材料清理及公证边界。
-api.md: 定义 HTTP 输入、Git 凭据编辑与匹配、设备 ACP 开关、构建过程和项目权限。
+api.md: 定义 HTTP 输入、Git 凭据匹配、镜像与对象存储凭据、设备 ACP 开关、构建过程和项目权限。
 artifactory-rename-2026-11-11.md: 记录产品命名迁移。
 signing.md: 定义签名凭据、任务下发、原生验签与密钥轮换。
 configuration.md: 定义任务执行计划的结构与限制。
@@ -45,7 +45,7 @@ terminals.md: 定义设备终端权限、配置、输入背压、字节协议、
 toasty-acceptance-2026-11-13.md: 记录 Toasty 数据迁移验收。
 versioning.md: 定义平台与 Emissary 独立升版、标签与交付检查。
 release-delivery.md: 定义版本元数据、联合构建、平台与 ABI 选择、制品核验和单次不可变交付。
-workspaces.md: 定义项目接入、Git 凭据地址与多选、草稿保护、设备 ACP 与模型配置。
+workspaces.md: 定义项目接入、设置弹窗、凭据目录、草稿保护、设备 ACP 与模型配置。
 acceptance/: 保存子系统在真实环境中的验收记录。
 brand/: 保存品牌规范和视觉资源。
 fonts/: 保存文档构建生成的字体资产。

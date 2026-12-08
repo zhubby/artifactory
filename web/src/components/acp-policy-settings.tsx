@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖当前作用域、ACP 策略接口、双语文案和设置表单。
- * [OUTPUT]: 提供工作空间模型来源表单与项目 ACP 策略摘要、编辑弹窗。
+ * [OUTPUT]: 展示工作空间模型来源和项目 ACP 策略，并在弹窗编辑。
  * [POS]: 保留 ACP 设置草稿，使用读取时的策略作为写入条件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -26,7 +26,6 @@ export function AcpPolicySettings({ projectId, readOnly }: {
   readOnly: boolean;
 }) {
   const { t } = useUI();
-  const [formVersion, setFormVersion] = useState(0);
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
   const [conflicted, setConflicted] = useState(false);
@@ -36,13 +35,8 @@ export function AcpPolicySettings({ projectId, readOnly }: {
 
   const form = data ? (
     <SubmitForm
-      key={formVersion}
       disabled={readOnly || saving}
-      modalCancel={project}
-      onCancel={project ? undefined : () => {
-        setData(undefined);
-        void reload();
-      }}
+      modalCancel
       onSubmit={async (form, markSaved) => {
         const list = String(form.get("values") ?? "").split(/\r?\n/).map(value => value.trim()).filter(Boolean);
         const policy = project
@@ -58,14 +52,13 @@ export function AcpPolicySettings({ projectId, readOnly }: {
           const saved = await mutation<Policy>(path, { expected: data, policy }, "PATCH");
           markSaved();
           setData(saved);
-          setFormVersion(version => version + 1);
           setConflicted(false);
           setOpen(false);
         } catch (failure) {
           if (failure instanceof Error) {
             if (failure.message === "ACP policy changed; reload before saving") {
-              if (project) setConflicted(true);
-              throw new LocalizedError(project ? "acp.projectConflict" : "acp.conflict");
+              setConflicted(true);
+              throw new LocalizedError("acp.projectConflict");
             }
             if (failure.message === "invalid ACP model origins")
               throw new LocalizedError("acp.invalidOrigins");
@@ -85,16 +78,18 @@ export function AcpPolicySettings({ projectId, readOnly }: {
     error ? <Button variant="secondary" onClick={() => void reload()}>{t("common.retry")}</Button>
       : <Loading variant="form" />
   );
-  if (project) return (
+  const editTitle = t(project ? "acp.editProjectPolicy" : "acp.editWorkspacePolicy");
+  return (
     <section className="panel management-section">
       <div className="settings-editor-heading">
-        <h2>{t("acp.projectTitle")}</h2>
+        <h2>{t(project ? "acp.projectTitle" : "acp.workspaceTitle")}</h2>
         {!readOnly && data && (
           <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-            <Pencil aria-hidden="true" />{t("acp.editProjectPolicy")}
+            <Pencil aria-hidden="true" />{editTitle}
           </Button>
         )}
       </div>
+      {!project && <p className="management-description">{t("acp.workspaceDescription")}</p>}
       <ErrorBox message={error} />
       {loading}
       {data && "adapter_priority" in data && (
@@ -115,6 +110,18 @@ export function AcpPolicySettings({ projectId, readOnly }: {
           </div>
         </dl>
       )}
+      {data && "model_origins" in data && (
+        <dl className="settings-readout">
+          <div>
+            <dt>{t("acp.origins")}</dt>
+            <dd>{data.model_origins.length ? (
+              <ul className="space-y-1">
+                {data.model_origins.map(origin => <li className="font-mono" key={origin}>{origin}</li>)}
+              </ul>
+            ) : t("common.none")}</dd>
+          </div>
+        </dl>
+      )}
       <Modal open={open && !readOnly} onOpenChange={next => {
         setOpen(next);
         if (!next && conflicted) {
@@ -122,17 +129,9 @@ export function AcpPolicySettings({ projectId, readOnly }: {
           setData(undefined);
           void reload();
         }
-      }} title={t("acp.editProjectPolicy")} description={t("acp.priorityHint")} size="wizard" dismissible={!saving}>
+      }} title={editTitle} description={t(project ? "acp.priorityHint" : "acp.workspaceDescription")} size="wizard" dismissible={!saving}>
         {open && form}
       </Modal>
-    </section>
-  );
-  return (
-    <section className="panel management-section settings-editor">
-      <h2>{t("acp.workspaceTitle")}</h2>
-      <p className="management-description">{t("acp.workspaceDescription")}</p>
-      <ErrorBox message={error} />
-      {loading || form}
     </section>
   );
 }

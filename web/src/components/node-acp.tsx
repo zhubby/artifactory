@@ -1,18 +1,19 @@
 /**
  * [INPUT]: 依赖设备策略、元数据中的 Agent 握手与健康信息、共享状态组件。
- * [OUTPUT]: 提供 ACP 委派状态、Code Agent 信息和授权开关。
+ * [OUTPUT]: 展示 ACP 委派与 Code Agent 状态，在工具链弹窗修改委派。
  * [POS]: 设备概览与工具链共用的 ACP 分区。设备档案持有元数据请求。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 import { Loading, Status } from "@/components/common";
+import { SubmitForm } from "@/components/forms";
 import { NodeDataError, NodeFacts, NodeSection, NodeTimestamp } from "@/components/node-detail-parts";
 import { useUI } from "@/components/providers";
+import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/dialog";
 import { mutation, type useRemote } from "@/lib/api";
-import { asError } from "@/lib/errors";
-import { notify } from "@/lib/notify";
 import type { Node, NodeMetadataSnapshot } from "@/lib/types";
 
 const agentNames = {
@@ -53,7 +54,7 @@ export function NodeAcp({ node, snapshot, onChange }: {
   onChange?: (enabled: boolean) => void;
 }) {
   const { t } = useUI();
-  const id = useId();
+  const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const supported = node.capabilities.includes("acp-diagnostics-v1");
   const enabled = node.acp_enabled ?? false;
@@ -63,45 +64,37 @@ export function NodeAcp({ node, snapshot, onChange }: {
     : node.draining || node.ota_draining ? "draining" : undefined;
   const delegation = delegationState(enabled, restriction, supported, snapshot);
 
-  async function toggle() {
-    if (saving || !onChange) return;
-    setSaving(true);
-    try {
-      const policy = await mutation<{ enabled: boolean }>(
-        `/nodes/${node.id}/acp-policy`, { enabled: !enabled }, "PATCH",
-      );
-      onChange(policy.enabled);
-      notify.success(t(policy.enabled ? "nodes.acpEnabled" : "nodes.acpDisabled"));
-    } catch (error) {
-      notify.error(asError(error));
-    } finally {
-      setSaving(false);
-    }
-  }
-
   return (
     <NodeSection title={t("nodes.acpDelegation")}>
-      {onChange && (
-        <div className="mb-3 flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <p id={`${id}-label`} className="text-sm font-medium">{t("nodes.acpSwitch")}</p>
-            <p id={`${id}-hint`} className="mt-1 text-xs leading-5 text-muted-foreground">
-              {t("nodes.acpHint")}
-            </p>
-          </div>
-          <button type="button" role="switch" aria-checked={enabled} aria-disabled={saving}
-            aria-labelledby={`${id}-label`} aria-describedby={`${id}-hint`}
-            className="group flex min-h-11 shrink-0 items-center rounded-md px-1.5 aria-disabled:opacity-50"
-            onClick={() => void toggle()}>
-            <span aria-hidden="true" className="inline-flex h-6 w-11 items-center rounded-full border border-muted-foreground bg-muted p-0.5 transition-colors group-aria-checked:border-primary group-aria-checked:bg-primary">
-              <span className="size-4 rounded-full bg-muted-foreground transition-transform group-aria-checked:translate-x-5 group-aria-checked:bg-primary-foreground motion-reduce:transition-none" />
-            </span>
-          </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <div role="status">
+          <Status small value={delegation} label={t(`nodes.acpDelegationState.${delegation}`)} />
         </div>
-      )}
-      <div role="status">
-        <Status small value={delegation} label={t(`nodes.acpDelegationState.${delegation}`)} />
+        {onChange && <Button variant="secondary" size="sm" aria-haspopup="dialog" onClick={() => setEditing(true)}>
+          {t("nodes.editAcp")}
+        </Button>}
       </div>
+      {onChange && <Modal open={editing} onOpenChange={setEditing} dismissible={!saving}
+        title={t("nodes.editAcp")} description={t("nodes.acpHint")}>
+        <SubmitForm modalCancel disabled={saving} onSubmit={async (form, markSaved) => {
+          setSaving(true);
+          try {
+            const policy = await mutation<{ enabled: boolean }>(
+              `/nodes/${node.id}/acp-policy`, { enabled: form.has("enabled") }, "PATCH",
+            );
+            onChange(policy.enabled);
+            markSaved();
+            setEditing(false);
+          } finally {
+            setSaving(false);
+          }
+        }}>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="enabled" defaultChecked={enabled} />
+            {t("nodes.acpSwitch")}
+          </label>
+        </SubmitForm>
+      </Modal>}
       <div className="mt-4 border-t pt-4">
         <h4 className="text-sm font-medium">{t("nodes.acpAgents")}</h4>
         {observation?.observed_at && (

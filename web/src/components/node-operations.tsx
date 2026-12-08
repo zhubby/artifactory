@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖节点在线状态与连接诊断、节点授权、Emissary 目标版本、终端路由与 OTA API。
- * [OUTPUT]: 提供控制连接与遥测链路观测、有限探测、终端、升级、配置和吊销。
+ * [OUTPUT]: 展示连接、遥测和调度配置。通过弹窗修改设备配置及确认吊销。
  * [POS]: 设备详情的运维分区；保留授权校验、轮询与嵌套弹窗流程。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -44,6 +44,7 @@ export function NodeOperations({
 }) {
   const { t } = useUI();
   const [editing, setEditing] = useState(false);
+  const [savingConfig, setSavingConfig] = useState(false);
   const [revoking, setRevoking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error>();
@@ -128,30 +129,35 @@ export function NodeOperations({
           }
         />
       </NodeSection>
-      {user.role === "admin" && (
-        <NodeSection title={t("nodes.configure")}>
-          {editing ? (
-            <NodeForm
-              node={node}
-              pools={pools}
-              done={() => {
-                setEditing(false);
-                void refresh();
-              }}
-            />
-          ) : (
-            <>
-              <p className="mb-4 text-sm leading-6 text-muted-foreground">
-                {t("nodes.configureHint")}
-              </p>
-              <Button variant="secondary" onClick={() => setEditing(true)}>
-                <Settings2 size={15} />
-                {t("common.settings")}
-              </Button>
-            </>
-          )}
-        </NodeSection>
-      )}
+      <NodeSection title={t("nodes.configure")}>
+        <NodeFacts entries={[
+          [t("nodes.pool"), node.pool_name || pools.find(pool => pool.id === node.pool_id)?.name || node.pool_id],
+          [t("nodes.concurrency"), node.slots],
+          [t("nodes.labels"), <code>{JSON.stringify(node.labels)}</code>],
+          [t("projects.signing"), node.signing_profiles.join(", ") || "—"],
+          [t("nodes.drainStatus"), t(node.draining ? "buildDetail.enabled" : "buildDetail.disabled")],
+        ]} />
+        {user.role === "admin" && (
+          <Button className="mt-4" variant="secondary" aria-haspopup="dialog" onClick={() => setEditing(true)}>
+            <Settings2 aria-hidden="true" size={15} />
+            {t("common.settings")}
+          </Button>
+        )}
+        <Modal open={editing && user.role === "admin"}
+          onOpenChange={setEditing} dismissible={!savingConfig}
+          title={t("nodes.configure")} description={t("nodes.configureHint")}>
+          <NodeForm
+            node={node}
+            pools={pools}
+            saving={savingConfig}
+            setSaving={setSavingConfig}
+            done={() => {
+              setEditing(false);
+              void refresh();
+            }}
+          />
+        </Modal>
+      </NodeSection>
       <NodeDisclosure title={t("nodes.runtime")}>
         <NodeFacts
           entries={[

@@ -63,7 +63,9 @@ test("installation stays in one dialog with commands, locked selection and clear
 test("missing endpoint guides settings without issuing a token", async ({ page }) => {
   await installationAPI(page, "");
   const writes: string[] = [];
-  page.on("request", request => { if (request.method() === "POST") writes.push(request.url()); });
+  page.on("request", request => {
+    if (request.method() === "POST" && new URL(request.url()).pathname.startsWith("/api/v1/")) writes.push(request.url());
+  });
   await page.goto(tenantURL("/nodes"));
   await page.getByRole("button", { name: "Register new node", exact: true }).click();
   const dialog = page.getByRole("dialog");
@@ -103,32 +105,35 @@ test("system node address saves only for an authorized system administrator", as
   });
   await page.goto(tenantURL("/settings/emissary"));
   const settings = page.getByTestId("node-installation-settings");
-  const address = settings.getByRole("textbox", { name: "Public device address" });
-  await expect(address).toBeVisible();
-  const header = (await settings.locator(".section-title").boundingBox())!;
-  const title = (await settings.getByRole("heading").boundingBox())!;
-  const label = (await settings.locator("label").boundingBox())!;
-  expect(label.y - (header.y + header.height)).toBeGreaterThanOrEqual(20);
-  expect(label.x).toBeCloseTo(title.x, 0);
+  const edit = settings.getByRole("button", { name: "Edit public address" });
+  await expect(settings.getByText("agents.example.com:31443", { exact: true })).toBeVisible();
+  await expect(settings.locator("form")).toHaveCount(0);
   expect(await settings.evaluate(panel => panel.scrollWidth)).toBeLessThanOrEqual(
     await settings.evaluate(panel => panel.clientWidth + 1),
   );
-  const save = settings.getByRole("button", { name: "Save", exact: true });
-  const cancel = settings.getByRole("button", { name: "Cancel", exact: true });
+  await page.screenshot({ path: info.outputPath("node-address-settings.png") });
+  await edit.click();
+  const modal = page.getByRole("dialog", { name: "Edit public address" });
+  const address = modal.getByRole("textbox", { name: "Public device address" });
+  const save = modal.getByRole("button", { name: "Save", exact: true });
+  const cancel = modal.getByRole("button", { name: "Cancel", exact: true });
   await expect(save).toBeInViewport({ ratio: 1 });
-  expect(await save.evaluate(element => innerHeight - element.getBoundingClientRect().bottom)).toBeLessThanOrEqual(40);
   await address.fill("draft-agents.example.com:8443");
   await cancel.click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Discard changes" }).click();
+  await expect(edit).toBeFocused();
+  await edit.click();
   await expect(address).toHaveValue("agents.example.com:31443");
   expect(writes).toEqual([]);
-  await page.screenshot({ path: info.outputPath("node-address-settings.png") });
+  await page.screenshot({ path: info.outputPath("node-address-edit.png") });
   await address.fill("new-agents.example.com:8443");
   await save.click();
+  await expect(settings.getByText("new-agents.example.com:8443", { exact: true })).toBeVisible();
   expect(writes).toEqual([{ device_endpoint: "new-agents.example.com:8443" }]);
   await page.route("**/api/v1/system/node-installation", route => route.fulfill({ json: { device_endpoint: "other.example.com:8443", can_edit: false } }));
   await page.reload();
-  await expect(settings.getByRole("textbox", { name: "Public device address" })).toHaveAttribute("readonly", "");
-  await expect(settings.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+  await expect(settings.getByText("other.example.com:8443", { exact: true })).toBeVisible();
+  await expect(edit).toHaveCount(0);
   await expect(settings).toContainText("Only a system administrator can change this address.");
 });
 

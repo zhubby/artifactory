@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享 Select、Lucide 图标、租户模型配置和表单。
- * [OUTPUT]: 列出模型标题、标识和 API 类型，编辑表单用图标区分接口类型。
+ * [OUTPUT]: 展示模型目录，在弹窗修改接口、模型与运行参数。
  * [POS]: 兼容字段独立于模型名称；Worker 由 Operator 调度。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -27,10 +27,11 @@ const modelApiOptions: Record<string, { label: string; icon: LucideIcon }> = {
   "anthropic-messages": { label: "Anthropic Messages", icon: MessagesSquare },
 };
 
-export function AISettings() {
+export function AISettings({ readOnly }: { readOnly: boolean }) {
   const { t } = useUI();
   const models = useRemote<ModelProfile[]>("/model-profiles");
   const [editing, setEditing] = useState<ModelProfile | "new">();
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<Error>();
   async function action(path: string, body: unknown, method = "POST") {
     setError(undefined);
@@ -41,24 +42,34 @@ export function AISettings() {
     <ErrorBox message={error || models.error} />
     <p className="settings-description">{t("ai.settingsDescription")}</p>
     <section className="panel">
-      <SectionTitle title={t("ai.models")} detail={models.data ? t("common.recordCount", { count: models.data.length }) : undefined} live><Button size="sm" onClick={() => setEditing("new")}><Plus />{t("ai.addModel")}</Button></SectionTitle>
+      <SectionTitle title={t("ai.models")} detail={models.data ? t("common.recordCount", { count: models.data.length }) : undefined} live>{!readOnly && <Button size="sm" aria-haspopup="dialog" onClick={() => setEditing("new")}><Plus />{t("ai.addModel")}</Button>}</SectionTitle>
       {!models.data && models.error ? <div className="settings-retry"><Button variant="secondary" onClick={() => void models.reload()}>{t("common.retry")}</Button></div> : models.data?.length === 0 ? <Empty title={t("ai.noModels")} detail={t("ai.noModelsHint")} /> : <div className="table-scroll record-table settings-model-table" tabIndex={0} role="region" aria-label={t("ai.models")}><table>
         <thead><tr><th>{t("common.name")}</th><th>{t("ai.model")}</th><th>{t("ai.modelApi")}</th><th /></tr></thead>
         {models.data ? <tbody>{models.data.map((profile) => <tr key={profile.id}>
-          <td><button type="button" className="settings-model-name record-line" title={profile.name} onClick={() => setEditing(profile)}>{profile.name}</button></td>
+          <td>{readOnly ? <span className="record-line" title={profile.name}>{profile.name}</span> :
+            <button type="button" aria-haspopup="dialog" className="settings-model-name record-line" title={profile.name} onClick={() => setEditing(profile)}>{profile.name}</button>}</td>
           <td><span className="settings-model-id record-line" title={profile.model}>{profile.model}</span></td>
           <td><span className="settings-model-id record-line" title={profile.api}>{profile.api}</span></td>
-          <td><Button variant="ghost" size="icon" aria-label={t("ai.deleteModel", {name: profile.name})} onClick={() => void action(`/model-profiles/${profile.id}`, {}, "DELETE")}><Trash2 /></Button></td>
+          <td>{!readOnly && <Button variant="ghost" size="icon" aria-label={t("ai.deleteModel", {name: profile.name})} onClick={() => void action(`/model-profiles/${profile.id}`, {}, "DELETE")}><Trash2 /></Button>}</td>
         </tr>)}</tbody> : <TableSkeleton columns={["text", "text", "text", "icon"]} />}
       </table></div>}
     </section>
-    <Modal open={!!editing} onOpenChange={(open) => {if (!open) setEditing(undefined);}} title={editing === "new" ? t("ai.addModel") : t("ai.editModel")} description={t("ai.modelSecretHint")}>
-      {editing && <ModelForm profile={editing === "new" ? undefined : editing} defaultModel={!models.data?.some((profile) => profile.is_default)} done={() => {setEditing(undefined); void models.reload();}} />}
+    <Modal open={!!editing && !readOnly} dismissible={!saving}
+      onOpenChange={(open) => {if (!open) setEditing(undefined);}} title={editing === "new" ? t("ai.addModel") : t("ai.editModel")} description={t("ai.modelSecretHint")}>
+      {editing && <ModelForm profile={editing === "new" ? undefined : editing}
+        defaultModel={!models.data?.some((profile) => profile.is_default)} saving={saving} setSaving={setSaving}
+        done={() => {setEditing(undefined); void models.reload();}} />}
     </Modal>
   </div>;
 }
 
-function ModelForm({profile, defaultModel, done}: {profile?: ModelProfile; defaultModel: boolean; done: () => void}) {
+function ModelForm({ profile, defaultModel, saving, setSaving, done }: {
+  profile?: ModelProfile;
+  defaultModel: boolean;
+  saving: boolean;
+  setSaving: (saving: boolean) => void;
+  done: () => void;
+}) {
   const { t } = useUI();
   const [api, setApi] = useState(profile?.api || "openai-completions");
   const [endpoint, setEndpoint] = useState(profile?.base_url || "https://api.openai.com/v1");
@@ -68,14 +79,28 @@ function ModelForm({profile, defaultModel, done}: {profile?: ModelProfile; defau
     thinking_format: profile?.parameters.compat?.thinking_format ?? "none",
     max_tokens_field: profile?.parameters.compat?.max_tokens_field ?? "max_tokens",
   });
-  return <SubmitForm onCancel={done} onSubmit={async (form) => {
+  return <SubmitForm modalCancel disabled={saving} onSubmit={async (form, markSaved) => {
     const value = (name: string) => String(form.get(name) || "");
-    await mutation(profile ? `/model-profiles/${profile.id}` : "/model-profiles", {
-      name: value("name"), api, base_url: endpoint, model: value("model"), api_key: value("api_key"),
-      enabled: form.has("enabled"), is_default: form.has("is_default"),
-      max_calls: Number(value("max_calls")), timeout_seconds: Number(value("timeout_seconds")),
-      parameters: {context_window: Number(value("context_window")), max_tokens: Number(value("max_tokens")), thinking_level: value("thinking_level"), ...(profile?.parameters.temperature === undefined ? {} : {temperature: profile.parameters.temperature}), ...(value("requests_per_minute") ? {requests_per_minute: Number(value("requests_per_minute"))} : {}), ...(api === "openai-completions" ? {compat} : {})},
-    }, profile ? "PATCH" : "POST"); done();
+    setSaving(true);
+    try {
+      await mutation(profile ? `/model-profiles/${profile.id}` : "/model-profiles", {
+        name: value("name"), api, base_url: endpoint, model: value("model"), api_key: value("api_key"),
+        enabled: form.has("enabled"), is_default: form.has("is_default"),
+        max_calls: Number(value("max_calls")), timeout_seconds: Number(value("timeout_seconds")),
+        parameters: {
+          context_window: Number(value("context_window")),
+          max_tokens: Number(value("max_tokens")),
+          thinking_level: value("thinking_level"),
+          ...(profile?.parameters.temperature === undefined ? {} : { temperature: profile.parameters.temperature }),
+          ...(value("requests_per_minute") ? { requests_per_minute: Number(value("requests_per_minute")) } : {}),
+          ...(api === "openai-completions" ? { compat } : {}),
+        },
+      }, profile ? "PATCH" : "POST");
+      markSaved();
+      done();
+    } finally {
+      setSaving(false);
+    }
   }}>
     <fieldset className="settings-form-group"><legend>{t("ai.models")}</legend>
     <Field label={t("common.name")}><Input name="name" required maxLength={100} defaultValue={profile?.name} /></Field>

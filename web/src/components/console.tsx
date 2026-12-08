@@ -294,7 +294,7 @@ function Workspace({
                 <WorkspaceManagement
                   context={context.data}
                   user={user}
-                  projects={projects.data || []}
+                  projects={projects.data}
                   section={pieces[1]}
                   reload={async () => {
                     await Promise.all([context.reload(), projects.reload()]);

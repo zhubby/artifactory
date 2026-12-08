@@ -30,7 +30,7 @@ interaction-visual.spec.ts: 验证导航焦点与短屏滚动。项目向导验�
 lifecycle-controls.spec.ts: 验证 HTTP 操作入口、幂等键、隐藏操作历史、范围恢复与终态停止轮询。
 loading-progress.spec.ts: 验证前台并发结束、失败释放、租户解析取消、轮询静默与未保存导航保护。
 loading-motion.spec.ts: 采样骨架与进度条动画帧，验证系统减少动态效果、快速请求防闪及 SSE 静默。
-images.spec.ts: 验证正式镜像分发、候选只读、镜像凭据标签、弹窗秘密清空、完整引用和增量日志阅读。
+images.spec.ts: 验证正式镜像分发、候选只读、工作空间凭据项目切换、弹窗秘密清空、完整引用和增量日志阅读。
 monochrome-workspace.spec.ts: 验证快捷导航、平台切换时保留目标要求、草稿保护与日志状态。
 model-compatibility.spec.ts: 验证模型目录列定义、接口图标、兼容配置回显、协议切换与密钥留空保存。
 planning-feedback.spec.ts: 验证主体规划的实时与已确认统计、终态优先、旧审计身份和镜像确认说明。
@@ -38,7 +38,7 @@ planning-audit.spec.ts: 验证连续审计顺序、跨会话调用隔离、分�
 planning-audit-data.spec.ts: 验证调用和提案身份、完整分片、原文保留与预算提示分类。
 motion.spec.ts: 验证默认动效、系统减少动态适配、历史开关忽略及偏好界面无动效控制。
 node-evolution.spec.ts: 验证控制连接的离线状态、心跳确认与零值，双语窄屏队列进展、持久清单冲突、永久拒收、采样裁剪、队列和磁盘未知与零值、OTA门禁、请求恢复、取消确认和结果权限。
-node-details.spec.ts: 验证设备详情布局、ACP 状态、Code Agent 信息、开关写入和吊销状态同步。
+node-details.spec.ts: 验证设备详情布局、ACP 状态、Code Agent 信息、标签间共用请求、弹窗写入和吊销状态同步。
 terminal.spec.ts: 验证真实 xterm、字节 ACK、重连、撤权屏幕及播报清除、粘贴与 320px 焦点。
 node-detail-design.spec.ts: 验证设备摘要、图形设备型号、分钟趋势断点、范围、重试和窄屏布局。
 node-identification.spec.ts: 验证身份、重名短 ID、重命名权限、草稿、UTF8、Unicode 空白与边框取整下的溢出。
@@ -63,6 +63,7 @@ navigation-actions.spec.ts: 验证正文动作、账户就绪后的全局工具�
 navigation-followup.spec.ts: 验证大厅账户菜单层级、跨断点焦点与草稿、星标重试及骨架截图。
 navigation-readiness.spec.ts: 验证权限首读骨架、范围隔离、失败重试与已就绪导航保留。
 settings-first-read.spec.ts: 验证设置首读、Git 凭据地址与密钥编辑、凭据标签与授权，以及 Emissary 轮询草稿。
+storage-credentials.spec.ts: 验证对象存储凭据展示、弹窗新增、轮换、停用与权限。
 
 notification-center.spec.ts: 验证通知抽屉、账户请求、已读、邮箱确认及 Webhook 事件多选。
 

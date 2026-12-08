@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具。
- * [OUTPUT]: 验证节点详情布局、分区查询、ACP 开关、Code Agent 信息与吊销状态。
+ * [OUTPUT]: 验证节点详情布局、分区查询、ACP 弹窗、Code Agent 信息与吊销状态。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -262,7 +262,7 @@ test("overview and toolchain share ACP health and Code Agent information", async
   await dialog.getByRole("heading", { name: "ACP delegation", exact: true }).locator("..")
     .screenshot({ path: test.info().outputPath("acp-overview.png") });
   await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
-  await expect(dialog.getByRole("switch", { name: "Enable ACP on this device" })).toBeChecked();
+  await expect(dialog.getByRole("button", { name: "Edit ACP delegation" })).toBeVisible();
   await expect(agents.getByRole("heading", { name: "Pi", exact: true })).toBeVisible();
   expect(metadataReads).toBe(1);
 });
@@ -292,30 +292,39 @@ test("device ACP updates the selected node, preserves the last saved state on fa
   await page.goto(tenantURL("/nodes"));
   const dialog = await openDetails(page);
   await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
-  const toggle = dialog.getByRole("switch", { name: "Enable ACP on this device" });
-  await expect(toggle).not.toBeChecked();
+  const edit = dialog.getByRole("button", { name: "Edit ACP delegation" });
+  const editor = page.getByRole("dialog", { name: "Edit ACP delegation", exact: true });
+  const toggle = editor.getByRole("checkbox", { name: "Enable ACP on this device" });
+  const save = editor.getByRole("button", { name: "Save", exact: true });
   await expect(dialog.getByText("ACP off · MCP")).toBeVisible();
+  await expect(dialog.locator("form")).toHaveCount(0);
+  await edit.click();
+  await expect(toggle).not.toBeChecked();
   await toggle.press("Space");
-  await expect(toggle).toBeChecked();
-  await expect(toggle).toBeFocused();
+  expect(writes).toEqual([]);
+  await save.click();
+  await expect(editor).toBeHidden();
+  await expect(edit).toBeFocused();
   await expect(dialog.getByText("ACP on · No adapter ready")).toBeVisible();
   await dialog.getByRole("tab", { name: "Overview", exact: true }).click();
   await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
+  await edit.click();
   await expect(toggle).toBeChecked();
-  await toggle.click();
+  await toggle.uncheck();
+  await save.click();
   const failure = page.getByRole("alert").filter({ hasText: "Device setting changed" });
   await expect(failure).toBeVisible();
-  await expect(toggle).toBeChecked();
-  await failure.getByRole("button", { name: "Dismiss notification" }).click();
-  await toggle.click();
   await expect(toggle).not.toBeChecked();
+  await failure.getByRole("button", { name: "Dismiss notification" }).click();
+  await save.click();
+  await expect(editor).toBeHidden();
   await expect(dialog.getByText("ACP off · MCP")).toBeVisible();
   expect(writes).toEqual([{ enabled: true }, { enabled: false }, { enabled: false }]);
   expect(browserDialogs).toEqual([]);
   await noOverflow(page);
 });
 
-test("device members can read ACP state without a switch", async ({ page }) => {
+test("device members can read ACP state without an edit button", async ({ page }) => {
   await fixtureAPI(page, "viewer");
   await english(page);
   await page.goto(tenantURL("/nodes"));
@@ -324,7 +333,7 @@ test("device members can read ACP state without a switch", async ({ page }) => {
   await expect(dialog.getByText("No Code Agent reported")).toBeVisible();
   await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
   await expect(dialog.getByText("ACP off · MCP")).toBeVisible();
-  await expect(dialog.getByRole("switch")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Edit ACP delegation" })).toHaveCount(0);
 });
 
 test("arrow keys switch tabs and the revoke dialog restores focus", async ({
@@ -504,11 +513,14 @@ test("saving configuration and revoking a node refresh the open detail and card"
   await page.goto(tenantURL("/nodes"));
   const dialog = await openDetails(page);
   await page.getByRole("tab", { name: "Operations", exact: true }).click();
+  await expect(dialog.locator("form")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Configure", exact: true }).click();
-  await dialog
+  const editor = page.getByRole("dialog", { name: "Node authorization & scheduling", exact: true });
+  await editor
     .getByRole("spinbutton", { name: /^Concurrency slots/ })
     .fill("3");
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(editor).toBeHidden();
   await expect(
     dialog.getByRole("button", { name: "Configure", exact: true }),
   ).toBeVisible();

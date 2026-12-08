@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享 Select、MarkdownEditor、租户链接、业务 API、全局通知和 UI 词条。
- * [OUTPUT]: 提供项目接入与设置表单、带来源地址的 Git 凭据行及授权索引。
+ * [OUTPUT]: 提供项目接入与设置表单、设备配置表单及 Git 凭据授权索引。
  * [POS]: 收集业务输入；提交反馈不占用表单布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -632,34 +632,48 @@ export function ProjectForm({
 export function NodeForm({
   node,
   pools,
+  saving,
+  setSaving,
   done,
 }: {
   node: Node;
   pools: Pool[];
+  saving: boolean;
+  setSaving: (saving: boolean) => void;
   done: () => void;
 }) {
   const { t } = useUI();
   return (
     <SubmitForm
-      onCancel={done}
-      onSubmit={async (form) => {
-        await mutation(
-          `/nodes/${node.id}`,
-          {
-            draining: form.has("draining"),
-            revoked: node.revoked,
-            slots: Number(form.get("slots")),
-            pool_id: string(form, "pool_id"),
-            labels: JSON.parse(string(form, "labels")),
-            signing_profiles: csv(string(form, "signing_profiles")),
-          },
-          "PATCH",
-        );
-        done();
+      modalCancel
+      disabled={saving}
+      onSubmit={async (form, markSaved) => {
+        setSaving(true);
+        try {
+          await mutation(
+            `/nodes/${node.id}`,
+            {
+              draining: form.has("draining"),
+              revoked: node.revoked,
+              slots: Number(form.get("slots")),
+              pool_id: string(form, "pool_id"),
+              labels: JSON.parse(string(form, "labels")),
+              signing_profiles: csv(string(form, "signing_profiles")),
+            },
+            "PATCH",
+          );
+          markSaved();
+          done();
+        } finally {
+          setSaving(false);
+        }
       }}
     >
       <Field label={t("nodes.pool")}>
         <Select className="input" name="pool_id" defaultValue={node.pool_id}>
+          {!pools.some(pool => pool.id === node.pool_id) && (
+            <option value={node.pool_id}>{node.pool_name || node.pool_id}</option>
+          )}
           {pools.map((pool) => (
             <option value={pool.id} key={pool.id}>
               {pool.name}

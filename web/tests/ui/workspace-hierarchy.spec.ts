@@ -128,7 +128,7 @@ async function otherTenantAPI(page: Page) {
 test("tenant and project sidebars group business and settings links within their own scope", async ({ page }, info) => {
   const events = await fixtureAPI(page);
   const sidebar = page.locator(".sidebar");
-  const tenantLabels = ["概览", "项目", "原生节点", "节点池", "镜像构建器", "智能体供应商", "Emissary", "基本信息", "成员与邀请", "签名管理", "通知集成", "Git 凭据", "访问令牌", "审计记录", "归档与删除"];
+  const tenantLabels = ["概览", "项目", "原生节点", "节点池", "镜像构建器", "智能体供应商", "Emissary", "基本信息", "成员与邀请", "签名管理", "通知集成", "Git 凭据", "镜像凭据", "对象存储凭据", "访问令牌", "审计记录", "归档与删除"];
   const projectLabels = ["项目概览", "版本", "构建", "原生制品", "镜像", "基本信息", "成员与邀请", "资源", "凭据", "签名", "通知集成", "归档与删除"];
   for (const [path, labels, active] of [
     ["/", tenantLabels, "概览"],
@@ -270,7 +270,7 @@ test("build history pairs readable labels with distinct status icons", async ({ 
 test("settings keep the full sidebar and select the canonical link for aliases", async ({ page }) => {
   test.setTimeout(120000);
   const events = await fixtureAPI(page);
-  const tenantSections = ["ai", "emissary", "general", "members", "signing", "integrations", "credentials", "tokens", "audit", "lifecycle"];
+  const tenantSections = ["ai", "emissary", "general", "members", "signing", "integrations", "credentials", "image-credentials", "storage-credentials", "tokens", "audit", "lifecycle"];
   const projectSections = ["general", "members", "resources", "credentials", "signing", "integrations", "lifecycle"];
   for (const [scope, sections] of [["", tenantSections], ["/projects/desktop-client", projectSections]] as const) {
     const aliases = scope ? [["acp", "resources"]] : [["security", "tokens"], ["resources", "ai"], ["acp", "ai"]];
@@ -320,7 +320,7 @@ test("settings keep the full sidebar and select the canonical link for aliases",
   expect(events.writes).toEqual([]);
 });
 
-test("workspace keeps inline actions and project settings fit inside the edit dialog", async ({ page }, info) => {
+test("workspace and project settings display saved values and fit inside the edit dialog", async ({ page }, info) => {
   const events = await fixtureAPI(page);
   const width = info.project.name === "desktop" ? 1280 : info.project.name === "tablet" ? 820 : 320;
   for (const projectScope of [false, true]) {
@@ -328,13 +328,12 @@ test("workspace keeps inline actions and project settings fit inside the edit di
     const original = projectScope ? project.name : "Build Team";
     await page.goto(tenantURL(path));
     const content = page.locator(".management-content");
-    const edit = content.getByRole("button", { name: "修改基本信息", exact: true });
-    if (projectScope) {
-      await expect(content.locator("form")).toHaveCount(0);
-      await expect(content.getByText(original, { exact: true })).toBeVisible();
-      await edit.click();
-    }
-    const editor = projectScope ? page.getByRole("dialog", { name: "修改基本信息", exact: true }) : content;
+    const editName = projectScope ? "修改基本信息" : "修改工作空间资料";
+    const edit = content.getByRole("button", { name: editName, exact: true });
+    await expect(content.locator("form")).toHaveCount(0);
+    await expect(content.getByText(original, { exact: true })).toBeVisible();
+    await edit.click();
+    const editor = page.getByRole("dialog", { name: editName, exact: true });
     const name = editor.locator('input[name="name"]');
     const save = editor.getByRole("button", { name: "保存", exact: true });
     const cancel = editor.getByRole("button", { name: "取消", exact: true });
@@ -342,7 +341,7 @@ test("workspace keeps inline actions and project settings fit inside the edit di
     await name.fill("Unsaved layout verification");
     for (const height of [1000, 600]) {
       await page.setViewportSize({ width, height });
-      if (projectScope) await save.scrollIntoViewIfNeeded();
+      await save.scrollIntoViewIfNeeded();
       await expect(save).toBeInViewport({ ratio: 1 });
       await expect(cancel).toBeInViewport({ ratio: 1 });
       const geometry = await save.evaluate(element => {
@@ -357,7 +356,6 @@ test("workspace keeps inline actions and project settings fit inside the edit di
       expect(geometry.rightGap, path).toBeGreaterThanOrEqual(-1);
       expect(geometry.rightGap, path).toBeLessThanOrEqual(32);
       expect(geometry.bottomGap, path).toBeGreaterThanOrEqual(-1);
-      if (!projectScope) expect(geometry.bottomGap, path).toBeLessThanOrEqual(40);
       expect(geometry.overflow, path).toBeLessThanOrEqual(1);
     }
     const saveBounds = (await save.boundingBox())!;
@@ -365,14 +363,11 @@ test("workspace keeps inline actions and project settings fit inside the edit di
     expect(cancelBounds.y, path).toBeCloseTo(saveBounds.y, 0);
     expect(cancelBounds.x + cancelBounds.width, path).toBeLessThanOrEqual(saveBounds.x);
     await cancel.click();
-    if (projectScope) {
-      await page.getByRole("alertdialog", { name: "未保存的修改" })
-        .getByRole("button", { name: "放弃修改", exact: true }).click();
-      await expect(editor).toHaveCount(0);
-      await expect(edit).toBeFocused();
-    } else {
-      await expect(name).toHaveValue(original);
-    }
+    await page.getByRole("alertdialog", { name: "未保存的修改" })
+      .getByRole("button", { name: "放弃修改", exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    await expect(edit).toBeFocused();
+    await expect(content.getByText(original, { exact: true })).toBeVisible();
     await expect(page).toHaveURL(tenantURL(path));
   }
   expect(events.writes).toEqual([]);
@@ -484,23 +479,18 @@ test("the topbar tenant selector resets every workspace scope and is keyboard ac
   expect(events.writes).toEqual([]);
 });
 
-test("tenant switching rejects and then accepts leaving an unsaved workspace draft", async ({ page }) => {
+test("workspace editing prevents accidental discard before switching tenants", async ({ page }) => {
   const events = await fixtureAPI(page);
   await otherTenantAPI(page);
   const settings = tenantURL("/settings/general");
-  const draft = page.locator('.management-content input[name="name"]');
   await page.goto(settings);
+  const edit = page.getByRole("button", { name: "修改工作空间资料", exact: true });
+  await edit.click();
+  const editor = page.getByRole("dialog", { name: "修改工作空间资料" });
+  const draft = editor.locator('input[name="name"]');
   await draft.fill("Keep this workspace draft");
   for (const accept of [false, true]) {
-    const selector = page.locator(".space-selector.tenant");
-    const search = selector.getByRole("textbox");
-    if (!await selector.evaluate(element => element.hasAttribute("open"))) {
-      await selector.locator("summary").click();
-      await expect(search).toBeFocused();
-    }
-    await search.fill("Beta");
-    await expect(selector.locator(".space-option")).toHaveCount(1);
-    await selector.locator(".space-option").click();
+    await editor.getByRole("button", { name: "取消", exact: true }).click();
     await page.getByRole("alertdialog", { name: "未保存的修改" })
       .getByRole("button", { name: accept ? "放弃修改" : "继续编辑", exact: true }).click();
     if (!accept) {
@@ -508,6 +498,12 @@ test("tenant switching rejects and then accepts leaving an unsaved workspace dra
       await expect(draft).toHaveValue("Keep this workspace draft");
     }
   }
+  await expect(edit).toBeFocused();
+  const selector = page.locator(".space-selector.tenant");
+  const search = selector.getByRole("textbox");
+  await selector.locator("summary").click();
+  await search.fill("Beta");
+  await selector.locator(".space-option").filter({ hasText: "Beta Team" }).click();
   await expect(page).toHaveURL(tenantURL("/projects", betaTenant.slug));
   await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");
   expect(events.writes).toEqual([]);
@@ -566,7 +562,7 @@ test("searchable project switch preserves lists and handles legacy creation link
   }
 });
 
-test("personal overlay preserves business drafts while profile writes are account scoped", async ({
+test("personal overlay preserves the current settings page while profile writes are account scoped", async ({
   page,
 }) => {
   await fixtureAPI(page);
@@ -579,8 +575,8 @@ test("personal overlay preserves business drafts while profile writes are accoun
     return route.fulfill({ json: account });
   });
   await page.goto(tenantURL("/settings/general"));
-  const draft = page.locator('.management-content input[name="name"]');
-  await draft.fill("Keep the exact workspace name");
+  const workspaceDetails = page.locator(".management-content").getByText("Build Team", { exact: true });
+  await expect(workspaceDetails).toBeVisible();
   await page.locator(".account-trigger").click();
   const menu = page.getByRole("menu", { name: "个人菜单", exact: true });
   await expect(menu.getByRole("menuitem")).toHaveText(["个人设置", "退出登录"]);
@@ -611,13 +607,13 @@ test("personal overlay preserves business drafts while profile writes are accoun
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.locator('[data-notify][data-kind="success"]')).toContainText("修改已保存");
   await page.keyboard.press("Escape");
-  await expect(draft).toHaveValue("Keep the exact workspace name");
+  await expect(workspaceDetails).toBeVisible();
   await expect(page.locator(".account-trigger")).toContainText("Alex Chen");
   await openPreferences(page);
   await chooseOption(page.getByRole("combobox", { name: "界面语言", exact: true }), "en");
   await chooseOption(page.getByRole("combobox", { name: "Theme", exact: true }), "light");
   await closePreferences(page);
-  await expect(draft).toHaveValue("Keep the exact workspace name");
+  await expect(workspaceDetails).toBeVisible();
   expect(headers.every((value) => !value["x-artifactory-tenant"])).toBe(true);
 });
 

@@ -1,12 +1,12 @@
 "use client";
 /**
  * [INPUT]: 依赖租户会话、签名公开 API、通知、统一表单、Modal 和 Select。
- * [OUTPUT]: 提供凭据导入、项目签名摘要和默认方案编辑弹窗。
+ * [OUTPUT]: 展示凭据与签名方案，在弹窗导入凭据、创建方案和修改配置。
  * [POS]: 项目预览展示证书信息。编辑弹窗读取可选方案并保护草稿。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { useState } from "react";
-import { Pencil } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { useRemote, mutation } from "@/lib/api";
 import { useUI } from "@/components/providers";
 import { Field, ErrorBox, Loading, SkeletonBlock, Status } from "@/components/common";
@@ -16,8 +16,6 @@ import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import type { Project, SigningBinding, SigningMetadata } from "@/lib/types";
-import { asError } from "@/lib/errors";
-import { notify } from "@/lib/notify";
 
 type Version = { id: string; metadata: SigningMetadata; enabled: boolean };
 type Credential = {
@@ -94,14 +92,23 @@ export function SigningSettings({ readOnly }: { readOnly: boolean }) {
   const [platform, setPlatform] = useState("android");
   const [notary, setNotary] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [creatingProfile, setCreatingProfile] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [error, setError] = useState<Error>();
+  const [statusChange, setStatusChange] = useState<{
+    resource: "credentials" | "versions" | "profiles";
+    id: string;
+    label: string;
+    enabled: boolean;
+  }>();
   const [busy, setBusy] = useState(false);
   const selected = credentials.data?.credentials.find(
     (value) => value.id === rotate,
   );
   const currentPlatform = selected?.platform || platform;
   const importDisabled = readOnly || !credentials.data?.configured;
+  const enabledCredentials = credentials.data?.credentials.filter(credential => credential.enabled) ?? [];
+  const canCreateProfile = !importDisabled && enabledCredentials.length > 0;
   async function importCredential(form: FormData, markSaved: () => void) {
     setImporting(true);
     try {
@@ -142,26 +149,9 @@ export function SigningSettings({ readOnly }: { readOnly: boolean }) {
     setImportOpen(false);
     await Promise.all([credentials.reload(), profiles.reload()]);
   }
-  async function toggle(resource: string, id: string, enabled: boolean) {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await mutation(
-        `/signing/${resource}/${encodeURIComponent(id)}`,
-        { enabled },
-        "PATCH",
-      );
-      notify.success(t("common.operationSucceeded"));
-      await Promise.all([credentials.reload(), profiles.reload()]);
-    } catch (error) {
-      setError(asError(error));
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <div className="space-y-6">
-      <ErrorBox message={error || credentials.error || profiles.error} />
+      <ErrorBox message={credentials.error || profiles.error} />
       {((!credentials.data && credentials.error) || (!profiles.data && profiles.error)) && (
         <Button variant="secondary" onClick={() => void Promise.all([credentials.reload(), profiles.reload()])}>
           {t("common.retry")}
@@ -192,14 +182,14 @@ export function SigningSettings({ readOnly }: { readOnly: boolean }) {
         )}
       </section>
       <Modal
-        open={importOpen}
+        open={!readOnly && importOpen}
         onOpenChange={setImportOpen}
         dismissible={!importing}
         title={t("signing.add")}
         description={t("signing.description")}
       >
         <fieldset disabled={importDisabled}>
-          <SubmitForm onSubmit={importCredential}>
+          <SubmitForm modalCancel onSubmit={importCredential}>
             <Field label={t("signing.importMode")}>
               <Select
                 value={rotate}
@@ -321,19 +311,13 @@ export function SigningSettings({ readOnly }: { readOnly: boolean }) {
                 <strong className="truncate" title={`${credential.name} · ${credential.platform}`}>
                   {credential.name} · {credential.platform}
                 </strong>
-                <Button
-                  disabled={busy}
-                  variant="secondary"
-                  onClick={() =>
-                    void toggle(
-                      "credentials",
-                      credential.id,
-                      !credential.enabled,
-                    )
-                  }
-                >
+                <Status small value={credential.enabled ? "enabled" : "disabled"}
+                  label={t(credential.enabled ? "images.enabled" : "images.disabled")} />
+                {!readOnly && <Button variant="secondary" aria-haspopup="dialog" onClick={() => setStatusChange({
+                  resource: "credentials", id: credential.id, label: credential.name, enabled: !credential.enabled,
+                })}>
                   {t(credential.enabled ? "signing.disable" : "signing.enable")}
-                </Button>
+                </Button>}
               </div>
               {credential.versions.map((version, index) => (
                 <div className="settings-signing-row" key={version.id}>
@@ -347,20 +331,17 @@ export function SigningSettings({ readOnly }: { readOnly: boolean }) {
                       {version.id} · {version.metadata.fingerprint_sha256}
                     </p>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() =>
-                      void toggle("versions", version.id, !version.enabled)
-                    }
-                  >
+                  <Status small value={version.enabled ? "enabled" : "disabled"}
+                    label={t(version.enabled ? "images.enabled" : "images.disabled")} />
+                  {!readOnly && <Button size="sm" variant="ghost" aria-haspopup="dialog" onClick={() => setStatusChange({
+                    resource: "versions", id: version.id, label: version.metadata.identity, enabled: !version.enabled,
+                  })}>
                     {t(
                       version.enabled
                         ? "signing.disableVersion"
                         : "signing.enableVersion",
                     )}
-                  </Button>
+                  </Button>}
                 </div>
               ))}
             </div>
@@ -368,22 +349,33 @@ export function SigningSettings({ readOnly }: { readOnly: boolean }) {
         )}
       </section>
       <section className="panel management-section">
-        <h2>{t("signing.profiles")}</h2>
+        <div className="settings-editor-heading">
+          <h2>{t("signing.profiles")}</h2>
+          {!readOnly && <Button disabled={!canCreateProfile} aria-haspopup="dialog" onClick={() => setProfileOpen(true)}>
+            <Plus aria-hidden="true" />{t("signing.addProfile")}
+          </Button>}
+        </div>
         <p className="management-description">{t("signing.nodeHint")}</p>
-        {!credentials.data ? !credentials.error && <Loading variant="form" /> : <fieldset
-          disabled={
-            !credentials.data?.configured ||
-            !credentials.data.credentials.length
-          }
+        <Modal open={!readOnly && profileOpen} onOpenChange={setProfileOpen} dismissible={!creatingProfile}
+          title={t("signing.addProfile")} description={t("signing.nodeHint")}
         >
           <SubmitForm
-            onSubmit={async (form) => {
-              await mutation("/signing/profiles", {
-                name: form.get("name"),
-                credential_id: form.get("credential"),
-                notarize: form.get("notarize") === "on",
-              });
-              await profiles.reload();
+            modalCancel
+            disabled={!canCreateProfile || creatingProfile}
+            onSubmit={async (form, markSaved) => {
+              setCreatingProfile(true);
+              try {
+                await mutation("/signing/profiles", {
+                  name: form.get("name"),
+                  credential_id: form.get("credential"),
+                  notarize: form.has("notarize"),
+                });
+                markSaved();
+                setProfileOpen(false);
+                await profiles.reload();
+              } finally {
+                setCreatingProfile(false);
+              }
             }}
           >
             <Field label={t("signing.profileName")}>
@@ -397,9 +389,7 @@ export function SigningSettings({ readOnly }: { readOnly: boolean }) {
             <Field label={t("signing.credentials")}>
               <Select name="credential" required>
                 <option value="">{t("signing.select")}</option>
-                {credentials.data?.credentials
-                  .filter((value) => value.enabled)
-                  .map((value) => (
+                {enabledCredentials.map((value) => (
                     <option key={value.id} value={value.id}>
                       {value.name} · {value.platform}
                     </option>
@@ -411,7 +401,7 @@ export function SigningSettings({ readOnly }: { readOnly: boolean }) {
               {t("signing.notarizeRequired")}
             </label>
           </SubmitForm>
-        </fieldset>}
+        </Modal>
         {!profiles.data ? !profiles.error && <Loading variant="list" /> : profiles.data.map((profile) => (
           <div
             className="settings-signing-row border-b"
@@ -421,18 +411,32 @@ export function SigningSettings({ readOnly }: { readOnly: boolean }) {
               <span className="truncate" title={`${profile.profile} · ${profile.platform}`}>{profile.profile} · {profile.platform}</span>
               {profile.notarize && <Status appearance="text" value="notary_required" label={t("signing.notarizeRequired")} small />}
             </span>
-            <Button
-              disabled={busy}
-              variant="secondary"
-              onClick={() =>
-                void toggle("profiles", profile.profile, !profile.enabled)
-              }
-            >
+            <Status small value={profile.enabled ? "enabled" : "disabled"}
+              label={t(profile.enabled ? "images.enabled" : "images.disabled")} />
+            {!readOnly && <Button variant="secondary" aria-haspopup="dialog" onClick={() => setStatusChange({
+              resource: "profiles", id: profile.profile, label: profile.profile, enabled: !profile.enabled,
+            })}>
               {t(profile.enabled ? "signing.disable" : "signing.enable")}
-            </Button>
+            </Button>}
           </div>
         ))}
       </section>
+      {!readOnly && statusChange && (
+        <Modal open onOpenChange={open => { if (!open) setStatusChange(undefined); }} dismissible={!busy}
+          title={t(statusChange.enabled ? "signing.enable" : "signing.disable")} description={statusChange.label}>
+          <SubmitForm modalCancel disabled={busy} label={t("common.confirm")} onSubmit={async () => {
+            setBusy(true);
+            try {
+              await mutation(`/signing/${statusChange.resource}/${encodeURIComponent(statusChange.id)}`,
+                { enabled: statusChange.enabled }, "PATCH");
+              setStatusChange(undefined);
+              await Promise.all([credentials.reload(), profiles.reload()]);
+            } finally {
+              setBusy(false);
+            }
+          }}>{null}</SubmitForm>
+        </Modal>
+      )}
     </div>
   );
 }

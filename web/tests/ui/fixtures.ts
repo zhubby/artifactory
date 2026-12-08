@@ -456,6 +456,7 @@ export async function fixtureAPI(page: Page, role: User["role"] = "admin") {
       [`/projects/${project.id}/member-options`]: [],
       "/projects": [{ ...project, effective_role: role }],
       "/image-builders": { enabled: true, namespace: "artifactory-image-builds", items: [] },
+      "/storage-credentials": [],
       [`/projects/by-slug/${project.slug}`]: {
         ...project,
         effective_role: role,

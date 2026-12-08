@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {
-  Archive, BookOpen, Container, Cpu, FileClock, FolderKanban, Hammer, KeyRound, Layers3,
+  Archive, BookOpen, Container, Cpu, Database, FileClock, FolderKanban, Hammer, KeyRound, Layers3,
   LayoutDashboard, Package, ShieldCheck, SlidersHorizontal,
   Sparkles, Users, Workflow, Webhook, type LucideIcon,
 } from "lucide-react";
@@ -64,7 +64,11 @@ export function workspaceNavigation(context: NavigationContext): NavigationGroup
       setting("ai", "ai.settings", Sparkles),
       setting("emissary", "ota.settingsTitle", Workflow),
     );
-    access.unshift(setting("credentials", "security.credentials", BookOpen));
+    access.unshift(
+      setting("credentials", "security.credentials", BookOpen),
+      setting("image-credentials", "workspace.settingsImageCredentials", Container),
+      setting("storage-credentials", "workspace.settingsStorageCredentials", Database),
+    );
     access.push(setting("audit", "security.audit", FileClock));
   }
   const groups: NavigationGroup[] = [

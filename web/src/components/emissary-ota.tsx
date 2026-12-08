@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 依赖 Emissary API、系统安装配置、设备详情及共享状态。
- * [OUTPUT]: 提供节点手动升级、真实进度和工作空间 Emissary 设置。
- * [POS]: 设置标签切换和轮询保留表单草稿。节点确认后发起升级。
+ * [OUTPUT]: 提供节点手动升级、真实进度、版本目录和节点池策略。
+ * [POS]: 在弹窗导入版本和修改策略。轮询保留草稿。节点确认后发起升级。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
+import { Pencil, Plus } from "lucide-react";
 import { EmissaryUpdateProgress } from "@/components/emissary-update-progress";
 import { NodeInstallationSettings } from "@/components/node-installation-settings";
 import { useUI } from "@/components/providers";
@@ -124,6 +125,8 @@ export function NodeOTA({ node, user, version, updates, reload, actionsReady = t
 export function EmissarySettings({ user, readOnly }: { user: User; readOnly: boolean }) {
   const { t, date } = useUI();
   const [tab, setTab] = useState("installation");
+  const [action, setAction] = useState<"import" | Pool>();
+  const [saving, setSaving] = useState(false);
   const version = useRemote<EmissaryVersion>("/emissary-version", 30000);
   const releases = useRemote<EmissaryRelease[]>("/emissary-releases");
   const pools = useRemote<Pool[]>("/pools");
@@ -149,11 +152,10 @@ export function EmissarySettings({ user, readOnly }: { user: User; readOnly: boo
               <SkeletonBlock className="mb-3 h-4 w-16" /><SkeletonBlock className="h-5 w-28" />
             </Loading> : <><p className="font-mono text-sm" data-testid="product-version">{version.data.product_version}</p><ReleaseStatus version={version.data} /></>}</div>
           </section>
-          <section className="panel"><SectionTitle title={t("ota.releases")} detail={t("ota.importHint")} />
+          <section className="panel"><SectionTitle title={t("ota.releases")} detail={t("ota.importHint")}>
+            {admin && <Button size="sm" aria-haspopup="dialog" onClick={() => setAction("import")}><Plus aria-hidden="true" />{t("ota.import")}</Button>}
+          </SectionTitle>
             <div className="space-y-4 p-5 md:p-6">
-              {admin && <SubmitForm label={t("ota.import")} onSubmit={async form => { await mutation("/emissary-releases", { tag: form.get("tag") }); await reload(); }}>
-                <Field label={t("ota.tag")}><Input name="tag" required maxLength={100} placeholder={version.data ? `emissary-v${version.data.product_version}` : "emissary-v0.2.0"} /></Field>
-              </SubmitForm>}
               {!releases.data ? !releases.error && <Loading><div className="flex flex-wrap gap-2">
                 {[0, 1, 2].map(tag => <SkeletonBlock className="h-6 w-16" key={tag} />)}
               </div></Loading> : <div className="flex flex-wrap gap-2">{releases.data.map(r => <span className="tag" key={r.id}>{r.version}</span>)}{!releases.data.length && <p className="text-xs text-muted-foreground">{t("ota.noReleases")}</p>}</div>}
@@ -163,14 +165,17 @@ export function EmissarySettings({ user, readOnly }: { user: User; readOnly: boo
         <div hidden={selected !== "pools"}>
           <section className="panel"><SectionTitle title={t("ota.pools")} detail={t("ota.poolHint")} />
             {!pools.data || !version.data ? !(pools.error || version.error) && <Loading variant="form" /> : <div className="grid gap-6 p-5 md:grid-cols-2 md:p-6">{pools.data.map(pool => <div className="space-y-3 rounded-lg border border-border p-4" key={pool.id}>
-              <h3 className="text-sm font-medium">{pool.name}</h3>
-              <p className="text-xs">{t("ota.productVersion")} <span className="font-mono">{version.data?.product_version}</span></p>
-              {admin ? <SubmitForm onSubmit={async form => {
-                await mutation(`/pools/${pool.id}/emissary-update`, { release_id: null, concurrency: Number(form.get("concurrency")), paused: form.get("paused") === "on" }, "PATCH"); await reload();
-              }}>
-                <Field label={t("ota.concurrency")}><Input name="concurrency" type="number" required min={1} max={32} defaultValue={pool.emissary_update_concurrency || 1} /></Field>
-                <label className="flex gap-2 text-xs"><input type="checkbox" name="paused" defaultChecked={pool.emissary_updates_paused} />{t("ota.pause")}</label>
-              </SubmitForm> : <Status small value={pool.emissary_updates_paused ? "paused" : "idle"} label={t(pool.emissary_updates_paused ? "ota.pause" : "ota.stages.idle")} />}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="min-w-0 break-words text-sm font-medium">{pool.name}</h3>
+                {admin && <Button size="sm" variant="secondary" aria-haspopup="dialog" onClick={() => setAction(pool)}>
+                  <Pencil aria-hidden="true" />{t("ota.editPoolPolicy")}
+                </Button>}
+              </div>
+              <NodeFacts entries={[
+                [t("ota.productVersion"), <span key="target" className="font-mono">{version.data?.product_version}</span>],
+                [t("ota.concurrency"), pool.emissary_update_concurrency || 1],
+                [t("common.status"), <Status key="status" small value={pool.emissary_updates_paused ? "paused" : "idle"} label={t(pool.emissary_updates_paused ? "ota.paused" : "ota.stages.idle")} />],
+              ]} />
             </div>)}</div>}
           </section>
         </div>
@@ -184,5 +189,45 @@ export function EmissarySettings({ user, readOnly }: { user: User; readOnly: boo
         </div>
       </>}
     </Tabs>
+    {admin && action && <Modal open dismissible={!saving} onOpenChange={open => { if (!open) setAction(undefined); }}
+      title={t(action === "import" ? "ota.import" : "ota.editPoolPolicy")}
+      description={action === "import" ? t("ota.importHint") : action.name}
+    >
+      <SubmitForm modalCancel disabled={saving} label={action === "import" ? t("ota.import") : undefined}
+        onSubmit={async (form, markSaved) => {
+          setSaving(true);
+          try {
+            if (action === "import") {
+              await mutation("/emissary-releases", { tag: form.get("tag") });
+            } else {
+              await mutation(`/pools/${action.id}/emissary-update`, {
+                release_id: null,
+                concurrency: Number(form.get("concurrency")),
+                paused: form.has("paused"),
+              }, "PATCH");
+            }
+            markSaved();
+            setAction(undefined);
+            await reload();
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        {action === "import" ? (
+          <Field label={t("ota.tag")}>
+            <Input name="tag" required maxLength={100} placeholder={version.data ? `emissary-v${version.data.product_version}` : "emissary-v0.2.0"} />
+          </Field>
+        ) : <>
+          <Field label={t("ota.concurrency")}>
+            <Input name="concurrency" type="number" required min={1} max={32} defaultValue={action.emissary_update_concurrency || 1} />
+          </Field>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="paused" defaultChecked={action.emissary_updates_paused} />
+            {t("ota.pause")}
+          </label>
+        </>}
+      </SubmitForm>
+    </Modal>}
   </div>;
 }

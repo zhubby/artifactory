@@ -71,12 +71,16 @@ test("tenant polling preserves cards without flashing foreground progress", asyn
 test("rejecting an unsaved navigation leaves no progress behind", async ({ page }) => {
   await fixtureAPI(page);
   const settings = tenantURL("/settings/general");
-  const draft = page.locator('.management-content input[name="name"]');
-  await page.goto(settings);
+  await page.goto(tenantURL("/"));
+  await openNavigation(page);
+  await page.locator(".sidebar").getByRole("link", { name: "基本信息", exact: true }).click();
+  await page.getByRole("button", { name: "修改工作空间资料", exact: true }).click();
+  const draft = page.getByRole("dialog", { name: "修改工作空间资料" }).locator('input[name="name"]');
   await draft.fill("Keep the current workspace draft");
   await expect(page.getByRole("progressbar")).toBeHidden();
-  await openNavigation(page);
-  await page.locator(".sidebar").getByRole("link", { name: "概览", exact: true }).click();
+  const cdp = await page.context().newCDPSession(page);
+  const { entries, currentIndex } = await cdp.send("Page.getNavigationHistory");
+  await cdp.send("Page.navigateToHistoryEntry", { entryId: entries[currentIndex - 1].id });
   await page.getByRole("alertdialog", { name: "未保存的修改" })
     .getByRole("button", { name: "继续编辑", exact: true }).click();
   await expect(page).toHaveURL(settings);

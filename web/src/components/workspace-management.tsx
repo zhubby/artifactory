@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖统一设置导航、项目 API、Webhook、签名与 ACP 配置。
- * [OUTPUT]: 提供项目基本信息、资源和签名摘要，以及凭据和智能体供应商设置。
+ * [OUTPUT]: 展示工作空间与项目资料，在弹窗修改资料，并提供资源、签名、凭据与智能体设置分区。
  * [POS]: 按分区隔离设置状态，将归档只读状态传给弹窗和 Emissary 设置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,6 +8,7 @@
 import { NotificationWebhooks } from "@/components/notification-webhooks";
 import { AcpPolicySettings } from "@/components/acp-policy-settings";
 import { Fragment, useState } from "react";
+import { Pencil } from "lucide-react";
 import { useUI } from "@/components/providers";
 import { mutation } from "@/lib/api";
 import type {
@@ -24,8 +25,12 @@ import { TenantMembers, ProjectMembers } from "@/components/tenant-members";
 import { SubmitForm } from "@/components/forms";
 import { ProjectResources } from "@/components/project-resources";
 import { ProjectCredentials } from "@/components/project-credentials";
+import { WorkspaceImageCredentials } from "@/components/image-credentials";
+import { StorageCredentials } from "@/components/storage-credentials";
 import { ProjectGeneral } from "@/components/project-general";
 import { PageTitle, Field } from "@/components/common";
+import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { canonicalSettingsSection, workspaceNavigation } from "@/lib/workspace-navigation";
 
@@ -45,7 +50,6 @@ export function WorkspaceManagement({
   reload: () => Promise<void>;
 }) {
   const { t } = useUI();
-  const [formVersion, setFormVersion] = useState(0);
   const admin = project
     ? project.effective_role === "admin"
     : user.role === "admin";
@@ -107,42 +111,20 @@ export function WorkspaceManagement({
     );
   else if (project && section === "credentials")
     content = <ProjectCredentials key={project.id} project={project} tenantAdmin={user.role === "admin"} readOnly={readOnly} reload={reload} />;
+  else if (!project && section === "image-credentials")
+    content = <WorkspaceImageCredentials projects={projects} readOnly={readOnly} />;
+  else if (!project && section === "storage-credentials")
+    content = <StorageCredentials readOnly={readOnly} />;
   else if (project)
     content = <ProjectGeneral key={project.id} project={project} editable={!readOnly}
       tenantAdmin={user.role === "admin"} reload={reload} />;
   else if (section === "general")
-    content = (
-      <section className="panel management-section settings-editor">
-        <h2>{t("workspace.tenantIdentity")}</h2>
-        <p className="management-description">{t("workspace.slugStable")}</p>
-        <SubmitForm
-          key={`${context.tenant.id}/${formVersion}`}
-          disabled={readOnly}
-          onCancel={() => setFormVersion(value => value + 1)}
-          onSubmit={async (form) => {
-            await mutation("/tenant", { name: form.get("name") }, "PATCH");
-            reload();
-          }}
-        >
-          <Field label={t("tenants.name")}>
-            <Input
-              name="name"
-              defaultValue={context.tenant.name}
-              maxLength={100}
-              required
-            />
-          </Field>
-          <Field label="Slug">
-            <Input value={context.tenant.slug} readOnly />
-          </Field>
-        </SubmitForm>
-      </section>
-    );
+    content = <WorkspaceGeneral key={context.tenant.id} tenant={context.tenant} readOnly={readOnly} reload={reload} />;
   else if (section === "emissary")
     content = <EmissarySettings user={user} readOnly={readOnly} />;
   else if (section === "ai")
     content = <>
-      <fieldset disabled={readOnly}><AISettings /></fieldset>
+      <AISettings readOnly={readOnly} />
       <AcpPolicySettings key={context.tenant.id} readOnly={readOnly} />
     </>;
   else
@@ -166,5 +148,51 @@ export function WorkspaceManagement({
       />
       <div className="management-content settings-workspace" data-settings-section={section} data-settings-scope={project ? "project" : "workspace"}>{content}</div>
     </>
+  );
+}
+
+function WorkspaceGeneral({ tenant, readOnly, reload }: {
+  tenant: TenantContext["tenant"];
+  readOnly: boolean;
+  reload: () => Promise<void>;
+}) {
+  const { t } = useUI();
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  return (
+    <section className="panel management-section">
+      <div className="settings-editor-heading">
+        <h2>{t("workspace.tenantIdentity")}</h2>
+        {!readOnly && (
+          <Button variant="secondary" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+            <Pencil aria-hidden="true" />{t("workspace.editTenantGeneral")}
+          </Button>
+        )}
+      </div>
+      <dl className="settings-readout">
+        <div><dt>{t("tenants.name")}</dt><dd>{tenant.name}</dd></div>
+        <div><dt>Slug</dt><dd className="font-mono">{tenant.slug}</dd></div>
+      </dl>
+      <Modal open={!readOnly && open} onOpenChange={setOpen} dismissible={!saving}
+        title={t("workspace.editTenantGeneral")} description={t("workspace.slugStable")}
+      >
+        <SubmitForm modalCancel disabled={readOnly || saving} onSubmit={async (form, markSaved) => {
+          setSaving(true);
+          try {
+            await mutation("/tenant", { name: form.get("name") }, "PATCH");
+            markSaved();
+            setOpen(false);
+            await reload();
+          } finally {
+            setSaving(false);
+          }
+        }}>
+          <Field label={t("tenants.name")}>
+            <Input name="name" defaultValue={tenant.name} maxLength={100} required />
+          </Field>
+        </SubmitForm>
+      </Modal>
+    </section>
   );
 }

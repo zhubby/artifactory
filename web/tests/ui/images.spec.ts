@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖镜像执行、发布和凭据 HTTP 夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证镜像分发、凭据标签与弹窗、完整引用、秘密清空与刷新草稿。
+ * [OUTPUT]: 验证镜像分发、工作空间凭据项目切换、凭据弹窗、完整引用与秘密清空。
  * [POS]: 镜像控制台的浏览器流程回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,6 +16,67 @@ const execution: ImageExecution = {
   tags: ["v1"], root_digest: digest, error: null,
 };
 const credential = { id: "registry-credential", name: "External", kind: "registry", enabled: true };
+
+test("workspace image credentials select a project and honor project lifecycle", async ({ page }, info) => {
+  await fixtureAPI(page);
+  const archived = { ...project, id: "archived-project", name: "Archived Client", status: "archived" };
+  const origin = "https://registry.example.com:5443";
+  let name = credential.name;
+  const changes: unknown[] = [];
+  await page.route("**/api/v1/projects", route => route.fulfill({ json: [project, archived] }));
+  await page.route(`**/api/v1/projects/${project.id}/image-credentials`, route => route.fulfill({
+    json: [{ ...credential, name, registry_origin: origin }],
+  }));
+  await page.route(`**/api/v1/projects/${project.id}/image-credentials/${credential.id}`, route => {
+    expect(route.request().method()).toBe("PUT");
+    const change = route.request().postDataJSON();
+    changes.push(change);
+    name = change.name;
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.route(`**/api/v1/projects/${archived.id}/image-credentials`, route => route.fulfill({
+    json: [{ ...credential, id: "archive-only", name: "Archived registry" }],
+  }));
+
+  await page.goto(tenantURL("/settings/image-credentials"));
+  const main = page.getByRole("main");
+  const projectFilter = main.getByRole("combobox", { name: "项目", exact: true });
+  await expect(projectFilter).toHaveText(project.name);
+  await expect(main.getByText(origin, { exact: true })).toBeVisible();
+  await expect(main.locator("form")).toHaveCount(0);
+
+  const add = main.getByRole("button", { name: "新增凭据", exact: true });
+  await add.click();
+  const editor = page.getByRole("dialog", { name: "新增凭据", exact: true });
+  await expect(editor.locator("input[name=name]")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeHidden();
+  await expect(add).toBeFocused();
+
+  const edit = main.getByRole("button", { name: "编辑镜像凭据 External", exact: true });
+  await edit.click();
+  const editDialog = page.getByRole("dialog", { name: "编辑镜像凭据", exact: true });
+  const nameField = editDialog.getByRole("textbox", { name: "名称", exact: true });
+  await expect(nameField).toHaveValue("External");
+  await expect(editDialog.getByText(origin, { exact: true })).toBeVisible();
+  await expect(editDialog.locator("input[name=password]")).toBeEmpty();
+  await nameField.fill("Renamed registry");
+  await editDialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(editDialog).toBeHidden();
+  await expect(main.getByRole("heading", { name: "Renamed registry", exact: true })).toBeVisible();
+  expect(changes).toEqual([{ name: "Renamed registry" }]);
+
+  await chooseOption(projectFilter, archived.id);
+  await expect(main.getByText("Archived registry", { exact: true })).toBeVisible();
+  await expect(main.getByText(origin, { exact: true })).toHaveCount(0);
+  await expect(add).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "停用", exact: true })).toHaveCount(0);
+  await chooseOption(projectFilter, project.id);
+  await expect(main.getByText(origin, { exact: true })).toBeVisible();
+  await expect(add).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy();
+  await page.screenshot({ path: info.outputPath("workspace-image-credentials.png"), fullPage: true });
+});
 
 test("published Release images distribute a fixed version and show independent publication state", async ({ page }, info) => {
   await fixtureAPI(page);

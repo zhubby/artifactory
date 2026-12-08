@@ -544,18 +544,20 @@ test("Webhook administration edits, tests, rotates and retries failed delivery",
   await page.getByRole("button", { name: "投递记录", exact: true }).click();
   await expect(webhook.getByRole("img", { name: "投递失败", exact: true })).toHaveCount(2);
   await page.getByRole("button", { name: "重试", exact: true }).click();
-  await page.locator(".notification-webhook-row details summary").click();
-  await page
+  await expect(webhook.locator("form")).toHaveCount(0);
+  await webhook.getByRole("button", { name: "编辑 Webhook", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "编辑 Webhook", exact: true });
+  await edit
     .getByRole("textbox", { name: "名称", exact: true })
     .fill("Changed feed");
-  const events = webhook.getByRole("group", { name: "事件类型", exact: true });
+  const events = edit.getByRole("group", { name: "事件类型", exact: true });
   const buildStatus = events.getByRole("checkbox", { name: "构建状态变更", exact: true });
   const resourceAccess = events.getByRole("checkbox", { name: "资源授权变更", exact: true });
   await expect(buildStatus).toBeChecked();
   await expect(resourceAccess).not.toBeChecked();
   await buildStatus.uncheck();
   await resourceAccess.check();
-  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await edit.getByRole("button", { name: "保存", exact: true }).click();
   await expect.poll(() => updated).toMatchObject({
     name: "Changed feed",
     event_types: ["permission.resources.changed"],

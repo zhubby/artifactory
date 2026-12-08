@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖成员与邀请 API、共享弹窗、表单、Select 和全局通知。
- * [OUTPUT]: 提供等高成员与邀请列表、角色操作和创建弹窗。
+ * [OUTPUT]: 展示成员角色与邀请列表，在弹窗添加成员、调整角色和确认移除。
  * [POS]: 设置页呈现完整成员列表，邀请链接在创建弹窗内复制。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { UserMinus, UserRoundCog } from "lucide-react";
+import { Pencil, UserMinus, UserRoundCog } from "lucide-react";
 import {
   CopyButton,
   Empty,
@@ -53,6 +53,7 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
   const invites = useRemote<Invitation[]>("/tenant/invitations");
   const [error, setError] = useState<Error>();
   const [dialog, setDialog] = useState<"add" | "invite">();
+  const [editing, setEditing] = useState<TenantMember>();
   const [link, setLink] = useState<string>();
   const linkResult = useRef<HTMLDivElement>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -106,28 +107,20 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
                 <span className="settings-member-name" title={member.username}>
                   {member.username}
                 </span>
-                {member.role === "owner" ? (
-                  <span className="tag">{t("tenants.owner")}</span>
-                ) : (
+                <span className="tag">{t(`tenants.${member.role}`)}</span>
+                {!readOnly && member.role !== "owner" && (
                   <>
-                    <label className="sr-only" htmlFor={`role-${member.id}`}>
-                      {member.username} {t("common.role")}
-                    </label>
-                    <Select
-                      id={`role-${member.id}`}
-                      className="input w-auto"
-                      value={member.role}
-                      onChange={(e) =>
-                        void act(
-                          `/tenant/members/${member.id}`,
-                          { role: e.target.value },
-                          "PATCH",
-                        )
-                      }
+                    <Button
+                      variant="ghost"
+                      className="settings-member-action"
+                      aria-haspopup="dialog"
+                      aria-label={t("tenants.editRole")}
+                      title={t("tenants.editRole")}
+                      onClick={() => setEditing(member)}
                     >
-                      <option value="member">{t("tenants.member")}</option>
-                      <option value="admin">{t("tenants.admin")}</option>
-                    </Select>
+                      <Pencil aria-hidden="true" />
+                      <span>{t("tenants.editRole")}</span>
+                    </Button>
                     <Button
                       variant="ghost"
                       className="settings-member-action"
@@ -212,6 +205,7 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
             </div>
           ) : (
             <SubmitForm
+              modalCancel
               label={t(dialog === "add" ? "tenants.add" : "tenants.generateInvite")}
               onSubmit={async (form, markSaved) => {
                 const role = form.get("role");
@@ -251,6 +245,30 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
           )}
         </Modal>
       )}
+      {!readOnly && editing && (
+        <Modal open onOpenChange={open => { if (!open) setEditing(undefined); }}
+          dismissible={!submitting} title={t("tenants.editRole")} description={editing.username}
+        >
+          <SubmitForm modalCancel disabled={submitting} onSubmit={async (form, markSaved) => {
+            setSubmitting(true);
+            try {
+              await mutation(`/tenant/members/${editing.id}`, { role: form.get("role") }, "PATCH");
+              markSaved();
+              setEditing(undefined);
+              await members.reload();
+            } finally {
+              setSubmitting(false);
+            }
+          }}>
+            <Field label={t("common.role")}>
+              <Select name="role" defaultValue={editing.role}>
+                <option value="member">{t("tenants.member")}</option>
+                <option value="admin">{t("tenants.admin")}</option>
+              </Select>
+            </Field>
+          </SubmitForm>
+        </Modal>
+      )}
       <Modal
         description={t("tenants.memberDetail")}
         open={!readOnly && !!confirm}
@@ -271,6 +289,7 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
         </p>
         <SubmitForm
           children={null}
+          modalCancel
           label={t("common.confirm")}
           successMessage={confirm?.kind === "transfer" ? false : undefined}
           onSubmit={async () => {
@@ -302,6 +321,8 @@ export function ProjectMembers({ project, readOnly = false }: { project: Project
     readOnly ? null : `/projects/${project.id}/member-options`,
   );
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<ProjectMember>();
+  const [removing, setRemoving] = useState<ProjectMember>();
   const [submitting, setSubmitting] = useState(false);
 
   return (
@@ -335,55 +356,59 @@ export function ProjectMembers({ project, readOnly = false }: { project: Project
                 {member.username}
               </span>
               <span className="tag">{t(`security.${member.role}`)}</span>
-              {!readOnly && <SubmitForm
-                children={null}
-                label={t("tenants.remove")}
-                onSubmit={async () => {
-                  await mutation(
-                    `/projects/${project.id}/members/${member.user_id}`,
-                    {},
-                    "DELETE",
-                  );
-                  await members.reload();
-                }}
-              />}
+              {!readOnly && <>
+                <Button variant="ghost" className="settings-member-action" aria-haspopup="dialog"
+                  aria-label={t("tenants.editRole")} title={t("tenants.editRole")}
+                  onClick={() => setEditing(member)}>
+                  <Pencil aria-hidden="true" /><span>{t("tenants.editRole")}</span>
+                </Button>
+                <Button variant="ghost" className="settings-member-action"
+                  aria-haspopup="dialog" aria-label={t("tenants.remove")} title={t("tenants.remove")}
+                  onClick={() => setRemoving(member)}
+                >
+                  <UserMinus aria-hidden="true" /><span>{t("tenants.remove")}</span>
+                </Button>
+              </>}
             </li>
           ))}
         </ul>
       )}
-      {!readOnly && adding && (
+      {!readOnly && (adding || editing) && (
         <Modal
           open
           dismissible={!submitting}
-          onOpenChange={setAdding}
-          title={t("tenants.add")}
-          description={t("tenants.projectMemberDetail")}
+          onOpenChange={open => { if (!open) { setAdding(false); setEditing(undefined); } }}
+          title={t(editing ? "tenants.editRole" : "tenants.add")}
+          description={editing?.username ?? t("tenants.projectMemberDetail")}
         >
-          <ErrorBox message={options.error} />
-          {options.error && (
+          {!editing && <ErrorBox message={options.error} />}
+          {!editing && options.error && (
             <Button variant="secondary" onClick={() => void options.reload()}>
               {t("common.retry")}
             </Button>
           )}
           <SubmitForm
-            label={t("tenants.add")}
+            modalCancel
+            disabled={submitting}
+            label={editing ? undefined : t("tenants.add")}
             onSubmit={async (form, markSaved) => {
               setSubmitting(true);
               try {
                 await mutation(
-                  `/projects/${project.id}/members/${form.get("user")}`,
+                  `/projects/${project.id}/members/${editing?.user_id ?? form.get("user")}`,
                   { role: form.get("role") },
                   "PUT",
                 );
                 markSaved();
                 setAdding(false);
-                void members.reload();
+                setEditing(undefined);
+                await members.reload();
               } finally {
                 setSubmitting(false);
               }
             }}
           >
-            <Field label={t("tenants.members")}>
+            {!editing && <Field label={t("tenants.members")}>
               <Select className="input" name="user" required>
                 <option value="">{t("common.select")}</option>
                 {options.data?.map((member) => (
@@ -392,15 +417,34 @@ export function ProjectMembers({ project, readOnly = false }: { project: Project
                   </option>
                 ))}
               </Select>
-            </Field>
+            </Field>}
             <Field label={t("common.role")}>
-              <Select className="input" name="role">
+              <Select className="input" name="role" defaultValue={editing?.role ?? "viewer"}>
                 <option value="viewer">{t("security.viewer")}</option>
                 <option value="operator">{t("security.operator")}</option>
                 <option value="admin">{t("security.admin")}</option>
               </Select>
             </Field>
           </SubmitForm>
+        </Modal>
+      )}
+      {!readOnly && removing && (
+        <Modal open onOpenChange={open => { if (!open) setRemoving(undefined); }}
+          dismissible={!submitting} title={t("tenants.remove")}
+          description={t("tenants.removeConfirm", { name: removing.username })}
+        >
+          <SubmitForm modalCancel disabled={submitting} label={t("common.confirm")}
+            onSubmit={async () => {
+              setSubmitting(true);
+              try {
+                await mutation(`/projects/${project.id}/members/${removing.user_id}`, {}, "DELETE");
+                setRemoving(undefined);
+                await members.reload();
+              } finally {
+                setSubmitting(false);
+              }
+            }}
+          >{null}</SubmitForm>
         </Modal>
       )}
     </section>

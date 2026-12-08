@@ -98,7 +98,7 @@ test("project resources load independently and the Git list recovers its credent
   } finally { release(); }
 });
 
-test("OTA pool forms wait for the product version and offer no arbitrary target", async ({ page }) => {
+test("OTA pool policies wait for the product version and offer no arbitrary target", async ({ page }) => {
   await fixtureAPI(page);
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
@@ -112,11 +112,14 @@ test("OTA pool forms wait for the product version and offer no arbitrary target"
     const pools = page.locator("section.panel").filter({ has: page.getByRole("heading", { name: "节点池升级策略", exact: true }) });
     await expect(pools.locator(".loading-state")).toBeVisible();
     await expect(pools.locator("form")).toHaveCount(0);
+    await expect(pools.getByRole("button", { name: "修改升级策略" })).toHaveCount(0);
     release();
-    await expect(pools.locator("form")).toBeVisible();
     await expect(pools).toContainText("Emissary 目标版本");
     await expect(pools).toContainText("0.2.0");
-    await expect(pools.getByRole("combobox")).toHaveCount(0);
+    await pools.getByRole("button", { name: "修改升级策略" }).click();
+    const modal = page.getByRole("dialog", { name: "修改升级策略" });
+    await expect(modal.getByRole("spinbutton")).toBeVisible();
+    await expect(modal.getByRole("combobox")).toHaveCount(0);
   } finally { release(); }
 });
 
@@ -415,9 +418,6 @@ test("OTA background history refresh retains rows and an unsaved pool policy dra
   await page.clock.install();
   await fixtureAPI(page);
   let reads = 0;
-  let poolReads = 0;
-  await page.route("**/api/v1/pools", route => route.fulfill({ json: [{ id: "pool-main", name: "default", is_default: true, emissary_update_concurrency: ++poolReads === 1 ? 1 : 3 }] }));
-  await page.route("**/api/v1/emissary-releases", route => route.fulfill({ json: route.request().method() === "GET" ? [] : { id: "release-imported" } }));
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
   await page.route("**/api/v1/emissary-updates", async route => {
@@ -433,23 +433,21 @@ test("OTA background history refresh retains rows and an unsaved pool policy dra
     await history.click();
     await expect(row).toBeVisible();
     await policies.click();
-    const concurrency = ota.locator('input[name="concurrency"]');
+    const edit = ota.getByRole("button", { name: "修改升级策略" });
+    await edit.click();
+    const modal = page.getByRole("dialog", { name: "修改升级策略" });
+    const concurrency = modal.getByRole("spinbutton", { name: "同时升级节点数" });
     await concurrency.fill("7");
-    await history.click();
-    await expect(concurrency).toBeHidden();
     await page.clock.fastForward(3100);
     await expect.poll(() => reads).toBeGreaterThan(1);
-    await expect(row).toBeVisible();
-    await policies.click();
     await expect(concurrency).toHaveValue("7");
     await expect(ota.locator(".loading-state")).toHaveCount(0);
     await expect(page.getByRole("progressbar", { name: "页面加载", exact: true })).toBeHidden();
     release();
-    await ota.getByRole("tab", { name: "版本", exact: true }).click();
-    await ota.locator('input[name="tag"]').fill("v0.2.0");
-    await ota.getByRole("button", { name: "导入版本", exact: true }).click();
-    await expect.poll(() => poolReads).toBeGreaterThan(1);
-    await policies.click();
-    await expect(concurrency).toHaveValue("7");
+    await modal.getByRole("button", { name: "取消", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "放弃修改" }).click();
+    await expect(edit).toBeFocused();
+    await history.click();
+    await expect(row).toBeVisible();
   } finally { release(); }
 });

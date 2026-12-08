@@ -2,7 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 account.tsx: 检查根路径及账户页面的会话。保持单实例账户菜单、设置草稿和焦点，退出后发出会话清理信号。
-acp-policy-settings.tsx: 编辑工作空间模型来源，在项目资源展示 ACP 策略并通过弹窗修改。
+acp-policy-settings.tsx: 展示工作空间模型来源与项目 ACP 策略。在弹窗编辑并检测并发修改。
 ai-settings.tsx: 模型目录单行显示标题、标识和 API 类型。编辑弹窗用图标区分接口类型，提供连接、预算和兼容字段。
 auth-shell.tsx: 登录、注册和邀请共用居中表单卡片及顶栏账户插槽。
 brand-mark.tsx: 渲染 Artifactory 品牌标记。
@@ -24,10 +24,10 @@ projects-workspace.tsx: 展示可筛选的项目双视图。首读骨架复用�
 console.tsx: 隔离项目状态。提供原生制品、镜像和版本目录。项目设置可等待详情刷新。
 dashboard.tsx: 默认读取近 7 天的完整窗口指标与近期构建活动。首读与图表分包加载复用真实布局。
 dashboard-charts.tsx: 用 Recharts 呈现构建结果和成功周转。图例与提示共用文字状态和顺序。
-emissary-ota.tsx: 通过横向标签呈现节点安装、版本、节点池策略与升级历史，切换保留草稿；节点确认后发起固定目标版本升级。
-node-installation-settings.tsx: 按权限配置全局设备公开地址，使用底部操作栏并在取消时恢复地址。
+emissary-ota.tsx: 展示节点安装、版本、节点池策略与升级历史。在弹窗导入版本和修改策略。
+node-installation-settings.tsx: 展示公开设备地址。系统管理员在弹窗修改地址。
 node-enrollment-dialog.tsx: 按部署指定的 Emissary 版本，展示对应平台安装命令、单用凭证与过期状态。
-forms.tsx: 项目接入与设置共用资源授权、带来源地址的 Git 凭据多选和 Markdown 构建说明。
+forms.tsx: 提供项目接入、项目授权与设备调度配置表单。
 project-credentials.tsx: 分标签展示 Git 授权和镜像凭据。Git 行显示来源地址，新增与授权多选使用弹窗。
 project-general.tsx: 展示项目标识、仓库、模型和构建说明。复用项目表单弹窗修改。
 project-resources.tsx: 显示设备和签名授权。复用项目表单在弹窗中修改授权。
@@ -35,12 +35,12 @@ credential-dialog.tsx: 新增与编辑 HTTPS 和 SSH 凭据。编辑只回显公
 lifecycle.tsx: 分别等待影响与当前操作，使用 HTTP 幂等键提交归档、恢复与删除。
 node-card.tsx: 呈现列表快照中的身份、硬件和槽位。骨架复用身份、池、槽位、状态与详情位置。
 node-detail-dialog.tsx: 组合设备身份、详情标签与遥测。概览和工具链共用 ACP 元数据请求。
-node-acp.tsx: 展示设备委派状态与 Code Agent 的上报信息。工具链提供有权限的 ACP 开关。
+node-acp.tsx: 展示设备委派与 Code Agent 状态。工具链提供有权限的 ACP 编辑弹窗。
 node-overview.tsx: 展示设备摘要、ACP 状态、接口与标签，按需展开硬件和连接信息。
 node-resources.tsx: 展示当前资源采样，按需加载分钟趋势，按设备 ID 查找图形设备型号。
 node-resource-trends.tsx: 读取分钟历史，以实色曲线呈现 CPU 和已用内存，保留缺失断点。
 node-tools.tsx: 组合设备 ACP 分区、工具列表和签名配置。
-node-operations.tsx: 按服务端在线状态展示控制连接诊断，组合遥测链路观测、有限操作、终端、升级与授权吊销。
+node-operations.tsx: 展示连接、遥测、升级和调度配置。在弹窗修改设备配置或确认吊销。
 finite-node-operations.tsx: 按当前管理员权限发起有限探测，保留幂等请求、取消和分页结果。
 node-telemetry-status.tsx: 从心跳缓存解释队列进展、持久清单冲突、永久拒收、采样裁剪、磁盘占用与未知值。
 emissary-update-progress.tsx: 按实际启动器能力显示真实字节、阶段和排空计数。
@@ -58,12 +58,12 @@ release-detail.tsx: 展示两种版本状态。打开三步构建向导，轮询
 release-form.tsx: 在弹窗创建版本和编辑说明。共用底部操作和草稿保护。
 release-table.tsx: 版本和首读骨架共用表格列。操作列按权限与发布状态打开构建向导。说明在独立行展开。
 settings.tsx: 列出令牌、Git 凭据与来源地址。通过弹窗新增、编辑与删除凭据。
-signing-settings.tsx: 展示项目默认签名方案与预览。在弹窗导入凭据、添加版本或修改默认方案。
+signing-settings.tsx: 展示签名凭据、方案、状态与项目预览。在弹窗导入、创建、变更状态或修改默认方案。
 space-switcher.tsx: 提供可搜索的工作空间与项目切换菜单。工作空间选项显示名称和角色，项目选项显示名称。两个菜单均标记当前选项。
 tenant-chooser.tsx: 确认会话后从根路径跳转到工作空间目录。目录支持搜索、项目入口和幂等创建。
 top-progress.tsx: 根据并发前台计数延迟显示顶部细进度条，最后请求结束后淡出。
-tenant-members.tsx: 直接呈现完整成员列表和邀请历史，在弹窗添加成员或生成邀请链接。
-workspace-management.tsx: 按权限呈现项目基本信息、资源、签名摘要和凭据标签。
+tenant-members.tsx: 展示成员角色与邀请历史。在弹窗修改工作空间或项目角色、添加成员和生成邀请。
+workspace-management.tsx: 展示工作空间与项目资料，并在弹窗修改。按权限分派各设置分区。
 workspace-navigation.tsx: 显示工作空间图标和名称，分组展示业务与设置入口。高亮当前页。
 workspace-skeletons.tsx: 复用标题、版本与构建详情、设备趋势的布局类，提供首读骨架。
 ui/: 提供统一基础控件。
@@ -71,12 +71,13 @@ ui/: 提供统一基础控件。
 header-tools.tsx: 工作区、工作空间入口与通知页共用文档、通知和账户工具。
 image-builds.tsx: 执行标签显示镜像日志，制品标签显示候选引用，版本交付显示发布记录。
 image-catalog.tsx: 镜像目录共用首读表格。展示所属版本、来源构建和可复制拉取引用。
-image-credentials.tsx: 展示镜像凭据与 BuildKit Secret 的公开身份和引用。新增和停用使用弹窗。
+image-credentials.tsx: 工作空间按项目展示镜像凭据和 BuildKit Secret。项目共用列表与新增、编辑和停用弹窗。
+storage-credentials.tsx: 展示工作空间的 S3 兼容连接。新增、编辑、轮换与停用凭据使用弹窗。
 
 notification-provider.tsx: 在账户边界维护单 SSE 连接，合并失效并静默补读摘要。
 notification-center.tsx: 铃铛与独立页面共用抽屉和未读数。后台重验保留阅读位置。退出设置时确认草稿。
 notification-settings.tsx: 配置站内偏好、邮箱订阅及项目名称旁的关注星标，保存失败保留既有状态。
-notification-webhooks.tsx: 端点配置支持多选事件和一次性签名密钥。端点支持测试和重试。删除前显示站内确认。
+notification-webhooks.tsx: 展示端点与投递状态。在弹窗新增、编辑和确认删除端点。
 
 terminal-workspace.tsx: 提供独立设备终端、显式创建结束、权限状态和粘贴确认。
 terminal-view.tsx: 按需加载 xterm，等待等宽字体后测量列宽。反馈字节消费，关闭时清除屏幕和播报缓存。

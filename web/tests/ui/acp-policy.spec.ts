@@ -29,16 +29,23 @@ test("agent provider settings preserve model origin drafts on conflict and reloa
 
   await page.goto(tenantURL("/settings/ai"));
   await expect(page.getByRole("heading", { name: "智能体供应商", exact: true, level: 1 })).toBeVisible();
-  const form = page.getByRole("heading", { name: "设备 Agent 模型访问" }).locator("..");
-  await expect(form).toBeVisible();
+  const summary = page.locator(".management-section").filter({ has: page.getByRole("heading", { name: "设备 Agent 模型访问" }) });
+  const edit = summary.getByRole("button", { name: "修改模型来源" });
+  const form = page.getByRole("dialog", { name: "修改模型来源" });
+  await expect(summary).toBeVisible();
+  await expect(summary.locator("form")).toHaveCount(0);
+  await edit.click();
   await expect(page.locator('.sidebar a[href$="/settings/acp"]')).toHaveCount(0);
   await expect(form.getByRole("checkbox")).toHaveCount(0);
   const origins = form.getByRole("textbox", { name: /允许的模型来源/ });
   await origins.fill("https://updated.example");
   await form.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByText("ACP 策略已变更。点击取消可读取最新策略，再重新编辑。")).toBeVisible();
+  await expect(page.getByText("ACP 策略已变更。关闭弹窗并放弃草稿后，会重新读取策略。")).toBeVisible();
   await expect(origins).toHaveValue("https://updated.example");
   await form.getByRole("button", { name: "取消", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "放弃修改" }).click();
+  await expect(summary.getByText("https://prior.example", { exact: true })).toBeVisible();
+  await edit.click();
   await expect(origins).toHaveValue("https://prior.example");
   await origins.fill("");
   await form.getByRole("button", { name: "保存", exact: true }).click();
@@ -47,7 +54,8 @@ test("agent provider settings preserve model origin drafts on conflict and reloa
     { expected: previous, policy: { model_origins: ["https://updated.example"] } },
     { expected: concurrent, policy: { model_origins: [] } },
   ]);
-  await expect(origins).toHaveValue("");
+  await expect(form).toBeHidden();
+  await expect(summary.getByText("https://prior.example", { exact: true })).toHaveCount(0);
 });
 
 test("project resources save adapter order and the artifact verification rule", async ({ page }) => {

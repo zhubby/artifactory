@@ -59,6 +59,8 @@ export function validTenantRoute(segments: string[]) {
       "security",
       "tokens",
       "credentials",
+      "image-credentials",
+      "storage-credentials",
       "signing",
       "emissary",
       "acp",

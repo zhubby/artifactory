@@ -117,6 +117,7 @@ export const notificationCopy = {
     "This signing secret is shown once. Store it securely.",
   ],
   deleteConfirm: ["删除此 Webhook？", "Delete this webhook?"],
+  editEndpoint: ["编辑 Webhook", "Edit webhook"],
   build: ["构建", "Builds"],
   release: ["发布", "Releases"],
   permission: ["权限", "Permissions"],
