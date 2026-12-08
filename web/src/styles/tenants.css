@@ -1,11 +1,10 @@
 /**
- * [INPUT]: 依赖 Neutral 主题、账户顶栏和工作空间目录。
+ * [INPUT]: 依赖 Neutral 主题和工作空间目录。
  * [OUTPUT]: 定义目录宽度、紧凑卡片和搜索工具的布局。
  * [POS]: 登录后的工作空间选择页和首读骨架。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .hall-main { @apply mx-auto max-w-6xl px-4 pt-8 pb-12 md:px-6; }
-.hall-header .brand { @apply min-h-11 min-w-0 gap-2 p-0 text-sm; }
 .tenant-hall .hall-search { @apply min-h-11 max-w-xs; }
 .hall-search input::-webkit-search-cancel-button { display: none; }
 .hall-search input:focus { outline: none; }

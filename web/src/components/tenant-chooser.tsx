@@ -73,7 +73,7 @@ export function TenantChooser({ homeEntry = false }: { homeEntry?: boolean }) {
       <a className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:rounded-md focus:bg-primary focus:p-3 focus:text-primary-foreground" href="#workspace-directory">
         {t("workspace.skipToSpaces")}
       </a>
-      <header className="hall-header sticky top-0 z-20 flex min-h-16 items-center justify-between gap-2 border-b bg-background px-4 md:px-6">
+      <header className="hall-header">
         <Link href="/tenants" className="brand">
           <span className="brand-mark">
             <BrandMark />

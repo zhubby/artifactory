@@ -1,11 +1,43 @@
 /**
  * [INPUT]: 依赖账户单实例宿主、项目关注首读和响应式工作空间夹具。
- * [OUTPUT]: 验证账户菜单层级、断点焦点、草稿保留与项目关注重试。
+ * [OUTPUT]: 验证品牌区对齐、账户菜单层级、断点焦点、草稿保留与项目关注重试。
  * [POS]: 导航审查的边界回归；截图由主任务统一浏览器运行生成。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 import { fixtureAPI, openNavigation, project, tenantId, tenantSlug, tenantURL } from "./fixtures";
+
+test("hall and workspace share the desktop brand dimensions", async ({ page }, info) => {
+  await fixtureAPI(page);
+  for (const width of [1024, 1440, 1600]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/tenants");
+    const hall = page.locator(".hall-header");
+    const brand = hall.locator(".brand");
+    await expect(brand).toBeVisible();
+    const hallBounds = (await hall.boundingBox())!;
+    const brandBounds = (await brand.boundingBox())!;
+    const markBounds = (await brand.locator(".brand-mark").boundingBox())!;
+    await expect(brand).toHaveCSS("font-size", "15px");
+    await expect(brand).toHaveCSS("border-right-width", "1px");
+    await expect(brand).toHaveCSS("border-bottom-width", "1px");
+    expect(brandBounds.height).toBe(56);
+    expect(hallBounds.height).toBe(56);
+    await page.goto(tenantURL("/"));
+    const sidebar = page.locator(".sidebar");
+    const workspaceBrand = sidebar.locator(".brand");
+    await expect(workspaceBrand).toBeVisible();
+    expect(brandBounds.width).toBe((await sidebar.boundingBox())!.width);
+    expect(markBounds).toEqual(await workspaceBrand.locator(".brand-mark").boundingBox());
+    expect((await page.locator(".workspace-topbar").boundingBox())!.height).toBe(hallBounds.height);
+    await expect(workspaceBrand).toHaveCSS("font-size", "15px");
+  }
+  await page.goto("/tenants");
+  await page.locator(".hall-header").screenshot({ path: info.outputPath("hall-brand.png") });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect(page.locator(".hall-header .brand")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});
 
 test("hall account menu stays above the workspace directory", async ({ page }, info) => {
   await fixtureAPI(page);
