@@ -1,22 +1,27 @@
 /**
  * [INPUT]: 依赖节点快照、身份摘要、状态组件及 UI 词条。
- * [OUTPUT]: 提供节点身份、容量、状态与详情入口，首读骨架复用节点行布局。
- * [POS]: Standard 设备卡；身份、硬件与容量只消费列表快照。
+ * [OUTPUT]: 提供节点身份、智能体角标、状态、任务槽位与标题详情入口。骨架复用节点行布局。
+ * [POS]: 设备列表与卡片共用身份、硬件和容量快照。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
-import { Apple, ArrowUpRight, Eye, Layers3, Monitor, Terminal } from "lucide-react";
+import { Apple, ArrowUpRight, Bot, Layers3, Monitor, Terminal } from "lucide-react";
 import { SkeletonBlock, Status } from "@/components/common";
 import { useUI } from "@/components/providers";
-import { Button } from "@/components/ui/button";
 import type { Node } from "@/lib/types";
 import { nodeHardware, nodeHostname } from "@/lib/node-identity";
 
 export const nodePlatform = (os: string) => ({ darwin: "macOS", linux: "Linux", windows: "Windows" })[os] || os;
 export const nodeStatus = (node: Node) => node.revoked ? "revoked" : node.draining || node.ota_draining ? "draining" : node.online ? "online" : "offline";
 
-export function NodeCardSkeleton({ list }: { list: boolean }) {
+export function NodeAgentBadge({ enabled }: { enabled: boolean }) {
+  const { t } = useUI();
+  if (!enabled) return null;
+  return <span className="tag node-agent-badge" title={t("nodes.acpEnabled")}><Bot aria-hidden="true" />{t("nodes.agentBadge")}</span>;
+}
+
+export function NodeCardSkeleton() {
   return <article className="node-card">
     <div className="node-identity">
       <SkeletonBlock className="node-icon" />
@@ -33,16 +38,12 @@ export function NodeCardSkeleton({ list }: { list: boolean }) {
       </div>
       <SkeletonBlock className="node-capacity-track w-full" />
     </div>
-    <div className="node-detail-placeholder flex h-10 items-center">
-      <SkeletonBlock className={list ? "mx-auto size-4" : "w-20"} />
-    </div>
   </article>;
 }
 
-export function NodeCard({ node, onDetails, iconOnlyDetails }: {
+export function NodeCard({ node, onDetails }: {
   node: Node;
   onDetails: () => void;
-  iconOnlyDetails: boolean;
 }) {
   const { t, number } = useUI();
   const utilization = node.slots > 0 ? Math.min(100, Math.max(0, node.active_jobs / node.slots * 100)) : 0;
@@ -56,7 +57,13 @@ export function NodeCard({ node, onDetails, iconOnlyDetails }: {
     <div className="node-identity">
       <span className="node-icon"><PlatformIcon size={23} aria-hidden="true" /></span>
       <div className="min-w-0">
-        <h2 className="truncate text-sm font-medium" title={node.name}>{node.name}</h2>
+        <h2 className="node-title-row min-w-0 text-sm font-medium">
+          <button type="button" className="node-title" onClick={onDetails} aria-label={detailsLabel} title={node.name}>
+            <span className="truncate">{node.name}</span>
+            <ArrowUpRight className="node-title-arrow" aria-hidden="true" />
+          </button>
+          <NodeAgentBadge enabled={node.acp_enabled} />
+        </h2>
         <p className="node-identity-line mt-1 font-mono text-[11px] text-muted-foreground" title={subtitle}>
           {identity}{hardware && <> · <span>{hardware}</span></>}
         </p>
@@ -76,9 +83,5 @@ export function NodeCard({ node, onDetails, iconOnlyDetails }: {
         <div className="node-capacity-fill" style={{ width: utilization + "%" }} />
       </div>
     </div>
-    <Button variant="ghost" size={iconOnlyDetails ? "icon" : "sm"}
-      onClick={onDetails} aria-label={detailsLabel} title={iconOnlyDetails ? detailsLabel : undefined}>
-      {iconOnlyDetails ? <Eye aria-hidden="true" /> : <>{t("nodes.viewDetails")}<ArrowUpRight aria-hidden="true" /></>}
-    </Button>
   </article>;
 }

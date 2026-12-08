@@ -46,7 +46,7 @@
 | `GET /node-installation/options` | 租户管理员会话；公开设备地址和当前租户已导入版本的平台选项 |
 | `POST /node-installation` | 租户管理员会话；`{pool_id,release_id,os,arch}`，返回一次性安装材料，禁止缓存 |
 | `GET /node-installation/installer.sh`、`GET /node-installation/installer.ps1` | 无凭证的固定安装脚本；安装材料包含脚本 SHA-256 |
-| `GET /nodes` | 可选 `pool_id` UUID 精确筛选。返回 `acp_enabled`、实际能力、诊断、identity、slots、online 和 active_jobs。完整 metadata 由详情接口读取。 |
+| `GET /nodes` | 可选 `pool_id` UUID 精确筛选。原生节点目录传入 `include_revoked=false`，在分页前排除吊销设备。返回 `acp_enabled`、实际能力、诊断、identity、slots、online 和 active_jobs。完整 metadata 由详情接口读取。 |
 | `GET /nodes/{id}/metadata` | viewer 会话；完整启动 metadata、startup_id、内容摘要与服务端接收时间 |
 | `GET /nodes/{id}/telemetry` | viewer 会话；最新主机采样、fresh 与版本化清单 |
 | `GET /nodes/{id}/inventory` | viewer 会话；最近 100 次清单观察，附 truncated |

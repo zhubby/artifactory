@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖节点元数据 API、详情字段和内容骨架。
- * [OUTPUT]: 展示元数据字段、按需复杂值、折叠快照信息和失败重试。
+ * [OUTPUT]: 展示元数据字段、按需复杂值、折叠快照信息和失败重试。智能委派使用专用分区。
  * [POS]: 详情的按需分区，区分普通值与原始 JSON，刷新保留快照。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,6 +23,8 @@ export function NodeMetadata({ id }: { id: string }) {
     `/nodes/${id}/metadata`,
     30000,
   );
+  const fields = Object.entries(snapshot.data?.metadata ?? {})
+    .filter(([key]) => !key.startsWith("emissary.acp"));
   return (
     <div className="node-section-stack">
       <NodeDataError error={snapshot.error} retry={snapshot.reload} />
@@ -35,11 +37,11 @@ export function NodeMetadata({ id }: { id: string }) {
       </Loading>}
       {snapshot.data && (
         <>
-          {Object.keys(snapshot.data.metadata).length === 0 ? (
+          {fields.length === 0 ? (
             <p className="node-empty">{t("nodes.notReported")}</p>
           ) : (
             <dl className="node-metadata-list">
-              {Object.entries(snapshot.data.metadata)
+              {fields
                 .sort(([a], [b]) => a.localeCompare(b))
                 .map(([key, value]) => (
                   <div key={key} className={value !== null && typeof value === "object" ? "node-metadata-complex" : undefined}>

@@ -1,16 +1,17 @@
 /**
  * [INPUT]: 依赖真实 xterm、Playwright WebSocket 路由和工作空间 API 夹具。
- * [OUTPUT]: 验证终端字节交互、撤权完整清屏与键盘边界。
+ * [OUTPUT]: 验证新标签直连、主题、字体、字节交互、撤权清屏与键盘边界。
  * [POS]: 终端完整前端链回归；后端 PTY 与设备验收另行执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page, type WebSocketRoute } from "@playwright/test";
 import { fixtureAPI, nodes, tenantURL } from "./fixtures";
 
 const sessionId = "e8bd2c8f-b770-4dad-9566-63668c954d88";
 
-async function setup(page: Page, options: { online?: boolean; enabled?: boolean; startOnAuth?: boolean; role?: "admin" | "viewer" | "operator" } = {}) {
-  await fixtureAPI(page, options.role || "admin");
+async function setup(page: Page, options: { online?: boolean; enabled?: boolean; startOnAuth?: boolean; role?: "admin" | "viewer" | "operator"; popup?: boolean } = {}) {
+  const routes: Page | BrowserContext = options.popup ? page.context() : page;
+  await fixtureAPI(routes, options.role || "admin");
   await page.context().addCookies([{ name: "artifactory-locale", value: "en", url: `http://127.0.0.1:${process.env.ARTIFACTORY_UI_PORT || 3100}` }]);
   const events = { creates: [] as Record<string, unknown>[], inputs: [] as string[], sizes: [] as { columns: number; rows: number }[], acks: [] as number[], closes: 0, attaches: 0, peers: [] as WebSocketRoute[] };
   let offset = 0;
@@ -21,25 +22,25 @@ async function setup(page: Page, options: { online?: boolean; enabled?: boolean;
     offset += bytes.length;
   };
   const send = (text: string, peer = events.peers.at(-1)!) => sendBytes(Buffer.from(text), peer);
-  await page.route("**/api/v1/nodes?*", route => route.fulfill({ json: nodes.map(node => ({ ...node, capabilities: [...node.capabilities, "terminal-v1"], online: options.online ?? true })) }));
-  await page.route("**/api/v1/nodes/node-main/terminal-capabilities", route => route.fulfill({ json: {
+  await routes.route("**/api/v1/nodes?*", route => route.fulfill({ json: nodes.map(node => ({ ...node, capabilities: [...node.capabilities, "terminal-v1"], online: options.online ?? true })) }));
+  await routes.route("**/api/v1/nodes/node-main/terminal-capabilities", route => route.fulfill({ json: {
     enabled: options.enabled ?? true, online: options.online ?? true,
     account: "emissary", profiles: [{ id: "default", label: "System shell" }],
   } }));
-  await page.route("**/api/v1/nodes/node-main/terminal-sessions", async route => {
+  await routes.route("**/api/v1/nodes/node-main/terminal-sessions", async route => {
     events.creates.push(route.request().postDataJSON());
     await route.fulfill({ json: { id: sessionId, node_id: "node-main", state: "pending" } });
   });
-  await page.route(`**/api/v1/terminal-sessions/${sessionId}/attach`, async route => {
+  await routes.route(`**/api/v1/terminal-sessions/${sessionId}/attach`, async route => {
     events.attaches++;
     if (events.attaches > 1) await gate;
     await route.fulfill({ json: { ticket: `single-use-${events.attaches}`, stream_url: `/api/v1/terminal-sessions/${sessionId}/stream` } });
   });
-  await page.route(`**/api/v1/terminal-sessions/${sessionId}/close`, route => {
+  await routes.route(`**/api/v1/terminal-sessions/${sessionId}/close`, route => {
     events.closes++;
     return route.fulfill({ json: {} });
   });
-  await page.routeWebSocket(`**/api/v1/terminal-sessions/${sessionId}/stream`, peer => {
+  await routes.routeWebSocket(`**/api/v1/terminal-sessions/${sessionId}/stream`, peer => {
     events.peers.push(peer);
     peer.onMessage(raw => {
       const message = JSON.parse(raw.toString());
@@ -64,17 +65,26 @@ async function open(page: Page) {
   await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Connected", exact: true })).toBeVisible();
 }
 
-test("device entry opens an independent terminal and preserves raw keyboard input", async ({ page }) => {
-  const { events, send } = await setup(page);
-  await page.goto(tenantURL("/nodes"));
-  await page.getByRole("button", { name: "View details for Mac Studio", exact: true }).click();
-  await page.getByRole("tab", { name: "Operations", exact: true }).click();
-  await page.getByRole("link", { name: "Open terminal", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(events.creates).toHaveLength(0);
-  await page.getByRole("button", { name: "Open terminal", exact: true }).click();
+test("device entry opens an independent terminal and preserves raw keyboard input", async ({ page: directory }) => {
+  const { events, send } = await setup(directory, { popup: true });
+  await directory.goto(tenantURL("/nodes"));
+  await directory.getByRole("button", { name: "View details for Mac Studio", exact: true }).click();
+  await directory.getByRole("tab", { name: "Operations", exact: true }).click();
+  const [page] = await Promise.all([
+    directory.waitForEvent("popup"),
+    directory.getByRole("link", { name: "Open terminal", exact: true }).click(),
+  ]);
+  await expect(directory.getByRole("dialog")).toBeVisible();
+  await expect(page.locator(".sidebar")).toHaveCount(0);
+  await expect(page.locator(".terminal-page-header")).toBeVisible();
   await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Connected", exact: true })).toBeVisible();
   await expect(page.getByTestId("terminal-canvas")).toContainText("terminal-ready");
+  await expect(page.getByTestId("terminal-canvas")).toHaveCSS("font-family", /^"?PT Mono"?,/);
+  await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+  const viewport = page.locator(".xterm-scrollable-element");
+  const light = await viewport.evaluate(element => getComputedStyle(element).backgroundColor);
+  await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+  await expect.poll(() => viewport.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(light);
   await page.screenshot({ path: test.info().outputPath("terminal-desktop.png"), fullPage: true });
   await expect.poll(() => events.acks.at(-1)).toBe(Buffer.byteLength("terminal-ready\r\n"));
   await page.getByRole("button", { name: "Focus terminal", exact: true }).click();
@@ -107,6 +117,10 @@ test("device entry opens an independent terminal and preserves raw keyboard inpu
   await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Session ended", exact: true })).toBeVisible();
   await expect(page.getByTestId("terminal-canvas")).toContainText("last-output");
   await expect(page.getByText("Exit code 7", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Not connected", exact: true })).toBeVisible();
+  expect(events.creates).toHaveLength(1);
+  await page.close();
 });
 
 test("network reconnect attaches the same session without replaying keyboard input", async ({ page }) => {
@@ -177,7 +191,7 @@ test("320px terminal keeps focus escape and content inside the page", async ({ p
   await page.keyboard.press("Control+Shift+Space");
   await expect(page.getByRole("button", { name: "Leave terminal input", exact: true })).toBeFocused();
   const focusButton = await page.getByRole("button", { name: "Leave terminal input", exact: true }).boundingBox();
-  const header = await page.locator(".workspace-topbar").boundingBox();
+  const header = await page.locator(".terminal-page-header").boundingBox();
   expect(focusButton!.y).toBeGreaterThan(header!.y + header!.height);
   expect(focusButton!.x + focusButton!.width).toBeLessThanOrEqual(320);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖租户作用域、节点状态、数据库事务与凭据加解密。
-//! [OUTPUT]: 提供节点池、设备筛选与 Git 凭据编辑、来源登记及删除审计事务。
+//! [OUTPUT]: 提供节点池、设备分页筛选和 Git 凭据编辑、来源登记及删除审计事务。
 //! [POS]: 管理接口的持久化边界。设备摘要保留公开诊断字段。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -35,6 +35,14 @@ pub struct NodeUpdate {
     pub(crate) labels: Value,
     pub(crate) signing_profiles: Vec<String>,
     pub(crate) pool_id: Uuid,
+}
+
+#[derive(Default)]
+pub(crate) struct NodeListFilters<'a> {
+    pub pool: Option<Uuid>,
+    pub os: Option<&'a str>,
+    pub arch: Option<&'a str>,
+    pub exclude_revoked: bool,
 }
 
 /// Git 凭据编辑输入。省略认证材料时保留相同来源和协议的已有值。
@@ -241,7 +249,8 @@ impl ControlStore {
     }
 
     pub async fn nodes(&self, limit: i64, offset: i64, q: &str) -> Result<Vec<dto::NodeSummary>> {
-        self.nodes_in_pool(limit, offset, q, None, None, None).await
+        self.filtered_nodes(limit, offset, q, NodeListFilters::default())
+            .await
     }
 
     pub async fn nodes_in_pool(
@@ -252,6 +261,27 @@ impl ControlStore {
         pool: Option<Uuid>,
         os: Option<&str>,
         arch: Option<&str>,
+    ) -> Result<Vec<dto::NodeSummary>> {
+        self.filtered_nodes(
+            limit,
+            offset,
+            q,
+            NodeListFilters {
+                pool,
+                os,
+                arch,
+                ..Default::default()
+            },
+        )
+        .await
+    }
+
+    pub(crate) async fn filtered_nodes(
+        &self,
+        limit: i64,
+        offset: i64,
+        q: &str,
+        filters: NodeListFilters<'_>,
     ) -> Result<Vec<dto::NodeSummary>> {
         // 在数据库投影摘要，避免列表传输和反序列化完整元数据。
         Ok(sql::scalars(&mut self.pool.clone(), r#"SELECT to_jsonb(summary) FROM (
@@ -279,10 +309,11 @@ impl ControlStore {
                 AND ($7::uuid IS NULL OR n.pool_id=$7)
                 AND ($8::text IS NULL OR n.os=$8)
                 AND ($9::text IS NULL OR n.arch=$9)
+                AND (NOT $10 OR NOT n.revoked)
                 AND ($3='' OR strpos(lower(concat_ws(' ',n.name,n.os,n.arch,n.id::text,p.name,
                     identity.summary->>'hostname',identity.summary->>'device_model',identity.summary->>'cpu_model')),lower($3))>0)
             ORDER BY n.created_at DESC,n.id DESC LIMIT $1 OFFSET $2
-        ) summary"#, params![limit, offset, q, self.tenant()?, self.scoped_admin(), self.scoped_projects().unwrap_or_default(), pool, os, arch]).await?)
+        ) summary"#, params![limit, offset, q, self.tenant()?, self.scoped_admin(), self.scoped_projects().unwrap_or_default(), filters.pool, filters.os, filters.arch, filters.exclude_revoked]).await?)
     }
 
     pub async fn rename_node(&self, id: Uuid, name: &str) -> Result<()> {

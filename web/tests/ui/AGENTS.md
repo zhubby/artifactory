@@ -39,12 +39,12 @@ planning-audit.spec.ts: 验证连续审计顺序、跨会话调用隔离、分�
 planning-audit-data.spec.ts: 验证调用和提案身份、完整分片、原文保留与预算提示分类。
 motion.spec.ts: 验证默认动效、系统减少动态适配、历史开关忽略及偏好界面无动效控制。
 node-evolution.spec.ts: 验证控制连接的离线状态、心跳确认与零值，双语窄屏队列进展、持久清单冲突、永久拒收、采样裁剪、队列和磁盘未知与零值、OTA门禁、请求恢复、取消确认和结果权限。
-node-details.spec.ts: 验证设备详情布局、ACP 状态、Code Agent 信息、标签间共用请求、弹窗写入和吊销状态同步。
-terminal.spec.ts: 验证真实 xterm、字节 ACK、重连、撤权屏幕及播报清除、粘贴与 320px 焦点。
-node-detail-design.spec.ts: 验证设备摘要、图形设备型号、分钟趋势断点、范围、重试和窄屏布局。
+node-details.spec.ts: 验证设备详情布局、智能委派状态、智能体角标和信息、标签间共用请求、弹窗写入与吊销后移除。
+terminal.spec.ts: 验证新标签直连、字体与主题、字节 ACK、重连、撤权清屏、粘贴与窄屏焦点。
+node-detail-design.spec.ts: 验证设备摘要、图形设备型号、分钟趋势配色、断点、范围、重试和窄屏布局。
 node-identification.spec.ts: 验证身份、重名短 ID、重命名权限、草稿、UTF8、Unicode 空白与边框取整下的溢出。
 notifications.spec.ts: 验证浮层文档布局、顶栏访问、字段校验、弹窗焦点、计时暂停及交互期间的来源隔离与轮询恢复。
-node-pagination.spec.ts: 验证列表默认值、平台筛选分页及结构化元数据。
+node-pagination.spec.ts: 验证列表默认值、平台与吊销筛选分页及结构化元数据。
 node-pools.spec.ts: 验证节点池双视图、名称与 ID 搜索、管理写入和双语窄屏无障碍。
 node-installation.spec.ts: 验证固定 Emissary 目标安装、过期、秘密清理及系统地址权限和布局。
 node-installation-commands.spec.ts: 隔离执行 Shell 与 PowerShell，验证传参、摘要、进程策略与 CA 保留。
@@ -58,10 +58,10 @@ signing.spec.ts: 验证新增签名弹窗导入与清空秘密、异步默认选
 skeleton-loading.spec.ts: 比对目录骨架与真实行高、交付表格列和概览布局。验证失败退出与日志分页保留。
 tenant-chooser.spec.ts: 验证匿名和失效会话登录跳转、紧凑卡片、创建幂等、搜索和读取重试。
 tenancy.spec.ts: 验证租户隔离、项目权限、接入向导的默认节点池及成员和邀请弹窗。
-workspace-hierarchy.spec.ts: 验证项目导航、目录、可读状态标签、设置底栏及长凭据弹窗。
+workspace-hierarchy.spec.ts: 验证项目导航、目录、节点标题入口、状态顺序、设置底栏及长凭据弹窗。
 
 navigation-actions.spec.ts: 验证正文动作、账户就绪后的全局工具顺序、320px边界和星标失败恢复。
-navigation-followup.spec.ts: 验证大厅账户菜单层级、跨断点焦点与草稿、星标重试及骨架截图。
+navigation-followup.spec.ts: 验证大厅品牌区对齐、账户菜单层级、跨断点焦点与草稿、星标重试及骨架截图。
 navigation-readiness.spec.ts: 验证权限首读骨架、范围隔离、失败重试与已就绪导航保留。
 settings-first-read.spec.ts: 验证设置首读、Git 凭据地址与密钥编辑、凭据标签与授权，以及 Emissary 轮询草稿。
 storage-credentials.spec.ts: 验证对象存储凭据展示、弹窗新增、轮换、停用与权限。

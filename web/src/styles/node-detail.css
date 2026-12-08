@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 依赖 tokens.css 的主题变量和设备详情的语义分区。
- * [OUTPUT]: 提供设备身份、可滚动标签、实底摘要与资源图表。
+ * [OUTPUT]: 提供设备身份、智能体角标布局、可滚动标签、实底摘要、资源图表和紧凑工具表格。
  * [POS]: 为设备详情弹窗定义业务内容布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .node-detail-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-width: 0; font-size: 21px; line-height: 1.5; letter-spacing: -.4px; }
 .node-detail-icon { display: grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--accent); color: var(--primary); }
 .node-detail-name { min-width: 0; overflow-wrap: anywhere; }
+.node-detail-title-row { max-width: 100%; }
 .node-detail-heading > button { flex-shrink: 0; }
 .node-detail-tabs {
   display: flex;
@@ -102,6 +103,17 @@
 .node-detail-table th { font-size: 12px; }
 .node-detail-table td { font-size: 12px; }
 .node-detail-table td:first-child { min-width: 110px; }
+.node-tool-table { --record-row-height: 36px; --record-table-width: 0px; }
+.node-tool-table th, .node-tool-table td { padding-inline: 10px; }
+.node-tool-table th { height: 34px; }
+.node-tool-table td:first-child { min-width: 0; }
+.node-tool-table th:first-child { width: 40%; }
+.node-tool-table th:last-child { width: 88px; }
+.node-tool-table .node-tool-toggle { display: flex; align-items: center; width: 100%; gap: 6px; text-align: left; font-weight: 500; }
+.node-tool-toggle > svg { flex-shrink: 0; color: var(--muted-foreground); transition: transform var(--motion-fast); }
+.node-tool-toggle[aria-expanded=true] > svg { transform: rotate(90deg); }
+.node-tool-table .node-facts > div { grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding-block: 6px; }
+.node-tool-table .node-facts dd { font: 12px/1.7 var(--font-mono); }
 .node-tool-list { display: grid; grid-template-columns: minmax(0, 1fr); }
 .node-tool { min-width: 0; padding: 16px 0; border-bottom: 1px solid var(--border); }
 .node-tool:first-child { padding-top: 0; }
@@ -110,7 +122,6 @@
 .node-tool-version, .node-tool-availability { font-size: 12px; overflow-wrap: anywhere; }
 .node-tool-version { color: var(--muted-foreground); }
 .node-tool .node-disclosure { border: 0; }
-.node-tool-path { margin: 0; font: 12px/1.7 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .node-detail-panel .tag { padding: 3px 8px; font-size: 12px; }
 .node-metadata-list > div { display: grid; grid-template-columns: minmax(100px, 180px) minmax(0, 1fr); gap: 16px; min-width: 0; padding: 12px 0; border-bottom: 1px solid var(--border); }
 .node-metadata-list dt { color: var(--muted-foreground); font-size: 12px; overflow-wrap: anywhere; }
@@ -147,6 +158,10 @@
   .node-trend-grid { grid-template-columns: minmax(0, 1fr); }
   .node-resource-facts > .node-facts { grid-template-columns: minmax(0, 1fr); }
   .node-resource-facts .node-facts > div { grid-template-columns: 96px minmax(0, 1fr); }
+  .node-tool-table { --record-row-height: 44px; }
+  .node-tool-table th, .node-tool-table td { padding-inline: 6px; }
+  .node-tool-table .node-tool-toggle { min-height: 44px; }
+  .node-tool-table th:last-child { width: 80px; }
   .node-tool-heading { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 24px 20px; gap: 2px 12px; }
   .node-tool-version { grid-column: 1; grid-row: 2; }
   .node-tool-availability { grid-column: 2; grid-row: 1; }

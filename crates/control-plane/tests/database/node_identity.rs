@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离数据库、租户会话与节点列表。
-//! [OUTPUT]: 验证注册改名、任务租约、平台筛选与列表查询预算。
+//! [OUTPUT]: 验证注册改名、任务租约、平台与吊销筛选、列表查询预算。
 //! [POS]: 复用 tenancy 夹具验证控制台设备身份边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -407,10 +407,18 @@ async fn node_list_filters_platform_before_pagination() {
     let wrong_arch = device(&db, local).await;
     let wrong_os = device(&db, local).await;
     let foreign = device(&db, remote).await;
+    let revoked = device(&db, local).await;
     sql::execute(
         &mut db.pool.clone(),
         "UPDATE nodes SET os='darwin',arch='arm64',created_at=now()-interval '1 day' WHERE id=ANY($1)",
         params![vec![matching, foreign]],
+    )
+    .await
+    .unwrap();
+    sql::execute(
+        &mut db.pool.clone(),
+        "UPDATE nodes SET os='darwin',arch='arm64',revoked=true,created_at=now()+interval '1 day' WHERE id=$1",
+        params![revoked],
     )
     .await
     .unwrap();
@@ -429,10 +437,21 @@ async fn node_list_filters_platform_before_pagination() {
     .await
     .unwrap();
     for (query, expected) in [
-        ("os=darwin&limit=1", vec![wrong_arch]),
-        ("arch=arm64&limit=1", vec![wrong_os]),
-        ("os=darwin&arch=arm64&q=shared&limit=1", vec![matching]),
-        ("os=darwin&arch=arm64&offset=1", vec![]),
+        ("os=darwin&limit=1&include_revoked=false", vec![wrong_arch]),
+        ("arch=arm64&limit=1&include_revoked=false", vec![wrong_os]),
+        (
+            "os=darwin&arch=arm64&q=shared&limit=1&include_revoked=false",
+            vec![matching],
+        ),
+        (
+            "os=darwin&arch=arm64&offset=1&include_revoked=false",
+            vec![],
+        ),
+        ("os=darwin&arch=arm64&limit=1", vec![revoked]),
+        (
+            "os=darwin&arch=arm64&limit=1&include_revoked=true",
+            vec![revoked],
+        ),
     ] {
         let (status, list) = request(
             &db,

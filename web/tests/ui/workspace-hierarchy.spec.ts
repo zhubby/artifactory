@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证交付页面与导航、目录行高、设置弹窗和草稿保护。
+ * [OUTPUT]: 验证交付页面与导航、目录行高、节点标题入口、设置弹窗和草稿保护。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -53,7 +53,7 @@ test("directories keep row heights stable and truncate long titles and subtitles
     json: [{ ...project, name: projectName, repository_url: repository }, other],
   }));
   await page.route("**/api/v1/nodes?*", route => route.fulfill({
-    json: [{ ...nodes[0], name: nodeName, diagnostics: { ...nodes[0].diagnostics, hostname } }, nodes[1]],
+    json: [{ ...nodes[0], name: nodeName, acp_enabled: true, diagnostics: { ...nodes[0].diagnostics, hostname } }, nodes[1]],
   }));
   await page.route("**/api/v1/pools", route => route.fulfill({
     json: [pool, longPool],
@@ -92,18 +92,28 @@ test("directories keep row heights stable and truncate long titles and subtitles
   const details = online.getByRole("button", { name: `查看 ${nodeName} 的详情`, exact: true });
   await expect(nodeGrid).toHaveClass(/is-list/);
   await expectEqualRowHeights(nodeGrid.getByRole("article"));
-  await expectTruncated(".node-identity h2", nodeName);
+  await expectTruncated(".node-title > span", nodeName);
   await expectTruncated(".node-identity-line", hostname);
   await expect(online.locator(".node-status [data-appearance=dot]")).toHaveText("在线");
   await expect(offline.locator(".node-status [data-appearance=dot]")).toHaveText("离线");
-  await expect(details).toHaveText("");
-  await expect(details.locator(".lucide-eye")).toBeVisible();
+  await expect(details).toHaveText(nodeName);
+  await expect(online.locator(".node-agent-badge")).toHaveText("智能体");
+  await expect(offline.locator(".node-agent-badge")).toHaveCount(0);
+  await expect(online.locator(".lucide-eye")).toHaveCount(0);
+  await details.focus();
+  await expect(details.locator(".node-title-arrow")).toHaveCSS("opacity", "1");
+  const status = (await online.locator(".node-status").boundingBox())!;
+  const capacity = (await online.locator(".node-capacity").boundingBox())!;
+  expect(status.y < capacity.y || status.x < capacity.x).toBe(true);
   expect((await online.getByRole("meter").boundingBox())?.width).toBeLessThanOrEqual(132);
   await details.click();
-  await expect(page.getByRole("dialog", { name: nodeName })).toBeVisible();
+  const nodeDialog = page.getByRole("dialog", { name: new RegExp(nodeName) });
+  await expect(nodeDialog).toBeVisible();
+  await expect(nodeDialog.locator(".node-agent-badge")).toHaveText("智能体");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "卡片视图", exact: true }).click();
   await expect(nodeGrid).not.toHaveClass(/is-list/);
+  await expect(online.locator(".node-agent-badge")).toHaveText("智能体");
   await expectTruncated(".node-identity-line", hostname);
 
   await page.goto(tenantURL("/pools"));

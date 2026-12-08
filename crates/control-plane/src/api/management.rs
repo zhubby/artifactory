@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖租户鉴权、共享名称与来源校验、凭据加密。
-//! [OUTPUT]: 提供节点池管理、设备筛选与改名、Git 凭据编辑、来源登记及审计分页筛选。
+//! [OUTPUT]: 提供节点池管理、设备分页筛选与改名、Git 凭据编辑、来源登记及审计分页筛选。
 //! [POS]: 管理写入先验证权限，再进入业务存储。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::auth::TenantState;
@@ -11,7 +11,7 @@ use crate::{
     crypto,
     error::{ApiError, Result},
     source::GitCredential,
-    store::{UpdateCredential, encrypted_git_credential, git_credential_origin},
+    store::{NodeListFilters, UpdateCredential, encrypted_git_credential, git_credential_origin},
 };
 use axum::{
     Json,
@@ -185,6 +185,7 @@ pub struct NodeQuery {
     pool_id: Option<Uuid>,
     os: Option<String>,
     arch: Option<String>,
+    include_revoked: Option<bool>,
 }
 fn node_page_size() -> i64 {
     100
@@ -209,13 +210,16 @@ pub async fn nodes(
     Ok(Json(
         state
             .store
-            .nodes_in_pool(
+            .filtered_nodes(
                 query.limit,
                 query.offset,
                 &query.q,
-                query.pool_id,
-                query.os.as_deref(),
-                query.arch.as_deref(),
+                NodeListFilters {
+                    pool: query.pool_id,
+                    os: query.os.as_deref(),
+                    arch: query.arch.as_deref(),
+                    exclude_revoked: query.include_revoked == Some(false),
+                },
             )
             .await?,
     ))

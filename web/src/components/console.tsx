@@ -95,13 +95,14 @@ function Workspace({
   const pathname = usePathname();
   const relative = pathname.replace(/^\/tenants\/[^/]+/, "") || "/";
   const pieces = relative.split("/").filter(Boolean);
+  const terminalPage = pieces[0] === "nodes" && pieces[2] === "terminal";
   const settingsPage = (projectSlug ? pieces[2] : pieces[0]) === "settings";
   const context = useRemote<TenantContext>(
     account.data ? "/tenant" : null,
     5000,
   );
   const projects = useRemote<Project[]>(
-    context.data ? "/projects" : null,
+    context.data && !terminalPage ? "/projects" : null,
     10000,
   );
   const detail = useRemote<Project>(
@@ -191,6 +192,18 @@ function Workspace({
     void projects.reload();
     if (projectSlug) void detail.reload();
   };
+  if (terminalPage) {
+    const error = account.error || context.error;
+    return <div className="terminal-page">
+      <header className="terminal-page-header"><HeaderTools /></header>
+      <main className="terminal-page-content">
+        <ErrorBox message={error} />
+        {error && <Button variant="secondary" onClick={retryWorkspace}>{t("common.retry")}</Button>}
+        {user ? <TerminalWorkspace key={pieces[1]} nodeId={pieces[1]} user={user} readOnly={readOnly} />
+          : !error && <TerminalSkeleton />}
+      </main>
+    </div>;
+  }
   return (
     <div className="app-shell workspace-shell">
       {mobile && (
@@ -283,9 +296,7 @@ function Workspace({
                   }}
                 />
               ) : pieces[0] === "nodes" ? (
-                pieces[2] === "terminal" ? (
-                  <TerminalWorkspace key={pieces[1]} nodeId={pieces[1]} user={user} readOnly={readOnly} />
-                ) : <NodesWorkspace user={user} readOnly={readOnly} />
+                <NodesWorkspace user={user} readOnly={readOnly} />
               ) : pieces[0] === "pools" ? (
                 <NodePoolsWorkspace user={user} readOnly={readOnly} />
               ) : pieces[0] === "image-builders" ? (

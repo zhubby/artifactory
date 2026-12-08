@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户权限、设备终端 API、会话传输、终端渲染器与状态图标。
- * [OUTPUT]: 提供显式创建、结束、原页面重连与粘贴确认的设备终端工作区。
+ * [OUTPUT]: 提供详情入口一次性直连、显式重开、结束、重连与粘贴确认。
  * [POS]: 独立于设备列表和详情挂载；离开页面即结束会话。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -38,6 +38,8 @@ export function TerminalWorkspace({ nodeId, user, readOnly }: { nodeId: string; 
   const creating = useRef<AbortController | undefined>(undefined);
   const renderer = useRef("");
   const idempotency = useRef("");
+  const autoConnect = useRef(false);
+  const autoConnectConsumed = useRef(false);
   const [ready, setReady] = useState(false);
   const [profile, setProfile] = useState("");
   const [busy, setBusy] = useState(false);
@@ -46,7 +48,18 @@ export function TerminalWorkspace({ nodeId, user, readOnly }: { nodeId: string; 
   const [paste, setPaste] = useState<string>();
   const active = ["connecting", "running", "reconnecting"].includes(status.phase);
   const enabled = permitted && capabilities.data?.enabled && capabilities.data.online && !node?.revoked && !node?.draining && !node?.ota_draining;
-  const selectedProfile = capabilities.data?.profiles.find(value => value.id === profile)?.id || capabilities.data?.profiles[0]?.id || "";
+  const profiles = capabilities.data?.profiles || [];
+  const selectedProfile = profiles.find(value => value.id === profile)?.id
+    || ["default", "bash", "sh"].find(id => profiles.some(value => value.id === id))
+    || profiles[0]?.id || "";
+
+  useEffect(() => {
+    if (window.location.hash === "#connect") {
+      autoConnect.current = true;
+      // 入口仅用于本次打开，刷新保留手动创建语义。
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    }
+  }, []);
 
   function report(cause: Error) {
     if (!mounted.current) return;
@@ -84,7 +97,7 @@ export function TerminalWorkspace({ nodeId, user, readOnly }: { nodeId: string; 
   const resize = useCallback((columns: number, rows: number) => connection.current?.resize(columns, rows), []);
 
   async function open() {
-    if (!enabled || !ready || active || busy || !selectedProfile) return;
+    if (!enabled || !ready || active || busy || creating.current || !selectedProfile) return;
     setError(undefined);
     setBusy(true);
     if (!idempotency.current) {
@@ -122,8 +135,17 @@ export function TerminalWorkspace({ nodeId, user, readOnly }: { nodeId: string; 
       view.current?.focus();
     } catch (cause) {
       if (mounted.current && !controller.signal.aborted) report(asError(cause));
-    } finally { if (mounted.current) setBusy(false); }
+    } finally {
+      if (creating.current === controller) creating.current = undefined;
+      if (mounted.current) setBusy(false);
+    }
   }
+
+  useEffect(() => {
+    if (!autoConnect.current || autoConnectConsumed.current || !ready || !capabilities.data) return;
+    autoConnectConsumed.current = true;
+    if (enabled && selectedProfile) void open();
+  });
 
   function receivePaste(value: string) {
     if (status.phase !== "running") return;

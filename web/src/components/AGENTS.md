@@ -22,7 +22,7 @@ build-target-picker.tsx: 默认勾选可用的原生和 OCI 类型。按实际�
 common.tsx: 提供骨架、标题动作和共享状态入口。制品表分开显示验签、公证及证书信息。
 command-palette.tsx: 分组搜索授权页面、项目和设置。关闭后将焦点交给版本创建弹窗。
 projects-workspace.tsx: 展示可筛选的项目双视图。首读骨架复用列表与网格的断点。
-console.tsx: 隔离项目状态。提供原生制品、镜像和版本目录。项目设置可等待详情刷新。
+console.tsx: 隔离项目状态。提供原生制品、镜像和版本目录。项目设置可等待详情刷新。终端路由使用独立页面。
 dashboard.tsx: 默认读取近 7 天的完整窗口指标与近期构建活动。首读与图表分包加载复用真实布局。
 dashboard-charts.tsx: 用 Recharts 呈现构建结果和成功周转。图例与提示共用文字状态和顺序。
 emissary-ota.tsx: 展示节点安装、版本、节点池策略与升级历史。在弹窗导入版本和修改策略。
@@ -34,22 +34,22 @@ project-general.tsx: 展示项目标识、仓库、模型和构建说明。复�
 project-resources.tsx: 显示设备和签名授权。复用项目表单在弹窗中修改授权。
 credential-dialog.tsx: 新增与编辑 HTTPS 和 SSH 凭据。编辑只回显公开元数据。
 lifecycle.tsx: 分别等待影响与当前操作，使用 HTTP 幂等键提交归档、恢复与删除。
-node-card.tsx: 呈现列表快照中的身份、硬件和槽位。骨架复用身份、池、槽位、状态与详情位置。
-node-detail-dialog.tsx: 组合设备身份、详情标签与遥测。概览和工具链共用 ACP 元数据请求。
-node-acp.tsx: 展示设备委派与 Code Agent 状态。工具链提供有权限的 ACP 编辑弹窗。
+node-card.tsx: 展示列表快照中的身份、硬件、状态和槽位。点击设备标题打开详情。启用智能委派时显示共用智能体角标。
+node-detail-dialog.tsx: 组合设备身份、详情标签与遥测。概览和工具链共用 ACP 元数据请求。转发吊销结果。标题同步智能体角标。
+node-acp.tsx: 展示智能委派与智能体状态。工具链提供有权限的编辑弹窗。
 node-overview.tsx: 展示设备摘要、ACP 状态、接口与标签，按需展开硬件和连接信息。
 node-resources.tsx: 展示当前资源采样，按需加载分钟趋势，按设备 ID 查找图形设备型号。
-node-resource-trends.tsx: 读取分钟历史，以实色曲线呈现 CPU 和已用内存，保留缺失断点。
-node-tools.tsx: 组合设备 ACP 分区、工具列表和签名配置。
-node-operations.tsx: 展示连接、遥测、升级和调度配置。在弹窗修改设备配置或确认吊销。
+node-resource-trends.tsx: 读取分钟历史，以统一中性色曲线呈现 CPU 和已用内存，保留缺失断点。
+node-tools.tsx: 组合智能委派分区、工具能力、紧凑工具表格和签名配置。隐藏 ACP 能力标识。
+node-operations.tsx: 展示连接、遥测、升级和调度配置。在弹窗修改设备配置或确认吊销。吊销成功通知目录。终端入口打开新标签。
 finite-node-operations.tsx: 按当前管理员权限发起有限探测，保留幂等请求、取消和分页结果。
 node-telemetry-status.tsx: 从心跳缓存解释队列进展、持久清单冲突、永久拒收、采样裁剪、磁盘占用与未知值。
 emissary-update-progress.tsx: 按实际启动器能力显示真实字节、阶段和排空计数。
 node-network-addresses.tsx: 在设备摘要后按接口对齐 IPv4/IPv6、采样时间和截断状态。
 node-rename.tsx: 提供具名图标入口，只提交名称，按 Unicode White_Space 裁剪后校验 UTF8 与控制字符，保护草稿和焦点。
 node-detail-parts.tsx: 提供分区、带状态附件的折叠区、对齐字段、时间与重试。
-node-metadata.tsx: 按需读取元数据，直接展示普通值，复杂值与快照信息折叠，保留刷新快照。
-nodes-workspace.tsx: 按池与平台筛选分页节点，跟随列表和卡片显示骨架。同步设备 ACP 开关。
+node-metadata.tsx: 按需读取元数据，直接展示普通值，复杂值与快照信息折叠，保留刷新快照。智能委派元数据由专用分区呈现。
+nodes-workspace.tsx: 分页展示未吊销节点。按池与平台筛选。同步设备 ACP 开关和吊销结果。
 node-pools-workspace.tsx: 按名称或 ID 搜索节点池。计数、操作和骨架复用列表与卡片布局。
 image-builders-workspace.tsx: 搜索当前集群的 ImageBuild，按 UID 查询资源和关联 Pod 详情。
 notifications.tsx: 顶部居中显示通知，避开手机顶栏与抽屉导航，桥接校验和弹窗焦点。
@@ -80,7 +80,7 @@ notification-center.tsx: 铃铛与独立页面共用抽屉和未读数。后台�
 notification-settings.tsx: 配置站内偏好、邮箱订阅及项目名称旁的关注星标，保存失败保留既有状态。
 notification-webhooks.tsx: 展示端点与投递状态。在弹窗新增、编辑和确认删除端点。
 
-terminal-workspace.tsx: 提供独立设备终端、显式创建结束、权限状态和粘贴确认。
-terminal-view.tsx: 按需加载 xterm，等待等宽字体后测量列宽。反馈字节消费，关闭时清除屏幕和播报缓存。
+terminal-workspace.tsx: 提供新标签直连、显式重开、结束、权限状态和粘贴确认。
+terminal-view.tsx: 按需加载 xterm，等待等宽字体后测量列宽。同步明暗主题，反馈字节消费，关闭时清除屏幕和播报缓存。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

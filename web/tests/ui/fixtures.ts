@@ -4,7 +4,7 @@
  * [POS]: UI 测试的默认服务响应；专项测试覆盖对应响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import type { DashboardBuild, DashboardData } from "../../src/lib/dashboard-types";
 import type {
   Artifact,
@@ -350,7 +350,7 @@ export function dashboardFixture({ days = 7, timezone = "UTC", projectId }: {
   };
 }
 
-export async function fixtureAPI(page: Page, role: User["role"] = "admin") {
+export async function fixtureAPI(page: Page | BrowserContext, role: User["role"] = "admin") {
   const events = { streams: 0, writes: [] as string[] };
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();

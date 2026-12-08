@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖节点分钟遥测、共享请求、下拉与图表主题变量。
- * [OUTPUT]: 提供 CPU 和已用内存趋势、范围切换与刷新。
+ * [OUTPUT]: 提供统一中性色的 CPU 和已用内存趋势、范围切换与刷新。
  * [POS]: 资源分区按需加载的历史视图。实色曲线保留采样断点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -18,6 +18,7 @@ import { useRemote } from "@/lib/api";
 import { bytes } from "@/lib/utils";
 
 const minute = 60_000;
+const trendColor = "var(--chart-turnaround)";
 const ranges = [15, 60, 360] as const;
 const axis = {
   tick: { fill: "var(--muted-foreground)", fontSize: 11 },
@@ -37,10 +38,9 @@ function currentMinute() {
   return Math.floor(Date.now() / minute) * minute;
 }
 
-function TrendChart({ title, field, color, data, from, to }: {
+function TrendChart({ title, field, data, from, to }: {
   title: string;
   field: "cpu" | "memory";
-  color: string;
   data: TrendPoint[];
   from: number;
   to: number;
@@ -73,16 +73,16 @@ function TrendChart({ title, field, color, data, from, to }: {
                 contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: "var(--radius-md)", fontSize: 12, padding: "8px 12px" }}
                 labelStyle={{ color: "var(--foreground)", fontWeight: 600 }}
                 itemStyle={{ color: "var(--foreground)" }}
-                cursor={{ stroke: "var(--chart-turnaround)", strokeDasharray: "3 3" }}
+                cursor={{ stroke: trendColor, strokeDasharray: "3 3" }}
                 labelFormatter={value => typeof value === "number" ? dateTime.format(value) : ""}
                 formatter={value => typeof value === "number" ? formatValue(value) : t("nodes.notReported")}
               />
-              <Area name={title} dataKey={field} type="monotoneX" stroke={color} fill={color} fillOpacity={0.12}
+              <Area name={title} dataKey={field} type="monotoneX" stroke={trendColor} fill={trendColor} fillOpacity={0.12}
                 strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" connectNulls={false} isAnimationActive={false}
                 dot={({ cx, cy, index }) => {
                   if (data[index]?.[field] == null) return null;
                   if (data[index - 1]?.[field] != null || data[index + 1]?.[field] != null) return null;
-                  return <Dot cx={cx} cy={cy} r={3} fill={color} />;
+                  return <Dot cx={cx} cy={cy} r={3} fill={trendColor} />;
                 }}
                 activeDot={{ r: 4, stroke: "var(--card)", strokeWidth: 2 }} />
             </AreaChart>
@@ -140,8 +140,8 @@ export default function NodeResourceTrends({ nodeId }: { nodeId: string }) {
       <NodeDataError error={history.error} retry={history.reload} />
       {!history.data && !history.error && <NodeTrendSkeleton />}
       {history.data && <div className="node-trend-grid">
-        <TrendChart title={`CPU ${t("nodes.cpuUsage")}`} field="cpu" color="var(--chart-turnaround)" data={data} from={from} to={to} />
-        <TrendChart title={t("nodes.memoryUsed")} field="memory" color="var(--chart-succeeded)" data={data} from={from} to={to} />
+        <TrendChart title={`CPU ${t("nodes.cpuUsage")}`} field="cpu" data={data} from={from} to={to} />
+        <TrendChart title={t("nodes.memoryUsed")} field="memory" data={data} from={from} to={to} />
       </div>}
       {history.data?.truncated && <p className="node-section-note">{t("nodes.trendsTruncated")}</p>}
     </section>

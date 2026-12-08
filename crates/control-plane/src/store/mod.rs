@@ -75,6 +75,7 @@ impl ControlStore {
     }
 }
 
+pub(crate) use management::NodeListFilters;
 pub use management::{NewToken, NodeUpdate};
 pub use planning_management::ProfileInput;
 

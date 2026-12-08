@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设备目录、节点池快照和控制台主题。
- * [OUTPUT]: 提供固定行高、紧凑任务槽位和响应式卡片。
+ * [OUTPUT]: 提供标题详情入口、共用智能体角标、固定行高、紧凑任务槽位和响应式卡片。
  * [POS]: 为原生节点和节点池定义目录布局与设备身份。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -51,6 +51,42 @@
   line-height: 1.45;
 }
 
+.node-title-row, .node-detail-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.node-agent-badge.tag {
+  flex-shrink: 0;
+  gap: 3px;
+  padding: 2px 5px;
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 10px;
+  line-height: 1.4;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.node-agent-badge > svg { width: 12px; height: 12px; flex-shrink: 0; }
+
+.node-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+
+.node-title > span { min-width: 0; }
+.node-title-arrow { width: 14px; height: 14px; flex-shrink: 0; color: var(--muted-foreground); opacity: 0; }
+.node-title:is(:hover, :focus-visible) .node-title-arrow { opacity: 1; }
+@media (hover: none) {
+  .node-title-arrow { opacity: 1; }
+}
+
 .node-identity-line {
   overflow: hidden;
   font-size: 11px;
@@ -97,16 +133,15 @@
   }
 }
 
-/* --- 任务槽位与图标操作固定在目录右侧 --- */
+/* --- 状态位于任务槽位之前，名称提供详情入口 --- */
 .node-card {
   display: grid;
   grid-template-areas:
     "identity status"
     "pool pool"
-    "capacity capacity"
-    "detail detail";
+    "capacity capacity";
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto 1fr auto auto;
+  grid-template-rows: auto 1fr auto;
   align-items: center;
   gap: 14px;
 }
@@ -116,7 +151,6 @@
 .node-pool { grid-area: pool; }
 .node-pool > svg { color: var(--muted-foreground); }
 .node-capacity { grid-area: capacity; min-width: 0; }
-.node-detail-placeholder { grid-area: detail; }
 .node-card .skeleton-block { background: var(--muted); }
 .node-capacity > div:first-child { margin-bottom: 6px; }
 
@@ -133,24 +167,10 @@
   background: var(--primary);
 }
 
-.node-card > button {
-  grid-area: detail;
-  justify-content: space-between;
-  min-height: 40px;
-  padding-inline: 10px;
-  color: var(--primary);
-}
-
 .node-grid.is-list .node-card {
-  grid-template-areas: "identity pool capacity status detail";
-  grid-template-columns: minmax(0, 1.55fr) minmax(72px, .9fr) minmax(94px, 116px) 80px 40px;
+  grid-template-areas: "identity pool status capacity";
+  grid-template-columns: minmax(0, 1.55fr) minmax(72px, .9fr) 80px minmax(94px, 116px);
   grid-template-rows: minmax(0, 1fr);
-}
-
-.node-grid.is-list .node-card > button {
-  justify-content: center;
-  inline-size: 40px;
-  padding: 0;
 }
 
 .node-pagination {
@@ -242,9 +262,9 @@
 
   .node-grid.is-list .node-card {
     grid-template-areas:
-      "identity identity status"
-      "pool capacity detail";
-    grid-template-columns: minmax(0, 1fr) minmax(90px, 116px) 76px;
+      "identity status"
+      "pool capacity";
+    grid-template-columns: minmax(0, 1fr) minmax(90px, 116px);
     grid-template-rows: 40px 44px;
     block-size: 112px;
     gap: 6px 10px;
@@ -252,8 +272,6 @@
   }
 
   .node-card > .node-status { justify-self: end; }
-  .node-grid.is-list .node-card > button { inline-size: 44px; justify-self: end; }
-
   .node-pool-grid.is-list .node-pool-card {
     grid-template-columns: minmax(0, 1fr) minmax(166px, .9fr);
     grid-template-rows: 44px 44px;

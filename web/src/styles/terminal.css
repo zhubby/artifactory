@@ -4,6 +4,9 @@
  * [POS]: 为独立设备终端定义工具和画布的布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+.terminal-page { min-height: 100dvh; min-width: 0; }
+.terminal-page-header { display: flex; justify-content: flex-end; align-items: center; min-height: 56px; padding: 4px 24px; border-bottom: 1px solid var(--border); }
+.terminal-page-content { padding: 24px; min-width: 0; }
 .terminal-workspace { min-width: 0; }
 .terminal-surface { --terminal-selection: #17171733; }
 [data-theme=dark] .terminal-surface { --terminal-selection: #fafafa33; }
@@ -78,8 +81,9 @@
 }
 .terminal-toolbar-actions { display: flex; flex: none; gap: 4px; }
 
-.terminal-canvas { min-width: 0; height: clamp(320px, 58dvh, 720px); padding: 12px 8px 8px 12px; }
+.terminal-canvas { min-width: 0; height: max(320px, calc(100dvh - 300px)); padding: 12px 8px 8px 12px; font-family: var(--font-mono); }
 .terminal-canvas .xterm { height: 100%; }
+.terminal-canvas .xterm-viewport { background-color: var(--log-background); }
 .terminal-canvas:focus-within { box-shadow: inset 0 0 0 1px var(--ring); }
 
 .terminal-footer { border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 12px; }
@@ -89,6 +93,8 @@
 .terminal-paste-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; background: var(--muted); font-size: 12px; }
 
 @media (max-width: 640px) {
+  .terminal-page-header { padding-inline: 12px; }
+  .terminal-page-content { padding: 16px 12px; }
   .terminal-controls > label { flex: 1 1 100%; max-width: none; }
   .terminal-controls > button { flex: 1; }
   .terminal-target,

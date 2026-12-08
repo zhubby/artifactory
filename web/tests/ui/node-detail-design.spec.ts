@@ -214,6 +214,12 @@ test("resource trends load on demand, preserve gaps, and switch and refresh thei
   await dialog.getByRole("tab", { name: "资源", exact: true }).click();
   const trends = dialog.getByRole("region", { name: "资源趋势", exact: true });
   await expect(trends.locator(".recharts-area-curve")).toHaveCount(2);
+  for (const curve of await trends.locator(".recharts-area-curve").all()) {
+    await expect(curve).toHaveAttribute("stroke", "var(--chart-turnaround)");
+  }
+  for (const area of await trends.locator(".recharts-area-area").all()) {
+    await expect(area).toHaveAttribute("fill", "var(--chart-turnaround)");
+  }
   const curves = await trends.locator(".recharts-area-curve").evaluateAll(paths => paths.map(path => path.getAttribute("d")));
   expect(curves.map(curve => curve?.match(/M/g)?.length)).toEqual([2, 2]);
   expect(curves.every(curve => curve?.includes("C"))).toBe(true);

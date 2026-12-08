@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖平台与节点池筛选 URL、节点 API 和共用目录工具。
- * [OUTPUT]: 提供分页筛选、列表与卡片视图、节点详情和安装入口。更新当前设备的 ACP 快照。
+ * [OUTPUT]: 提供未吊销设备的分页目录、节点详情和安装入口。同步设备 ACP 快照。
  * [POS]: 原生节点目录将筛选条件传给服务端。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { useUI } from "@/components/providers";
@@ -29,7 +29,7 @@ import {
 export function NodesSkeleton({ view = "list" }: { view?: DirectoryView }) {
   return <Loading>
     <div className={view === "list" ? "node-grid is-list" : "node-grid"}>
-      {[0, 1, 2].map(row => <NodeCardSkeleton key={row} list={view === "list"} />)}
+      {[0, 1, 2].map(row => <NodeCardSkeleton key={row} />)}
     </div>
   </Loading>;
 }
@@ -55,11 +55,14 @@ export function NodesWorkspace({
   const offset = page.filterKey === filterKey ? page.offset : 0;
   const [selection, setSelection] = useState<string>();
   const [enroll, setEnroll] = useState(false);
+  const [revokedIds, setRevokedIds] = useState<string[]>([]);
+  const directory = useRef<HTMLElement>(null);
   const nodes = useRemote<Node[]>(
-    `/nodes?limit=100&offset=${offset}&q=${encodeURIComponent(query)}${pool ? `&pool_id=${encodeURIComponent(pool)}` : ""}${os ? `&os=${encodeURIComponent(os)}` : ""}${arch ? `&arch=${encodeURIComponent(arch)}` : ""}`,
+    `/nodes?limit=100&offset=${offset}&q=${encodeURIComponent(query)}&include_revoked=false${pool ? `&pool_id=${encodeURIComponent(pool)}` : ""}${os ? `&os=${encodeURIComponent(os)}` : ""}${arch ? `&arch=${encodeURIComponent(arch)}` : ""}`,
   );
   const pools = useRemote<Pool[]>("/pools");
-  const selected = nodes.data?.find((node) => node.id === selection);
+  const visibleNodes = nodes.data?.filter(node => !node.revoked && !revokedIds.includes(node.id));
+  const selected = visibleNodes?.find(node => node.id === selection);
   useEffect(() => {
     setSelection(undefined);
   }, [filterKey, offset]);
@@ -84,7 +87,7 @@ export function NodesWorkspace({
 
   const filtering = Boolean(query.trim() || pool || os || arch);
   return (
-    <section className="devices-directory">
+    <section className="devices-directory" ref={directory}>
       <PageTitle
         eyebrow={t("workspace.tenant")}
         title={t("workspace.sharedDevices")}
@@ -109,11 +112,11 @@ export function NodesWorkspace({
           onOsChange={value => changeFilter("os", value)}
           onArchChange={value => changeFilter("arch", value)} />
       </DirectoryToolbar>
-      <p className="directory-count" role="status">{nodes.data && t("redesign.results", { count: number(nodes.data.length) })}</p>
+      <p className="directory-count" role="status">{visibleNodes && t("redesign.results", { count: number(visibleNodes.length) })}</p>
       <ErrorBox message={nodes.error || pools.error} />
-      {!nodes.data ? (
+      {!visibleNodes ? (
         !nodes.error && <NodesSkeleton view={view} />
-      ) : !nodes.data.length ? (
+      ) : !visibleNodes.length ? (
         <section className="panel">
           <Empty title={t(filtering ? "workspace.noResults" : "nodes.empty")}
             detail={t(filtering ? "workspace.trySearch" : "nodes.emptyDetail")} />
@@ -126,11 +129,10 @@ export function NodesWorkspace({
         </section>
       ) : (
         <div className={view === "list" ? "node-grid is-list" : "node-grid"}>
-          {nodes.data.map((node) => (
+          {visibleNodes.map((node) => (
             <NodeCard
               key={node.id}
               node={node}
-              iconOnlyDetails={view === "list"}
               onDetails={() => {
                 setSelection(node.id);
               }}
@@ -164,6 +166,16 @@ export function NodesWorkspace({
           node={selected}
           user={readOnly ? { ...user, role: "viewer" } : user}
           onClose={() => setSelection(undefined)}
+          onCloseAutoFocus={() => {
+            if (document.activeElement === document.body)
+              directory.current?.querySelector<HTMLInputElement>(".workspace-filter input")?.focus();
+          }}
+          onRevoked={() => {
+            setRevokedIds(ids => [...ids, selected.id]);
+            nodes.setData(items => items?.filter(node => node.id !== selected.id));
+            setSelection(undefined);
+            void nodes.reload();
+          }}
           reload={nodes.reload}
           onAcpChange={(enabled) => nodes.setData((items) => items?.map((node) =>
             node.id === selected.id ? { ...node, acp_enabled: enabled } : node,

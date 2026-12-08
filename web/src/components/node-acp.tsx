@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设备策略、元数据中的 Agent 握手与健康信息、共享状态组件。
- * [OUTPUT]: 展示 ACP 委派与 Code Agent 状态，在工具链弹窗修改委派。
+ * [OUTPUT]: 展示智能委派与智能体状态，在工具链弹窗修改委派。
  * [POS]: 设备概览与工具链共用的 ACP 分区。设备档案持有元数据请求。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */

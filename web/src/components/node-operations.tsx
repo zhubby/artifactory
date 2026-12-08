@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 依赖节点在线状态与连接诊断、节点授权、Emissary 目标版本、终端路由与 OTA API。
- * [OUTPUT]: 展示连接、遥测和调度配置。通过弹窗修改设备配置及确认吊销。
+ * [OUTPUT]: 展示连接、遥测和调度配置。修改配置及确认吊销使用弹窗。吊销成功通知目录。
  * [POS]: 设备详情的运维分区；保留授权校验、轮询与嵌套弹窗流程。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Settings2, Terminal } from "lucide-react";
 import { ErrorBox, Status } from "@/components/common";
 import { FiniteNodeOperations } from "@/components/finite-node-operations";
@@ -36,11 +36,13 @@ export function NodeOperations({
   user,
   pools,
   reload,
+  onRevoked,
 }: {
   node: Node;
   user: User;
   pools: Pool[];
   reload: () => Promise<unknown>;
+  onRevoked: () => void;
 }) {
   const { t } = useUI();
   const [editing, setEditing] = useState(false);
@@ -48,7 +50,6 @@ export function NodeOperations({
   const [revoking, setRevoking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error>();
-  const content = useRef<HTMLDivElement>(null);
   const version = useRemote<EmissaryVersion>("/emissary-version", 30000);
   const updates = useRemote<EmissaryUpdate[]>("/emissary-updates", 3000);
   const connection = node.diagnostics.connection;
@@ -78,9 +79,7 @@ export function NodeOperations({
       );
       setRevoking(false);
       notify.success(t("common.operationSucceeded"));
-      await refresh();
-      content.current?.closest("[data-app-modal]")
-        ?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus();
+      onRevoked();
     } catch (cause) {
       setError(asError(cause));
     } finally {
@@ -88,7 +87,7 @@ export function NodeOperations({
     }
   }
   return (
-    <div className="node-section-stack node-operations" ref={content}>
+    <div className="node-section-stack node-operations">
       <NodeSection title={t("nodes.controlConnection")}>
         <div data-testid="node-connection-diagnostics">
           <NodeFacts entries={[
@@ -108,7 +107,7 @@ export function NodeOperations({
             : !node.online ? t("terminal.offline") : t("terminal.entryHint")}
         </p>
         {node.online && !node.revoked && !node.draining && !node.ota_draining && node.capabilities.includes("terminal-v1") ? (
-          <Button variant="secondary" asChild><Link href={`/nodes/${encodeURIComponent(node.id)}/terminal`}>
+          <Button variant="secondary" asChild><Link href={`/nodes/${encodeURIComponent(node.id)}/terminal#connect`} target="_blank" rel="noopener noreferrer" prefetch={false}>
             <Terminal size={15} />{t("terminal.open")}
           </Link></Button>
         ) : <Button variant="secondary" disabled><Terminal size={15} />{t("terminal.open")}</Button>}

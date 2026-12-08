@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖有界节点分页和结构化启动元数据夹具。
- * [OUTPUT]: 验证列表默认值、平台筛选分页与按需读取的元数据分组。
+ * [OUTPUT]: 验证列表默认值、平台与吊销筛选分页、按需读取的元数据分组。
  * [POS]: 节点列表和详情元数据标签的浏览器回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -22,6 +22,7 @@ test("fleet pagination and search request bounded server pages", async ({
     const url = new URL(route.request().url());
     requests.push(url.search);
     expect(url.searchParams.get("limit")).toBe("100");
+    expect(url.searchParams.get("include_revoked")).toBe("false");
     const offset = Number(url.searchParams.get("offset"));
     const query = url.searchParams.get("q");
     const data = url.searchParams.get("arch") === "arm64"

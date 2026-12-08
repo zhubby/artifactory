@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 xterm、fit、本地等宽字体、主题变量和会话输入回调。
- * [OUTPUT]: 提供字节渲染、完整清屏、窗口调整和受控粘贴。
+ * [OUTPUT]: 提供主题同步、字节渲染、完整清屏、窗口调整和受控粘贴。
  * [POS]: 只渲染终端，不创建会话或持有网络票据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -114,11 +114,29 @@ export const TerminalView = forwardRef<TerminalViewHandle, {
       observer.observe(host);
       const theme = () => {
         const style = getComputedStyle(host);
+        const dark = document.documentElement.dataset.theme === "dark";
         term.options.theme = {
           background: style.getPropertyValue("--log-background").trim(),
           foreground: style.getPropertyValue("--log-foreground").trim(),
           cursor: style.getPropertyValue("--foreground").trim(),
+          cursorAccent: style.getPropertyValue("--log-background").trim(),
           selectionBackground: style.getPropertyValue("--terminal-selection").trim(),
+          black: dark ? "#262626" : "#171717",
+          red: style.getPropertyValue("--chart-failed").trim(),
+          green: style.getPropertyValue("--chart-succeeded").trim(),
+          yellow: style.getPropertyValue("--chart-ongoing").trim(),
+          blue: style.getPropertyValue("--info").trim(),
+          magenta: dark ? "#d8b4fe" : "#9333ea",
+          cyan: dark ? "#67e8f9" : "#0e7490",
+          white: dark ? "#e5e5e5" : "#525252",
+          brightBlack: dark ? "#a3a3a3" : "#737373",
+          brightRed: dark ? "#fca5a5" : "#b91c1c",
+          brightGreen: dark ? "#86efac" : "#166534",
+          brightYellow: dark ? "#fde047" : "#854d0e",
+          brightBlue: dark ? "#bfdbfe" : "#1e40af",
+          brightMagenta: dark ? "#e9d5ff" : "#7e22ce",
+          brightCyan: dark ? "#a5f3fc" : "#155e75",
+          brightWhite: dark ? "#fafafa" : "#262626",
         };
       };
       const themes = new MutationObserver(theme);

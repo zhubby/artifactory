@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具。
- * [OUTPUT]: 验证节点详情布局、分区查询、ACP 弹窗、Code Agent 信息与吊销状态。
+ * [OUTPUT]: 验证节点详情布局、分区查询、智能委派弹窗、智能体角标与吊销状态。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -135,8 +135,9 @@ for (const theme of ["light", "dark"]) {
     await expect(
       dialog.getByRole("img", { name: "Unavailable", exact: true }),
     ).toBeVisible();
-    await dialog.locator(".node-tool").filter({ hasText: "xcode" })
-      .locator("summary").filter({ hasText: "Path" }).click();
+    const tools = dialog.getByRole("table", { name: "Tool probe results" });
+    await expect(tools.getByRole("columnheader")).toHaveText(["Name", "Version", "Status"]);
+    await tools.getByRole("button", { name: "xcode", exact: true }).click();
     await expect(
       dialog.getByText("/Applications/Xcode.app", { exact: true }),
     ).toBeVisible();
@@ -218,7 +219,7 @@ test("detail requests are lazy and stop when their tabs or dialog close", async 
   expect(queries).toEqual(stopped);
 });
 
-test("overview and toolchain share ACP health and Code Agent information", async ({
+test("overview and toolchain share delegation health and agent information", async ({
   page,
 }) => {
   await fixtureAPI(page);
@@ -234,7 +235,7 @@ test("overview and toolchain share ACP health and Code Agent information", async
     return route.fulfill({ json: {
       startup_id: "start",
       received_at: null,
-      metadata: {},
+      metadata: { "emissary.acp": { adapters: ["pi"] }, "emissary.acp_preflight_adapters": ["pi"], "custom.label": "runner" },
       acp: {
         observed_at: observedAt,
         adapters: [
@@ -245,29 +246,35 @@ test("overview and toolchain share ACP health and Code Agent information", async
     } });
   });
   await page.goto(tenantURL("/nodes"));
+  await expect(page.locator(".node-card .node-agent-badge")).toHaveText("Agent");
   const dialog = await openDetails(page);
-  await expect(dialog.getByText("ACP on · Adapter ready")).toBeVisible();
+  await expect(dialog.locator(".node-detail-title-row .node-agent-badge")).toHaveText("Agent");
+  await expect(dialog.getByText("Enabled · Agent ready")).toBeVisible();
   await expect(dialog.getByRole("switch")).toHaveCount(0);
-  const agents = dialog.getByRole("heading", { name: "Code Agents" }).locator("..");
+  const agents = dialog.getByRole("heading", { name: "Agents" }).locator("..");
   const codex = agents.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Codex", exact: true }) });
   const pi = agents.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Pi", exact: true }) });
   await expect(codex.getByText("2.13.0", { exact: true })).toBeVisible();
-  await expect(codex.getByText("ACP protocol version", { exact: true }).locator("..").locator("dd")).toHaveText("1");
+  await expect(codex.getByText("Communication protocol version", { exact: true }).locator("..").locator("dd")).toHaveText("1");
   await expect(codex.getByText("Available", { exact: true })).toBeVisible();
   await expect(pi.getByText("Authentication required", { exact: true })).toBeVisible();
   await expect(codex.getByText("Verified", { exact: true })).toBeVisible();
   await expect(pi.getByText("Unverified", { exact: true })).toBeVisible();
   await expect(agents.locator("time")).toHaveAttribute("datetime", observedAt);
   await noOverflow(page);
-  await dialog.getByRole("heading", { name: "ACP delegation", exact: true }).locator("..")
+  await dialog.getByRole("heading", { name: "Intelligent delegation", exact: true }).locator("..")
     .screenshot({ path: test.info().outputPath("acp-overview.png") });
   await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "Edit ACP delegation" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Edit intelligent delegation" })).toBeVisible();
   await expect(agents.getByRole("heading", { name: "Pi", exact: true })).toBeVisible();
+  await expect(dialog.getByText("acp-diagnostics-v1", { exact: true })).toHaveCount(0);
   expect(metadataReads).toBe(1);
+  await dialog.getByRole("tab", { name: "Metadata", exact: true }).click();
+  await expect(dialog.getByText("custom.label", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(/emissary\.acp/)).toHaveCount(0);
 });
 
-test("device ACP updates the selected node, preserves the last saved state on failure, and uses no browser dialog", async ({ page }) => {
+test("device delegation updates the selected node and both title badges only after saving", async ({ page }) => {
   await fixtureAPI(page);
   await english(page);
   await page.setViewportSize({ width: 320, height: 740 });
@@ -290,13 +297,17 @@ test("device ACP updates the selected node, preserves the last saved state on fa
     return route.fulfill({ json: { enabled } });
   });
   await page.goto(tenantURL("/nodes"));
+  const cardBadge = page.locator('.node-card[aria-label="Mac Studio"] .node-agent-badge');
+  await expect(cardBadge).toHaveCount(0);
   const dialog = await openDetails(page);
+  const detailBadge = page.locator(".node-detail-title-row .node-agent-badge");
+  await expect(detailBadge).toHaveCount(0);
   await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
-  const edit = dialog.getByRole("button", { name: "Edit ACP delegation" });
-  const editor = page.getByRole("dialog", { name: "Edit ACP delegation", exact: true });
-  const toggle = editor.getByRole("checkbox", { name: "Enable ACP on this device" });
+  const edit = dialog.getByRole("button", { name: "Edit intelligent delegation" });
+  const editor = page.getByRole("dialog", { name: "Edit intelligent delegation", exact: true });
+  const toggle = editor.getByRole("checkbox", { name: "Enable intelligent delegation on this device" });
   const save = editor.getByRole("button", { name: "Save", exact: true });
-  await expect(dialog.getByText("ACP off · MCP")).toBeVisible();
+  await expect(dialog.getByText("Disabled")).toBeVisible();
   await expect(dialog.locator("form")).toHaveCount(0);
   await edit.click();
   await expect(toggle).not.toBeChecked();
@@ -305,7 +316,11 @@ test("device ACP updates the selected node, preserves the last saved state on fa
   await save.click();
   await expect(editor).toBeHidden();
   await expect(edit).toBeFocused();
-  await expect(dialog.getByText("ACP on · No adapter ready")).toBeVisible();
+  await expect(dialog.getByText("Enabled · No agent ready")).toBeVisible();
+  await expect(detailBadge).toHaveText("Agent");
+  await expect(cardBadge).toHaveText("Agent");
+  await noOverflow(page);
+  await dialog.locator(".node-detail-heading").screenshot({ path: test.info().outputPath("agent-badge-detail.png") });
   await dialog.getByRole("tab", { name: "Overview", exact: true }).click();
   await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
   await edit.click();
@@ -315,25 +330,29 @@ test("device ACP updates the selected node, preserves the last saved state on fa
   const failure = page.getByRole("alert").filter({ hasText: "Device setting changed" });
   await expect(failure).toBeVisible();
   await expect(toggle).not.toBeChecked();
+  await expect(detailBadge).toHaveText("Agent");
+  await expect(cardBadge).toHaveText("Agent");
   await failure.getByRole("button", { name: "Dismiss notification" }).click();
   await save.click();
   await expect(editor).toBeHidden();
-  await expect(dialog.getByText("ACP off · MCP")).toBeVisible();
+  await expect(dialog.getByText("Disabled")).toBeVisible();
+  await expect(detailBadge).toHaveCount(0);
+  await expect(cardBadge).toHaveCount(0);
   expect(writes).toEqual([{ enabled: true }, { enabled: false }, { enabled: false }]);
   expect(browserDialogs).toEqual([]);
   await noOverflow(page);
 });
 
-test("device members can read ACP state without an edit button", async ({ page }) => {
+test("device members can read delegation state without an edit button", async ({ page }) => {
   await fixtureAPI(page, "viewer");
   await english(page);
   await page.goto(tenantURL("/nodes"));
   const dialog = await openDetails(page, "Linux Runner");
-  await expect(dialog.getByText("ACP off · MCP")).toBeVisible();
-  await expect(dialog.getByText("No Code Agent reported")).toBeVisible();
+  await expect(dialog.getByText("Disabled")).toBeVisible();
+  await expect(dialog.getByText("No agent reported")).toBeVisible();
   await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
-  await expect(dialog.getByText("ACP off · MCP")).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Edit ACP delegation" })).toHaveCount(0);
+  await expect(dialog.getByText("Disabled")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Edit intelligent delegation" })).toHaveCount(0);
 });
 
 test("arrow keys switch tabs and the revoke dialog restores focus", async ({
@@ -493,7 +512,7 @@ for (const role of ["viewer", "operator"] as const) {
   });
 }
 
-test("saving configuration and revoking a node refresh the open detail and card", async ({
+test("saving configuration refreshes details and revoking removes the node", async ({
   page,
 }) => {
   await fixtureAPI(page);
@@ -533,29 +552,11 @@ test("saving configuration and revoking a node refresh the open detail and card"
   await page
     .getByRole("button", { name: "Confirm revocation", exact: true })
     .click();
-  await expect(
-    dialog.getByRole("heading", { name: /Mac Studio/ }).getByRole("img", { name: "Revoked", exact: true }),
-  ).toBeVisible();
-  await expect(
-    dialog.getByTestId("node-connection-diagnostics").getByRole("img", { name: "Revoked", exact: true }),
-  ).toBeVisible();
-  await expect(
-    dialog.getByRole("button", { name: "Configure", exact: true }),
-  ).toBeEnabled();
-  await expect
-    .poll(() =>
-      dialog.evaluate((element) => element.contains(document.activeElement)),
-    )
-    .toBe(true);
-  await expect(
-    dialog.getByRole("tab", { name: "Operations", exact: true }),
-  ).toBeFocused();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".node-card")).toHaveCount(0);
+  await expect(page.locator(".workspace-filter input")).toBeFocused();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toMatchObject({ slots: 3, draining: true, revoked: true });
-  await page.keyboard.press("Escape");
-  await expect(
-    page.locator(".node-card").getByRole("img", { name: "Revoked", exact: true }),
-  ).toBeVisible();
 });
 
 test("OTA retry stays inside node details and uses the existing action", async ({
@@ -699,10 +700,10 @@ test("large metadata and tool output wrap while the dialog header remains visibl
   await page.goto(tenantURL("/nodes"));
   const dialog = await openDetails(page);
   await page.getByRole("tab", { name: "Toolchain", exact: true }).click();
-  await expect(dialog.locator(".node-tool")).toHaveCount(41);
-  await dialog.locator(".node-tool").filter({
-    has: page.getByRole("heading", { name: "compiler-39", exact: true }),
-  }).locator("summary").first().click();
+  const tools = dialog.getByRole("table", { name: "Tool probe results" });
+  await expect(tools.locator(".node-tool-row")).toHaveCount(41);
+  await tools.getByRole("button", { name: "compiler-39", exact: true }).click();
+  await expect(tools.locator(".record-detail:visible").getByText(`/tools/${"compiler-path".repeat(30)}`, { exact: true })).toBeVisible();
   await noOverflow(page);
   await page.getByRole("tab", { name: "Metadata", exact: true }).click();
   await expect(dialog.locator(".node-metadata-list > div")).toHaveCount(60);
