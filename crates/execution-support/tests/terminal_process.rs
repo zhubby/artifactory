@@ -48,7 +48,7 @@ async fn terminal_falls_back_to_sh_when_preferred_shell_cannot_start() {
             .unwrap();
         assert!(matches!(
             ready,
-            Some(TerminalEvent::Ready { shell, .. }) if shell == PathBuf::from("/bin/sh")
+            Some(TerminalEvent::Ready { shell, .. }) if shell == std::path::Path::new("/bin/sh")
         ));
         input
             .send(TerminalInput::Input {
