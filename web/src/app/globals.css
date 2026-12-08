@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖本地 Leon Sans、MiSans、PT Mono、Tailwind 与语义变量。
+ * [INPUT]: 依赖本地 MiSans、PT Mono、Tailwind 与语义变量。
  * [OUTPUT]: 提供全局字体、中性边框、内侧焦点与系统动效适配。
  * [POS]: 由根布局加载的控制台样式入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -30,14 +30,6 @@
 @import "../styles/devices.css";
 @import "../styles/settings.css";
 @import "../styles/command-palette.css";
-
-@font-face {
-  font-family: "Leon Sans";
-  src: url("/fonts/leon-sans.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-}
 
 @font-face {
   font-family: "PT Mono";

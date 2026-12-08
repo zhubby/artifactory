@@ -5,13 +5,6 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 @font-face {
-  font-family: "Leon Sans";
-  src: url("../../../web/public/fonts/leon-sans.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
-}
-
-@font-face {
   font-family: "PT Mono";
   src: url("../../../web/public/fonts/pt-mono.ttf") format("truetype");
   font-weight: 400;

@@ -43,7 +43,7 @@ test("anonymous docs routes, nested chapters, assets and 404", async ({
     ["/docs/brand/artifactory-logo-kit.zip", "application/zip"],
     ["/docs/mermaid.min.js", "javascript"],
     ["/docs/docs/theme/appearance-init.js", "javascript"],
-    ["/docs/fonts/leon-sans.woff2", "font/woff2"],
+    ["/docs/fonts/misans/lt.a6a7c6e600ff19f0.0.woff2", "font/woff2"],
     ["/docs/fonts/pt-mono.ttf", "font/ttf"],
   ]) {
     const response = await request.get(path);
@@ -135,12 +135,14 @@ test("docs and console share explicit, system and cross-tab theme preferences", 
   await expect(page.locator("html")).toHaveClass(/navy/);
   await expect(page.locator(".mermaid svg").first()).toBeVisible();
   expect(await page.evaluate(async () => {
-    const [sans, mono] = await Promise.all([
-      document.fonts.load('650 14px "Leon Sans"', "Artifactory"),
+    const [latin, chinese, mono] = await Promise.all([
+      document.fonts.load('650 14px "MiSans"', "Artifactory"),
+      document.fonts.load('650 14px "MiSans"', "构建"),
       document.fonts.load('400 14px "PT Mono"', "sha256:0ac"),
     ]);
-    return [sans, mono].every((faces) => faces.some((face) => face.status === "loaded"));
+    return [latin, chinese, mono].every((faces) => faces.some((face) => face.status === "loaded"));
   })).toBe(true);
+  await expect(page.locator("html")).toHaveCSS("font-family", /^"?MiSans"?,/);
   await page.goto(tenantURL("/projects/desktop-client/builds"));
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await openPreferences(page);

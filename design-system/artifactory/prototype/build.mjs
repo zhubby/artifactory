@@ -17,15 +17,12 @@ const file = (name) => fileURLToPath(new URL(name, import.meta.url));
 const readText = (name) => readFile(file(name), "utf8");
 const dataUrl = async (name, mime) => `data:${mime};base64,${(await readFile(file(name))).toString("base64")}`;
 
-const leonPath = "../../../web/public/fonts/leon-sans.woff2";
 const monoPath = "../../../web/public/fonts/pt-mono.ttf";
-const [html, theme, brand, leon, mono, leonLicense, monoLicense, miSansLicense, bundle] = await Promise.all([
+const [html, theme, brand, mono, monoLicense, miSansLicense, bundle] = await Promise.all([
   readText("index.html"),
   readText("theme.css"),
   dataUrl("assets/brand.svg", "image/svg+xml"),
-  dataUrl(leonPath, "font/woff2"),
   dataUrl(monoPath, "font/ttf"),
-  readText("../../../web/public/fonts/LeonSans-OFL.txt"),
   readText("../../../web/public/fonts/PTMono-OFL.txt"),
   readText("../../../web/public/fonts/MiSans-License.txt"),
   Bun.build({
@@ -44,7 +41,6 @@ const compiler = await compile(theme, {
 });
 const scanner = new Scanner({ sources: compiler.sources });
 let css = compiler.build(scanner.scan())
-  .replaceAll(leonPath, leon)
   .replaceAll(monoPath, mono);
 const miSansPaths = [...new Set(css.match(/\.\/misans\/[^"')\s]+\.woff2/g))];
 const miSansFonts = await Promise.all(miSansPaths.map(async (path) => [
@@ -57,6 +53,6 @@ const script = (await bundle.outputs[0].text())
 
 const page = html
   .replace('href="assets/brand.svg"', `href="${brand}"`)
-  .replace('<link rel="stylesheet" href="theme.css">', () => `<!--\n${leonLicense}\n${monoLicense}\n${miSansLicense}\n-->\n<style>${css}</style>`)
+  .replace('<link rel="stylesheet" href="theme.css">', () => `<!--\n${monoLicense}\n${miSansLicense}\n-->\n<style>${css}</style>`)
   .replace('<script type="module" src="app.js"></script>', () => `<script>${script}</script>`);
 await writeFile(resolve(output), page);

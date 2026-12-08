@@ -16,7 +16,7 @@ build-process.spec.ts: 验证本代就绪、错误弹窗、事件顺序、行内
 build-guide.spec.ts: 验证三步构建、交付目标、320px 确认按钮完整显示、草稿和失败重试。
 build-device-targets.spec.ts: 验证授权平台多选、制品格式、Android APK ABI 和读取重试。
 build-wizard.spec.ts: 验证版本状态筛选、行内构建入口、构建合同、发布重试和权限。
-console-visual.spec.ts: 验证多语言布局、Leon Sans 加载、侧栏设置与个人设置。
+console-visual.spec.ts: 验证多语言布局、MiSans 中英文加载、侧栏设置与个人设置。
 dashboard.spec.ts: 验证聚合、默认 7 天及区间切换、请求隔离、图表、空态和双语主题无障碍。
 emissary-ota.spec.ts: 验证 Emissary 横向标签与键盘切换、目标版本、手动升级提示、历史空态和权限。
 emissary-manual-update.spec.ts: 验证管理员确认发起、条件围栏、状态变化、失败恢复和多视口无障碍。
