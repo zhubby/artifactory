@@ -17,6 +17,7 @@ pub(super) const DIAGNOSTIC_CANDIDATES: &str = "
         'node_id',n.id,'startup_id',n.startup_id,'control_session',n.active_session,
         'source_digest',s.digest,'catalog',n.metadata->'emissary.acp',
         'observation',n.diagnostics->'acp','model_origins',t.acp_policy->'model_origins',
+        'default_model_url',(SELECT base_url FROM model_profiles WHERE tenant_id=t.id AND is_default AND enabled),
         'adapter_priority',p.acp_policy->'adapter_priority',
         'trial_recipes',CASE WHEN n.capabilities @> '[\"acp-source-trial-v1\"]'
             THEN n.metadata->'emissary.acp.source_trials.v1' END,
@@ -59,6 +60,7 @@ pub(super) const PREFLIGHT_CANDIDATES: &str = "
         'node_id',n.id,'startup_id',n.startup_id,'control_session',n.active_session,
         'source_digest',s.digest,'catalog',n.metadata->'emissary.acp',
         'observation',n.diagnostics->'acp','model_origins',t.acp_policy->'model_origins',
+        'default_model_url',(SELECT base_url FROM model_profiles WHERE tenant_id=t.id AND is_default AND enabled),
         'preflight_adapters',coalesce(n.metadata->'emissary.acp_preflight_adapters','[]'::jsonb),
         'adapter_priority',p.acp_policy->'adapter_priority','tools','{}'::jsonb,
         'trial_recipes',CASE WHEN n.capabilities @> '[\"acp-source-trial-v1\"]'
@@ -95,6 +97,7 @@ pub(super) const MAINTENANCE_CANDIDATES: &str = "
         'node_id',n.id,'startup_id',n.startup_id,'control_session',n.active_session,
         'source_digest',s.digest,'catalog',n.metadata->'emissary.acp',
         'observation',n.diagnostics->'acp','model_origins',t.acp_policy->'model_origins',
+        'default_model_url',(SELECT base_url FROM model_profiles WHERE tenant_id=t.id AND is_default AND enabled),
         'preflight_adapters',coalesce(n.metadata->'emissary.acp_preflight_adapters','[]'::jsonb),
         'adapter_priority',p.acp_policy->'adapter_priority','tools','{}'::jsonb,
         'maintenance_actions',n.metadata->'emissary.acp.maintenance.v1','project_id',p.id

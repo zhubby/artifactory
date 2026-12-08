@@ -234,7 +234,7 @@ OCI 客户端通过公开网关的 `/v2/` 访问内建仓库。Registry Token re
 
 设备摘要的 `acp_enabled` 默认为 `false`。设备开关更新在同一事务复核管理员权限并记录审计。关闭后，Pi 使用该设备的 MCP 路径。 [设备选路](node-placement.md#acp-能力注册)
 
-`GET /tenant/acp-policy` 返回工作空间的 `model_origins`。`GET /projects/{id}/acp-policy` 返回项目的 `adapter_priority` 和可选 `artifact_verification_rule`。两处 `PATCH` 提交 `{expected, policy}`。客户端以已读取的策略作为 `expected`。策略已变更时返回 `409`。为兼容旧客户端，策略对象中的 `enabled` 会被忽略。
+`GET /tenant/acp-policy` 返回自定义适配器使用的工作空间 `model_origins`。内置 Pi 自动继承启用的默认模型。`GET /projects/{id}/acp-policy` 返回项目的 `adapter_priority` 和可选 `artifact_verification_rule`。两处 `PATCH` 提交 `{expected, policy}`。客户端以已读取的策略作为 `expected`。策略已变更时返回 `409`。为兼容旧客户端，策略对象中的 `enabled` 会被忽略。
 
 ## 设备有限操作
 

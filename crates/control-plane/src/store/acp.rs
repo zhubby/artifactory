@@ -50,6 +50,7 @@ pub(crate) struct Candidate {
     catalog: Value,
     observation: Value,
     model_origins: Value,
+    default_model_url: Option<String>,
     adapter_priority: Value,
     #[serde(default)]
     preflight_adapters: Option<Vec<String>>,
@@ -115,7 +116,14 @@ impl Candidate {
         };
         crate::node_query::adapter_in_priority(&self.adapter_priority, id)
             && serde_json::from_value::<Vec<String>>(adapter["model_origins"].clone()).is_ok_and(
-                |origins| super::acp_model::model_origin_allowed(id, &origins, &self.model_origins),
+                |origins| {
+                    super::acp_model::model_origin_allowed(
+                        id,
+                        &origins,
+                        &self.model_origins,
+                        self.default_model_url.as_deref(),
+                    )
+                },
             )
     }
 

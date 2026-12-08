@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖当前设备会话、租户默认模型和 ACP 工单租约。
-//! [OUTPUT]: 查询已授权的模型配置，并持久预留合成探测或工单调用。
+//! [OUTPUT]: 查询已授权的租户默认模型，并持久预留合成探测或工单调用。
 //! [POS]: 设备模型访问的数据库授权边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{
@@ -27,15 +27,21 @@ pub(crate) fn model_origin(base: &str) -> Option<String> {
     .then(|| url.origin().ascii_serialization())
 }
 
-pub(crate) fn model_origin_allowed(adapter_id: &str, origins: &[String], allowed: &Value) -> bool {
-    // 受管 Pi 的真实模型来源由代理在每次推理时复核。
-    adapter_id == MANAGED_PI_ID && origins == [MANAGED_PI_ORIGIN]
-        || !origins.is_empty()
-            && allowed.as_array().is_some_and(|allowed| {
-                origins
-                    .iter()
-                    .all(|origin| allowed.iter().any(|value| value == origin))
-            })
+pub(crate) fn model_origin_allowed(
+    adapter_id: &str,
+    origins: &[String],
+    allowed: &Value,
+    default_model_url: Option<&str>,
+) -> bool {
+    if adapter_id == MANAGED_PI_ID && origins == [MANAGED_PI_ORIGIN] {
+        return default_model_url.and_then(model_origin).is_some();
+    }
+    !origins.is_empty()
+        && allowed.as_array().is_some_and(|allowed| {
+            origins
+                .iter()
+                .all(|origin| allowed.iter().any(|value| value == origin))
+        })
 }
 
 #[derive(Clone, Copy)]
@@ -72,23 +78,27 @@ impl ControlStore {
     pub(crate) async fn acp_model_profile(
         &self,
         scope: ModelSession,
-    ) -> Result<Option<(ModelProfile, Value)>> {
+    ) -> Result<Option<ModelProfile>> {
         let row: Option<Value> = sql::optional_scalar(
             &mut self.pool.clone(),
             &format!(
-                "SELECT jsonb_build_object('profile',to_jsonb(p),'origins',t.acp_policy->'model_origins')
+                "SELECT to_jsonb(p)
                  FROM nodes n JOIN tenants t ON t.id=n.tenant_id
                  JOIN model_profiles p ON p.tenant_id=t.id AND p.is_default AND p.enabled
                  WHERE {ACTIVE_MODEL_SESSION}"
             ),
-            params![scope.node, scope.startup, scope.session, MANAGED_PI_ID, MANAGED_PI_ORIGIN],
+            params![
+                scope.node,
+                scope.startup,
+                scope.session,
+                MANAGED_PI_ID,
+                MANAGED_PI_ORIGIN
+            ],
         )
         .await?;
-        row.map(|mut row| {
-            let profile = serde_json::from_value(row["profile"].take())?;
-            Ok((profile, row["origins"].take()))
-        })
-        .transpose()
+        row.map(serde_json::from_value)
+            .transpose()
+            .map_err(Into::into)
     }
 
     pub(crate) async fn reserve_acp_model(
@@ -99,6 +109,9 @@ impl ControlStore {
         profile: &ModelProfile,
         origin: &str,
     ) -> Result<bool> {
+        if model_origin(&profile.base_url).as_deref() != Some(origin) {
+            return Ok(false);
+        }
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         let tenant: Option<Uuid> = sql::optional_scalar(
@@ -128,8 +141,7 @@ impl ControlStore {
             &mut tx,
             &format!(
                 "SELECT n.id FROM nodes n JOIN tenants t ON t.id=n.tenant_id
-                 WHERE {ACTIVE_MODEL_SESSION} AND n.tenant_id=$6
-                   AND (t.acp_policy->'model_origins') ? $7 FOR UPDATE OF n"
+                 WHERE {ACTIVE_MODEL_SESSION} AND n.tenant_id=$6 FOR UPDATE OF n"
             ),
             params![
                 scope.node,
@@ -137,8 +149,7 @@ impl ControlStore {
                 scope.session,
                 MANAGED_PI_ID,
                 MANAGED_PI_ORIGIN,
-                tenant,
-                origin
+                tenant
             ],
         )
         .await?;

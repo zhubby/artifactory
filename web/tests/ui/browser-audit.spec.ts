@@ -94,14 +94,12 @@ test("Git credential selections protect unsaved edits during navigation", async 
 });
 
 for (const useNavigationAPI of [true, false]) {
-  test(`ACP drafts use an app dialog for browser history (Navigation API: ${useNavigationAPI})`, async ({ page }) => {
+  test(`Model drafts use an app dialog for browser history (Navigation API: ${useNavigationAPI})`, async ({ page }) => {
     if (!useNavigationAPI) {
       await page.addInitScript(() => Object.defineProperty(window, "navigation", { value: undefined }));
     }
     const events = await fixtureAPI(page);
     const settings = "/settings/ai";
-    await page.route("**/api/v1/tenant/acp-policy", route =>
-      route.fulfill({ json: { model_origins: [] } }));
     const nativeDialogs: string[] = [];
     page.on("dialog", async dialog => {
       nativeDialogs.push(dialog.type());
@@ -111,22 +109,22 @@ for (const useNavigationAPI of [true, false]) {
     await page.goto(tenantURL("/settings/general"));
     await openNavigation(page);
     await page.locator(".sidebar").getByRole("link", { name: "智能体供应商", exact: true }).click();
-    const edit = page.getByRole("button", { name: "修改模型来源" });
+    const edit = page.getByRole("button", { name: "添加模型" });
     await edit.click();
-    const draft = page.getByRole("textbox", { name: /^允许的模型来源/ });
+    const draft = page.getByRole("dialog").locator('input[name="name"]');
     const discard = page.getByRole("alertdialog", { name: "未保存的修改" });
     const cdp = await page.context().newCDPSession(page);
     async function goBack() {
       const { entries, currentIndex } = await cdp.send("Page.getNavigationHistory");
       await cdp.send("Page.navigateToHistoryEntry", { entryId: entries[currentIndex - 1].id });
     }
-    await draft.fill("https://models.example.test");
+    await draft.fill("Draft model");
     await goBack();
     await expect(discard.getByRole("button", { name: "继续编辑" })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(discard).toHaveCount(0);
     await expect(page).toHaveURL(tenantURL(settings));
-    await expect(draft).toHaveValue("https://models.example.test");
+    await expect(draft).toHaveValue("Draft model");
 
     await goBack();
     await discard.getByRole("button", { name: "放弃修改" }).click();
@@ -136,7 +134,7 @@ for (const useNavigationAPI of [true, false]) {
     await edit.click();
     await expect(draft).toHaveValue("");
 
-    await draft.fill("https://models.example.test");
+    await draft.fill("Draft model");
     await page.reload();
     await edit.click();
     await expect(draft).toHaveValue("");

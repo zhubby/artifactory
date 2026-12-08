@@ -69,20 +69,13 @@ impl Access {
         state: &AppState,
         continuing: bool,
     ) -> Result<(ModelProfile, Url, i64, Option<Task>), Status> {
-        let (profile, origins) = state
+        let profile = state
             .store
             .acp_model_profile(self.scope)
             .await
             .map_err(grpc::internal)?
             .ok_or_else(denied)?;
         let url = model_url(&profile)?;
-        let origin = url.origin().ascii_serialization();
-        if !origins
-            .as_array()
-            .is_some_and(|origins| origins.iter().any(|value| value == &origin))
-        {
-            return Err(denied());
-        }
         let now = chrono::Utc::now().timestamp_millis();
         let (until, task) = if let Some(grant) = &self.grant {
             let task = state

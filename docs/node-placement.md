@@ -54,9 +54,9 @@ Emissary 启动适配器前在设备数据目录的 `acp-sessions/` 下创建会
 
 `query_nodes` 和 `get_node` 返回授权设备的 `execution_path`。设备开启 ACP 委派并登记适配器后，值为 `acp`。其他设备返回 `mcp`，Pi 通过既有 MCP 工具读取该设备的能力与资源。新注册和升级前已注册的设备默认关闭。 [设备设置](workspaces.md#原生节点与节点池)
 
-`acp.adapters` 提供适配器 ID、版本、协议版本、状态和可用性。设备上报实测预检名单时，每个适配器包含 `preflight_verified`。`acp.preflight_supported` 表示设备已登记预检能力。`acp.preflight_ready` 要求设备已启用 ACP、在线且未排空。至少一个通过预检检查的适配器须满足项目优先级和工作空间模型来源规则，并在当前会话报告空闲槽。忙碌设备仍保留 `acp` 路径，Pi 可查询其他授权设备。派发时由 Control 复核。
+`acp.adapters` 提供适配器 ID、版本、协议版本、状态和可用性。设备上报实测预检名单时，每个适配器包含 `preflight_verified`。`acp.preflight_supported` 表示设备已登记预检能力。`acp.preflight_ready` 要求设备已启用 ACP、在线且未排空。至少一个通过预检检查的适配器须满足项目优先级和对应的模型访问规则，并在当前会话报告空闲槽。忙碌设备仍保留 `acp` 路径，Pi 可查询其他授权设备。派发时由 Control 复核。
 
-对于内置 Pi，Control 逐次复核工作空间默认模型的真实 HTTPS 来源。自定义适配器申报的所有来源须列入相同的白名单。项目指定适配器优先级时，Control 按顺序检查列表中的适配器。列表为空时，Control 可选择任一符合条件的适配器。 [模型配置](operations.md#内置-pi)
+内置 Pi 自动继承工作空间已启用的默认模型，Control 逐次复核模型配置版本及 HTTPS 地址。自定义适配器申报的所有来源仍须列入工作空间策略白名单。项目指定适配器优先级时，Control 按顺序检查列表中的适配器。列表为空时，Control 可选择任一符合条件的适配器。 [模型配置](operations.md#内置-pi)
 
 ## 资源与 MCP 查询
 

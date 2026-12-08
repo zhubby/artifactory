@@ -124,10 +124,7 @@ export function WorkspaceManagement({
   else if (section === "emissary")
     content = <EmissarySettings user={user} readOnly={readOnly} />;
   else if (section === "ai")
-    content = <>
-      <AISettings readOnly={readOnly} />
-      <AcpPolicySettings key={context.tenant.id} readOnly={readOnly} />
-    </>;
+    content = <AISettings readOnly={readOnly} />;
   else if (section === "audit")
     content = <AuditWorkspace key={context.tenant.id} />;
   else

@@ -343,6 +343,7 @@ pub(super) async fn smoke_candidate(
             'node_id',n.id,'startup_id',n.startup_id,'control_session',n.active_session,
             'source_digest',s.digest,'catalog',n.metadata->'emissary.acp',
             'observation',n.diagnostics->'acp','model_origins',t.acp_policy->'model_origins',
+            'default_model_url',(SELECT base_url FROM model_profiles WHERE tenant_id=t.id AND is_default AND enabled),
             'preflight_adapters',coalesce(n.metadata->'emissary.acp_preflight_adapters','[]'::jsonb),
             'adapter_priority',p.acp_policy->'adapter_priority','tools','{{}}'::jsonb,
             'trial_recipes',jsonb_build_object($9::text,recipe.value->>'sha256'))

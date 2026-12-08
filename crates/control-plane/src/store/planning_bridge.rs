@@ -161,7 +161,7 @@ async fn validate_preflight_evidence(
     let usable = candidates
         .iter()
         .filter(|candidate| {
-            use super::acp_model::{MANAGED_PI_ID, MANAGED_PI_ORIGIN, model_origin_allowed};
+            use super::acp_model::model_origin_allowed;
             let Some(id) = candidate["adapter_id"].as_str() else {
                 return false;
             };
@@ -169,17 +169,12 @@ async fn validate_preflight_evidence(
             else {
                 return false;
             };
-            if id == MANAGED_PI_ID && origins == [MANAGED_PI_ORIGIN] {
-                return candidate["model_url"]
-                    .as_str()
-                    .and_then(super::acp_model::model_origin)
-                    .is_some_and(|origin| {
-                        candidate["allowed"]
-                            .as_array()
-                            .is_some_and(|allowed| allowed.iter().any(|value| value == &origin))
-                    });
-            }
-            model_origin_allowed(id, &origins, &candidate["allowed"])
+            model_origin_allowed(
+                id,
+                &origins,
+                &candidate["allowed"],
+                candidate["model_url"].as_str(),
+            )
         })
         .count();
     anyhow::ensure!(

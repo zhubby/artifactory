@@ -104,6 +104,7 @@ pub(crate) fn project_acp(node: &mut Value) {
                 &adapter.id,
                 &adapter.model_origins,
                 &raw["allowed_origins"],
+                raw["default_model_url"].as_str(),
             );
             preflight_verified(&adapter.id)
                 && allowed

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖真实 PostgreSQL、原生失败尝试和受管 Pi 模型配置。
-//! [OUTPUT]: 验证会话隔离、探测频率、工单推理预算和设备撤权。
+//! [OUTPUT]: 验证默认模型继承、会话隔离、探测频率、工单推理预算和设备撤权。
 //! [POS]: 受管 Pi 模型准入的数据库回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{Database, enable_acp, native_failure};
@@ -56,6 +56,8 @@ async fn exercise(db: &Database) -> Result<()> {
         params![project],
     )
     .await?;
+    assert!(db.store.acp_model_profile(scope).await?.is_none());
+    assert!(!db.store.acp_candidates(run, Some(attempt)).await?[0].adapter_allowed(MANAGED_PI_ID));
     sql::execute(
         &mut pool,
         "INSERT INTO model_profiles(id,tenant_id,name,api,base_url,model,key_ciphertext,is_default,max_calls)
@@ -63,11 +65,18 @@ async fn exercise(db: &Database) -> Result<()> {
         params![Uuid::new_v4(), current.tenant_id, MODEL_ORIGIN],
     )
     .await?;
-    let (profile, _) = db
+    sql::execute(
+        &mut pool,
+        "UPDATE tenants SET acp_policy='{}' WHERE id=$1",
+        params![current.tenant_id],
+    )
+    .await?;
+    let profile = db
         .store
         .acp_model_profile(scope)
         .await?
         .context("model missing")?;
+    assert_eq!(profile.base_url, MODEL_ORIGIN);
     assert!(
         db.store
             .acp_model_profile(ModelSession {
@@ -142,6 +151,14 @@ async fn exercise(db: &Database) -> Result<()> {
         first?, second?,
         "concurrent replicas reserved more than one call"
     );
+    assert!(!reserve().await?);
+    sql::execute(
+        &mut pool,
+        "UPDATE model_profiles SET enabled=false WHERE id=$1",
+        params![profile.id],
+    )
+    .await?;
+    assert!(db.store.acp_model_profile(scope).await?.is_none());
     assert!(!reserve().await?);
     sql::execute(
         &mut pool,

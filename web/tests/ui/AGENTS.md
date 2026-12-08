@@ -1,7 +1,7 @@
 # web/tests/ui/
 > L2 | Parent: ../AGENTS.md
 
-acp-policy.spec.ts: 验证模型来源冲突草稿、项目适配器顺序和发布核验。检查侧栏移除 ACP 入口。
+acp-policy.spec.ts: 验证设备继承平台默认模型、项目智能体顺序和发布核验。检查侧栏移除 ACP 入口。
 artifact-verification.spec.ts: 验证同摘要制品分别核验，以及轮询、重试、成功回执和行内时间线证据。
 
 acp-diagnostics.spec.ts: 验证时间线的 ACP 事件耗时、实测回执和 320px 键盘交互。

@@ -994,27 +994,20 @@
     "connecting": "Connecting to control plane"
   },
   "acp": {
-    "workspaceTitle": "Device Agent model access",
-    "editWorkspacePolicy": "Edit model origins",
-    "projectTitle": "Adapter priority and artifact verification",
-    "editProjectPolicy": "Edit adapters and artifact verification",
-    "workspaceDescription": "Device Agents can send task data to the HTTPS model origins listed here.",
-    "origins": "Allowed model origins",
-    "originsHint": "Enter one HTTPS origin per line, up to 8. Use the scheme and host with an optional port.",
-    "priority": "Adapter priority",
+    "projectTitle": "Agent priority and artifact verification",
+    "editProjectPolicy": "Edit agents and artifact verification",
+    "priority": "Agent priority",
     "priorityAutomatic": "Automatic selection",
     "verificationRule": "Artifact verification before publishing",
     "verificationIdentity": "Verify SHA-256 and file size",
     "verificationNative": "Verify SHA-256 and file size, then check on a native device",
-    "priorityHint": "Enter one node-configured adapter ID per line, up to 8. The first available adapter wins.",
+    "priorityHint": "Enter one device-configured agent ID per line, up to 8. The first available agent is selected.",
     "verifyArtifacts": "Require verification before publishing native artifacts",
     "verifyArtifactsHint": "The release stays a draft until its native artifacts pass the SHA-256 and file size checks.",
     "verifyNative": "Require an artifact check on a native device",
-    "verifyNativeHint": "Pi delegates the check to an authorized device with ACP enabled and a matching install or startup check recipe.",
-    "conflict": "The ACP policy changed. Select Cancel to load the latest policy before editing again.",
-    "projectConflict": "The ACP policy changed. Close this dialog and discard your draft to reload the policy.",
-    "invalidOrigins": "Enter up to 8 unique HTTPS model origins.",
-    "invalidPriority": "Enter unique adapter IDs. IDs use up to 32 lowercase letters, digits, hyphens, and underscores."
+    "verifyNativeHint": "Pi delegates the check to an authorized device with intelligent delegation enabled and a matching install or startup check recipe.",
+    "projectConflict": "The intelligent delegation settings changed. Close this dialog and discard your draft to reload the policy.",
+    "invalidPriority": "Enter unique agent IDs. IDs use up to 32 lowercase letters, digits, hyphens, and underscores."
   },
   "ota": {
     "settingsTitle": "Emissary",
@@ -1085,7 +1078,7 @@
   },
   "ai": {
     "settings": "Agent providers",
-    "settingsDescription": "The platform stores model settings and encrypted keys. The planning Pod prepares the pinned commit; AI reuses that local worktree and submits a build plan.",
+    "settingsDescription": "The platform stores model settings and encrypted keys. Device agents automatically use the enabled platform default model.",
     "models": "Model profiles",
     "addModel": "Add model",
     "editModel": "Edit model",
