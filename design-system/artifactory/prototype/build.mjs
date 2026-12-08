@@ -19,7 +19,7 @@ const dataUrl = async (name, mime) => `data:${mime};base64,${(await readFile(fil
 
 const leonPath = "../../../web/public/fonts/leon-sans.woff2";
 const monoPath = "../../../web/public/fonts/pt-mono.ttf";
-const [html, theme, brand, leon, mono, leonLicense, monoLicense, bundle] = await Promise.all([
+const [html, theme, brand, leon, mono, leonLicense, monoLicense, miSansLicense, bundle] = await Promise.all([
   readText("index.html"),
   readText("theme.css"),
   dataUrl("assets/brand.svg", "image/svg+xml"),
@@ -27,6 +27,7 @@ const [html, theme, brand, leon, mono, leonLicense, monoLicense, bundle] = await
   dataUrl(monoPath, "font/ttf"),
   readText("../../../web/public/fonts/LeonSans-OFL.txt"),
   readText("../../../web/public/fonts/PTMono-OFL.txt"),
+  readText("../../../web/public/fonts/MiSans-License.txt"),
   Bun.build({
     entrypoints: [file("app.js")],
     target: "browser",
@@ -42,15 +43,20 @@ const compiler = await compile(theme, {
   shouldRewriteUrls: false,
 });
 const scanner = new Scanner({ sources: compiler.sources });
-const css = compiler.build(scanner.scan())
+let css = compiler.build(scanner.scan())
   .replaceAll(leonPath, leon)
   .replaceAll(monoPath, mono);
+const miSansPaths = [...new Set(css.match(/\.\/misans\/[^"')\s]+\.woff2/g))];
+const miSansFonts = await Promise.all(miSansPaths.map(async (path) => [
+  path, await dataUrl(`../../../web/public/fonts/${path}`, "font/woff2"),
+]));
+for (const [path, font] of miSansFonts) css = css.replaceAll(path, font);
 const script = (await bundle.outputs[0].text())
   .replaceAll("assets/brand.svg", brand)
   .replace(/<\/script/gi, "<\\/script");
 
 const page = html
   .replace('href="assets/brand.svg"', `href="${brand}"`)
-  .replace('<link rel="stylesheet" href="theme.css">', () => `<!--\n${leonLicense}\n${monoLicense}\n-->\n<style>${css}</style>`)
+  .replace('<link rel="stylesheet" href="theme.css">', () => `<!--\n${leonLicense}\n${monoLicense}\n${miSansLicense}\n-->\n<style>${css}</style>`)
   .replace('<script type="module" src="app.js"></script>', () => `<script>${script}</script>`);
 await writeFile(resolve(output), page);

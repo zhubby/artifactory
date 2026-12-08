@@ -2,8 +2,8 @@
 > L2 | Parent: ../AGENTS.md
 
 index.html: 提供应用容器、跳过导航入口和资源声明。
-build.mjs: 使用 Bun 和锁定的 Tailwind 编译离线 HTML，嵌入控制台的本地字体。
-theme.css: 导入控制台语义令牌并编译原型工具类。
+build.mjs: 使用 Bun 和锁定的 Tailwind 编译离线 HTML，嵌入控制台的字体与许可。
+theme.css: 导入控制台语义令牌、MiSans 分片声明与原型工具类。
 tokens.css: 注册离线字体和原型尺寸，映射高对比偏好。
 styles.css: 定义贴边侧栏、顶栏、状态标签和响应式布局。
 flows.css: 定义阶段时间线、执行日志和发布布局。

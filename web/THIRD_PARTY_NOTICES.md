@@ -11,6 +11,12 @@ Artifactory bundles the official Leon Sans 2.0 variable webfont from commit
 1.1 accompanies the font in `public/fonts/LeonSans-OFL.txt`.
 [Upstream source](https://github.com/cmiscm/leonsansfont/tree/3e3123e0fcdd3f1562ae63d9f03787efc04e0aad)
 
+Artifactory uses Xiaomi's MiSans variable font for Simplified Chinese. The
+official WOFF2 files are embedded in the application. The license accompanies
+them in `public/fonts/MiSans-License.txt`.
+[Official webfont](https://cdn-font.hyperos.mi.com/font/css?family=MiSans_VF:VF:Chinese_Simplify&display=swap)
+· [License](https://hyperos.mi.com/font/download) · [FAQ](https://hyperos.mi.com/font/faq)
+
 Artifactory bundles ParaType's original PT Mono Regular. The SIL Open Font
 License 1.1 accompanies the font in `public/fonts/PTMono-OFL.txt`.
 [Source font and license](https://github.com/google/fonts/tree/4662aa00aa3cbe69de11428b65ead922c2ab9683/ofl/ptmono)

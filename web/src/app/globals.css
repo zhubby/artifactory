@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖本地 Leon Sans、PT Mono、Tailwind 与语义变量。
+ * [INPUT]: 依赖本地 Leon Sans、MiSans、PT Mono、Tailwind 与语义变量。
  * [OUTPUT]: 提供全局字体、中性边框、内侧焦点与系统动效适配。
  * [POS]: 由根布局加载的控制台样式入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 @import "tailwindcss";
 @import "@xterm/xterm/css/xterm.css";
+@import "../../public/fonts/misans.css";
 @import "../styles/tokens.css";
 @import "../styles/theme.css";
 @import "../styles/components.css";

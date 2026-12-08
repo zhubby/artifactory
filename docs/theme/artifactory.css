@@ -4,9 +4,11 @@
  * [POS]: 将文档外观与控制台设计规范对齐。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+@import url("../../fonts/misans.css");
+
 @font-face { font-family: "Leon Sans"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("../../fonts/leon-sans.woff2") format("woff2"); }
 @font-face { font-family: "PT Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("../../fonts/pt-mono.ttf") format("truetype"); }
-:root { --sidebar-width: 240px; --menu-bar-height: 48px; --content-max-width: 840px; --border: #e8e8e8; --focus: #737373; --mono-font: "PT Mono", monospace; }
+:root { --sidebar-width: 240px; --menu-bar-height: 48px; --content-max-width: 840px; --border: #e8e8e8; --focus: #737373; --font-cjk: "MiSans", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC"; --mono-font: "PT Mono", var(--font-cjk), monospace; }
 .light, .rust {
   color-scheme: light; --bg: #fff; --fg: #202020; --sidebar-bg: #f7f7f7; --sidebar-fg: #686868; --links: #202020;
   --sidebar-active: #202020; --sidebar-non-existant: #686868; --quote-bg: #f7f7f7; --quote-border: #e8e8e8;
@@ -23,7 +25,7 @@
   --theme-popup-bg: #191919; --theme-popup-border: #2e2e2e; --theme-hover: #232323; --icons: #a1a1a1; --icons-hover: #ededed;
   --border: #2e2e2e; --focus: #b5b5b5;
 }
-html { font-family: "Leon Sans", "PingFang SC", "Microsoft YaHei", sans-serif; }
+html { font-family: "Leon Sans", var(--font-cjk), sans-serif; }
 body { font-size: 14px; line-height: 1.8; }
 .content { padding: 28px 32px 64px; }
 .content h1 { margin-top: 20px; font-size: 26px; font-weight: 600; letter-spacing: -.6px; }

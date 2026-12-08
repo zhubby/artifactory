@@ -33,7 +33,7 @@ Artifactory 的 assembly A 标志使用黑白品牌资产。浏览器图标保�
 
 ## 字体与尺寸
 
-- 控制台和文档正文使用本地 Leon Sans 可变字体。中文使用系统无衬线字体。日志、命令、哈希和机器标识使用本地 PT Mono。
+- 控制台和文档的英文使用 Leon Sans。中文先以系统字体显示，按需加载的 MiSans 分片就绪后自动切换。日志、命令、哈希和机器标识中的拉丁字符使用 PT Mono。[小米 MiSans 字体与许可](https://hyperos.mi.com/font/download)
 - 页面标题使用清晰的标题级别。表格和表单保持紧凑，元数据和帮助文本使用 `muted-foreground`。
 - 间距以 Tailwind 的 4px 刻度组成。字段和按钮使用 `rounded-md`，卡片和 Dialog 使用更大的圆角。
 - 桌面按钮使用 shadcn 的默认和紧凑尺寸。触屏控件保留至少 44px 的目标，手机文本输入字号至少 16px。

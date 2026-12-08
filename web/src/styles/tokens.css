@@ -75,8 +75,9 @@
   --motion-normal: 200ms;
   --motion-enter: 200ms;
   --ease: ease-out;
-  --font-sans: "Leon Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
-  --font-mono: "PT Mono", monospace;
+  --font-cjk: "MiSans", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC";
+  --font-sans: "Leon Sans", var(--font-cjk), sans-serif;
+  --font-mono: "PT Mono", var(--font-cjk), monospace;
 }
 
 :root[data-theme=dark] {

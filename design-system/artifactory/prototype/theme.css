@@ -1,10 +1,11 @@
 /**
- * [INPUT]: 依赖控制台共用的 shadcn/ui 主题以及原型页面样式。
+ * [INPUT]: 依赖控制台共用的 shadcn/ui 主题、MiSans 声明与原型页面样式。
  * [OUTPUT]: 提供 Tailwind CSS 编译入口。
  * [POS]: 由 build.mjs 编译并内联到原型。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 @import "../../../web/node_modules/tailwindcss/index.css" source(none);
+@import "../../../web/public/fonts/misans.css";
 @import "../../../web/src/styles/tokens.css";
 @import "../../../web/src/styles/theme.css";
 @import "./tokens.css";
