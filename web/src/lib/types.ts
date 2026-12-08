@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖控制平面公开 JSON 契约。
- * [OUTPUT]: 提供 Git 与镜像凭据来源、构建平台、节点池、设备连接诊断与 ACP 开关、交付与审计类型。
+ * [OUTPUT]: 提供 Git 与镜像凭据来源、构建平台、节点池、设备连接诊断与 ACP 开关、交付与审计名称、筛选及分页类型。
  * [POS]: API 数据与组件的类型边界；不定义私钥响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -605,6 +605,17 @@ export interface Audit {
   action: string;
   resource_id: string;
   created_at: string;
+  actor_name?: string | null;
+  actor_type?: string | null;
+  resource_name?: string | null;
+  resource_type?: string | null;
+}
+export interface AuditPage {
+  items: Audit[];
+  total: number;
+  actions: string[];
+  actors: { id: string; name: string | null }[];
+  resource_types: string[];
 }
 export interface Overview {
   nodes_registered?: number;

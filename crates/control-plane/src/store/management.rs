@@ -541,13 +541,4 @@ impl ControlStore {
         tx.commit().await?;
         Ok(())
     }
-
-    pub async fn audit_events(&self) -> Result<Vec<dto::AuditEvent>> {
-        Ok(sql::scalars(
-            &mut self.pool.clone(),
-            "SELECT to_jsonb(a) FROM audit_events a WHERE a.tenant_id=$1 ORDER BY id DESC LIMIT 200",
-            params![self.tenant()?],
-        )
-        .await?)
-    }
 }

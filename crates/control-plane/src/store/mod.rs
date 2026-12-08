@@ -12,6 +12,7 @@ pub(crate) mod acp_model;
 pub(crate) mod acp_policy;
 pub(crate) mod artifact_verification;
 mod auth;
+pub(crate) mod audit;
 pub mod lifecycle;
 mod lifecycle_cleanup;
 mod tenancy;

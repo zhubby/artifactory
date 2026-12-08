@@ -64,7 +64,7 @@
 | `POST /storage-credentials` | 工作空间 owner/admin 会话。接收 `{name,endpoint,region,bucket,access_key_id,secret_access_key}`。服务地址接受 HTTP 或 HTTPS 来源。密钥加密保存。 |
 | `PATCH /storage-credentials/{id}` | 工作空间 owner/admin 会话。接收完整连接信息。两项密钥可同时省略。变更服务地址或轮换密钥须同时提交两项密钥。 |
 | `DELETE /storage-credentials/{id}` | 工作空间 owner/admin 会话。停用凭据，清除密钥，保留连接信息。 |
-| `GET /audit` | 最近 200 条审计事件，仅管理员 |
+| `GET /audit` | 工作空间 owner/admin 会话。无查询参数时返回最近 200 条事件数组。有参数时按审计编号倒序分页，返回 `{items,total,actions,actors,resource_types}`。支持 `limit`（1–100，默认 20）、`offset`（默认 0）、`q`（名称、标识及操作码的文本搜索）、`action`、`actor`、`resource_type`、`days`（0 或省略时查询全部历史，1–3650 为最近天数）。事件附带 `actor_name`、`actor_type`、`resource_name`、`resource_type`。完整筛选选项按当前租户历史生成。 |
 | `GET, POST /projects` | 创建 `{name,repository_url,credential_id,pool_ids,signing_profiles,model_profile_id?,build_context?,source_credentials?}` |
 | `GET, PATCH /projects/{id}` | PATCH 使用完整项目设置，不是任意 JSON Patch |
 | `GET /projects/{id}/build-platforms` | 项目 read；返回获授权且未吊销的原生设备平台及设备数量 |

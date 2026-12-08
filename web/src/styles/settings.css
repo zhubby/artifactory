@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设置分区、表单、成员列表与控制台主题。
- * [OUTPUT]: 提供设置正文、资源摘要、成员列表、凭据列表与底部操作栏。
+ * [OUTPUT]: 提供设置正文、资源摘要、成员列表、凭据列表、审计目录与底部操作栏。
  * [POS]: 为工作空间、项目和账户设置补充业务布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -243,4 +243,56 @@
 }
 @media (forced-colors: active) {
   :is(.settings-project-choices, .settings-scope-choices, .settings-model-options) > label:has(input:checked) { border-color: Highlight; color: CanvasText; background: Canvas; }
+}
+
+/* --- 工作空间审计 --- */
+.workspace-audit { display: grid; min-width: 0; gap: 16px; }
+.audit-filter-bar { min-width: 0; }
+.audit-filter-bar .workspace-filter { flex-basis: 240px; }
+.audit-filter-bar .select-trigger { flex: 1 1 140px; max-width: 180px; min-width: 0; }
+.audit-list-summary, .audit-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.audit-list-summary { border-bottom: 1px solid var(--border); }
+.audit-record-table { --record-table-width: 0px; --record-row-height: 56px; }
+.audit-record-table th:first-child { width: 26%; }
+.audit-record-table th:nth-child(2) { width: 23%; }
+.audit-record-table th:last-child { width: 190px; }
+.audit-record-table td:first-child { min-width: 0; }
+.audit-record-table thead { background: var(--muted); }
+.audit-operation, .audit-actor { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; }
+.audit-operation { min-height: 36px; text-align: left; font-weight: 550; }
+.audit-operation > svg { flex: none; color: var(--muted-foreground); opacity: 0; }
+.audit-operation:is(:hover,:focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
+.audit-operation:is(:hover,:focus-visible) > svg { opacity: 1; }
+.audit-actor-icon { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--muted); color: var(--muted-foreground); }
+.audit-resource-type { margin-top: 2px; font-size: 12px; color: var(--muted-foreground); }
+.audit-record-table time { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.audit-pagination { border-top: 1px solid var(--border); }
+.audit-page-size, .audit-page-controls { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.audit-page-size .select-trigger { width: 76px; min-height: 36px; height: 36px; }
+.audit-page-controls > span { margin-right: 4px; }
+.audit-detail code { display: block; margin-top: 4px; color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; white-space: normal; }
+@media (hover: none) { .audit-operation > svg { opacity: 1; } }
+@container (max-width: 720px) {
+  .audit-filter-bar .workspace-filter { flex: 1 0 100%; }
+  .audit-filter-bar .select-trigger { flex: 1 1 calc(50% - 4px); max-width: none; }
+  .audit-record-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .audit-record-table :is(table, tbody, tr) { display: block; width: 100%; }
+  .audit-record-table tbody > tr { padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .audit-record-table tbody > tr:last-child { border-bottom: 0; }
+  .audit-record-table tbody > tr > td { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 2px 8px; height: auto; min-height: 34px; padding: 3px 0; border: 0; background: transparent; white-space: normal; }
+  .audit-record-table td[data-label]::before { content: attr(data-label); color: var(--muted-foreground); font-size: 12px; }
+  .audit-record-table td .audit-resource-type { grid-column: 2; }
+  .audit-record-table time { overflow-wrap: anywhere; }
+  .audit-record-table .audit-operation { min-height: 32px; }
+  .audit-record-table tr:hover td { background: transparent; }
+  .audit-page-controls { flex-wrap: wrap; }
 }

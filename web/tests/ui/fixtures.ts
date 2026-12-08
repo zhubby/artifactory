@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright 路由拦截与控制台业务类型。
- * [OUTPUT]: 提供构建目标、节点池计数、镜像构建器、节点安装和授权设备平台 HTTP 夹具。
+ * [OUTPUT]: 提供审计分页、构建目标、节点池计数、镜像构建器、节点安装和授权设备平台 HTTP 夹具。
  * [POS]: UI 测试的默认服务响应；专项测试覆盖对应响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -370,6 +370,12 @@ export async function fixtureAPI(page: Page, role: User["role"] = "admin") {
         status: 403,
         json: { error: "UI fixtures do not accept writes" },
       });
+    }
+    if (path === "/audit" && url.search) {
+      return route.fulfill({ json: {
+        items: [{ id: 1, actor: "user-main", actor_name: "alex", actor_type: "user", action: "project_created", resource_id: project.id, resource_name: project.name, resource_type: "project", created_at: created }],
+        total: 1, actions: ["project_created"], actors: [{ id: "user-main", name: "alex" }], resource_types: ["project"],
+      } });
     }
     if (path === "/notifications/events") return route.fulfill({contentType:"text/event-stream",body:"retry: 600000\n\n"});
     if (path === "/dashboard") return route.fulfill({ json: dashboardFixture({

@@ -19,6 +19,7 @@ import type {
 import { SigningSettings, ProjectSigning } from "@/components/signing-settings";
 import { LifecycleSettings } from "@/components/lifecycle";
 import { Settings } from "@/components/settings";
+import { AuditWorkspace } from "@/components/audit-workspace";
 import { AISettings } from "@/components/ai-settings";
 import { EmissarySettings } from "@/components/emissary-ota";
 import { TenantMembers, ProjectMembers } from "@/components/tenant-members";
@@ -127,6 +128,8 @@ export function WorkspaceManagement({
       <AISettings readOnly={readOnly} />
       <AcpPolicySettings key={context.tenant.id} readOnly={readOnly} />
     </>;
+  else if (section === "audit")
+    content = <AuditWorkspace key={context.tenant.id} />;
   else
     content = (
       <fieldset disabled={readOnly}>

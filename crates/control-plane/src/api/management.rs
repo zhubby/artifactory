@@ -1,8 +1,9 @@
 //! [INPUT]: 依赖租户鉴权、共享名称与来源校验、凭据加密。
-//! [OUTPUT]: 提供节点池管理、设备筛选与改名、Git 凭据编辑与来源登记。
+//! [OUTPUT]: 提供节点池管理、设备筛选与改名、Git 凭据编辑、来源登记及审计分页筛选。
 //! [POS]: 管理写入先验证权限，再进入业务存储。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::auth::TenantState;
+use crate::store::audit::AuditQuery;
 use crate::store::dto;
 pub use crate::store::{NewToken, NodeUpdate};
 use crate::{
@@ -354,9 +355,14 @@ pub async fn delete_credential(
 pub async fn audit(
     TenantState(state): TenantState,
     auth: Auth,
-) -> Result<Json<Vec<dto::AuditEvent>>> {
+    Query(query): Query<AuditQuery>,
+) -> Result<Json<Value>> {
     auth.session_role("admin")?;
-    Ok(Json(state.store.audit_events().await?))
+    Ok(Json(if query.is_empty() {
+        json!(state.store.audit_events().await?)
+    } else {
+        json!(state.store.audit_page(query).await?)
+    }))
 }
 
 pub async fn node_metadata(
