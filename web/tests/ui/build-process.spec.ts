@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实构建页、阶段夹具和受权过程接口。
- * [OUTPUT]: 验证本代准备围栏、诊断弹窗、时间线与响应式无障碍。
+ * [OUTPUT]: 验证本代准备围栏、诊断弹窗、事件列表、时间比例和响应式无障碍。
  * [POS]: 观察者过程视图的浏览器回归，不创建真实构建。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -78,8 +78,11 @@ test("source timeout keeps the header stable and leaves later stages unstarted",
   await expect(page.getByRole("tab", { name: "过程", exact: true })).toHaveAttribute("aria-selected", "true");
   const process = page.getByRole("region", { name: "构建过程", exact: true });
   await expect(process.getByRole("heading", { name: "源码准备失败", exact: true })).toBeVisible();
-  await expect(process.locator(".build-process-downstream").getByRole("img", { name: "AI 规划尚未开始", exact: true })).toBeVisible();
-  await expect(process.getByRole("img", { name: "构建设备尚未启动", exact: true })).toBeVisible();
+  const stages = process.getByRole("list", { name: "构建阶段" });
+  await expect(stages.getByRole("listitem").filter({ hasText: "源码准备" })).toHaveAttribute("aria-current", "step");
+  for (const stage of ["AI 规划", "构建与验证"]) {
+    await expect(stages.getByRole("listitem").filter({ hasText: stage }).getByRole("img", { name: "尚未开始", exact: true })).toBeVisible();
+  }
   await expect(process.getByText(/检查源码池的出口网络和代理配置/)).toBeVisible();
   await expect(page.locator(".build-detail-meta")).toContainText("未固定提交");
   await expect(process.getByText("后台动作记录", { exact: true })).toHaveCount(0);
@@ -120,34 +123,42 @@ test("legacy source failure does not manufacture a historical diagnostic", async
   await expect(page.getByText("此构建没有保存详细源码记录，无法还原当时的底层错误。", { exact: true })).toBeVisible();
 });
 
-test("background process polling updates counts and preserves the observer's selected tab", async ({ page }) => {
+test("background process polling advances stages and preserves the observer's selected tab", async ({ page }) => {
   await page.clock.install();
   await fixtureAPI(page);
-  const snapshot = { ...build, status:"planning",jobs:[],artifacts:[],current_plan_id:null,finished_at:null };
+  const snapshot = pending;
+  const ready = structuredClone(pendingActivity);
+  ready.planning.runs[0].runtime!.preparation = {
+    ...preparation,
+    ready_at: "2026-11-25T12:01:00Z",
+    started_at: "2026-11-25T12:01:01Z",
+  };
   let reads = 0;
   await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json:snapshot }));
   await page.route(`**/api/v1/builds/${build.id}/events`, route => route.fulfill({ contentType:"text/event-stream",body:`retry: 600000\nevent: snapshot\ndata: ${JSON.stringify(snapshot)}\n\n` }));
   await page.route(`**/api/v1/builds/${build.id}/activity`, route => {
     reads++;
-    return route.fulfill({json:{...activity,source:{...activity.source,status:"succeeded",diagnostic:null},
-      planning:{plans:[],events:[],runs:[{id:"run-1",state:"leased",purpose:"initial",calls:reads,usage:{},error:null}]}}});
+    return route.fulfill({ json: reads === 1 ? pendingActivity : ready });
   });
   await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   const process = page.getByRole("region", { name: "构建过程", exact: true });
-  await expect(process.getByText(/^\d+ 次模型调用/)).toBeVisible();
+  const stages = process.getByRole("list", { name: "构建阶段" });
+  await expect(stages.getByRole("listitem").filter({ hasText: "源码准备" })).toHaveAttribute("aria-current", "step");
   await page.clock.fastForward(3100);
   await expect.poll(() => reads).toBeGreaterThan(1);
-  await expect(process.getByText(/^(?:[2-9]|\d{2,}) 次模型调用/)).toBeVisible();
+  const planning = stages.getByRole("listitem").filter({ hasText: "AI 规划" });
+  await expect(planning).toHaveAttribute("aria-current", "step");
   await expect(page.getByRole("progressbar")).toBeHidden();
   await page.getByRole("tab",{name:"计划",exact:true}).click();
   await page.clock.fastForward(3100);
   await expect.poll(() => reads).toBeGreaterThan(2);
   await expect(page.getByRole("tab",{name:"计划",exact:true})).toHaveAttribute("aria-selected","true");
   await page.getByRole("tab",{name:"过程",exact:true}).click();
-  await expect(process.getByText(/^\d+ 次模型调用/)).toBeVisible();
+  await expect(planning).toBeVisible();
+  await expect(planning).toHaveAttribute("aria-current", "step");
 });
 
-test("timeline aligns overlapping intervals, retains markers and shares the activity snapshot", async ({ page }, info) => {
+test("timeline orders readable events, shows evidence and compares overlapping intervals", async ({ page }, info) => {
   await fixtureAPI(page);
   await page.emulateMedia({ colorScheme: "light" });
   const started = Date.parse(failure.created_at);
@@ -178,12 +189,50 @@ test("timeline aligns overlapping intervals, retains markers and shares the acti
   await page.getByRole("tab", { name: "时间线", exact: true }).click();
   const timeline = page.getByRole("region", { name: "时间线", exact: true });
   const chart = timeline.getByRole("region", { name: "横向构建时间线", exact: true });
+  const list = timeline.getByRole("list", { name: "事件列表", exact: true });
+  const listView = timeline.getByRole("button", { name: "事件列表", exact: true });
+  const chartView = timeline.getByRole("button", { name: "比例图", exact: true });
   await expect(timeline.getByText("仅显示最近 500 条活动记录。")).toBeVisible();
+  await expect(listView).toHaveAttribute("aria-pressed", "true");
+  await expect(chart).toHaveCount(0);
+  await expect(list.locator(".build-timeline-list-title")).toHaveText([
+    "创建构建", "解析源码引用", "AI 规划", "构建目标进入队列", "Compile", "Compile", "登记文件制品", "构建结束",
+  ]);
+  await expect(list.locator("time")).toHaveText(["+0 s", "+2 s", "+14 s", "+35 s", "+42 s", "+52 s", "+1m 24s", "+2m 1s"]);
+  const firstEvent = list.getByRole("button", { name: /Compile linux-amd64 成功 耗时 40 s/ });
+  await firstEvent.press("Enter");
+  await expect(firstEvent).toHaveAttribute("aria-expanded", "true");
+  const evidence = list.locator(".build-timeline-detail");
+  await expect(evidence).toContainText("linux-amd64");
+  await expect(evidence).toContainText("结束时间");
+  await expect(firstEvent).toBeFocused();
+  if (info.project.name === "mobile") {
+    await page.setViewportSize({ width: 320, height: 740 });
+    expect(await list.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  }
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    const result = await new AxeBuilder({ page }).include(".build-timeline").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+    expect(result.violations.map(item => ({ id: item.id, nodes: item.nodes.map(node => node.target) }))).toEqual([]);
+    const path = info.outputPath(`build-timeline-list-${theme}.png`);
+    if (info.project.name === "mobile") {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path, fullPage: true });
+    } else {
+      await timeline.screenshot({ path });
+    }
+  }
+  await chartView.click();
+  await expect(chartView).toHaveAttribute("aria-pressed", "true");
+  await expect(list).toHaveCount(0);
   await expect(chart.locator('[data-kind="range"]')).toHaveCount(4);
   await expect(chart.locator('[data-kind="point"]')).toHaveCount(4);
   await expect.poll(() => chart.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   const first = chart.getByRole("button", { name: "Compile · +42 s · 40 s", exact: true });
   const second = chart.getByRole("button", { name: "Compile · +52 s · 13 s", exact: true });
+  await expect(first).toHaveAttribute("aria-pressed", "true");
   const boxes = await Promise.all([first.boundingBox(), second.boundingBox()]);
   expect(boxes[0]!.y).toBeLessThan(boxes[1]!.y);
   expect(boxes[1]!.width).toBeGreaterThanOrEqual(44);
@@ -232,6 +281,11 @@ test("timeline aligns overlapping intervals, retains markers and shares the acti
     await expect.poll(() => chart.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   }
+  await listView.click();
+  await expect(firstEvent).toHaveAttribute("aria-expanded", "true");
+  await firstEvent.press("Enter");
+  await expect(firstEvent).toHaveAttribute("aria-expanded", "false");
+  await expect(evidence).toHaveCount(0);
   expect(reads).toBe(1);
 });
 
@@ -245,11 +299,8 @@ for (const locale of ["zh-CN", "en"] as const) for (const theme of ["light", "da
     await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
     await expect(page.locator(".build-process-summary h2")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-    const summary = await page.locator(".build-process-summary").boundingBox();
-    const duration = await page.locator(".build-process-duration").boundingBox();
-    expect(summary).not.toBeNull();
-    expect(duration).not.toBeNull();
-    expect(duration!.x + duration!.width).toBeLessThanOrEqual(summary!.x + summary!.width + 1);
+    const overview = page.locator(".build-process-overview");
+    expect(await overview.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
     expect(result.violations.map(item => ({ id: item.id, nodes: item.nodes.map(node => node.target) }))).toEqual([]);
     await page.screenshot({ path: info.outputPath(`${locale}-${theme}-build-process.png`), fullPage: true });

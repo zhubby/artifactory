@@ -40,22 +40,22 @@ export function BuildDetailSkeleton() {
           <dd><SkeletonBlock className="w-20" /></dd>
         </div>)}
       </dl>
-      <TabSkeleton count={7} />
+      <div className="build-detail-tabs-wrap"><TabSkeleton count={7} /></div>
       <section className="build-process">
-        <header className="build-process-summary">
-          <SkeletonBlock className="build-process-summary-icon" />
-          <div className="build-process-summary-copy">
-            <SkeletonBlock className="h-4 w-36" />
-            <SkeletonBlock className="mt-2 w-48" />
-          </div>
-          <SkeletonBlock className="build-process-duration w-16" />
-        </header>
-        <ol className="build-process-stages">
-          {Array.from({ length: 4 }, (_, index) => <li className="build-process-stage" key={index}>
-            <SkeletonBlock className="size-4 rounded-full" />
-            <SkeletonBlock className="w-14" />
-          </li>)}
-        </ol>
+        <div className="panel build-process-overview">
+          <header className="build-process-summary">
+            <SkeletonBlock className="build-process-summary-icon" />
+            <div className="build-process-summary-copy">
+              <SkeletonBlock className="h-4 w-36" />
+              <SkeletonBlock className="mt-2 w-48" />
+            </div>
+          </header>
+          <ol className="build-process-stages">
+            {Array.from({ length: 5 }, (_, index) => <li className="build-process-stage" key={index}>
+              <div className="build-process-stage-copy"><SkeletonBlock className="w-14" /><SkeletonBlock className="w-10" /></div>
+            </li>)}
+          </ol>
+        </div>
       </section>
     </div>
   </Loading>;

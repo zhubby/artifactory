@@ -1,11 +1,11 @@
 /**
- * [INPUT]: 依赖时间线泳道、相对时间坐标和主题令牌。
- * [OUTPUT]: 提供实体表面、固定刻度、阶段列和事件语义色。
+ * [INPUT]: 依赖时间线阶段、相对时间和主题令牌。
+ * [OUTPUT]: 对齐事件名称、状态、耗时和行内证据。为比例图固定刻度与阶段列。
  * [POS]: 只约束构建详情的时间线标签。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .build-timeline-toolbar,
-.build-timeline-duration,
+.build-timeline-views,
 .build-timeline-controls,
 .build-timeline-detail-heading,
 .build-timeline-detail-hint {
@@ -17,35 +17,23 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 14px;
-  padding: 12px 15px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
 }
 
-.build-timeline-duration { gap: 12px; }
-.build-timeline-clock {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-md);
-  background: var(--muted);
-  color: var(--muted-foreground);
-}
-.build-timeline-duration > div { display: grid; gap: 2px; }
-.build-timeline-duration > div > span {
-  color: var(--muted-foreground);
-  font-size: 11px;
-}
-.build-timeline-duration strong {
-  color: var(--foreground);
-  font: 600 18px/1.15 var(--font-mono);
-}
-
+.build-timeline-views,
 .build-timeline-controls {
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--muted);
+}
+.build-timeline-views button { color: var(--muted-foreground); }
+.build-timeline-views button[aria-pressed="true"] {
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-xs);
 }
 .build-timeline-zoom {
   flex: none;
@@ -56,15 +44,99 @@
 }
 .build-timeline-controls > :last-child { margin-inline-start: 4px; }
 .build-timeline-notice {
-  padding: 0 15px 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
   color: var(--muted-foreground);
   font-size: 12px;
+}
+
+.build-timeline { container-type: inline-size; }
+.build-timeline-list,
+.build-timeline-list-skeleton {
+  padding-inline: 16px;
+}
+.build-timeline-list { padding-bottom: 8px; }
+.build-timeline-list-skeleton {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 52px;
+  border-bottom: 1px solid var(--table-border);
+}
+.build-timeline-list > li + li { border-top: 1px solid var(--table-border); }
+.build-timeline-list-stage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 10px 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+.build-timeline-list-event {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr) auto 1rem;
+  align-items: center;
+  gap: 5px 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  text-align: start;
+}
+.build-timeline-list-event:is(:hover, [aria-expanded="true"]) { background: var(--muted); }
+.build-timeline-list-event:focus-visible { outline-offset: -2px; }
+.build-timeline-list-offset,
+.build-timeline-list-duration {
+  min-width: 0;
+  color: var(--muted-foreground);
+  font: 12px/1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.build-timeline-list-copy { display: grid; min-width: 0; gap: 2px; }
+.build-timeline-list-title,
+.build-timeline-list-target {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.build-timeline-list-title { color: var(--foreground); font-size: 14px; font-weight: 600; }
+.build-timeline-list-target { color: var(--muted-foreground); font: 11px/1.5 var(--font-mono); }
+.build-timeline-list-meta {
+  display: grid;
+  grid-template-columns: max-content 7rem;
+  align-items: center;
+  justify-items: start;
+  gap: 12px;
+}
+.build-timeline-list-duration { min-width: 7rem; text-align: end; }
+.build-timeline-list-chevron { color: var(--muted-foreground); }
+.build-timeline-list-event[aria-expanded="true"] .build-timeline-list-chevron { transform: rotate(180deg); }
+.build-timeline-list .build-timeline-detail {
+  margin: 4px 0 8px;
+  border-inline-start: 2px solid var(--control-border);
+  background: var(--muted);
+}
+.build-timeline-list .build-timeline-detail dl:first-child { margin-top: 0; }
+
+@container (max-width: 34rem) {
+  .build-timeline-list { padding-inline: 10px; }
+  .build-timeline-list-event {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "event detail" "offset outcome";
+    column-gap: 8px;
+  }
+  .build-timeline-list-copy { grid-area: event; }
+  .build-timeline-list-chevron { grid-area: detail; justify-self: end; }
+  .build-timeline-list-offset { grid-area: offset; }
+  .build-timeline-list-meta { grid-area: outcome; display: flex; justify-content: end; gap: 6px; }
+  .build-timeline-list-duration { min-width: 0; font-size: 11px; }
 }
 
 .build-timeline-scroll {
   max-height: min(54dvh, 500px);
   overflow: auto;
-  border-block: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
   scroll-padding: 44px 0 0 var(--timeline-label-width);
 }
 .build-timeline-scroll:focus-visible { z-index: 1; position: relative; }
@@ -79,7 +151,7 @@
   --timeline-row: var(--card);
 }
 .build-timeline-row:nth-child(even) {
-  --timeline-row: color-mix(in srgb, var(--card) 50%, var(--muted));
+  --timeline-row: color-mix(in srgb, var(--card) 70%, var(--muted));
 }
 .build-timeline-row:last-child { border-bottom: 0; }
 .build-timeline-ruler {
@@ -116,6 +188,7 @@
 .build-timeline-row[data-active="true"] .build-timeline-name {
   color: var(--foreground);
   background: var(--accent);
+  box-shadow: inset 2px 0 var(--primary);
 }
 .build-timeline-row[data-active="true"] .build-timeline-name > svg { color: var(--primary); }
 
@@ -126,9 +199,7 @@
 .build-timeline-axis {
   position: absolute;
   inset: 0 var(--timeline-axis-inset);
-  background:
-    repeating-linear-gradient(to right, var(--chart-grid) 0 1px, transparent 1px var(--timeline-major)),
-    repeating-linear-gradient(to right, color-mix(in srgb, var(--chart-grid) 35%, transparent) 0 1px, transparent 1px var(--timeline-minor));
+  background: repeating-linear-gradient(to right, var(--chart-grid) 0 1px, transparent 1px var(--timeline-major));
 }
 .build-timeline-ruler .build-timeline-axis {
   background:
@@ -175,6 +246,7 @@
   display: flex;
   align-items: center;
   height: 24px;
+  min-width: 1px;
   overflow: hidden;
   border-radius: 5px;
   background: color-mix(in srgb, var(--event-ink) 21%, var(--timeline-row));
@@ -220,25 +292,25 @@
 }
 
 .build-timeline-detail {
-  min-height: 104px;
-  padding: 12px 15px;
+  padding: 16px;
   background: var(--card);
   color: var(--muted-foreground);
   font-size: 12px;
 }
 .build-timeline-detail-heading {
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
   color: var(--foreground);
-  font-size: 13px;
   overflow-wrap: anywhere;
 }
-.build-timeline-detail-hint { gap: 8px; min-height: 72px; }
+.build-timeline-detail-heading h3 { font-size: 15px; font-weight: 650; }
+.build-timeline-detail-hint { gap: 8px; min-height: 28px; }
 .build-timeline-detail-hint > svg { flex: none; }
 .build-timeline-detail dl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px 16px;
+  margin-top: 12px;
 }
 .build-timeline-detail dl > div {
   display: grid;
@@ -250,14 +322,12 @@
   overflow-wrap: anywhere;
   font: 12px/1.5 var(--font-mono);
 }
+.build-timeline-probes { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.build-timeline-probes h4 { color: var(--foreground); font-size: 13px; font-weight: 600; }
 
 @media (max-width: 767px) {
   .build-timeline-toolbar, .build-timeline-detail { padding: 12px; }
   .build-timeline-notice { padding-inline: 12px; }
-  .build-timeline-clock { width: 32px; height: 32px; border-radius: 8px; }
-  .build-timeline-clock > svg { width: 16px; height: 16px; }
-  .build-timeline-duration { gap: 8px; }
-  .build-timeline-duration strong { font-size: 15px; }
   .build-timeline-scroll { max-height: min(64dvh, 500px); }
   .build-timeline-name { gap: 6px; padding-inline: 8px; font-size: 11px; }
   .build-timeline-name > svg { width: 13px; }

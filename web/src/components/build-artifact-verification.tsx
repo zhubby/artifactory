@@ -45,8 +45,8 @@ export function BuildArtifactVerification({ build, activity, waiting, retryAllow
     }
   }
 
-  return <section className="mt-4 min-w-0 border-t border-border" aria-label={t("artifactVerification.title")}>
-    <SectionTitle title={t("artifactVerification.title")} detail={t("artifactVerification.description")} />
+  return <section className="panel min-w-0" aria-label={t("artifactVerification.title")}>
+    <SectionTitle title={t("artifactVerification.title")} />
     <ErrorBox message={failure} />
     {waiting && <p role="status" className="px-4 py-3 text-sm text-muted-foreground">{t("artifactVerification.awaiting")}</p>}
     <ul className="divide-y divide-border">

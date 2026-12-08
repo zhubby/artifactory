@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖已成功的构建、草稿版本与制品核验接口夹具。
- * [OUTPUT]: 验证同摘要制品的独立核验、排队轮询、失败重试和产出时间线。
+ * [OUTPUT]: 验证同摘要制品的独立核验、排队轮询、失败重试和行内时间线证据。
  * [POS]: 控制台候选制品核验的窄屏浏览器回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -66,7 +66,7 @@ test("terminal build tracks equal digests by artifact ID and can retry a failed 
 
   await page.getByRole("tab", { name: "时间线", exact: true }).click();
   const timeline = page.getByRole("region", { name: "时间线", exact: true });
-  await timeline.getByRole("button", { name: /^候选制品核验 · .*4 s$/ }).press("Enter");
+  await timeline.getByRole("button", { name: /候选制品核验 macos 成功 耗时 4 s$/ }).press("Enter");
   await expect(timeline.getByText(artifact.sha256, { exact: true })).toBeVisible();
   await expect(timeline.getByText("identity-v1", { exact: true })).toBeVisible();
 });

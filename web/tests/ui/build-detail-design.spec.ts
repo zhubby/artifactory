@@ -122,19 +122,19 @@ test("requested native and OCI targets open in their own build detail tab", asyn
   await expect(page.getByRole("cell", { name: "OCI 镜像", exact: true })).toHaveCount(0);
 
   await targets.click();
-  const table = page.getByRole("tabpanel", { name: "目标", exact: true }).getByRole("table");
-  const nativeRow = table.getByRole("row").filter({ has: page.getByRole("cell", { name: "macos", exact: true }) });
-  await expect(nativeRow.getByRole("cell")).toHaveText([
-    "macos", "原生制品", /darwin\/arm64/, "app · .zip",
-  ]);
-  const imageRow = table.getByRole("row").filter({ has: page.getByRole("cell", { name: "container", exact: true }) });
-  await expect(imageRow.getByRole("cell")).toHaveText([
-    "container", "OCI 镜像", "linux/amd64 · linux/arm64", build.release_version,
-  ]);
+  const list = page.getByRole("tabpanel", { name: "目标", exact: true }).getByRole("list", { name: "构建目标" });
+  const nativeTarget = list.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "macos", exact: true }) });
+  await expect(nativeTarget).toContainText("原生制品");
+  await expect(nativeTarget).toContainText("darwin/arm64");
+  await expect(nativeTarget).toContainText("app · .zip");
+  const imageTarget = list.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "container", exact: true }) });
+  await expect(imageTarget).toContainText("OCI 镜像");
+  await expect(imageTarget).toContainText("linux/amd64 · linux/arm64");
+  await expect(imageTarget).toContainText(build.release_version);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 
   await process.click();
-  await expect(table).toHaveCount(0);
+  await expect(list).toHaveCount(0);
 });
 
 test("build metadata keeps icons and values aligned at every viewport", async ({ page }, info) => {
@@ -317,7 +317,7 @@ test("revision identity prevents stale attempt progress and identifies retained 
   const previousAttempt = { ...base.attempts[0], plan_revision_id: "plan-v1", status: "succeeded", steps: base.attempts[0].steps.map((step, index) => ({ ...step, name: native.steps[index].name, phase: native.steps[index].phase, status: "succeeded" })) };
   const stale = { ...base, plan_revision_id: "plan-v2", attempts: [previousAttempt] };
   const retained = { ...base, id: "job-retained", target: "retained", status: "succeeded", plan_revision_id: "plan-v1", attempts: [{ ...previousAttempt, id: "attempt-retained" }] };
-  const verified = { ...base, id: "job-verified", target: "verified", status: "succeeded", plan_revision_id: "plan-v2", attempts: [{ ...previousAttempt, id: "attempt-verified", plan_revision_id: "plan-v2" }] };
+  const verified = { ...base, id: "job-verified", target: "verified", status: "succeeded", plan_revision_id: "plan-v2", attempts: [{ ...previousAttempt, id: "attempt-verified", plan_revision_id: "plan-v2", steps: base.attempts[0].steps.map(step => ({ ...step, status: "succeeded" })) }] };
   const targets = { macos: native, retained: native, verified: native };
   const state = await setup(page, { status: "running", jobs: [stale, retained, verified], plans: [plan(1, targets), plan(2, targets)] });
   await state.open();
@@ -327,7 +327,13 @@ test("revision identity prevents stale attempt progress and identifies retained 
   await expect(targetPanel(page, "retained")).toContainText("保留成功结果 · 来自修订 1");
   await expect(steps(page, "retained").first().locator(".status-succeeded")).toHaveCount(0);
   await selectTarget(page, "verified");
-  await expect(steps(page, "verified").first().locator(".status-succeeded")).toBeVisible();
+  await expect(steps(page, "verified").first().locator(".status-succeeded")).toHaveCount(0);
+  await tab(page, "execution").click();
+  const executionSteps = page.locator(".build-execution-steps");
+  await expect(executionSteps.getByRole("button", { name: /compile/ }).locator(".status-not_started")).toBeVisible();
+  await page.locator(".target-button").filter({ hasText: "verified" }).click();
+  await expect(executionSteps.getByRole("button", { name: /compile/ }).locator(".status-succeeded")).toBeVisible();
+  await tab(page, "plan").click();
   await chooseOption(revision(page), "plan-v1");
   await selectTarget(page, "macos");
   await expect(steps(page).first().locator(".status-running")).toHaveCount(0);
@@ -409,7 +415,7 @@ test("execution steps keep their names and metadata readable and filter logs", a
     }],
   });
   await state.open();
-  const panel = page.locator("section.panel").filter({
+  const panel = page.locator(".build-execution-steps").filter({
     has: page.getByRole("heading", { name: "Execution steps", exact: true }),
   });
   const row = panel.getByRole("button", { name: /test-and-build/ });
@@ -479,6 +485,6 @@ test("320px and a single OCI target keep target switching and metadata readable"
   const state = await setup(page, { plans: [plan(2, { container })] });
   await state.open();
   await expect(targetPanel(page, "container")).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "构建目标", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "构建目标", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });

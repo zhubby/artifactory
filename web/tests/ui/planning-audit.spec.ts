@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖构建页面和多个规划会话的持久审计响应。
- * [OUTPUT]: 验证连续记录的时间顺序、调用关联、分页和阅读状态。
+ * [OUTPUT]: 验证连续记录的时间顺序、调用关联、分页、摘要截断和阅读状态。
  * [POS]: AI 审计阅读回归；不调用模型或创建真实构建。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,9 +13,10 @@ const session = { run_id: "audit-initial", generation: 1, purpose: "initial", st
 const msg = (sequence: number, payload: Record<string, unknown>, kind = "message", offset = 0) => ({
   sequence, kind, payload, created_at: timestamp(offset + sequence),
 });
+const taskGoal = `Build native application with ${"a-pinned-workspace-path/".repeat(16)}Cargo.toml`;
 const entries = [
   msg(1, { text: "Inspect pinned source only." }, "system"),
-  msg(2, { role: "user", content: JSON.stringify({ build_id: build.id, goal: "Build native application", commit: "a".repeat(40), target_requirements: [{ key: "macos", os: "darwin", arch: "arm64" }] }) }),
+  msg(2, { role: "user", content: JSON.stringify({ build_id: build.id, goal: taskGoal, commit: "a".repeat(40), target_requirements: [{ key: "macos", os: "darwin", arch: "arm64" }] }) }),
   msg(3, { role: "assistant", content: [{ type: "text", text: "I will check the project entry points." }, { type: "toolCall", id: "read-a", name: "read_file", arguments: { path: "README.md" } }, { type: "toolCall", id: "read-b", name: "read_file", arguments: { path: "Dockerfile" } }] }),
   msg(4, { role: "toolResult", toolCallId: "read-b", toolName: "read_file", durationMs: 7, isError: true, content: [{ type: "text", text: "file not found: Dockerfile" }] }),
   msg(5, { role: "user", content: "Planning budget: 19 model calls remain, including the next request; 597 seconds remain. Keep source reads focused and reserve calls to finish with submit_plan with recipe.version=1 or request_input for a necessary question." }),
@@ -104,12 +105,20 @@ test("pairs same-name tools by identity and renders nested file text without exe
   await expect(detail.getByRole("img", { name: "平台已接纳", exact: true })).toBeVisible();
 });
 
-test("task input leads with the goal and keeps remaining context folded", async ({ page }) => {
+test("long task input truncates in the action list and stays complete in the details", async ({ page }) => {
   const audit = await openAudit(page);
-  await audit.getByRole("button", { name: /任务输入/ }).click();
+  const feed = audit.locator(".audit-feed");
+  const row = feed.getByRole("button", { name: /任务输入/ });
+  const subject = row.getByText(taskGoal, { exact: true });
+  await expect(subject).toHaveAttribute("title", taskGoal);
+  await expect(subject).toHaveCSS("text-overflow", "ellipsis");
+  expect(await feed.evaluate(element => element.scrollWidth)).toBe(await feed.evaluate(element => element.clientWidth));
+  expect(await subject.evaluate(element => element.clientWidth > 0 && element.scrollWidth > element.clientWidth)).toBe(true);
+
+  await row.click();
   const detail = audit.getByRole("region", { name: "动作详情", exact: true });
   await expect(detail.locator(".audit-context-primary dt").first()).toHaveText("构建目标");
-  await expect(detail.locator(".audit-context-primary")).toContainText("Build native application");
+  await expect(detail.locator(".audit-context-primary")).toContainText(taskGoal);
   const extra = detail.locator(".audit-context-extra");
   await expect(extra).not.toHaveAttribute("open", "");
   await extra.locator("summary").click();
@@ -130,7 +139,7 @@ test("loaded search and attention filter keep the selected evidence and paginati
   await expect(audit.locator(".audit-feed").getByRole("button", { name: /Dockerfile/ })).toBeVisible();
   await expect(audit.locator(".audit-feed").getByRole("button", { name: /README.md/ })).toHaveCount(0);
   await expect(detail.getByRole("heading", { name: "Build demo", exact: true })).toBeVisible();
-  await expect(audit.locator(".audit-summary")).toContainText("4 个已加载工具与提案");
+  await expect(audit.locator(".audit-feed-heading")).toContainText("2 项");
 });
 
 test("copy uses the selected raw records and reports clipboard failure", async ({ page }) => {

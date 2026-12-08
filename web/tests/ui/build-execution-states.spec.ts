@@ -46,7 +46,7 @@ test("queued image jobs show their actual status before an execution record exis
   await expect(execution.getByText(matching,{exact:true})).toHaveCount(0);
   await expect(execution.getByRole("heading",{name:"镜像构建",exact:true})).toBeVisible();
   await expect(execution.getByText("没有镜像执行记录。",{exact:true})).toBeVisible();
-  await expect(execution.locator("section").last().locator(".status-queued")).toBeVisible();
+  await expect(execution.locator(".target-button[aria-pressed=true] .status-queued")).toBeVisible();
 });
 
 test("mixed builds switch between native logs and the selected image execution", async ({page}) => {

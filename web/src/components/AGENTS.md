@@ -7,13 +7,13 @@ ai-settings.tsx: 模型目录单行显示标题、标识和 API 类型。编辑�
 auth-shell.tsx: 登录、注册和邀请共用居中表单卡片及顶栏账户插槽。
 brand-mark.tsx: 渲染 Artifactory 品牌标记。
 build-artifact-verification.tsx: 展示候选制品核验回执，按当前项目权限与规则重试。
-build-detail.tsx: 展示构建详情。执行步骤筛选日志。过程、时间线和制品共用活动请求。
-build-process.tsx: 展示构建阶段、源码子步骤和构建规划记录。
-build-timeline.tsx: 绘制时间刻度和分轨事件。展示 ACP 预检、试跑、节点恢复和制品核验回执。
+build-detail.tsx: 统一构建页头和七个标签。执行步骤筛选日志，目标卡片显示提交时的要求。
+build-process.tsx: 展示当前阶段、阻塞原因和源码准备证据。
+build-timeline.tsx: 按开始时间列出事件并就地展开证据。比例图对照耗时和并发。两种视图共用选中事件。
 build-log-history.tsx: 首读显示日志骨架，按 attempt 和步骤分页，追加旧日志时保留输出与阅读锚点。
 build-planning.tsx: 展示 Markdown 计划摘要、主体规划状态与用量。保留历史选择与澄清草稿。
-build-plan-target.tsx: 结构化呈现原生顺序步骤与 OCI 参数，按计划身份对齐执行并标明沿用成功来源。
-planning-conversations.tsx: 展示同一构建的连续审计动作。分页和筛选保留所选证据。
+build-plan-target.tsx: 结构化呈现原生顺序步骤与 OCI 参数，标明沿用成功的来源修订。
+planning-conversations.tsx: 在同一阅读区筛选连续审计动作。分页和筛选保留所选证据。
 planning-audit-content.tsx: 渲染动作证据和所属会话的技术信息。复制已保存原文。
 build-table.tsx: 以可键盘滚动的表格展示构建归属、源码、目标和状态。首读复用同一表头和行高。
 build-wizard.tsx: 三步选择源码与平台，确认时补充自然语言要求并创建构建。
@@ -69,7 +69,7 @@ workspace-skeletons.tsx: 复用标题、版本与构建详情、设备趋势的�
 ui/: 提供统一基础控件。
 
 header-tools.tsx: 工作区、工作空间入口与通知页共用文档、通知和账户工具。
-image-builds.tsx: 只读展示镜像候选与增量平台日志，后台轮询和终态补读静默，正式分发从 Release 发起。
+image-builds.tsx: 执行标签显示镜像日志，制品标签显示候选引用，版本交付显示发布记录。
 image-catalog.tsx: 镜像目录共用首读表格。展示所属版本、来源构建和可复制拉取引用。
 image-credentials.tsx: 展示镜像凭据与 BuildKit Secret 的公开身份和引用。新增和停用使用弹窗。
 

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Release 归属、构建快照、规划工作台、审计与日志事件。
- * [OUTPUT]: 提供构建元信息、执行步骤与日志筛选、时间线及制品核验。
+ * [OUTPUT]: 统一构建页头和七个标签，呈现执行、请求目标与交付结果。
  * [POS]: Release 内的构建详情；首次展示过程，轮询保留用户选择。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,11 +15,13 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   CalendarDays,
+  Box,
   Clock3,
   FileWarning,
   FolderGit2,
   GitBranch,
   GitCommitHorizontal,
+  Package,
   Pause,
   Play,
   RefreshCw,
@@ -53,13 +55,9 @@ import { awaitingArtifactVerification, type BuildActivity } from "@/lib/build-ac
 import { mutation, useRemote } from "@/lib/api";
 import { asError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
-import type { Build, Release, User } from "@/lib/types";
+import type { Build, BuildTarget, Release, User } from "@/lib/types";
 import { releasePath } from "@/lib/routes";
 import { cn, elapsed, short } from "@/lib/utils";
-
-function initialTab() {
-  return "process";
-}
 
 export function BuildDetail({
   projectSlug,
@@ -110,7 +108,7 @@ export function BuildDetail({
   const [error, setError] = useState<Error>();
   const [errorBuildId, setErrorBuildId] = useState<string>();
   const [tabSelection, setTabSelection] = useState<{ buildId: string; value: string }>();
-  const tab = tabSelection && tabSelection.buildId === id ? tabSelection.value : initialTab();
+  const tab = tabSelection && tabSelection.buildId === id ? tabSelection.value : "process";
   const activeTab = useRef(tab);
   activeTab.current = tab;
   function setTab(value: string) {
@@ -119,10 +117,6 @@ export function BuildDetail({
   const [clipped, setClipped] = useState(false);
   const terminal = useRef<HTMLDivElement>(null);
   const pendingFollow = useRef(false);
-  useEffect(() => {
-    if (build) setTabSelection(previous => previous?.buildId === build.id
-      ? previous : { buildId: build.id, value: initialTab() });
-  }, [build]);
   useEffect(() => {
     setLogs([]);
     setSelected(undefined);
@@ -193,8 +187,11 @@ export function BuildDetail({
     return <><ErrorBox key="build-feedback" message={t("common.notFound")} /></>;
   const job = build.jobs?.find((job) => job.id === selected) || build.jobs?.[0];
   const attempt = job?.attempts.at(-1);
+  const compatibleAttempt = !job?.plan_revision_id || attempt?.plan_revision_id === job.plan_revision_id;
   const imageJob = job?.target_config.executor === "buildkit";
   const imageExecutions = build.image_executions?.filter(execution => execution.job_id === job?.id && execution.operation === "build") || [];
+  const imageOutputs = build.image_executions?.filter(execution => execution.operation === "build"
+    && execution.status === "succeeded" && execution.root_digest) || [];
   const displayed = logs.filter(
     (log) =>
       (!attempt || log.attempt_id === attempt.id) &&
@@ -214,7 +211,7 @@ export function BuildDetail({
     && canMutate && role !== "viewer";
   const noJobsDetail = t(build.status === "failed" ? "builds.configFailed"
     : build.status === "needs_input" ? "redesign.needsInput"
-    : active ? "builds.readingConfig" : "builds.noJobs");
+    : active ? "builds.readingConfig" : "builds.noJobsDetail");
   const targetSummary = buildTargetSummary(build);
   return (
     <div className="build-detail">
@@ -225,18 +222,9 @@ export function BuildDetail({
         <ArrowLeft size={13} />
         {t("releaseFlow.returnRelease", {version:build.release_version})}
       </Link>
-      {build.jobs?.some((job) => job.blocked_reason) && (
-        <p className="notice" role="status">
-          {build.jobs
-            .filter((job) => job.blocked_reason)
-            .map((job) => `${job.target}: ${job.blocked_reason}`)
-            .join(" · ")}
-        </p>
-      )}
       <header className="build-detail-header">
         <div className="build-detail-heading">
           <h1>{t("buildDetail.title", {number: build.number})}</h1>
-          <Link className="tag font-mono" href={releasePath(projectSlug, build.release_id)}>{build.release_version}</Link>
           <Status value={build.status} />
           {build.error && (
             <Button
@@ -313,9 +301,7 @@ export function BuildDetail({
           <dd><time className="record-line" dateTime={build.created_at}>{date(build.created_at)}</time></dd>
         </div>
       </dl>
-      {build.status === "needs_input" && <div className="notice build-attention" role="status">
-        <span>{t("redesign.needsInput")}</span><Button size="sm" variant="secondary" onClick={() => setTab("plan")}>{t("redesign.viewPlan")}</Button>
-      </div>}
+      <div className="build-detail-tabs-wrap">
       <Tabs value={tab} onChange={setTab} label={t("redesign.buildTabs")} items={[
         { value: "process", label: t("process.tab") },
         { value: "timeline", label: t("timeline.tab") },
@@ -333,16 +319,14 @@ export function BuildDetail({
           <BuildTimeline key={id} build={build} activity={activity.data} failed={!!activity.error} retry={() => void activity.reload()} />
         </div>
         <div hidden={activeTab !== "execution"}>
+          {!job ? <section className="panel"><Empty title={t("builds.noJobs")} detail={noJobsDetail} /></section> :
           <div className="build-layout">
-            <div className="min-w-0 space-y-4">
-        <section className="panel self-start">
+            <aside className="panel build-execution-sidebar">
           <SectionTitle
             title={t("builds.targets")}
-            detail={t("common.targetCount", { count: build.jobs?.length || 0 })}
           />
           <div className="build-targets">
-            {build.jobs?.length ? (
-              build.jobs.map((target) => (
+              {build.jobs?.map((target) => (
                 <button
                   key={target.id}
                   type="button"
@@ -356,50 +340,19 @@ export function BuildDetail({
                     setFilter(undefined);
                   }}
                 >
+                  {target.target_config.executor === "buildkit" ? <Box size={15} aria-hidden="true" /> : <Package size={15} aria-hidden="true" />}
                   <div className="min-w-0 flex-1">
                     <div className="record-line font-mono text-xs" title={target.target}>{target.target}</div>
-                    <div className="record-line mt-1 font-mono text-[10px] text-muted-foreground">
-                      <TargetPlatformLabel target={target.target_config} />
-                    </div>
                   </div>
                   <Status small value={target.status} />
                 </button>
-              ))
-            ) : (
-              <div className="p-5 text-xs leading-6 text-muted-foreground">
-                {noJobsDetail}
-              </div>
-            )}
+              ))}
           </div>
-          {job && !imageJob && <div className="border-t border-border p-4 text-[11px] leading-6 text-muted-foreground">
-            {attempt ? (
-              <>
-                <div className="flex items-center gap-2">
-                  <Server size={13} />
-                  {attempt.node_name}
-                </div>
-                <div className="mt-2 font-mono">
-                  attempt {short(attempt.id)}
-                </div>
-                <div>
-                  {t("builds.lease")} {date(attempt.lease_expires_at)}
-                </div>
-              </>
-            ) : (
-              t(["queued", "leased", "running"].includes(job.status) ? "builds.matching" : "builds.noAttempts")
-            )}
-          </div>}
-        </section>
-          {job && (!imageJob || canRetry) && <section className="panel">
-            {!imageJob && <>
-            <SectionTitle
-              title={t("builds.steps")}
-              detail={t("builds.pipeline")}
-            />
-            {job?.target_config.steps.map((step, index) => {
-              const state = attempt?.steps.find(
-                (entry) => entry.step_index === index,
-              );
+          {!imageJob && !!job.target_config.steps.length && <section className="build-execution-steps">
+            <h2>{t("builds.steps")}</h2>
+            {job.target_config.steps.map((step, index) => {
+              const state = compatibleAttempt ? attempt?.steps.find(entry => entry.step_index === index
+                && entry.name === step.name && entry.phase === step.phase) : undefined;
               const phaseKey = `buildDetail.phases.${step.phase}`;
               return (
                 <button
@@ -414,55 +367,42 @@ export function BuildDetail({
                   <span className="build-execution-step-name">{step.name}</span>
                   <span className="build-execution-step-meta">
                     <Status small value={state?.status || "not_started"} label={state ? undefined : t("process.states.not_started")} />
-                    <span className="tag">{t.has(phaseKey) ? t(phaseKey) : step.phase}</span>
-                    <span className="ml-auto whitespace-nowrap font-mono text-[11px] text-muted-foreground">
-                      {state ? elapsed(state.started_at, state.finished_at) : "—"}
-                    </span>
+                    <span>{t.has(phaseKey) ? t(phaseKey) : step.phase}</span>
+                    {state && <span className="ml-auto font-mono">{elapsed(state.started_at, state.finished_at)}</span>}
+                    {state?.exit_code != null && <span>{t("buildDetail.exitCode")} <code>{state.exit_code}</code></span>}
                   </span>
                 </button>
               );
             })}
-            {job?.placement && (
-              <div className="space-y-2 border-t border-border p-4 text-xs text-muted-foreground">
-                <p>
-                  {t("builds.placement")} ·{" "}
-                  {job.placement.selected_reason ||
-                    job.placement.reason ||
-                    t("builds.placementQueued")}
-                </p>
-                <ol className="list-inside list-decimal space-y-1">
-                  {job.placement.placement.candidates.map((candidate) => (
-                    <li key={candidate.node_id} className="break-all">
-                      <code>{short(candidate.node_id)}</code> ·{" "}
-                      {candidate.reason}
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            )}
-            {attempt?.error && (
-              <div className="p-4">
-                <p className="whitespace-pre-wrap break-words text-sm text-destructive" role="status" aria-atomic="true">{attempt.error}</p>
-              </div>
-            )}
-            </>}
-            {canRetry && (
-                <div className="p-4">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => void action(`/jobs/${job.id}/retry`)}
-                  >
-                    <RefreshCw />
-                    {t("builds.retry")}
-                  </Button>
-                </div>
-              )}
           </section>}
-            </div>
+          </aside>
+          <div className="build-execution-main">
+            {(!imageJob || canRetry || job.blocked_reason) && <div className="build-execution-context">
+              <div className="build-execution-context-summary">
+                {!imageJob && (attempt ? <span className="build-execution-node"><Server size={15} aria-hidden="true" />{attempt.node_name}</span>
+                  : <span>{t(["queued", "leased", "running"].includes(job.status) ? "builds.matching" : "builds.noAttempts")}</span>)}
+                {!imageJob && <span className="text-muted-foreground"><TargetPlatformLabel target={job.target_config} /></span>}
+                {canRetry && <Button size="sm" variant="secondary" className="ms-auto max-sm:min-h-11" onClick={() => void action(`/jobs/${job.id}/retry`)}>
+                  <RefreshCw />{t("builds.retry")}
+                </Button>}
+              </div>
+              {job.blocked_reason && <p role="status" className="build-execution-error">{job.blocked_reason}</p>}
+              {!imageJob && attempt?.error && <p role="status" className="build-execution-error">{attempt.error}</p>}
+              {!imageJob && (attempt || job.placement) && <details className="build-detail-contract">
+                <summary>{t("buildDetail.executionDetails")}</summary>
+                {attempt && <dl className="build-execution-facts">
+                  <div><dt>{t("buildDetail.attempt")}</dt><dd><code>{attempt.id}</code></dd></div>
+                  <div><dt>{t("builds.lease")}</dt><dd>{date(attempt.lease_expires_at)}</dd></div>
+                </dl>}
+                {job.placement && <div className="build-execution-placement">
+                  <p>{t("builds.placement")} · {job.placement.selected_reason || job.placement.reason || t("builds.placementQueued")}</p>
+                  <ul>{job.placement.placement.candidates.map(candidate => <li key={candidate.node_id}><code>{candidate.node_id}</code> · {candidate.reason}</li>)}</ul>
+                </div>}
+              </details>}
+            </div>}
           {imageJob ? <section className="panel"><SectionTitle title={t("images.build")} />
-            {imageExecutions.length ? <ImageBuilds executions={imageExecutions} registry={build.image_registry} /> : <div className="space-y-3 p-5"><Status value={job.status} /><p className="text-sm text-muted-foreground">{t("images.noExecution")}</p></div>}
-          </section> : !job ? <section className="panel"><Empty title={t("builds.noJobs")} detail={noJobsDetail} /></section> : !live ? <BuildLogHistory key={`${id}/${attempt?.id || ""}/${filter || ""}`} buildId={id} attemptId={attempt?.id} step={filter} /> : <section className="panel">
+            {imageExecutions.length ? <ImageBuilds mode="execution" executions={imageExecutions} /> : <p className="p-5 text-sm text-muted-foreground">{t("images.noExecution")}</p>}
+          </section> : !live ? <BuildLogHistory key={`${id}/${attempt?.id || ""}/${filter || ""}`} buildId={id} attemptId={attempt?.id} step={filter} /> : <section className="panel">
             <SectionTitle
               live
               title={
@@ -520,69 +460,39 @@ export function BuildDetail({
             </div>
           </section>}
           </div>
+          </div>}
         </div>
         <div hidden={activeTab !== "plan"}>
           {build.goal ? <BuildPlanning key={build.id} build={build} user={{ ...user, role: canMutate ? role : "viewer" }} refresh={remote.reload} />
             : <Empty title={t("redesign.plan")} detail={t("builds.noConfig")} />}
-      <details className="build-detail-contract mt-5">
-        <summary className="cursor-pointer px-5 py-4 text-xs text-muted-foreground">
+      {(build.config_yaml || build.config_snapshot) && <details className="build-detail-contract build-config-snapshot">
+        <summary>
           {t("builds.snapshot")}
         </summary>
         <pre className="log-console min-h-0">
-          {build.config_yaml ||
-            (build.config_snapshot
-              ? JSON.stringify(build.config_snapshot, null, 2)
-              : t("builds.noConfig"))}
+          {build.config_yaml || JSON.stringify(build.config_snapshot, null, 2)}
         </pre>
-      </details>
+      </details>}
         </div>
-        <div className="panel build-detail-targets" hidden={activeTab !== "targets"}>
-          {build.target_requirements.length ? (
-            <div className="table-scroll record-table" tabIndex={0} role="region" aria-label={t("buildDetail.target")}>
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">{t("releaseFlow.targetKey")}</th>
-                    <th scope="col">{t("releaseFlow.targetKind")}</th>
-                    <th scope="col">{t("releaseFlow.platforms")}</th>
-                    <th scope="col">{t("releaseFlow.deliveryName")}</th>
-                  </tr>
-                </thead>
-                <tbody>{build.target_requirements.map(target => {
-                  const platforms = target.kind === "image"
-                    ? target.platforms.join(" · ")
-                    : `${target.application_platform || t("builds.nonApplication")} · ${target.os}/${target.arch}`;
-                  const deliveryName = target.kind === "image"
-                    ? build.release_version
-                    : `${target.artifact_key || target.key} · ${target.format_suffix || t("releaseFlow.detectSuffix")}`;
-                  return <tr key={target.key}>
-                    <td className="font-mono" title={target.key}>{target.key}</td>
-                    <td>{t(target.kind === "native" ? "releaseFlow.native" : "releaseFlow.image")}</td>
-                    <td title={platforms}>{platforms}</td>
-                    <td title={deliveryName}>{deliveryName}</td>
-                  </tr>;
-                })}</tbody>
-              </table>
-            </div>
-          ) : <p className="p-5 text-sm text-muted-foreground">{t("buildDetail.noTargets")}</p>}
+        <div hidden={activeTab !== "targets"}>
+          <BuildRequestedTargets targets={build.target_requirements} version={build.release_version} />
         </div>
         <div hidden={activeTab !== "audit"}>
           <PlanningConversations buildId={id} terminal={isBuildTerminal(build.status)} active={activeTab === "audit"} />
         </div>
-      <section className="panel build-detail-output" hidden={activeTab !== "artifacts"}>
-        <SectionTitle
-          title={t("builds.verified")}
-          detail={t("artifacts.shaVerified")}
-        />
-        {!!build.image_executions?.length && <ImageBuilds executions={build.image_executions} registry={build.image_registry} />}
+      <div className="build-detail-output" hidden={activeTab !== "artifacts"}>
         {build.artifacts?.length ? (
-          <ArtifactTable artifacts={build.artifacts} />
-        ) : !build.image_executions?.length ? (
-          <Empty
-            title={t("builds.noArtifacts")}
-            detail={t("builds.noArtifactsDetail")}
-          />
+          <section className="panel">
+            <SectionTitle title={t("releaseFlow.native")} />
+            <ArtifactTable artifacts={build.artifacts} />
+          </section>
+        ) : !imageOutputs.length ? (
+          <section className="panel"><Empty title={t("builds.noArtifacts")} detail={t("builds.noArtifactsDetail")} /></section>
         ) : null}
+        {!!imageOutputs.length && <section className="panel">
+          <SectionTitle title={t("releaseFlow.image")} />
+          <ImageBuilds mode="output" executions={imageOutputs} registry={build.image_registry} />
+        </section>}
         <BuildArtifactVerification
           key={id}
           build={build}
@@ -591,9 +501,41 @@ export function BuildDetail({
           retryAllowed={canMutate && role !== "viewer"}
           refresh={() => activity.reload({ progress: "background" })}
         />
-      </section>
+      </div>
       </>}</Tabs>
-
+      </div>
     </div>
   );
+}
+
+function BuildRequestedTargets({ targets, version }: { targets: BuildTarget[]; version: string }) {
+  const { t } = useUI();
+  if (!targets.length) return <section className="panel"><Empty title={t("buildDetail.targetsTab")} detail={t("buildDetail.noTargets")} /></section>;
+  return <ul className="build-requested-targets" role="list" aria-label={t("buildDetail.target")}>
+    {targets.map(target => {
+      const image = target.kind === "image";
+      const Icon = image ? Box : Package;
+      return <li className="panel build-requested-target" key={target.key}>
+        <header>
+          <span className="build-target-kind-icon"><Icon size={18} aria-hidden="true" /></span>
+          <div className="min-w-0">
+            <h2 className="record-line font-mono" title={target.key}>{target.key}</h2>
+            <span>{t(image ? "releaseFlow.image" : "releaseFlow.native")}</span>
+          </div>
+        </header>
+        <dl>
+          <div>
+            <dt>{t("releaseFlow.platforms")}</dt>
+            <dd>{image ? target.platforms.join(" · ")
+              : <>{target.application_platform || t("builds.nonApplication")} · <code>{target.os}/{target.arch}</code></>}</dd>
+          </div>
+          <div>
+            <dt>{t("releaseFlow.deliveryName")}</dt>
+            <dd>{image ? <code>{version}</code>
+              : <><code>{target.artifact_key || target.key}</code> · {target.format_suffix || t("releaseFlow.detectSuffix")}</>}</dd>
+          </div>
+        </dl>
+      </li>;
+    })}
+  </ul>;
 }

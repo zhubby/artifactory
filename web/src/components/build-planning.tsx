@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖计划身份、规划历史、实时摘要、澄清接口和 Markdown 正文组件。
- * [OUTPUT]: 展示可展开的计划摘要、结构化方案、修订统计与澄清草稿。
- * [POS]: 构建详情的计划工作台，按主体规划运行展示状态和用量。
+ * [OUTPUT]: 展示计划摘要、目标方案、折叠参考资料和澄清草稿。
+ * [POS]: 构建详情的计划标签。版本选择与主体规划统计位于同一栏。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -9,7 +9,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, FileText } from "lucide-react";
 import { useUI } from "@/components/providers";
-import { ErrorBox, Field, Loading, SkeletonBlock, Status, TargetPlatformLabel } from "@/components/common";
+import { ErrorBox, Field, Loading, SkeletonBlock, Status } from "@/components/common";
 import { BuildPlanTarget, PlanCode } from "@/components/build-plan-target";
 import { SubmitForm } from "@/components/forms";
 import { Textarea } from "@/components/ui/input";
@@ -63,43 +63,64 @@ function PlanContents({ plan, build, plans, currentView, selectedTarget, selectT
 }) {
   const { t } = useUI();
   const targets = Object.entries(plan.contents.recipe.targets);
+  const hasTargetChoice = targets.length > 1;
   const active = targets.some(([name]) => name === selectedTarget) ? selectedTarget : targets[0]?.[0];
   return <>
     <PlanSummary summary={plan.contents.summary} />
-    <div className="build-plan-workspace" role="region" aria-label={t("buildDetail.scheme")}>
-      <nav className="build-plan-nav" aria-label={t("buildDetail.target")}>
-        <h3 className="build-plan-nav-label">{t("buildDetail.targets", { count: targets.length })}</h3>
-        {targets.map(([name, target]) => <button type="button" className="build-plan-nav-item" aria-pressed={active === name} key={name} onClick={() => selectTarget(name)}><div>
-          <span className="build-plan-nav-kind">{t(target.executor === "buildkit" ? "buildDetail.imageTarget" : "buildDetail.nativeTarget")}</span>
-          <span className="record-line build-plan-nav-name" title={name}>{name}</span>
-          <span className="record-line build-plan-nav-meta">{target.executor === "buildkit" ? target.image?.platforms.join(" · ") : <TargetPlatformLabel target={target} />}</span>
-        </div></button>)}
-      </nav>
-      <div className="build-plan-mobile-target">
-        <label>{t("buildDetail.target")}</label>
-        <Select aria-label={t("buildDetail.target")} value={active || ""} onChange={event => selectTarget(event.target.value)}>
-          {targets.map(([name, target]) => <option key={name} value={name}>{name} · {t(target.executor === "buildkit" ? "buildDetail.imageTarget" : "buildDetail.nativeTarget")}</option>)}
-        </Select>
-      </div>
+    <div className={hasTargetChoice ? "build-plan-workspace" : undefined} role="region" aria-label={t("buildDetail.scheme")}>
+      {hasTargetChoice && <>
+        <nav className="build-plan-nav" aria-label={t("buildDetail.target")}>
+          <h3 className="build-plan-nav-label">{t("buildDetail.targets", { count: targets.length })}</h3>
+          {targets.map(([name]) => (
+            <button type="button" className="build-plan-nav-item" aria-pressed={active === name} key={name} onClick={() => selectTarget(name)}>
+              <span className="record-line build-plan-nav-name" title={name}>{name}</span>
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          ))}
+        </nav>
+        <div className="build-plan-mobile-target">
+          <span className="text-xs text-muted-foreground">{t("buildDetail.target")}</span>
+          <Select aria-label={t("buildDetail.target")} value={active || ""} onChange={event => selectTarget(event.target.value)}>
+            {targets.map(([name]) => <option key={name} value={name}>{name}</option>)}
+          </Select>
+        </div>
+      </>}
       <div className="build-plan-targets">{targets.map(([name, target]) => <section key={name} hidden={active !== name} data-target={name} aria-label={name}>
         <BuildPlanTarget name={name} target={target} plan={plan} build={build} plans={plans} currentView={currentView} />
       </section>)}</div>
     </div>
-    <div className="build-plan-secondary">
-      {!!plan.contents.evidence.length && <details className="build-plan-fold">
-        <summary><ChevronRight size={16} aria-hidden="true" />{t("buildDetail.evidence", { count: plan.contents.evidence.length })}</summary>
-        <ul className="space-y-3">{plan.contents.evidence.map((item, index) => <li key={`${item.path}/${index}`} className="text-sm"><code className="break-all">{item.path}</code><p className="mt-1 text-muted-foreground">{item.reason}</p></li>)}</ul>
-      </details>}
-      {!!plan.contents.scripts.length && <details className="build-plan-fold">
-        <summary><ChevronRight size={16} aria-hidden="true" />{t("buildDetail.scripts", { count: plan.contents.scripts.length })}</summary>
-        <div className="space-y-3">{plan.contents.scripts.map(script => <PlanCode key={script.name} value={script.content} label={script.name} />)}</div>
-      </details>}
+  </>;
+}
+
+function PlanReferences({ plan, goal, sourceManifest }: { plan?: PlanRevision; goal?: string | null; sourceManifest?: string | null }) {
+  const { t } = useUI();
+  const evidence = plan?.contents.evidence;
+  if (!plan && !goal && !sourceManifest) return null;
+  return <div className="build-plan-secondary">
+    {goal && <details className="build-plan-fold">
+      <summary><ChevronRight size={16} aria-hidden="true" />{t("buildDetail.originalGoal")}</summary>
+      <p>{goal}</p>
+    </details>}
+    {(sourceManifest || !!evidence?.length) && <details className="build-plan-fold">
+      <summary><ChevronRight size={16} aria-hidden="true" />{evidence?.length
+        ? t("buildDetail.evidence", { count: evidence.length })
+        : t("buildDetail.sourceDetails")}</summary>
+      {sourceManifest && <p>{t("ai.sourceManifest")} <code>{sourceManifest}</code></p>}
+      {!!evidence?.length && <ul>{evidence.map((item, index) => (
+        <li key={`${item.path}/${index}`}><code className="text-foreground">{item.path}</code><p>{item.reason}</p></li>
+      ))}</ul>}
+    </details>}
+    {!!plan?.contents.scripts.length && <details className="build-plan-fold">
+      <summary><ChevronRight size={16} aria-hidden="true" />{t("buildDetail.scripts", { count: plan.contents.scripts.length })}</summary>
+      <div className="space-y-3">{plan.contents.scripts.map(script => <PlanCode key={script.name} value={script.content} label={script.name} />)}</div>
+    </details>}
+    {plan && (
       <details className="build-plan-fold">
         <summary><ChevronRight size={16} aria-hidden="true" />{t("buildDetail.rawPlan")}</summary>
         <PlanCode value={JSON.stringify(plan.contents, null, 2)} label={t("buildDetail.rawPlan")} />
       </details>
-    </div>
-  </>;
+    )}
+  </div>;
 }
 
 function mergePlans(previous: PlanRevision[], incoming: PlanRevision[]) {
@@ -145,7 +166,7 @@ export function BuildPlanning({ build, user, refresh }: { build: Build; user: Us
   const activeRun = run && !terminal && !["canceling", "needs_input"].includes(build.status) && ["queued", "leased"].includes(run.state);
   const runtime = activeRun ? run.runtime : undefined;
   const runtimeUnavailable = activeRun && !runtime && run.runtime_unavailable;
-  const state = runtime?.status === "provisioning" ? "preparing" : runtime?.status || run?.state || build.status;
+  const state = runtime?.status === "provisioning" ? "preparing" : runtime?.status || run?.state;
   const emptyHint = build.status === "needs_input" ? "ai.clarificationHint"
     : build.status === "failed" ? "ai.noPlanFailed"
     : build.status === "canceled" ? "ai.noPlanCanceled"
@@ -154,13 +175,15 @@ export function BuildPlanning({ build, user, refresh }: { build: Build; user: Us
   const currentOption = build.current_plan_id || "current";
   return <section className="panel mb-6 min-w-0 build-plan">
     <header className="build-plan-header">
-      <div className="build-plan-heading"><h2>{t("ai.plan")}</h2><Status value={state} small /></div>
-      <div className="build-plan-stats">
-        <span>{t("ai.revisionCount", { count: build.revision_count ?? plans.length })}</span>
-        {run && <><span>{t(runtimeUnavailable ? "ai.confirmedCallCount" : "ai.callCount", { count: runtime?.calls ?? run.calls })}</span><span>{t("ai.tokens", { count: number((runtime?.usage ?? run.usage)?.totalTokens || 0) })}</span></>}
+      <div className="build-plan-heading">
+        <h2>{t("ai.plan")}</h2>
+        {state && <Status value={state} small />}
+        {run && <div className="build-plan-stats">
+          <span>{t(runtimeUnavailable ? "ai.confirmedCallCount" : "ai.callCount", { count: runtime?.calls ?? run.calls })}</span>
+          <span>{t("ai.tokens", { count: number((runtime?.usage ?? run.usage)?.totalTokens || 0) })}</span>
+        </div>}
       </div>
       {!!plans.length && <div className="build-plan-revision">
-        <label>{t("buildDetail.planRevision")}</label>
         <Select aria-label={t("buildDetail.planRevision")} value={explicitId ?? currentOption} onChange={event => setChoice({ buildId: build.id, id: event.target.value === currentOption ? null : event.target.value })}>
           {!current && <option value={currentOption}>{t("buildDetail.currentRevision")} · {t("buildDetail.syncing")}</option>}
           {plans.map(entry => <option key={entry.id} value={entry.id}>{revisionLabel(entry)}</option>)}
@@ -193,14 +216,8 @@ export function BuildPlanning({ build, user, refresh }: { build: Build; user: Us
             <SkeletonBlock className="h-4 w-32" /><SkeletonBlock className="h-9 w-full" /><SkeletonBlock className="h-9 w-full" />
           </div>
         </div>
-      </Loading> : <p className="text-sm text-muted-foreground">{t(emptyHint)}</p>}
-      <div className="build-plan-secondary">
-        {build.goal && <details className="build-plan-fold"><summary><ChevronRight size={16} aria-hidden="true" />{t("buildDetail.originalGoal")}</summary><p className="whitespace-pre-wrap text-sm leading-6">{build.goal}</p></details>}
-        <details className="build-plan-fold">
-          <summary><ChevronRight size={16} aria-hidden="true" />{t("buildDetail.sourceDetails")}</summary>
-          <div className="space-y-3"><p className="text-xs leading-5 text-muted-foreground">{t("ai.zeroIntrusion")}</p>{build.source_manifest_id && <p className="break-all font-mono text-xs text-muted-foreground">{t("ai.sourceManifest")} {build.source_manifest_id}</p>}</div>
-        </details>
-      </div>
+      </Loading> : <p className="build-plan-empty">{t(emptyHint)}</p>}
+      <PlanReferences plan={plan} goal={build.goal} sourceManifest={build.source_manifest_id} />
     </div>
   </section>;
 }

@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 依赖审计阅读投影、已保存文本、剪贴板与统一通知。
- * [OUTPUT]: 呈现动作证据、所属会话的技术信息与原始记录复制。
+ * [OUTPUT]: 分页签呈现动作结果、参数和原始记录。折叠技术信息并提供原文复制。
  * [POS]: 审计详情阅读层；不执行 HTML，不请求或改写源码。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 import { Fragment, useState, type ReactNode } from "react";
-import { ClipboardList, Copy, FileText, GitPullRequest, Info, MessageSquare, Sparkles, Wrench } from "lucide-react";
+import { Copy } from "lucide-react";
 import { useUI } from "@/components/providers";
 import { Status } from "@/components/common";
 import { Button } from "@/components/ui/button";
@@ -120,9 +120,6 @@ export function AuditInspector({ entry, tab, setTab, session }: {
 }) {
   const { t, date } = useUI();
   const [copying, setCopying] = useState(false);
-  const Icon = entry.kind === "tool" ? Wrench : entry.kind === "proposal" ? GitPullRequest
-    : entry.kind === "context" ? ClipboardList : entry.kind === "assistant" ? Sparkles
-      : entry.kind === "user" ? MessageSquare : entry.kind === "system" || entry.kind === "runtime" ? Info : FileText;
   const copy = async () => {
     setCopying(true);
     try {
@@ -136,28 +133,29 @@ export function AuditInspector({ entry, tab, setTab, session }: {
   };
   return <section className="audit-inspector" role="region" aria-label={t("audit.detail")}>
     <header>
-      <div className="audit-inspector-heading">
-        <span className={`audit-inspector-icon kind-${entry.kind}`} aria-hidden="true"><Icon size={20} /></span>
-        <div className="audit-inspector-title"><p className="audit-inspector-eyebrow">{t(`audit.kinds.${entry.kind}`)}</p><h3>{auditTitle(entry, t)}</h3>{entry.name && <code className="audit-tool-name">{entry.name}</code>}</div>
+      <div>
+        <h3>{auditTitle(entry, t)}</h3>
+        <div className="audit-detail-meta">
+          <time dateTime={entry.records[0].created_at}>{date(entry.records[0].created_at)}</time>
+          {entry.durationMs !== undefined && <span>{entry.durationMs} ms</span>}
+          <AuditOutcome entry={entry} terminal={session.status !== "running"} />
+        </div>
       </div>
-      <div className="audit-inspector-actions">
-        <AuditOutcome entry={entry} terminal={session.status !== "running"} />
-        <Button type="button" variant="ghost" size="sm" disabled={copying} aria-busy={copying} title={`${t("common.copy")} · ${t("audit.raw")}`} onClick={() => void copy()}><Copy aria-hidden="true" />{t("common.copy")}</Button>
-      </div>
+      <Button type="button" variant="ghost" size="sm" disabled={copying} aria-busy={copying} title={`${t("common.copy")} · ${t("audit.raw")}`} onClick={() => void copy()}><Copy aria-hidden="true" />{t("common.copy")}</Button>
     </header>
-    <div className="audit-detail-meta"><time dateTime={entry.records[0].created_at}>{date(entry.records[0].created_at)}</time>{entry.durationMs !== undefined && <span>{entry.durationMs} ms</span>}</div>
     <Tabs value={tab} onChange={setTab} label={t("audit.detailTabs")} items={[
       { value: "result", label: t("audit.readable") }, { value: "arguments", label: t("audit.arguments") }, { value: "raw", label: t("audit.raw") },
     ]}>{value => <div className="audit-detail-body">
       {value === "raw" ? <pre className="audit-raw">{JSON.stringify(entry.records, null, 2)}</pre>
         : value === "arguments" ? entry.arguments !== undefined ? <AuditValue value={entry.arguments} /> : <p className="audit-muted">{t("audit.noArguments")}</p>
           : entry.kind === "partial" ? <p className="audit-muted">{t("audit.partialHint")}</p>
-            : entry.result !== undefined ? <>{entry.kind === "context" ? <AuditContext value={entry.result} /> : <AuditValue value={entry.result} />}{entry.kind === "proposal" && entry.arguments !== undefined && <AuditValue value={entry.arguments} />}</>
+            : entry.result !== undefined ? entry.kind === "context" ? <AuditContext value={entry.result} /> : <AuditValue value={entry.result} />
               : entry.text ? <AuditDocument text={entry.text} /> : <p className="audit-muted">{t(entry.kind === "assistant" ? "audit.noPublicText" : "audit.noResult")}</p>}
     </div>}</Tabs>
     <details className="audit-technical">
       <summary>{t("audit.technical")}</summary>
       <dl>
+        {entry.name && <div><dt>{t("audit.fields.name")}</dt><dd><code>{entry.name}</code></dd></div>}
         <div><dt>{t("audit.recordSequences")}</dt><dd>{entry.records.map(record => record.sequence).join(", ")}</dd></div>
         {entry.callId && <div><dt>{t("audit.callId")}</dt><dd><code>{entry.callId}</code></dd></div>}
       </dl>
