@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖租户 HTTP 处理器、统一鉴权和请求限制。
-//! [OUTPUT]: 组合节点池、Git 凭据编辑、设备操作、通知与 ACP 策略路由。
+//! [OUTPUT]: 组合节点池、Git 与对象存储凭据、设备操作、通知与 ACP 策略路由。
 //! [POS]: 控制平面 HTTP 接口入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 mod acp_policy;
@@ -21,6 +21,7 @@ mod projects;
 mod registry_guard;
 mod releases;
 mod signing;
+mod storage_credentials;
 mod telemetry;
 mod tenants;
 mod terminals;
@@ -174,7 +175,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/api/v1/projects/{id}/image-credentials/{credential}",
-            delete(images::disable_credential),
+            delete(images::disable_credential).put(images::update_credential),
         )
         .route("/api/v1/auth/login", post(auth::login))
         .route("/api/v1/auth/config", get(auth::registration_config))
@@ -182,6 +183,14 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/auth/logout", post(auth::logout))
         .route("/api/v1/auth/me", get(auth::me).patch(auth::update_profile))
         .route("/api/v1/auth/password", post(auth::change_password))
+        .route(
+            "/api/v1/storage-credentials",
+            get(storage_credentials::list).post(storage_credentials::create),
+        )
+        .route(
+            "/api/v1/storage-credentials/{id}",
+            patch(storage_credentials::update).delete(storage_credentials::disable),
+        )
         .route("/api/v1/overview", get(management::overview))
         .route("/api/v1/dashboard", get(dashboard::dashboard))
         .route("/api/v1/builds/{id}/activity", get(builds::activity))

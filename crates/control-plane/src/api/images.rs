@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖项目权限、执行令牌和仓库内容校验。
-//! [OUTPUT]: 提供 Kubernetes 镜像构建器目录、Pod 详情、凭据、回执与外仓分发。
+//! [OUTPUT]: 提供镜像构建器目录、Pod 详情、项目凭据管理、回执与外仓分发。
 //! [POS]: 人员 API 与工作 Pod API 使用独立认证边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -8,6 +8,7 @@ use crate::{
     error::{ApiError, Result},
     images,
     state::AppState,
+    store::images::UpdateImageCredential,
 };
 use artifactory_image_protocol::{RegistryLogin, Report};
 use axum::{
@@ -220,6 +221,27 @@ pub async fn disable_credential(
         .await?;
     Ok(Json(json!({"ok":true})))
 }
+
+pub(super) async fn update_credential(
+    TenantState(state): TenantState,
+    auth: Auth,
+    Path((project, credential)): Path<(Uuid, Uuid)>,
+    Json(input): Json<UpdateImageCredential>,
+) -> Result<Json<Value>> {
+    auth.project(project, "admin")?;
+    state
+        .store
+        .update_image_credential(
+            project,
+            credential,
+            auth.user_id,
+            &state.settings.master_key,
+            input,
+        )
+        .await?;
+    Ok(Json(json!({"ok":true})))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Publish {

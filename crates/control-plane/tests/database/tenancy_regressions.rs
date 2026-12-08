@@ -1,8 +1,140 @@
 //! [INPUT]: 依赖隔离 PostgreSQL、租户会话与资源授权。
-//! [OUTPUT]: 验证直接 ID 授权、凭据多选、编辑与删除、事务连接预算。
+//! [OUTPUT]: 验证直接 ID 授权、Git 与镜像凭据编辑、凭据删除和事务连接预算。
 //! [POS]: 租户管理 HTTP 和存储回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
+
+#[tokio::test]
+#[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
+async fn image_credential_edit_preserves_scope_and_rotates_both_credential_kinds() {
+    let db = Database::new().await;
+    let (_, owner) = account(&db, "image-credential-owner", "viewer").await;
+    let team = tenant(&db, &owner, "Image team").await;
+    let other_team = tenant(&db, &owner, "Other image team").await;
+    let application = project(&db, &owner, team, "Application").await;
+    let sibling = project(&db, &owner, team, "Sibling").await;
+    let outside = project(&db, &owner, other_team, "Outside").await;
+    let path = format!("/projects/{application}/image-credentials");
+    let origin = "https://registry.example.com:5443";
+    for (input, material, expected) in [
+        (
+            json!({"kind":"registry","name":"Registry","login":{"endpoint":origin,"username":"builder","password":"old-token"}}),
+            json!({"kind":"registry","username":"publisher","password":"new-token"}),
+            serde_json::to_vec(
+                &json!({"endpoint":origin,"username":"publisher","password":"new-token"}),
+            )
+            .unwrap(),
+        ),
+        (
+            json!({"kind":"secret","name":"Build secret","value":"old-value"}),
+            json!({"kind":"secret","value":"new-value"}),
+            b"new-value".to_vec(),
+        ),
+    ] {
+        let (status, created) =
+            request(&db, &owner, Some(team), "POST", &path, input.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+        let id: Uuid = serde_json::from_value(created["id"].clone()).unwrap();
+        let detail = format!("{path}/{id}");
+        let renamed = format!("{} renamed", input["name"].as_str().unwrap());
+        let envelope = |mut pool: toasty::Db| async move {
+            sql::scalar::<String>(
+                &mut pool,
+                "SELECT envelope FROM image_credentials WHERE id=$1",
+                params![id],
+            )
+            .await
+            .unwrap()
+        };
+        let original = envelope(db.pool.clone()).await;
+        assert_eq!(
+            request(
+                &db,
+                &owner,
+                Some(team),
+                "PUT",
+                &detail,
+                json!({"name":renamed})
+            )
+            .await
+            .0,
+            StatusCode::OK
+        );
+        assert_eq!(envelope(db.pool.clone()).await, original);
+        for (scope, project) in [(team, sibling), (other_team, outside)] {
+            let wrong = format!("/projects/{project}/image-credentials/{id}");
+            assert_eq!(
+                request(
+                    &db,
+                    &owner,
+                    Some(scope),
+                    "PUT",
+                    &wrong,
+                    json!({"name":"Wrong project"})
+                )
+                .await
+                .0,
+                StatusCode::NOT_FOUND
+            );
+        }
+        let (status, result) = request(
+            &db,
+            &owner,
+            Some(team),
+            "PUT",
+            &detail,
+            json!({"name":renamed,"material":material}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{result}");
+        let updated = envelope(db.pool.clone()).await;
+        let plaintext = crypto::open_context(
+            &db.state.settings.master_key,
+            &updated,
+            format!("image-credential/{application}/{id}").as_bytes(),
+        )
+        .unwrap();
+        if input["kind"] == "registry" {
+            assert_eq!(
+                serde_json::from_slice::<Value>(&plaintext).unwrap(),
+                serde_json::from_slice::<Value>(&expected).unwrap()
+            );
+        } else {
+            assert_eq!(plaintext, expected);
+        }
+        let (_, listed) = request(&db, &owner, Some(team), "GET", &path, json!({})).await;
+        let public = listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id.to_string())
+            .unwrap();
+        assert_eq!(public["name"], renamed);
+        assert_eq!(public["kind"], input["kind"]);
+        assert!(public.get("envelope").is_none());
+        assert!(public.get("username").is_none());
+        assert_eq!(
+            request(&db, &owner, Some(team), "DELETE", &detail, json!({}))
+                .await
+                .0,
+            StatusCode::OK
+        );
+        assert_eq!(
+            request(
+                &db,
+                &owner,
+                Some(team),
+                "PUT",
+                &detail,
+                json!({"name":"Disabled"})
+            )
+            .await
+            .0,
+            StatusCode::NOT_FOUND
+        );
+    }
+    db.close().await;
+}
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]

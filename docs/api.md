@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前 HTTP 路由、模型能力和租户项目授权。
-[OUTPUT]: 定义节点池管理、项目凭据多选、设备 ACP 开关、首次安装与目标准入。
+[OUTPUT]: 定义节点池管理、Git、镜像和对象存储凭据、设备 ACP 开关、首次安装与目标准入。
 [POS]: 控制台与外部集成共用的 HTTP 契约入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -60,6 +60,10 @@
 | `PATCH /credentials/{id}` | 当前租户 owner/admin 可通过 `{source_origin}` 设置凭据来源。同一来源可重复提交。变更已登记来源返回 `409`。 |
 | `PUT /credentials/{id}` | 当前租户 owner/admin 会话提交 `{name,kind,source_origin,username?,secret?,known_hosts?}`。无服务器地址时用 `null`。来源与认证方式一致时，省略的认证字段保留原值。更改来源或认证方式时须提交新密钥，SSH 须同时提供 `known_hosts`。成功返回 `{ok:true}` 并写入审计。 |
 | `DELETE /credentials/{id}` | 仅当前租户 owner/admin 会话。成功返回 `{ok:true}` 并写入审计。项目、构建或源码任务仍有引用时返回 `409`。 |
+| `GET /storage-credentials` | 工作空间 owner/admin 会话。返回凭据 ID、名称、服务地址、区域、存储桶、状态和创建时间。 |
+| `POST /storage-credentials` | 工作空间 owner/admin 会话。接收 `{name,endpoint,region,bucket,access_key_id,secret_access_key}`。服务地址接受 HTTP 或 HTTPS 来源。密钥加密保存。 |
+| `PATCH /storage-credentials/{id}` | 工作空间 owner/admin 会话。接收完整连接信息。两项密钥可同时省略。变更服务地址或轮换密钥须同时提交两项密钥。 |
+| `DELETE /storage-credentials/{id}` | 工作空间 owner/admin 会话。停用凭据，清除密钥，保留连接信息。 |
 | `GET /audit` | 最近 200 条审计事件，仅管理员 |
 | `GET, POST /projects` | 创建 `{name,repository_url,credential_id,pool_ids,signing_profiles,model_profile_id?,build_context?,source_credentials?}` |
 | `GET, PATCH /projects/{id}` | PATCH 使用完整项目设置，不是任意 JSON Patch |
@@ -86,8 +90,9 @@
 | `GET /images` | 当前权限范围内的已验证镜像和 digest |
 | `GET /image-executions/{id}/logs?after=0` | 项目 read；镜像日志，按返回 ID 继续读取 |
 | `POST /image-executions/{id}/publish` | 项目 release；`{credential_id,repository}`；仅分发已发布版本选中的镜像，标签自动等于 Release 版本，拒绝 tags 字段 |
-| `GET /projects/{id}/image-credentials` | 项目 read；只返回名称、类别和启用状态 |
+| `GET /projects/{id}/image-credentials` | 项目 read。返回凭据 ID、名称、类别、状态、仓库地址和创建时间等公开元数据。 |
 | `POST /projects/{id}/image-credentials` | 项目 admin；`{kind:"registry",name,login:{endpoint,username,password}}` 或 `{kind:"secret",name,value}` |
+| `PUT /projects/{id}/image-credentials/{credential}` | 项目 admin。提交 `{name,material?}` 修改启用凭据。仓库登录材料为 `{kind:"registry",username,password}`，构建秘密为 `{kind:"secret",value}`。省略 `material` 时保留认证材料。 |
 | `DELETE /projects/{id}/image-credentials/{credential}` | 项目 admin；吊销凭据，不返回加密材料 |
 | `GET /releases` | 可按项目过滤，按 SemVer 降序 |
 | `GET /releases/{id}` | 版本号、版本说明、状态、构建数量与正式交付 |

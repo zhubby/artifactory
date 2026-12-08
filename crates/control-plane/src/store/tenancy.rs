@@ -107,6 +107,7 @@ impl ControlStore {
             "emissary-updates" => "emissary_updates",
             "emissary-releases" => "emissary_releases",
             "credentials" => "credentials",
+            "storage-credentials" => "storage_credentials",
             // Token mutation also checks its user ID.
             "tokens" => "api_tokens",
             _ => return Err(ApiError::Forbidden),

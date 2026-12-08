@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖业务构建任务、租户授权和加密任务材料。
-//! [OUTPUT]: 保存隔离候选、CR UID 与失败分类。
+//! [OUTPUT]: 保存隔离候选、CR UID、失败分类及项目凭据。
 //! [POS]: Control 是成功写入者；网络校验在事务外完成。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -9,10 +9,11 @@ use crate::{
 };
 use anyhow::ensure;
 use artifactory_database::{params, sql};
-use artifactory_image_protocol::{ImageSpec, PlatformResult, Report};
+use artifactory_image_protocol::{ImageSpec, PlatformResult, RegistryLogin, Report};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 #[derive(Clone, Deserialize)]
 pub struct ImageExecution {
@@ -40,6 +41,20 @@ pub struct ImageExecution {
     pub timeout_seconds: u32,
     #[serde(default)]
     pub task_timeout_seconds: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct UpdateImageCredential {
+    name: String,
+    material: Option<ReplacementImageMaterial>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum ReplacementImageMaterial {
+    Registry { username: String, password: String },
+    Secret { value: String },
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -486,6 +501,88 @@ impl ControlStore {
     ) -> anyhow::Result<String> {
         sql::optional_scalar(&mut self.pool.clone(),"SELECT envelope FROM image_credentials WHERE id=$1 AND project_id=$2 AND kind=$3 AND enabled",params![id,project,kind]).await?.ok_or_else(||anyhow::anyhow!("image credential unavailable for project"))
     }
+
+    pub(crate) async fn update_image_credential(
+        &self,
+        project: Uuid,
+        id: Uuid,
+        actor: Uuid,
+        key: &[u8; 32],
+        input: UpdateImageCredential,
+    ) -> Result<()> {
+        let name = input.name.trim();
+        if name.is_empty() || name.len() > 100 {
+            return Err(ApiError::BadRequest("invalid image credential name".into()));
+        }
+        let tenant = self.tenant()?;
+        let mut db = self.pool.clone();
+        let mut tx = db.transaction().await?;
+        self.lock_project_admin(&mut tx, project).await?;
+        let origin: Option<Option<String>> = sql::optional_scalar(
+            &mut tx,
+            "SELECT registry_origin FROM image_credentials
+             WHERE id=$1 AND project_id=$2 AND tenant_id=$3 AND enabled FOR UPDATE",
+            params![id, project, tenant],
+        )
+        .await?;
+        let origin = origin.ok_or(ApiError::NotFound)?;
+        let envelope = match input.material {
+            None => None,
+            Some(material) => {
+                let bytes = match (material, origin) {
+                    (ReplacementImageMaterial::Registry { username, password }, Some(endpoint))
+                        if !username.trim().is_empty() && !password.is_empty() =>
+                    {
+                        serde_json::to_vec(&RegistryLogin {
+                            endpoint,
+                            username,
+                            password,
+                        })
+                        .map_err(anyhow::Error::from)?
+                    }
+                    (ReplacementImageMaterial::Secret { value }, None) => value.into_bytes(),
+                    _ => {
+                        return Err(ApiError::BadRequest(
+                            "invalid image credential material".into(),
+                        ));
+                    }
+                };
+                if bytes.is_empty() || bytes.len() > 128 * 1024 {
+                    return Err(ApiError::BadRequest(
+                        "invalid image credential material".into(),
+                    ));
+                }
+                let bytes = Zeroizing::new(bytes);
+                Some(crypto::seal_context(
+                    key,
+                    &bytes,
+                    format!("image-credential/{project}/{id}").as_bytes(),
+                )?)
+            }
+        };
+        sql::execute(
+            &mut tx,
+            "UPDATE image_credentials SET name=$4, envelope=COALESCE($5, envelope)
+             WHERE id=$1 AND project_id=$2 AND tenant_id=$3",
+            params![id, project, tenant, name, &envelope],
+        )
+        .await?;
+        sql::execute(
+            &mut tx,
+            "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details)
+             VALUES($1,$2,'image_credential.update',$3,$4)",
+            params![
+                tenant,
+                actor.to_string(),
+                id.to_string(),
+                json!({"project":project,"material_replaced":envelope.is_some()})
+            ],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     pub async fn disable_image_credential(&self, project: Uuid, id: Uuid) -> Result<()> {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;

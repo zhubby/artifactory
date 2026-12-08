@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖工作区删除租约、终端回收窗口和资源清单。
-//! [OUTPUT]: 删除项目状态、租户终端记录与签名密文。
+//! [OUTPUT]: 删除项目状态、租户终端记录、签名密文与对象存储凭据。
 //! [POS]: 设备终端租约到期后执行持久化清理。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{ControlStore, lifecycle::Lease};
@@ -193,6 +193,7 @@ impl ControlStore {
                 "emissary_releases",
                 "model_profiles",
                 "credentials",
+                "storage_credentials",
                 "api_tokens",
                 "tenant_invitations",
                 "tenant_members",

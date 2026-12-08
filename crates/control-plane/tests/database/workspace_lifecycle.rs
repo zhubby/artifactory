@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖租户设备夹具、构建请求和工作区租约。
-//! [OUTPUT]: 验证工作区准入、归档、删除和恢复。
+//! [OUTPUT]: 验证工作区准入、归档、凭据清理、删除和恢复。
 //! [POS]: 工作区生命周期的数据库与 HTTP 回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -237,6 +237,25 @@ async fn permanent_deletion_preserves_other_workspaces_and_tombstones_survive_re
     password(&db, actor).await;
     let a = tenant(&db, &owner, "Delete Team").await;
     let b = tenant(&db, &owner, "Other Team").await;
+    for tenant in [a, b] {
+        let (status, response) = request(
+            &db,
+            &owner,
+            Some(tenant),
+            "POST",
+            "/storage-credentials",
+            json!({
+                "name":"Storage",
+                "endpoint":"https://s3.example.com",
+                "region":"us-east-1",
+                "bucket":"artifacts",
+                "access_key_id":"fixture-access",
+                "secret_access_key":"fixture-secret"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{response}");
+    }
     let target = project(&db, &owner, a, "Desktop").await;
     let survivor = project(&db, &owner, a, "Survivor").await;
     let other = project(&db, &owner, b, "Desktop").await;
@@ -300,6 +319,14 @@ async fn permanent_deletion_preserves_other_workspaces_and_tombstones_survive_re
     );
     let op = deletion(&db, &owner, a, None, "delete-team").await;
     finish(&db, &owner, &op).await;
+    let credential_tenants: Vec<Uuid> = sql::scalars(
+        &mut db.pool.clone(),
+        "SELECT tenant_id FROM storage_credentials",
+        params![],
+    )
+    .await
+    .unwrap();
+    assert_eq!(credential_tenants, vec![b]);
     assert_eq!(
         request(&db, &owner, None, "GET", "/tenants/delete-team", json!({}))
             .await

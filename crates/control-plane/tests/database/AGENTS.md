@@ -25,7 +25,8 @@ replication.rs: 验证副本锁和租约回收。
 planning_bridge.rs: 验证无条件规划 outbox 与取消版本。
 signing.rs: 验证真实 PKCS12、固定版本、撤权、可用性与摘要证据。
 source_refs.rs: 验证受权引用任务与错误脱敏。
-tenancy.rs: 提供租户HTTP与设备夹具，组合节点池、成员和构建权限验收。
+tenancy.rs: 提供租户 HTTP 与设备夹具，组合节点池、成员、凭据和构建权限验收。
+storage_credentials.rs: 验证凭据权限、密文范围、轮换、停用和归档只读。
 node_operations.rs: 验证有限操作锁后权限、旧会话拒绝、先取消与结果事务确认。
 terminals.rs: 验证设备终端原子限额、原账户 Session、一次性票据和设备围栏。
 terminal_lifecycle.rs: 验证租户终端排空、设备租约窗口、删除清扫和项目隔离。
@@ -35,9 +36,9 @@ terminal_load.rs: 四线程量化十会话credit、RTT、心跳与资源；超�
 transport_certificates.rs: 为设备和终端传输验收签发独立 CA、服务与客户端证书。
 tenancy_isolation.rs: 验证 ImageBuild 列表与 Pod 归属、跨租户历史、制品流及源码引用隔离。
 tenancy_locks.rs: 验证权限撤销复验与设备授权外键锁顺序。
-tenancy_regressions.rs: 验证租户隔离、凭据编辑与引用保护、管理事务连接预算。
+tenancy_regressions.rs: 验证租户隔离、Git 与镜像凭据编辑、引用保护及事务连接预算。
 transport.rs: 组合真实 Tonic/mTLS、设备负载与制品传输回归。
-workspace_lifecycle.rs: 以显式授权设备验证构建排空、归档、删除和恢复。
+workspace_lifecycle.rs: 以显式授权设备验证构建排空、归档、凭据清理、删除和恢复。
 
 images.rs: 验证镜像准入、候选隔离、外仓分发及原生准入不受镜像开关影响。
 image_pool_admission.rs: 验证查池不占行锁、缺池无 Job、403/503 无永久回执且同事件可重试。

@@ -24,9 +24,10 @@ node_installation.rs: 保存系统设备地址，按真实账户角色授权，�
 projects.rs: 在租户锁内校验并写入项目配置和多选源码凭据。
 signing.rs: 写入凭据版本、默认方案并投影方案当前可用性。
 signing_execution.rs: 锁定当前授权并执行材料领取及最终证据登记。
-tenancy.rs: 锁定租户权限并校验资源范围。
+tenancy.rs: 锁定租户权限并校验资源范围，包括管理员凭据。
 lifecycle.rs: 围栏租户准入，排空终端租约并维护归档、删除与 Release 清单。
-lifecycle_cleanup.rs: 等待终端回收窗口，按删除清单清除业务状态与签名密文。
+lifecycle_cleanup.rs: 等待终端回收窗口，按删除清单清除业务状态及工作空间密文。
+storage_credentials.rs: 封存对象存储密钥，在租户锁内保存元数据、停用密钥和审计写入。
 builds.rs: 查询构建与制品，锁定构建后记录取消时刻并重试失败任务。
 executions.rs: 围栏节点会话，记录 ACP 健康、执行事件和不可变制品。
 scheduling.rs: 读取固定计划，汇总构建并按主体规划状态发起有限修订。
@@ -60,7 +61,7 @@ ota_import_tests.rs: 验证预授权发行导入和手动升级接受共用租�
 performance.rs: 验证存储查询预算和响应规模。
 execution_fences.rs: 以真实事件、心跳与取消事务验证节点锁等待及权限租约拒绝。
 
-images.rs: 保存镜像执行、隔离候选、CR UID 和结果回执。
+images.rs: 保存镜像执行、隔离候选和结果回执。项目锁保护凭据和认证材料轮换。
 registry_guard.rs: 领取递增发布租约，按冻结仓库、版本和摘要图授权正式 Manifest。
 
 planning_bridge_tests.rs: 在隔离 PostgreSQL 验证 outbox、ACP 准入和证据围栏。

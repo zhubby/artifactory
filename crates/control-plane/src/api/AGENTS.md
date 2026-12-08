@@ -1,7 +1,7 @@
 # api/
 > L2 | Parent: ../AGENTS.md
 
-mod.rs: 组合平台健康版本、Emissary 手动升级、凭据编辑及 ACP 业务路由。
+mod.rs: 组合平台健康版本、Emissary 手动升级、工作空间凭据及 ACP 业务路由。
 acp_policy.rs: 授权设备 ACP 开关，校验工作空间模型来源、项目适配器和制品核验规则。
 ai_management.rs: 提供模型兼容校验、澄清与受权规划运行摘要查询。
 builds.rs: 校验构建权限，提供过程、构建查询与制品下载。
@@ -15,11 +15,12 @@ node_operations.rs: 只向当前租户管理员提供有限操作创建、分页
 node_installation.rs: 配置系统设备地址，固定目标版本的可信发行，生成有界安装材料与脚本。
 projects.rs: 提供项目配置、授权原生平台与源码引用查询接口。
 signing.rs: 提供租户凭据、签名方案和项目默认设置。
+storage_credentials.rs: 向工作空间管理员提供对象存储凭据目录、创建、编辑与停用。
 telemetry.rs: 提供设备与构建时序查询接口。
 tenants.rs: 提供租户、成员与项目授权接口。
 terminals.rs: 校验设备终端票据和同源 WebSocket，以关闭码区分撤权、终态和内部短断。
 
-images.rs: 提供租户的 ImageBuild 目录和 Pod 详情，按发布范围分发镜像。
+images.rs: 提供 ImageBuild 目录与 Pod 详情，按项目授权管理镜像凭据和分发。
 
 artifact_gateway.rs: 将加密票据转换为网关内部对象 URL 与固定交付文件名。
 registry_guard.rs: 复核网关身份、仓库 JWT 与冻结租约，授权单次正式 Manifest。
