@@ -9,8 +9,8 @@ auth-shell.tsx: 登录、注册和邀请共用居中表单卡片及顶栏账户�
 brand-mark.tsx: 渲染 Artifactory 品牌标记。
 build-artifact-verification.tsx: 展示候选制品核验回执，按当前项目权限与规则重试。
 build-detail.tsx: 统一构建页头和七个标签。执行步骤筛选日志，目标卡片显示提交时的要求。
-build-process.tsx: 展示当前阶段、阻塞原因和源码准备证据。
-build-timeline.tsx: 按开始时间列出事件并就地展开证据。比例图对照耗时和并发。两种视图共用选中事件。
+build-process.tsx: 根据实际阶段呈现源码、规划、任务进度与交付结果。阻塞原因仅随执行阶段展示。
+build-timeline.tsx: 以比例图呈现有实际耗时的区间与并发。选中时间条查看证据，保留缩放。
 build-log-history.tsx: 首读显示日志骨架，按 attempt 和步骤分页，追加旧日志时保留输出与阅读锚点。
 build-planning.tsx: 展示 Markdown 计划摘要、主体规划状态与用量。保留历史选择与澄清草稿。
 build-plan-target.tsx: 结构化呈现原生顺序步骤与 OCI 参数，标明沿用成功的来源修订。

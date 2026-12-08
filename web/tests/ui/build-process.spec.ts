@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实构建页、阶段夹具和受权过程接口。
- * [OUTPUT]: 验证本代准备围栏、诊断弹窗、事件列表、时间比例和响应式无障碍。
+ * [OUTPUT]: 验证本代准备围栏、阶段详情切换、诊断弹窗、时间条、时间比例和响应式无障碍。
  * [POS]: 观察者过程视图的浏览器回归，不创建真实构建。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -54,6 +54,7 @@ test("v2 stage evidence requires current Pod readiness and AI start records", ()
 test("v2 observer sees local preparation without treating a pinned commit as ready", async ({ page }) => {
   await fixtureAPI(page);
   await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: pending }));
+  await page.route(`**/api/v1/builds/${build.id}/events`, route => route.fulfill({ contentType: "text/event-stream", body: `retry: 600000\nevent: snapshot\ndata: ${JSON.stringify(pending)}\n\n` }));
   await page.route(`**/api/v1/builds/${build.id}/activity`, route => route.fulfill({ json: pendingActivity }));
   await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   const process = page.getByRole("region", { name: "构建过程", exact: true });
@@ -67,6 +68,39 @@ test("v2 observer sees local preparation without treating a pinned commit as rea
   const stages = process.getByRole("list", { name: "构建阶段", exact: true });
   await expect(stages.getByRole("listitem").filter({ hasText: "AI 规划" }).getByRole("img", { name: "尚未开始", exact: true })).toBeVisible();
   await expect(stages.getByRole("button")).toHaveCount(0);
+});
+
+test("process details follow dispatch, execution, archive and completed build snapshots", async ({ page }, info) => {
+  await fixtureAPI(page);
+  const job = build.jobs![0];
+  const snapshots = [
+    { build: { ...pending, status: "queued", current_plan_id: "plan-1", jobs: [{ ...job, status: "queued", attempts: [] }] }, stage: "任务分配", evidence: job.target },
+    { build: { ...build, source_preparation_version: 2 }, stage: "构建与验证", evidence: "Mac Studio · verify" },
+    { build: { ...build, source_preparation_version: 2, jobs: [{ ...job, status: "succeeded" }] }, stage: "制品归档", evidence: build.artifacts![0].path },
+    { build: { ...build, status: "failed", source_preparation_version: 2, jobs: [{ ...job, status: "failed" }] }, stage: "构建与验证", evidence: job.target },
+    { build: { ...build, status: "succeeded", source_preparation_version: 2, jobs: [{ ...job, status: "succeeded" }] }, stage: "制品归档", evidence: build.artifacts![0].path },
+  ];
+  const saved = structuredClone(pendingActivity);
+  saved.source!.preparation = { ...preparation, ready_at: "2026-11-25T12:01:00Z", started_at: "2026-11-25T12:01:01Z" };
+  saved.planning.runs[0].state = "succeeded";
+  let snapshot = snapshots[0].build;
+  await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: snapshot }));
+  await page.route(`**/api/v1/builds/${build.id}/events`, route => route.fulfill({ contentType: "text/event-stream", body: `retry: 600000\nevent: snapshot\ndata: ${JSON.stringify(snapshot)}\n\n` }));
+  await page.route(`**/api/v1/builds/${build.id}/activity`, route => route.fulfill({ json: saved }));
+  for (const state of snapshots) {
+    snapshot = state.build;
+    await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+    const process = page.getByRole("region", { name: "构建过程", exact: true });
+    const detail = process.getByRole("region", { name: state.stage, exact: true });
+    await expect(detail).toBeVisible();
+    await expect(detail).toContainText(state.evidence);
+    await expect(process.getByRole("region", { name: "规划 Pod 源码准备", exact: true })).toHaveCount(0);
+    await expect(process.getByRole("button", { name: /^(查看计划|查看执行日志|查看制品)$/ })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    if (state.build.status === "running" && state.stage === "构建与验证") {
+      await process.screenshot({ path: info.outputPath("execution-stage.png") });
+    }
+  }
 });
 
 test("source timeout keeps the header stable and leaves later stages unstarted", async ({ page }, info) => {
@@ -87,7 +121,7 @@ test("source timeout keeps the header stable and leaves later stages unstarted",
   await expect(page.locator(".build-detail-meta")).toContainText("未固定提交");
   await expect(process.getByText("后台动作记录", { exact: true })).toHaveCount(0);
   await expect(process.getByText("平台错误摘要", { exact: true })).toHaveCount(0);
-  await expect(process.getByRole("button", { name: "查看执行日志", exact: true })).toBeVisible();
+  await expect(process.getByRole("button", { name: /^(查看计划|查看执行日志|查看制品)$/ })).toHaveCount(0);
   const metadata = page.locator(".build-detail-meta");
   const top = () => metadata.evaluate(element => element.getBoundingClientRect().top + window.scrollY);
   const originalTop = await top();
@@ -148,6 +182,8 @@ test("background process polling advances stages and preserves the observer's se
   await expect.poll(() => reads).toBeGreaterThan(1);
   const planning = stages.getByRole("listitem").filter({ hasText: "AI 规划" });
   await expect(planning).toHaveAttribute("aria-current", "step");
+  await expect(process.getByRole("region", { name: "规划 Pod 源码准备", exact: true })).toHaveCount(0);
+  await expect(process.getByRole("region", { name: "AI 规划", exact: true })).toBeVisible();
   await expect(page.getByRole("progressbar")).toBeHidden();
   await page.getByRole("tab",{name:"计划",exact:true}).click();
   await page.clock.fastForward(3100);
@@ -189,50 +225,17 @@ test("timeline orders readable events, shows evidence and compares overlapping i
   await page.getByRole("tab", { name: "时间线", exact: true }).click();
   const timeline = page.getByRole("region", { name: "时间线", exact: true });
   const chart = timeline.getByRole("region", { name: "横向构建时间线", exact: true });
-  const list = timeline.getByRole("list", { name: "事件列表", exact: true });
-  const listView = timeline.getByRole("button", { name: "事件列表", exact: true });
-  const chartView = timeline.getByRole("button", { name: "比例图", exact: true });
   await expect(timeline.getByText("仅显示最近 500 条活动记录。")).toBeVisible();
-  await expect(listView).toHaveAttribute("aria-pressed", "true");
-  await expect(chart).toHaveCount(0);
-  await expect(list.locator(".build-timeline-list-title")).toHaveText([
-    "创建构建", "解析源码引用", "AI 规划", "构建目标进入队列", "Compile", "Compile", "登记文件制品", "构建结束",
-  ]);
-  await expect(list.locator("time")).toHaveText(["+0 s", "+2 s", "+14 s", "+35 s", "+42 s", "+52 s", "+1m 24s", "+2m 1s"]);
-  const firstEvent = list.getByRole("button", { name: /Compile linux-amd64 成功 耗时 40 s/ });
-  await firstEvent.press("Enter");
-  await expect(firstEvent).toHaveAttribute("aria-expanded", "true");
-  const evidence = list.locator(".build-timeline-detail");
-  await expect(evidence).toContainText("linux-amd64");
-  await expect(evidence).toContainText("结束时间");
-  await expect(firstEvent).toBeFocused();
-  if (info.project.name === "mobile") {
-    await page.setViewportSize({ width: 320, height: 740 });
-    expect(await list.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  }
-  for (const theme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: theme });
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    const result = await new AxeBuilder({ page }).include(".build-timeline").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
-    expect(result.violations.map(item => ({ id: item.id, nodes: item.nodes.map(node => node.target) }))).toEqual([]);
-    const path = info.outputPath(`build-timeline-list-${theme}.png`);
-    if (info.project.name === "mobile") {
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({ path, fullPage: true });
-    } else {
-      await timeline.screenshot({ path });
-    }
-  }
-  await chartView.click();
-  await expect(chartView).toHaveAttribute("aria-pressed", "true");
-  await expect(list).toHaveCount(0);
-  await expect(chart.locator('[data-kind="range"]')).toHaveCount(4);
-  await expect(chart.locator('[data-kind="point"]')).toHaveCount(4);
+  await expect(chart).toBeVisible();
+  await expect(timeline.getByRole("button", { name: /^(事件列表|比例图)$/ })).toHaveCount(0);
+  await expect(chart.locator('.build-timeline-event')).toHaveCount(4);
+  await expect(chart.locator('.build-timeline-bar')).toHaveCount(4);
+  await expect(chart.locator('[data-kind="point"]')).toHaveCount(0);
+  await expect(chart.getByRole("button", { name: /创建构建|构建目标进入队列|登记文件制品|构建结束/ })).toHaveCount(0);
   await expect.poll(() => chart.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   const first = chart.getByRole("button", { name: "Compile · +42 s · 40 s", exact: true });
   const second = chart.getByRole("button", { name: "Compile · +52 s · 13 s", exact: true });
-  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await expect(first).toHaveAttribute("aria-pressed", "false");
   const boxes = await Promise.all([first.boundingBox(), second.boundingBox()]);
   expect(boxes[0]!.y).toBeLessThan(boxes[1]!.y);
   expect(boxes[1]!.width).toBeGreaterThanOrEqual(44);
@@ -281,11 +284,6 @@ test("timeline orders readable events, shows evidence and compares overlapping i
     await expect.poll(() => chart.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   }
-  await listView.click();
-  await expect(firstEvent).toHaveAttribute("aria-expanded", "true");
-  await firstEvent.press("Enter");
-  await expect(firstEvent).toHaveAttribute("aria-expanded", "false");
-  await expect(evidence).toHaveCount(0);
   expect(reads).toBe(1);
 });
 
@@ -295,7 +293,8 @@ for (const locale of ["zh-CN", "en"] as const) for (const theme of ["light", "da
     await page.context().addCookies([{ name: "artifactory-locale", value: locale, url: String(info.project.use.baseURL) }]);
     await page.addInitScript(value => localStorage.setItem("artifactory-theme", value), theme);
     await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: pending }));
-    await page.route(`**/api/v1/builds/${build.id}/activity`, route => route.fulfill({ json: pendingActivity }));
+    await page.route(`**/api/v1/builds/${build.id}/events`, route => route.fulfill({ contentType: "text/event-stream", body: `retry: 600000\nevent: snapshot\ndata: ${JSON.stringify(pending)}\n\n` }));
+  await page.route(`**/api/v1/builds/${build.id}/activity`, route => route.fulfill({ json: pendingActivity }));
     await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
     await expect(page.locator(".build-process-summary h2")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
@@ -311,6 +310,7 @@ test("v2 preparation stays inside a 320px viewport", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await fixtureAPI(page);
   await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: pending }));
+  await page.route(`**/api/v1/builds/${build.id}/events`, route => route.fulfill({ contentType: "text/event-stream", body: `retry: 600000\nevent: snapshot\ndata: ${JSON.stringify(pending)}\n\n` }));
   await page.route(`**/api/v1/builds/${build.id}/activity`, route => route.fulfill({ json: pendingActivity }));
   await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   await expect(page.getByRole("region", { name: "规划 Pod 源码准备", exact: true })).toBeVisible();

@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖构建活动快照、配对区间和共享状态标签。
- * [OUTPUT]: 按开始时间列出事件，就地展开证据。比例图展示耗时和并发。
- * [POS]: 构建详情的时间线标签，共用选中事件并保留比例图缩放。
+ * [OUTPUT]: 通过比例图展示实际耗时与并发，选中时间条查看执行证据。
+ * [POS]: 构建详情的唯一时间线视图，保留选中区间与缩放。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Activity, BrainCircuit, ChartGantt, ChevronDown, FolderGit2, Hammer, List, Maximize, Minus, MousePointer2, PackageCheck, Plus, Workflow } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Activity, BrainCircuit, FolderGit2, Hammer, Maximize, Minus, MousePointer2, PackageCheck, Plus, Workflow } from "lucide-react";
 import { Loading, SkeletonBlock, Status } from "@/components/common";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,7 @@ function tickStep(span: number, divisions: number) {
 
 function trackPositions(items: TimelineItem[], origin: number, pixelsPerMs: number) {
   const boxes = items.map(item => {
-    const rangeWidth = ((item.end ?? item.start) - item.start) * pixelsPerMs;
+    const rangeWidth = (item.end - item.start) * pixelsPerMs;
     const width = Math.max(eventSize, rangeWidth);
     const inset = (width - rangeWidth) / 2;
     const left = (item.start - origin) * pixelsPerMs - inset;
@@ -66,8 +66,6 @@ export function BuildTimeline({ build, activity, failed, retry }: {
   retry: () => void;
 }) {
   const { t, locale } = useUI();
-  const detailId = useId();
-  const [view, setView] = useState<"list" | "chart">("list");
   const [level, setLevel] = useState(0);
   const [selected, setSelected] = useState<string>();
   const [viewportWidth, setViewportWidth] = useState(0);
@@ -75,7 +73,6 @@ export function BuildTimeline({ build, activity, failed, retry }: {
   const zoomAnchor = useRef<number | null>(null);
   const timeline = useMemo(() => activity && buildTimeline(build, activity), [build, activity]);
   const hasEvents = !!timeline?.items.length;
-  const showChart = hasEvents && view === "chart";
   useEffect(() => {
     const element = scroll.current;
     if (!element) return;
@@ -84,7 +81,7 @@ export function BuildTimeline({ build, activity, failed, retry }: {
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [showChart]);
+  }, [hasEvents]);
   const clock = useMemo(() => new Intl.DateTimeFormat(locale, {
     year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
@@ -110,14 +107,18 @@ export function BuildTimeline({ build, activity, failed, retry }: {
         <div className="build-timeline-toolbar">
           <SkeletonBlock className="h-8 w-40" />
         </div>
-        {[0, 1, 2].map(row => <div className="build-timeline-list-skeleton" key={row}>
+        {[0, 1, 2].map(row => <div className="build-timeline-chart-skeleton" key={row}>
           <SkeletonBlock className="w-16" />
           <SkeletonBlock className="h-4 w-2/5" />
         </div>)}
       </div>
     </Loading>
   );
-  if (!hasEvents) return <p className="notice">{t("timeline.empty")}</p>;
+  if (!hasEvents) return <section className="build-timeline panel" aria-label={t("timeline.tab")}>
+    {activity.truncated && <p className="build-timeline-notice">{t("timeline.truncated")}</p>}
+    {failed && <div className="build-timeline-notice"><Button variant="secondary" size="sm" onClick={retry}>{t("common.retry")}</Button></div>}
+    <p className="build-timeline-detail">{t("timeline.empty")}</p>
+  </section>;
 
   const elapsed = Math.max(0, timeline.end - timeline.start);
   const span = Math.max(1, elapsed);
@@ -125,28 +126,24 @@ export function BuildTimeline({ build, activity, failed, retry }: {
   const ticks = Array.from({ length: Math.floor(span / step) + 1 }, (_, i) => i * step);
   const position = (offset: number) => `${offset / span * 100}%`;
   const active = timeline.items.find(item => item.id === selected);
-  const selection = active ? position(active.start - timeline.start) : undefined;
   const chartStyle = {
     width: labelWidth + windowWidth * zoom,
     "--timeline-axis-inset": `${inset}px`,
     "--timeline-major": position(step),
     "--timeline-minor": position(step / 5),
-    "--timeline-selection": selection,
   } as CSSProperties;
   function label(item: TimelineItem) {
     if (item.event.details.step) return item.event.details.step;
     const action = item.event.action;
-    if (item.end !== undefined) {
-      if (action === "planning_finished") return t("process.stages.planning");
-      if (action === "acp_diagnostic_finished") return t("timeline.acpDiagnostic");
-      if (action === "acp_preflight_finished") return t("timeline.acpPreflight");
-      if (action === "acp_source_trial_finished") return t("timeline.acpSourceTrial");
-      if (action === "acp_maintenance_finished") return t("timeline.acpMaintenance");
-      if (action === "acp_artifact_smoke_finished") return t("acp.verifyNative");
-      if (action === "artifact_verification_finished") return t("artifactVerification.title");
-      if (action === "execution_finished") return t("process.stages.execution");
-      if (action === "image_finished") return t("timeline.imageBuild");
-    }
+    if (action === "planning_finished") return t("process.stages.planning");
+    if (action === "acp_diagnostic_finished") return t("timeline.acpDiagnostic");
+    if (action === "acp_preflight_finished") return t("timeline.acpPreflight");
+    if (action === "acp_source_trial_finished") return t("timeline.acpSourceTrial");
+    if (action === "acp_maintenance_finished") return t("timeline.acpMaintenance");
+    if (action === "acp_artifact_smoke_finished") return t("acp.verifyNative");
+    if (action === "artifact_verification_finished") return t("artifactVerification.title");
+    if (action === "execution_finished") return t("process.stages.execution");
+    if (action === "image_finished") return t("timeline.imageBuild");
     const key = `process.actions.${action}`;
     return t.has(key) ? t(key) : action;
   }
@@ -167,147 +164,95 @@ export function BuildTimeline({ build, activity, failed, retry }: {
   return (
     <section className="build-timeline panel" aria-label={t("timeline.tab")}>
       <header className="build-timeline-toolbar">
-        <div className="build-timeline-views" role="group" aria-label={t("timeline.views")}>
-          <Button type="button" size="sm" variant="ghost" aria-pressed={view === "list"} onClick={() => setView("list")}>
-            <List aria-hidden="true" />{t("timeline.listView")}
-          </Button>
-          <Button type="button" size="sm" variant="ghost" aria-pressed={view === "chart"} onClick={() => setView("chart")}>
-            <ChartGantt aria-hidden="true" />{t("timeline.chartView")}
-          </Button>
-        </div>
-        {showChart && <div className="build-timeline-controls" role="group" aria-label={t("timeline.zoom")}>
+        <div className="build-timeline-controls" role="group" aria-label={t("timeline.zoom")}>
           <Button size="icon" variant="ghost" aria-label={t("timeline.zoomOut")} title={t("timeline.zoomOut")} disabled={level === 0} onClick={() => changeZoom(level - 1)}><Minus aria-hidden="true" /></Button>
           <span className="build-timeline-zoom" aria-live="polite">{zoom}×</span>
           <Button size="icon" variant="ghost" aria-label={t("timeline.zoomIn")} title={t("timeline.zoomIn")} disabled={level === zoomLevels.length - 1} onClick={() => changeZoom(level + 1)}><Plus aria-hidden="true" /></Button>
           <Button size="icon" variant="ghost" aria-label={t("timeline.fit")} title={t("timeline.fit")} disabled={level === 0} onClick={() => changeZoom(0)}><Maximize aria-hidden="true" /></Button>
-        </div>}
+        </div>
       </header>
       {activity.truncated && <p className="build-timeline-notice">{t("timeline.truncated")}</p>}
       {failed && <div className="build-timeline-notice"><Button variant="secondary" size="sm" onClick={retry}>{t("common.retry")}</Button></div>}
-      {showChart ? <>
-        <div className="build-timeline-scroll" ref={scroll} tabIndex={0} role="region" aria-label={t("timeline.chart")}
-          style={{ "--timeline-label-width": `${labelWidth}px` } as CSSProperties}>
-          <div className="build-timeline-chart" style={chartStyle} data-selected={!!active}>
-            <div className="build-timeline-row build-timeline-ruler">
-              <span className="build-timeline-name">{t("timeline.elapsed")}</span>
-              <div className="build-timeline-track" aria-hidden="true">
-                <div className="build-timeline-axis">
-                  {ticks.map(tick => <span key={tick} style={{ left: position(tick) }}>{duration(tick)}</span>)}
-                </div>
+      <div className="build-timeline-scroll" ref={scroll} tabIndex={0} role="region" aria-label={t("timeline.chart")}
+        style={{ "--timeline-label-width": `${labelWidth}px` } as CSSProperties}>
+        <div className="build-timeline-chart" style={chartStyle}>
+          <div className="build-timeline-row build-timeline-ruler">
+            <span className="build-timeline-name">{t("timeline.elapsed")}</span>
+            <div className="build-timeline-track" aria-hidden="true">
+              <div className="build-timeline-axis">
+                {ticks.map(tick => <span key={tick} style={{ left: position(tick) }}>{duration(tick)}</span>)}
               </div>
             </div>
-            {stages.map(stage => {
-              const positions = trackPositions(timeline.items.filter(item => item.stage === stage), timeline.start, plotWidth / span);
-              if (!positions.length) return null;
-              const stackSize = Math.max(...positions.map(({ track }) => track + 1));
-              const heading = stageLabel(stage);
-              const Icon = stageIcons[stage];
-              return (
-                <div className="build-timeline-row" key={stage} data-stage={stage} data-active={active?.stage === stage}>
-                  <div className="build-timeline-name">
-                    <Icon size={15} aria-hidden="true" /><span title={heading}>{heading}</span>
-                  </div>
-                  <div className="build-timeline-track" style={{ minHeight: stackSize * trackHeight }}>
-                    <div className="build-timeline-axis">
-                      {positions.map(({ item, track, left, width, rangeWidth, inset }) => {
-                        const interval = item.end === undefined ? 0 : item.end - item.start;
-                        const name = label(item);
-                        const offset = duration(item.start - timeline.start);
-                        const caption = `${name} · +${offset}${interval ? ` · ${duration(interval)}` : ""}`;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            className="build-timeline-event"
-                            data-kind={interval ? "range" : "point"}
-                            data-state={item.event.status}
-                            aria-label={caption}
-                            aria-pressed={selected === item.id}
-                            title={caption}
-                            style={{ top: (trackHeight - eventSize) / 2 + track * trackHeight, left, width }}
-                            onFocus={event => {
-                              if (event.currentTarget.matches(":focus-visible")) {
-                                event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
-                              }
-                            }}
-                            onClick={() => setSelected(item.id)}
-                          >
-                            {interval > 0 && (
-                              <span className="build-timeline-bar" style={{ left: inset, width: rangeWidth }}>
-                                {rangeWidth >= 44 && <span>{name}</span>}
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
+          </div>
+          {stages.map(stage => {
+            const positions = trackPositions(timeline.items.filter(item => item.stage === stage), timeline.start, plotWidth / span);
+            if (!positions.length) return null;
+            const stackSize = Math.max(...positions.map(({ track }) => track + 1));
+            const heading = stageLabel(stage);
+            const Icon = stageIcons[stage];
+            return (
+              <div className="build-timeline-row" key={stage} data-stage={stage} data-active={active?.stage === stage}>
+                <div className="build-timeline-name">
+                  <Icon size={15} aria-hidden="true" /><span title={heading}>{heading}</span>
+                </div>
+                <div className="build-timeline-track" style={{ minHeight: stackSize * trackHeight }}>
+                  <div className="build-timeline-axis">
+                    {positions.map(({ item, track, left, width, rangeWidth, inset }) => {
+                      const interval = item.end - item.start;
+                      const name = label(item);
+                      const offset = duration(item.start - timeline.start);
+                      const caption = `${name} · +${offset} · ${duration(interval)}`;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="build-timeline-event"
+                          data-kind="range"
+                          data-state={item.event.status}
+                          aria-label={caption}
+                          aria-pressed={selected === item.id}
+                          title={caption}
+                          style={{ top: (trackHeight - eventSize) / 2 + track * trackHeight, left, width }}
+                          onFocus={event => {
+                            if (event.currentTarget.matches(":focus-visible")) {
+                              event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                            }
+                          }}
+                          onClick={() => setSelected(item.id)}
+                        >
+                          <span className="build-timeline-bar" style={{ left: inset, width: rangeWidth }}>
+                              {rangeWidth >= 44 && <span>{name}</span>}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        </div>
-        <div aria-live="polite">
-          {active ? <TimelineEvidence item={active} clock={clock} name={label(active)} /> :
-            <p className="build-timeline-detail build-timeline-detail-hint"><MousePointer2 size={16} aria-hidden="true" />{t("timeline.selectEvent")}</p>}
-        </div>
-      </> : (
-        <ol className="build-timeline-list" role="list" aria-label={t("timeline.listView")}>
-          {timeline.items.map((item, index) => {
-            const startsStage = timeline.items[index - 1]?.stage !== item.stage;
-            const expanded = item.id === selected;
-            const Icon = stageIcons[item.stage];
-            const name = label(item);
-            const target = item.event.details.target;
-            const offset = `+${duration(item.start - timeline.start)}`;
-            const elapsed = item.end === undefined ? undefined : duration(item.end - item.start);
-            return (
-              <li key={item.id}>
-                {startsStage && (
-                  <h3 className="build-timeline-list-stage"><Icon size={15} aria-hidden="true" />{stageLabel(item.stage)}</h3>
-                )}
-                <button
-                  type="button"
-                  className="build-timeline-list-event"
-                  aria-expanded={expanded}
-                  aria-controls={expanded ? detailId : undefined}
-                  onClick={() => setSelected(expanded ? undefined : item.id)}
-                >
-                  <time className="build-timeline-list-offset" dateTime={new Date(item.start).toISOString()}>{offset}</time>
-                  <span className="build-timeline-list-copy">
-                    <span className="build-timeline-list-title" title={name}>{name}</span>
-                    {target && <span className="build-timeline-list-target" title={target}>{target}</span>}
-                  </span>
-                  <span className="build-timeline-list-meta">
-                    <Status small value={item.event.status} />
-                    {elapsed && <span className="build-timeline-list-duration">{t("timeline.interval", { duration: elapsed })}</span>}
-                  </span>
-                  <ChevronDown className="build-timeline-list-chevron" size={15} aria-hidden="true" />
-                </button>
-                {expanded && <div id={detailId}><TimelineEvidence item={item} clock={clock} /></div>}
-              </li>
+              </div>
             );
           })}
-        </ol>
-      )}
+        </div>
+      </div>
+      <div aria-live="polite">
+        {active ? <TimelineEvidence item={active} clock={clock} name={label(active)} /> :
+          <p className="build-timeline-detail build-timeline-detail-hint"><MousePointer2 size={16} aria-hidden="true" />{t("timeline.selectEvent")}</p>}
+      </div>
     </section>
   );
 }
 
-function TimelineEvidence({ item: active, clock, name }: { item: TimelineItem; clock: Intl.DateTimeFormat; name?: string }) {
+function TimelineEvidence({ item: active, clock, name }: { item: TimelineItem; clock: Intl.DateTimeFormat; name: string }) {
   const { t } = useUI();
   const probes = Object.entries(active.event.details.preflight_observation ?? {});
   const trial = active.event.details.source_trial_observation;
   const maintenance = active.event.details.maintenance_observation;
   return (
     <div className="build-timeline-detail">
-      {name && <div className="build-timeline-detail-heading"><h3>{name}</h3><Status small value={active.event.status} /></div>}
+      <div className="build-timeline-detail-heading"><h3>{name}</h3><Status small value={active.event.status} /></div>
       <dl>
-        <div><dt>{t(active.end === undefined ? "timeline.time" : "timeline.start")}</dt><dd>{clock.format(active.start)}</dd></div>
-        {active.end !== undefined && <>
-          <div><dt>{t("timeline.end")}</dt><dd>{clock.format(active.end)}</dd></div>
-          <div><dt>{t("buildDetail.duration")}</dt><dd>{duration(active.end - active.start)}</dd></div>
-        </>}
+        <div><dt>{t("timeline.start")}</dt><dd>{clock.format(active.start)}</dd></div>
+        <div><dt>{t("timeline.end")}</dt><dd>{clock.format(active.end)}</dd></div>
+        <div><dt>{t("buildDetail.duration")}</dt><dd>{duration(active.end - active.start)}</dd></div>
         {active.event.details.target && <div><dt>{t("buildDetail.targetsTab")}</dt><dd>{active.event.details.target}</dd></div>}
         {active.event.details.actor && <div><dt>{t("process.actor")}</dt><dd>{active.event.details.actor}</dd></div>}
         {active.event.details.node_id && <div><dt>{t("nodes.nodeId")}</dt><dd>{active.event.details.node_id}</dd></div>}

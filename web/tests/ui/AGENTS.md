@@ -4,7 +4,7 @@
 acp-policy.spec.ts: 验证设备继承平台默认模型、项目智能体顺序和发布核验。检查侧栏移除 ACP 入口。
 artifact-verification.spec.ts: 验证同摘要制品分别核验，以及轮询、重试、成功回执和行内时间线证据。
 
-acp-diagnostics.spec.ts: 验证时间线的 ACP 事件耗时、实测回执和 320px 键盘交互。
+acp-diagnostics.spec.ts: 验证时间线的智能委派事件耗时、实测回执和 320px 键盘交互。
 ai-builds.spec.ts: 验证应用与宿主分类、规划、具名消息、澄清和切回审计标签的终态补读。
 accessibility.spec.ts: 验证租户卡片、业务页面与覆盖面板的 WCAG 自动检查。
 browser-audit.spec.ts: 验证 Git 授权弹窗草稿、历史遍历、通知设置及 Webhook 删除使用站内确认。覆盖退出重试。
@@ -12,7 +12,7 @@ build-source-edge.spec.ts: 验证万级引用搜索与虚拟滚动、键盘定�
 build-history.spec.ts: 验证显式执行标签的终态静态日志、分页锚点、尾部事件与发布状态轮询。
 build-detail-design.spec.ts: 验证元信息、Markdown 摘要、执行步骤、原生和镜像目标、计划身份、草稿与双语无障碍。
 build-execution-states.spec.ts: 验证无设备尝试的镜像执行、混合目标切换和无任务、无计划的终态说明。
-build-process.spec.ts: 验证本代就绪、错误弹窗、事件顺序、行内证据、比例图缩放与共享请求。
+build-process.spec.ts: 验证本代就绪、阶段详情切换、错误弹窗、区间比例、时间条证据、比例图缩放与共享请求。
 build-guide.spec.ts: 验证三步构建、交付目标、320px 确认按钮完整显示、草稿和失败重试。
 build-device-targets.spec.ts: 验证授权平台多选、制品格式、Android APK ABI 和读取重试。
 build-wizard.spec.ts: 验证版本状态筛选、行内构建入口、构建合同、发布重试和权限。

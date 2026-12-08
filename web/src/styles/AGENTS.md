@@ -6,8 +6,8 @@ AGENTS.md: 本目录职责、成员和依赖入口。
 components.css: 统一控件、焦点、Markdown 正文与编辑、状态标签和等高表格。
 command-palette.css: 为快捷导航固定搜索和键盘提示。分组结果独立滚动。
 build-detail.css: 对齐构建元信息。定义主标签导航、执行面板、计划阅读和目标卡片。
-build-process.css: 突出当前阶段并排列阻塞原因与源码准备证据。
-build-timeline.css: 对齐事件名称、状态、耗时和行内证据。为比例图固定刻度与阶段列。
+build-process.css: 突出当前阶段并排列阻塞原因与阶段详情。
+build-timeline.css: 对齐比例图时间条、状态、耗时与证据，固定刻度与阶段列。
 planning-audit.css: 在同一阅读区布局筛选、单行截断的动作与可滚动证据。
 dashboard.css: 提供实体指标、等宽圆角图表与等高活动行，按容器宽度重排并适配强制颜色。
 node-detail.css: 为设备档案、智能体角标布局、资源图表、紧凑工具表格与折叠信息提供 Neutral 分区。

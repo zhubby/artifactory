@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖构建时间、有界活动记录和制品核验记录。
- * [OUTPUT]: 将成对的事件映射为区间，将独立事件映射为标记。
+ * [OUTPUT]: 将具有实际开始和结束时间的事件映射为正时长区间。
  * [POS]: 时间线的数据边界，按运行代次、尝试、步骤和 ACP 工单配对。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,7 +11,7 @@ export type TimelineItem = {
   id: string;
   event: ActivityEvent;
   start: number;
-  end?: number;
+  end: number;
   stage: ActivityEvent["stage"];
 };
 
@@ -82,28 +82,23 @@ export function buildTimeline(build: Build, activity: BuildActivity) {
     .filter(item => Number.isFinite(item.start))
     .sort((left, right) => left.start - right.start);
   const items: TimelineItem[] = [];
-  const pending = new Map<string, TimelineItem>();
+  const pending = new Map<string, (typeof events)[number]>();
   for (const item of events) {
     const match = pairing(item.event);
-    if (!match) {
-      items.push(item.event.action === "created" ? { ...item, stage: "build" } : item);
-      continue;
-    }
+    if (!match) continue;
     const [key, edge] = match;
     const started = pending.get(key);
     if (edge === "start") {
-      if (started) items.push(started);
       pending.set(key, item);
     } else {
       if (started) {
-        items.push({ ...item, id: started.id, start: started.start, end: item.start });
+        if (item.start > started.start) {
+          items.push({ ...item, id: started.id, start: started.start, end: item.start });
+        }
         pending.delete(key);
-      } else {
-        items.push(item);
       }
     }
   }
-  items.push(...pending.values());
   items.sort((left, right) => left.start - right.start);
   const created = Date.parse(build.created_at);
   const first = events[0]?.start ?? 0;

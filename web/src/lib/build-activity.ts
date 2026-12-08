@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖构建协议版本、本代源码记录和安全规划历史。
- * [OUTPUT]: 提供 ACP 工单回执、制品核验与基于实际证据的阶段状态。
+ * [OUTPUT]: 提供 ACP 工单回执、制品核验与依据实际证据与任务快照投影阶段状态。
  * [POS]: 观察视图的数据边界；未发生阶段保持未开始。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -108,30 +108,43 @@ export function sourceSteps(build: Build, activity?: BuildActivity): { key: stri
 export function buildStages(build: Build, activity?: BuildActivity): { key: ProcessStage; state: ProcessState }[] {
   const terminal = ["failed", "canceled", "lost"].includes(build.status);
   const stopped: ProcessState = build.status === "canceled" ? "canceled" : "failed";
+  const latestRun = activity?.planning.runs.findLast(run => !["placement", "artifact_verification"].includes(run.purpose));
+  const stoppedDuringPlanning = terminal && !!latestRun && ["failed", "canceled", "lost", "needs_input"].includes(latestRun.state);
+  const planningPhase = ["resolving", "planning", "replanning", "needs_input"].includes(build.status)
+    || stoppedDuringPlanning
+    || (build.status === "canceling" && !!latestRun && ["queued", "leased"].includes(latestRun.state));
   const planned = !!build.current_plan_id || !!build.jobs?.length;
+  const downstream = !planningPhase && (planned || ["queued", "running", "succeeded"].includes(build.status));
   const version = build.source_preparation_version ?? activity?.source?.protocol_version ?? 1;
   const preparation = sourcePreparation(build, activity);
-  const sourceReady = version >= 2 ? !!preparation?.ready_at
+  const sourceReady = version >= 2 ? !!preparation?.ready_at || downstream || build.status === "needs_input"
     : !!build.commit_sha || !!build.source_manifest_id || activity?.source?.status === "succeeded" || planned || !!activity?.planning.runs.length;
-  const attempts = build.jobs?.flatMap(job => job.attempts) || [];
-  const images = build.image_executions?.filter(execution => execution.operation === "build") || [];
-  const started = attempts.length > 0 || images.length > 0;
-  const sourceFailed = !!preparation?.diagnostic || activity?.source?.status === "failed" || (version < 2 && terminal && !sourceReady && !planned && !activity?.planning.runs.length);
+  const sourceFailed = !downstream && (!!preparation?.diagnostic || activity?.source?.status === "failed" || (version < 2 && terminal && !sourceReady && !planned && !activity?.planning.runs.length));
   const source: ProcessState = sourceReady ? "succeeded" : sourceFailed ? stopped
-    : ["resolving", "planning", "replanning"].includes(build.status) ? "running" : build.status === "canceled" ? "canceled" : version >= 2 && terminal ? "unknown" : "queued";
-  const planningStarted = version < 2 || !!preparation?.started_at;
-  const planning: ProcessState = version >= 2 && !planningStarted ? sourceReady ? terminal ? stopped : "queued" : "not_started" : !sourceReady && !planned ? "not_started"
-    : build.status === "needs_input" ? "needs_input"
+    : planningPhase && !terminal ? "running" : build.status === "canceled" ? "canceled" : version >= 2 && terminal ? "unknown" : "queued";
+  const planningStarted = version < 2 || !!preparation?.started_at || downstream || build.status === "needs_input";
+  const planning: ProcessState = build.status === "needs_input" ? "needs_input"
+    : version >= 2 && !planningStarted ? sourceReady ? terminal ? stopped : "queued" : "not_started"
+    : !sourceReady && !planned ? "not_started"
     : ["planning", "replanning"].includes(build.status) ? "running"
-    : planned ? "succeeded" : terminal ? stopped : "queued";
-  const dispatch: ProcessState = !planned ? "not_started" : started ? "succeeded" : terminal ? stopped : "running";
-  const execution: ProcessState = !started ? "not_started" : build.status === "replanning" ? "queued" : build.status === "succeeded" ? "succeeded"
+    : downstream ? "succeeded" : terminal ? stopped : "queued";
+
+  const jobs = build.jobs ?? [];
+  const attempts = jobs.flatMap(job => job.attempts.filter(attempt => !job.plan_revision_id || attempt.plan_revision_id === job.plan_revision_id));
+  const images = build.image_executions?.filter(execution => execution.operation === "build") ?? [];
+  const started = attempts.length > 0 || images.length > 0;
+  const activeExecution = jobs.some(job => ["leased", "running"].includes(job.status));
+  const allSucceeded = jobs.length > 0 && jobs.every(job => job.status === "succeeded");
+  const dispatched = activeExecution || allSucceeded || build.status === "succeeded" || (terminal && started);
+  const dispatch: ProcessState = planningPhase || !planned && !downstream ? "not_started"
+    : dispatched ? "succeeded" : terminal ? stopped : "running";
+  const execution: ProcessState = planningPhase || !dispatched ? "not_started"
+    : allSucceeded || build.status === "succeeded" ? "succeeded"
     : terminal ? stopped : "running";
-  const outputs = (build.artifacts?.length || 0) + images.filter(image => image.status === "succeeded" && image.root_digest).length;
   const artifacts: ProcessState = build.publish_status === "failed" ? "failed"
     : build.publish_status === "pending" ? "running"
     : build.status === "succeeded" ? "succeeded"
-    : outputs > 0 ? "running" : "not_started";
+    : !planningPhase && allSucceeded && !terminal ? "running" : "not_started";
   return [
     { key: "source", state: source }, { key: "planning", state: planning },
     { key: "dispatch", state: dispatch }, { key: "execution", state: execution },

@@ -313,7 +313,7 @@ export function BuildDetail({
       ]}>{activeTab => <>
         <div hidden={activeTab !== "process"}>
           {activity.error && <Button variant="secondary" size="sm" onClick={() => void activity.reload()}>{t("common.retry")}</Button>}
-          <BuildProcess build={build} activity={activity.data} navigate={setTab} />
+          <BuildProcess build={build} activity={activity.data} />
         </div>
         <div hidden={activeTab !== "timeline"}>
           <BuildTimeline key={id} build={build} activity={activity.data} failed={!!activity.error} retry={() => void activity.reload()} />

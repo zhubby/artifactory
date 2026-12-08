@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖已成功的构建、草稿版本与制品核验接口夹具。
- * [OUTPUT]: 验证同摘要制品的独立核验、排队轮询、失败重试和行内时间线证据。
+ * [OUTPUT]: 验证同摘要制品的独立核验、排队轮询、失败重试和比例图核验证据。
  * [POS]: 控制台候选制品核验的窄屏浏览器回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -66,7 +66,20 @@ test("terminal build tracks equal digests by artifact ID and can retry a failed 
 
   await page.getByRole("tab", { name: "时间线", exact: true }).click();
   const timeline = page.getByRole("region", { name: "时间线", exact: true });
-  await timeline.getByRole("button", { name: /候选制品核验 macos 成功 耗时 4 s$/ }).press("Enter");
-  await expect(timeline.getByText(artifact.sha256, { exact: true })).toBeVisible();
-  await expect(timeline.getByText("identity-v1", { exact: true })).toBeVisible();
+  const chart = timeline.getByRole("region", { name: "横向构建时间线", exact: true });
+  const detail = timeline.locator(".build-timeline-detail");
+  await expect(chart.locator(".build-timeline-bar")).toHaveCount(2);
+  await expect(chart.locator('[data-kind="point"]')).toHaveCount(0);
+  await expect(timeline.getByRole("button", { name: "事件列表", exact: true })).toHaveCount(0);
+  const first = chart.getByRole("button", { name: "候选制品核验 · +2m 8s · 4 s", exact: true });
+  await first.press("Enter");
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await expect(detail.getByText(artifact.id, { exact: true })).toBeVisible();
+  await expect(detail.getByText(artifact.sha256, { exact: true })).toBeVisible();
+  await expect(detail.getByText("identity-v1", { exact: true })).toBeVisible();
+  const secondBar = chart.getByRole("button", { name: "候选制品核验 · +2m 8s · 6 s", exact: true });
+  await secondBar.press("Enter");
+  await expect(secondBar).toHaveAttribute("aria-pressed", "true");
+  await expect(first).toHaveAttribute("aria-pressed", "false");
+  await expect(detail.getByText(second.id, { exact: true })).toBeVisible();
 });

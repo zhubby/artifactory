@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖构建活动接口夹具和时间线事件列表。
- * [OUTPUT]: 验证 ACP 各类工单的状态、实测结果和窄屏键盘交互。
+ * [INPUT]: 依赖构建活动接口夹具和时间线比例图。
+ * [OUTPUT]: 验证 ACP 工单区间、实测结果、单点过滤和窄屏键盘交互。
  * [POS]: 构建详情中 ACP 事件的浏览器回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -64,40 +64,43 @@ test("build timeline distinguishes ACP tasks and exposes their measured results"
   await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   await page.getByRole("tab", { name: "时间线", exact: true }).click();
   const timeline = page.getByRole("region", { name: "时间线", exact: true });
-  await expect(timeline.getByRole("button", { name: /ACP 诊断排队/ })).toBeVisible();
-  const completed = timeline.getByRole("button", { name: /ACP 诊断 成功 耗时 25 s$/ });
+  const chart = timeline.getByRole("region", { name: "横向构建时间线", exact: true });
+  const detail = timeline.locator(".build-timeline-detail");
+  await expect(chart.locator(".build-timeline-bar")).toHaveCount(4);
+  await expect(timeline.getByRole("button", { name: "事件列表", exact: true })).toHaveCount(0);
+  await expect(timeline.getByRole("list", { name: "事件列表", exact: true })).toHaveCount(0);
+  await expect(chart.locator('[data-kind="point"]')).toHaveCount(0);
+  await expect(chart.getByRole("button", { name: /智能诊断排队|智能诊断结束|智能预检排队/ })).toHaveCount(0);
+  const completed = chart.getByRole("button", { name: "智能诊断 · +20 s · 25 s", exact: true });
   await completed.press("Enter");
-  await expect(completed).toHaveAttribute("aria-expanded", "true");
-  await expect(completed.getByRole("img", { name: "成功", exact: true })).toBeVisible();
-  await expect(timeline.getByText("codex", { exact: true })).toBeVisible();
-  await expect(timeline.getByText("SDK version mismatch", { exact: true })).toBeVisible();
-  await expect(timeline.getByText("log-1", { exact: true })).toBeVisible();
+  await expect(completed).toHaveAttribute("aria-pressed", "true");
+  await expect(detail.getByRole("img", { name: "成功", exact: true })).toBeVisible();
+  await expect(detail.getByText("codex", { exact: true })).toBeVisible();
+  await expect(detail.getByText("SDK version mismatch", { exact: true })).toBeVisible();
+  await expect(detail.getByText("log-1", { exact: true })).toBeVisible();
 
-  await expect(timeline.getByRole("button", { name: /ACP 预检排队/ })).toBeVisible();
-  const preflight = timeline.getByRole("button", { name: /ACP 预检 macos 成功 耗时 12 s$/ });
+  const preflight = chart.getByRole("button", { name: "智能预检 · +6 s · 12 s", exact: true });
   await preflight.press("Enter");
-  await expect(preflight).toHaveAttribute("aria-expanded", "true");
-  await expect(timeline.getByText("node-main", { exact: true })).toBeVisible();
-  await expect(timeline.locator(".build-timeline-detail").getByText("macos", { exact: true })).toBeVisible();
-  await expect(timeline.getByText("preflight-tools", { exact: true })).toBeVisible();
-  await expect(timeline.getByText("可用 · 24.1.0", { exact: true })).toBeVisible();
-  await expect(timeline.getByText("不支持", { exact: true })).toBeVisible();
+  await expect(preflight).toHaveAttribute("aria-pressed", "true");
+  await expect(detail.getByText("node-main", { exact: true })).toBeVisible();
+  await expect(detail.getByText("macos", { exact: true })).toBeVisible();
+  await expect(detail.getByText("preflight-tools", { exact: true })).toBeVisible();
+  await expect(detail.getByText("可用 · 24.1.0", { exact: true })).toBeVisible();
+  await expect(detail.getByText("不支持", { exact: true })).toBeVisible();
 
-  await timeline.getByRole("button", { name: /ACP 源码试跑 macos 失败 耗时 11 s$/ }).press("Enter");
-  await expect(timeline.getByRole("img", { name: "失败", exact: true })).toBeVisible();
-  await expect(timeline.getByText("compile-check", { exact: true })).toBeVisible();
-  await expect(timeline.getByText("7", { exact: true })).toBeVisible();
-  await expect(timeline.getByText("a".repeat(64), { exact: true })).toBeVisible();
+  await chart.getByRole("button", { name: "智能源码试跑 · +50 s · 11 s", exact: true }).press("Enter");
+  await expect(detail.getByRole("img", { name: "失败", exact: true })).toBeVisible();
+  await expect(detail.getByText("compile-check", { exact: true })).toBeVisible();
+  await expect(detail.getByText("7", { exact: true })).toBeVisible();
+  await expect(detail.getByText("a".repeat(64), { exact: true })).toBeVisible();
 
-  await timeline.getByRole("button", { name: /ACP 节点恢复 macos 成功 耗时 5 s$/ }).press("Enter");
-  await expect(timeline.getByText("build-cache", { exact: true })).toBeVisible();
-  await expect(timeline.getByText("1.0 KiB", { exact: true })).toBeVisible();
-  await expect(timeline.getByText("4.0 KiB", { exact: true })).toBeVisible();
-
-  await timeline.getByRole("button", { name: /ACP 诊断结束/ }).click();
-  await expect(timeline.getByRole("img", { name: "不可用", exact: true })).toBeVisible();
-  await expect(timeline.getByText("claude-code", { exact: true })).toBeVisible();
-  await expect(timeline.getByText("SDK version mismatch", { exact: true })).toHaveCount(0);
-  await expect(timeline.getByText("工具探测", { exact: true })).toHaveCount(0);
+  await chart.getByRole("button", { name: "智能节点恢复 · +1m 25s · 5 s", exact: true }).press("Enter");
+  await expect(detail.getByRole("img", { name: "成功", exact: true })).toBeVisible();
+  await expect(detail.getByText("build-cache", { exact: true })).toBeVisible();
+  await expect(detail.getByText("1.0 KiB", { exact: true })).toBeVisible();
+  await expect(detail.getByText("4.0 KiB", { exact: true })).toBeVisible();
+  await expect(detail.getByText("claude-code", { exact: true })).toHaveCount(0);
+  await expect(detail.getByText("SDK version mismatch", { exact: true })).toHaveCount(0);
+  await expect(detail.getByText("工具探测", { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
