@@ -19,10 +19,10 @@ mod regressions;
 #[path = "storage_credentials.rs"]
 mod storage_credentials;
 
-#[path = "dashboard.rs"]
-mod dashboard;
 #[path = "audit.rs"]
 mod audit;
+#[path = "dashboard.rs"]
+mod dashboard;
 
 #[path = "acp_policy.rs"]
 mod acp_policy;
