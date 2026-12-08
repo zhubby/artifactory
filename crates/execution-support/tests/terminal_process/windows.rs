@@ -18,7 +18,7 @@ async fn windows_stalled_output_does_not_block_cancel() {
     let cancel = CancellationToken::new();
     let _cancel_on_drop = cancel.clone().drop_guard();
     let task = tokio::spawn(run(cfg, rx, tx, cancel.clone()));
-    let Some(TerminalEvent::Ready { process_id }) = output.recv().await else {
+    let Some(TerminalEvent::Ready { process_id, .. }) = output.recv().await else {
         panic!("ConPTY did not become ready");
     };
     let mut bytes = Vec::<u8>::new();

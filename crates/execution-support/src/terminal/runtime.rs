@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖原生 PTY、平台进程树和调用方有界通道。
-//! [OUTPUT]: 驱动注册、有界输入与窗口；取消结束Unix读写，失败拒绝正常退出。
+//! [OUTPUT]: 尝试本地 Shell 与备用 Shell，驱动注册、有界输入与窗口；取消结束Unix读写，失败拒绝正常退出。
 //! [POS]: 终端运行循环；Unix非阻塞读写可取消，ConPTY关闭与排空并行。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 #[cfg(unix)]
@@ -9,9 +9,10 @@ use super::windows as platform;
 use super::{
     MAX_FRAME_BYTES, TerminalConfig, TerminalError, TerminalEvent, TerminalInput, validate_size,
 };
-use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use portable_pty::{Child, CommandBuilder, MasterPty, PtyPair, PtySize, native_pty_system};
 use std::{
     io::{self, Read, Write},
+    path::{Path, PathBuf},
     time::Duration,
 };
 use tokio::sync::mpsc;
@@ -33,26 +34,20 @@ struct PtySession {
     reader: Box<dyn Read + Send>,
     writer: Box<dyn Write + Send>,
     process_id: u32,
+    shell: PathBuf,
 }
 
 impl PtySession {
     fn spawn(config: TerminalConfig) -> Result<Self, TerminalError> {
         validate(&config)?;
-        let pair = native_pty_system()
-            .openpty(size(config.columns, config.rows))
-            .map_err(|error| TerminalError::caused("could not open terminal PTY", error))?;
-        let mut command = CommandBuilder::new(&config.shell);
-        command.args(&config.args);
-        command.cwd(&config.cwd);
-        command.env_clear();
-        for (key, value) in &config.environment {
-            command.env(key, value);
-        }
-        command.env("TERM", &config.term);
-        let mut child = pair
-            .slave
-            .spawn_command(command)
-            .map_err(|error| TerminalError::caused("could not spawn terminal shell", error))?;
+        let (pair, mut child, shell) = match spawn_shell(&config, &config.shell) {
+            Ok((pair, child)) => (pair, child, config.shell),
+            Err(error) => {
+                let shell = config.fallback_shell.as_ref().ok_or(error)?;
+                let (pair, child) = spawn_shell(&config, shell)?;
+                (pair, child, shell.clone())
+            }
+        };
         drop(pair.slave);
         let tree = match platform::ProcessTree::attach(&*child) {
             Ok(tree) => tree,
@@ -84,15 +79,47 @@ impl PtySession {
             reader,
             writer,
             process_id,
+            shell,
         })
     }
 }
 
+type SpawnedShell = (PtyPair, Box<dyn Child + Send + Sync>);
+
+fn spawn_shell(config: &TerminalConfig, shell: &Path) -> Result<SpawnedShell, TerminalError> {
+    if !shell.is_file() {
+        return Err(TerminalError::invalid(
+            "terminal shell must be an existing file",
+        ));
+    }
+    let pair = native_pty_system()
+        .openpty(size(config.columns, config.rows))
+        .map_err(|error| TerminalError::caused("could not open terminal PTY", error))?;
+    let mut command = CommandBuilder::new(shell);
+    command.args(&config.args);
+    command.cwd(&config.cwd);
+    command.env_clear();
+    for (key, value) in &config.environment {
+        command.env(key, value);
+    }
+    command.env("TERM", &config.term);
+    let child = pair
+        .slave
+        .spawn_command(command)
+        .map_err(|error| TerminalError::caused("could not spawn terminal shell", error))?;
+    Ok((pair, child))
+}
+
 fn validate(config: &TerminalConfig) -> Result<(), TerminalError> {
     validate_size(config.columns, config.rows)?;
-    if !config.shell.is_absolute() || !config.shell.is_file() {
+    if !config.shell.is_absolute()
+        || config
+            .fallback_shell
+            .as_ref()
+            .is_some_and(|shell| !shell.is_absolute())
+    {
         return Err(TerminalError::invalid(
-            "terminal shell must be an existing absolute file",
+            "terminal shell must be an absolute file",
         ));
     }
     if !config.cwd.is_absolute() || !config.cwd.is_dir() {
@@ -220,6 +247,7 @@ pub async fn run(
         reader,
         mut writer,
         process_id,
+        shell,
     } = setup;
     let discard = CancellationToken::new();
     let (read_tx, mut read_rx) = mpsc::channel(READ_QUEUE_FRAMES);
@@ -277,7 +305,7 @@ pub async fn run(
     let mut master_close = None;
     let mut pending_write = None;
     let mut write_stalled_at = None;
-    let mut pending = Some(TerminalEvent::Ready { process_id });
+    let mut pending = Some(TerminalEvent::Ready { process_id, shell });
     let mut status = None;
     let mut read_ended = false;
     let mut closing = false;

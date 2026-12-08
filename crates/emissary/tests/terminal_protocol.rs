@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖真实 Emissary 子进程、loopback mTLS 与原生 PTY。
-//! [OUTPUT]: 验证独立字节流、逐字节突发、即刻退出状态和设备租约。
+//! [OUTPUT]: 验证默认 Shell、独立字节流、逐字节突发、即刻退出状态和设备租约。
 //! [POS]: 设备端完整终端链回归；不模拟 PTY 或进程监督。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 #![cfg(unix)]
@@ -52,13 +52,12 @@ async fn terminal_profile_locale(
     let directory = tempfile::tempdir().unwrap();
     let mut fixture = support::Fixture::start(directory.path(), &[&rustls::version::TLS13]).await;
     fixture.cfg.terminal.enabled = true;
-    fixture
-        .cfg
-        .terminal
-        .profiles
-        .get_mut("default")
-        .unwrap()
-        .args = args;
+    if args != ["-i"] {
+        let profile = fixture.cfg.terminal.profiles.get_mut("default").unwrap();
+        profile.shell = "/bin/sh".into();
+        profile.fallback_shell = None;
+        profile.args = args;
+    }
     let config = directory.path().join("emissary.json");
     fixture.cfg.save(&config).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_artifactory-emissary"));
@@ -216,7 +215,10 @@ async fn macos_terminal_preserves_explicit_user_locale() {
         Some("C"),
     )
     .await;
-    assert_eq!(event(&mut terminal).await.kind, "ready");
+    let ready = event(&mut terminal).await;
+    assert_eq!(ready.kind, "ready");
+    let ready_data: serde_json::Value = serde_json::from_str(&ready.payload_json).unwrap();
+    assert_eq!(ready_data["shell"], "/bin/sh");
     let mut output = Vec::new();
     loop {
         let frame = event(&mut terminal).await;
@@ -249,6 +251,7 @@ async fn terminal_worker_invalid_input_never_reports_a_normal_exit() {
     let mut stdout = BufReader::new(child.stdout.take().unwrap()).lines();
     let config = TerminalConfig {
         shell: "/bin/sh".into(),
+        fallback_shell: None,
         args: vec!["-c".into(), "sleep 60".into()],
         cwd: directory.path().into(),
         columns: 80,
@@ -363,6 +366,16 @@ async fn real_device_terminal_uses_mtls_pty_bytes_and_exact_exit_code() {
     assert_eq!(ready.kind, "ready");
     let ready_data: serde_json::Value = serde_json::from_str(&ready.payload_json).unwrap();
     assert!(!ready_data["account"].as_str().unwrap().is_empty());
+    let expected_shell = if std::process::Command::new("/bin/bash")
+        .args(["-c", "exit 0"])
+        .status()
+        .is_ok_and(|status| status.success())
+    {
+        "/bin/bash"
+    } else {
+        "/bin/sh"
+    };
+    assert_eq!(ready_data["shell"], expected_shell);
     terminal
         .commands
         .send(Ok(pb::TerminalFrame {

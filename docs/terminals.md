@@ -6,7 +6,7 @@
 -->
 # 设备终端
 
-在租户的原生节点详情中进入“运维”，选择“打开终端”。独立页面显示设备名称、系统、架构、实际账户、目录和状态。选择本地配置的 Shell，再点击“打开终端”。在线设备立即创建交互会话；离线设备不排队。
+在租户的原生节点详情中进入“运维”，点击“打开终端”。新标签页直接连接在线设备，使用默认 Shell。页面独立于侧栏，显示设备名称、系统、架构、实际账户、目录和状态。终端使用控制台等宽字体，并随系统或用户设置切换明暗主题。离线设备不排队。
 
 Shell 在被控设备的 Emissary 账户下运行。Control 只认证和转发字节。设备使用出站 mTLS，不新增入站端口，也不需要 SSH。此功能不提供 Control、容器或宿主机终端，不包含 P2P 和端口转发。
 
@@ -23,7 +23,7 @@ Shell 在被控设备的 Emissary 账户下运行。Control 只认证和转发�
 }
 ```
 
-Unix 默认 profile 为 `/bin/sh -i`。Windows 默认使用系统 Windows PowerShell，参数为 `-NoLogo -NoProfile`。Windows ConPTY 要求 Windows 10 1809 或 Windows Server 2019 及以上版本。PTY 创建失败会明确报错，不降级执行构建脚本。
+Unix 内置默认 profile 优先启动 `/bin/bash -i`，无法启动时尝试 `/bin/sh -i`。终端就绪时上报实际启动的 Shell。省略 profiles 时使用内置默认配置。升级保留已有显式 profile 的 Shell 和参数。新配置可在 profile 中设置 fallback_shell 作为备用 Shell。Windows 默认使用系统 Windows PowerShell，参数为 `-NoLogo -NoProfile`。Windows ConPTY 要求 Windows 10 1809 或 Windows Server 2019 及以上版本。PTY 创建失败会明确报错。
 
 需要更换 Shell 时，在设备本地设置 profile。浏览器只提交 profile ID，不能指定命令路径、环境或目录：
 
@@ -44,7 +44,7 @@ Unix 默认 profile 为 `/bin/sh -i`。Windows 默认使用系统 Windows PowerS
 }
 ```
 
-`cwd` 必须是已存在的绝对目录。省略时使用 Emissary 私有根下的 `terminal-workspace`。启用时校验 Shell 是已存在的绝对文件。最多配置 8 个 profile，`max_sessions` 为 1 或 2。Shell 清空继承环境，只保留运行账户的必要路径、临时目录和语言变量。配置变更通过新设备启动快照生效。
+`cwd` 必须是已存在的绝对目录。省略时使用 Emissary 私有根下的 `terminal-workspace`。启用时校验 Shell 与备用 Shell 使用绝对路径，且至少有一个文件存在。备用 Shell 使用同一组参数。最多配置 8 个 profile，`max_sessions` 为 1 或 2。Shell 清空继承环境，只保留运行账户的必要路径、临时目录和语言变量。配置变更通过新设备启动快照生效。
 
 macOS 服务环境没有设置 `LANG`、`LC_ALL` 和 `LC_CTYPE` 时，终端使用 `LANG=en_US.UTF-8`，保证交互式 Shell 接收中文输入。设备显式设置任一语言变量时保留原值。
 

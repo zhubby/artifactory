@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖设备本地配置、系统账户查询与公开终端能力契约。
-//! [OUTPUT]: 提供默认关闭的终端设置和固定 Shell profile 校验。
+//! [OUTPUT]: 提供默认关闭的终端设置、显式 Shell profile 校验和可选的本地备用 Shell。
 //! [POS]: 设备本地准入边界；浏览器不能选择任意可执行路径。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use anyhow::{Context, Result, ensure};
@@ -13,6 +13,8 @@ use std::{collections::BTreeMap, path::PathBuf, time::Duration};
 pub struct ShellProfile {
     pub label: String,
     pub shell: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback_shell: Option<PathBuf>,
     #[serde(default)]
     pub args: Vec<String>,
 }
@@ -32,7 +34,8 @@ impl Default for TerminalSettings {
         #[cfg(unix)]
         let profile = ShellProfile {
             label: "Shell".into(),
-            shell: "/bin/sh".into(),
+            shell: "/bin/bash".into(),
+            fallback_shell: Some("/bin/sh".into()),
             args: vec!["-i".into()],
         };
         #[cfg(windows)]
@@ -42,6 +45,7 @@ impl Default for TerminalSettings {
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
                 .join(r"System32\WindowsPowerShell\v1.0\powershell.exe"),
+            fallback_shell: None,
             args: vec!["-NoLogo".into(), "-NoProfile".into()],
         };
         Self {
@@ -54,6 +58,11 @@ impl Default for TerminalSettings {
 }
 
 impl TerminalSettings {
+    pub(super) fn shell_paths(&self, id: &str) -> Option<(PathBuf, Option<PathBuf>)> {
+        let profile = self.profiles.get(id)?;
+        Some((profile.shell.clone(), profile.fallback_shell.clone()))
+    }
+
     /// 在设备接收远程终端前验证其本地配置。
     ///
     /// # Errors
@@ -85,8 +94,11 @@ impl TerminalSettings {
                     && !profile.label.chars().any(char::is_control),
                 "invalid terminal profile label"
             );
+            let (shell, fallback) = self.shell_paths(id).context("terminal profile missing")?;
             ensure!(
-                profile.shell.is_absolute() && profile.shell.is_file(),
+                shell.is_absolute()
+                    && fallback.as_ref().is_none_or(|path| path.is_absolute())
+                    && (shell.is_file() || fallback.as_ref().is_some_and(|path| path.is_file())),
                 "terminal profile requires an existing absolute executable"
             );
             ensure!(
@@ -156,6 +168,30 @@ mod tests {
     fn terminal_requires_explicit_device_enable() {
         let settings: TerminalSettings = serde_json::from_str("{}").unwrap();
         assert!(!settings.enabled);
+        assert!(settings.validate().is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn built_in_shell_paths_prefer_bash_and_preserve_custom_profiles() {
+        let settings: TerminalSettings = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
+        assert_eq!(
+            settings.shell_paths("default"),
+            Some(("/bin/bash".into(), Some("/bin/sh".into())))
+        );
+        let serialized = serde_json::to_string(&settings).unwrap();
+        let restored: TerminalSettings = serde_json::from_str(&serialized).unwrap();
+        assert_eq!(
+            restored.shell_paths("default"),
+            settings.shell_paths("default")
+        );
+        let settings: TerminalSettings = serde_json::from_str(
+            r#"{"enabled":true,"profiles":{"default":{"label":"Shell","shell":"/bin/sh","args":["-i"]}}}"#,
+        ).unwrap();
+        assert_eq!(
+            settings.shell_paths("default"),
+            Some(("/bin/sh".into(), None))
+        );
         assert!(settings.validate().is_ok());
     }
 

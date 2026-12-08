@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖真实 PTY、受控输入、取消信号和 Windows 回收子模块。
-//! [OUTPUT]: 验证满队列取消、真实SIGINT、ConPTY握手、退出排空与后代回收。
+//! [OUTPUT]: 验证 Shell 启动回退、满队列取消、真实SIGINT、ConPTY握手、退出排空与后代回收。
 //! [POS]: 可选 terminal 特性的真实进程回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 #![cfg(feature = "terminal")]
@@ -13,6 +13,7 @@ use tokio_util::sync::CancellationToken;
 fn config() -> TerminalConfig {
     TerminalConfig {
         shell: PathBuf::from("/bin/sh"),
+        fallback_shell: None,
         args: vec!["-i".into()],
         cwd: std::env::temp_dir(),
         columns: 91,
@@ -26,11 +27,56 @@ fn config() -> TerminalConfig {
     }
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn terminal_falls_back_to_sh_when_preferred_shell_cannot_start() {
+    let directory = tempfile::tempdir().unwrap();
+    let missing = directory.path().join("missing-bash");
+    let nonexecutable = directory.path().join("nonexecutable-bash");
+    std::fs::write(&nonexecutable, "#!/bin/sh\n").unwrap();
+    for preferred in [missing, nonexecutable] {
+        let mut cfg = config();
+        cfg.shell = preferred;
+        cfg.fallback_shell = Some("/bin/sh".into());
+        let (input, rx) = mpsc::channel(8);
+        let (tx, mut output) = mpsc::channel(8);
+        let cancel = CancellationToken::new();
+        let _cancel_on_drop = cancel.clone().drop_guard();
+        let task = tokio::spawn(run(cfg, rx, tx, cancel));
+        let ready = tokio::time::timeout(Duration::from_secs(5), output.recv())
+            .await
+            .unwrap();
+        assert!(matches!(
+            ready,
+            Some(TerminalEvent::Ready { shell, .. }) if shell == PathBuf::from("/bin/sh")
+        ));
+        input
+            .send(TerminalInput::Input {
+                data: b"exit 7\n".to_vec(),
+            })
+            .await
+            .unwrap();
+        let exit = tokio::time::timeout(Duration::from_secs(5), async {
+            while let Some(event) = output.recv().await {
+                if let TerminalEvent::Exited { code, .. } = event {
+                    return code;
+                }
+            }
+            None
+        })
+        .await
+        .unwrap();
+        assert_eq!(exit, Some(7));
+        task.await.unwrap().unwrap();
+    }
+}
+
 #[cfg(windows)]
 fn config() -> TerminalConfig {
     let system_root = std::env::var("SystemRoot").expect("Windows SystemRoot is required");
     TerminalConfig {
         shell: PathBuf::from(&system_root).join("System32").join("cmd.exe"),
+        fallback_shell: None,
         args: vec!["/Q".into(), "/D".into()],
         cwd: std::env::temp_dir(),
         columns: 91,
@@ -175,7 +221,7 @@ async fn terminal_cancel_interrupts_a_full_pty_input_queue() {
     let cancel = CancellationToken::new();
     let _cancel_on_drop = cancel.clone().drop_guard();
     let task = tokio::spawn(run(cfg, rx, tx, cancel.clone()));
-    let Some(TerminalEvent::Ready { process_id }) = output.recv().await else {
+    let Some(TerminalEvent::Ready { process_id, .. }) = output.recv().await else {
         panic!("PTY did not become ready");
     };
     let mut bytes = Vec::new();
@@ -382,7 +428,7 @@ async fn terminal_parent_can_clean_after_worker_is_killed() {
             .await
             .unwrap();
         while let Some(event) = output.recv().await {
-            if let TerminalEvent::Ready { process_id } = event {
+            if let TerminalEvent::Ready { process_id, .. } = event {
                 println!("TERMINAL_PID={process_id}");
             }
         }
@@ -586,7 +632,7 @@ async fn stalled_output_does_not_block_cancel_or_leave_processes() {
     let cancel = CancellationToken::new();
     let _cancel_on_drop = cancel.clone().drop_guard();
     let task = tokio::spawn(run(config(), rx, tx, cancel.clone()));
-    let Some(TerminalEvent::Ready { process_id }) = output.recv().await else {
+    let Some(TerminalEvent::Ready { process_id, .. }) = output.recv().await else {
         panic!("PTY did not become ready");
     };
     input
@@ -669,7 +715,7 @@ async fn terminal_parent_eof_before_registration_reaps_child() {
     let (input, rx) = mpsc::channel(8);
     let (tx, mut output) = mpsc::channel(8);
     let task = tokio::spawn(run(cfg, rx, tx, CancellationToken::new()));
-    let Some(TerminalEvent::Ready { process_id }) = output.recv().await else {
+    let Some(TerminalEvent::Ready { process_id, .. }) = output.recv().await else {
         panic!("PTY did not become ready");
     };
     drop(input);
@@ -699,7 +745,7 @@ async fn terminal_unconfirmed_registration_times_out_and_reaps_child() {
     let (_input, rx) = mpsc::channel(8);
     let (tx, mut output) = mpsc::channel(8);
     let task = tokio::spawn(run(cfg, rx, tx, CancellationToken::new()));
-    let Some(TerminalEvent::Ready { process_id }) = output.recv().await else {
+    let Some(TerminalEvent::Ready { process_id, .. }) = output.recv().await else {
         panic!("PTY did not become ready");
     };
     let error = tokio::time::timeout(Duration::from_secs(8), task)

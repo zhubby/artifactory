@@ -1,6 +1,6 @@
 //! ```text
 //! [INPUT]: 依赖受信设备 Shell 配置、原生 PTY 和调用方运行时。
-//! [OUTPUT]: 提供终端字节、窗口、父注册握手、退出状态及进程回收。
+//! [OUTPUT]: 提供终端字节、窗口、真实 Shell、父注册握手、退出状态及进程回收。
 //! [POS]: 可选设备终端原语；不读取租户、设备凭据或网络协议。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! ```
@@ -22,6 +22,9 @@ pub use unix::terminate_session;
 #[serde(deny_unknown_fields)]
 pub struct TerminalConfig {
     pub shell: PathBuf,
+    /// 本地配置的备用 Shell，仅在首选 Shell 无法启动时使用相同参数。
+    #[serde(default)]
+    pub fallback_shell: Option<PathBuf>,
     pub args: Vec<String>,
     pub cwd: PathBuf,
     pub columns: u16,
@@ -37,6 +40,7 @@ impl fmt::Debug for TerminalConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TerminalConfig")
             .field("shell", &self.shell)
+            .field("fallback_shell", &self.fallback_shell)
             .field("cwd", &self.cwd)
             .field("columns", &self.columns)
             .field("rows", &self.rows)
@@ -78,6 +82,7 @@ impl fmt::Debug for TerminalInput {
 pub enum TerminalEvent {
     Ready {
         process_id: u32,
+        shell: PathBuf,
     },
     Output {
         data: Vec<u8>,
@@ -91,9 +96,10 @@ pub enum TerminalEvent {
 impl fmt::Debug for TerminalEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Ready { process_id } => f
+            Self::Ready { process_id, shell } => f
                 .debug_struct("Ready")
                 .field("process_id", process_id)
+                .field("shell", shell)
                 .finish(),
             Self::Output { data } => f
                 .debug_struct("Output")

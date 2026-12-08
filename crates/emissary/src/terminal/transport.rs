@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖设备 mTLS、固定控制会话、PTY Worker 和白名单 Shell 环境。
-//! [OUTPUT]: 提供平台 Shell 环境，登记 PTY，以有界背压转发输入并回收。
+//! [OUTPUT]: 提供平台 Shell 环境，登记 PTY 并上报实际 Shell，以有界背压转发输入并回收。
 //! [POS]: 每会话独立传输；终端输出不进入构建 spool 或控制队列。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -151,6 +151,10 @@ pub(super) async fn run_session(
             .profiles
             .get(&open.profile)
             .context("terminal profile missing")?;
+        let (shell, fallback_shell) = cfg
+            .terminal
+            .shell_paths(&open.profile)
+            .context("terminal profile missing")?;
         let cwd = cfg
             .terminal
             .cwd
@@ -159,7 +163,8 @@ pub(super) async fn run_session(
         private_dir(&cwd)?;
         let cwd = cwd.canonicalize()?;
         let worker_config = TerminalConfig {
-            shell: profile.shell.clone(),
+            shell,
+            fallback_shell,
             args: profile.args.clone(),
             cwd: cwd.clone(),
             columns: start.columns.try_into()?,
@@ -273,7 +278,7 @@ pub(super) async fn run_session(
                     }
                     event = events_rx.recv(), if produced.saturating_sub(consumed) <= (MAX_BUFFER_BYTES - 16 * 1024) as u64 => {
                         match event.context("terminal worker exited without status")?? {
-                            TerminalEvent::Ready { process_id } => {
+                            TerminalEvent::Ready { process_id, shell } => {
                                 ensure!(!ready, "duplicate terminal readiness");
                                 #[cfg(unix)]
                                 {
@@ -285,7 +290,7 @@ pub(super) async fn run_session(
                                 let _ = process_id;
                                 input_tx.try_send(TerminalInput::Registered).context("terminal registration congested")?;
                                 let mut response = frame(&open, "ready");
-                                response.payload_json = serde_json::to_string(&TerminalReady { account: account.clone(), cwd: cwd.to_string_lossy().into_owned(), shell: profile.shell.to_string_lossy().into_owned() })?;
+                                response.payload_json = serde_json::to_string(&TerminalReady { account: account.clone(), cwd: cwd.to_string_lossy().into_owned(), shell: shell.to_string_lossy().into_owned() })?;
                                 send(&tx, response, &cancel, lease).await?;
                                 ready = true;
                             }
