@@ -1,5 +1,5 @@
 //! [INPUT]: 父驱动自有ext4挂载、仍运行的原生服务和暂拒上传的接收端。
-//! [OUTPUT]: 填满私有卷，跨两个主机采样周期验证失败、服务保持与恢复。
+//! [OUTPUT]: 填满私有卷，用心跳与卷空间验证采集失败、服务保持和恢复。
 //! [POS]: 原生持久补报前的磁盘故障阶段，不创建服务或额外发送器。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{Machine, command, support};
@@ -127,11 +127,21 @@ pub(super) async fn exercise(
     let free = fs2::available_space(&mount)?;
     // 空闲服务每三轮才有主机样本，即30秒一次。任意相位观察两次
     // 写盘失败需60秒，再留一个10秒心跳周期及调度余量。
+    let mut observations = Vec::new();
     let observed = tokio::time::timeout(Duration::from_secs(80), async {
         loop {
             let event = connection.event("heartbeat").await;
             let payload: Value = serde_json::from_str(&event.payload_json)?;
-            let telemetry = &payload["diagnostics"]["metrics"]["telemetry"];
+            let metrics = &payload["diagnostics"]["metrics"];
+            let telemetry = &metrics["telemetry"];
+            observations.push(json!({
+                "volume_free_bytes": fs2::available_space(&mount)?,
+                "managed_free_bytes": metrics["managed_free_bytes"].as_u64(),
+                "collector_duration_ms": telemetry["collector_duration_ms"].as_u64(),
+                "spool_records": telemetry["spool_records"].as_u64(),
+                "disk_errors": telemetry["disk_errors"].as_u64(),
+                "dropped_batches": telemetry["dropped_batches"].as_u64()
+            }));
             retained()?;
             ensure!(
                 machine.running().await == pid,
@@ -146,8 +156,19 @@ pub(super) async fn exercise(
             }
         }
     })
-    .await
-    .context("native service did not report repeated collection failures")??;
+    .await;
+    if !matches!(&observed, Ok(Ok(_))) {
+        let evidence = PathBuf::from(
+            std::env::var_os("ARTIFACTORY_NATIVE_EVIDENCE_DIR")
+                .context("native evidence directory required")?,
+        );
+        artifactory_emissary::config::atomic_json(
+            &evidence.join("native_disk_observations.json"),
+            &json!({"initial_free_bytes": free, "heartbeats": observations}),
+        )?;
+    }
+    let observed =
+        observed.context("native service did not report repeated collection failures")??;
     retained()?;
     fs::remove_file(&pressure)?;
     let released = chrono::Utc::now();

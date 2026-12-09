@@ -1,440 +1,15 @@
-# [INPUT]: 提交源码、Kubernetes 1.28 kind、Cilium 网络策略与隔离租户服务。
-# [OUTPUT]: 验证前端、镜像链、Control OTA、原生满盘补报和 Android ARM64 构建。
-# [POS]: 合并交付的自动化验证入口。
+# [INPUT]: Emissary 0.2.8 正式发布源码和满盘诊断夹具。
+# [OUTPUT]: Linux ARM64 原生满盘诊断报告。
+# [POS]: 临时诊断分支的 CI 入口。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
-name: platform-contracts
-on: [push, pull_request, workflow_dispatch]
+name: Emissary ARM64 disk diagnostics
+on:
+  push:
+    branches: [validate/emissary-0.2.8-arm64]
 permissions:
   contents: read
 jobs:
-  version-contract:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 scripts/version.py --check
-      - run: python3 -m unittest scripts.test_version scripts.test_release_changes -v
-  android-arm64:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'ndk;28.2.13676358'
-      - name: Cross-build Android Emissary
-        env:
-          EMISSARY_TARGETS: aarch64-linux-android
-        run: |
-          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
-          sudo apt-get update
-          sudo apt-get install -y protobuf-compiler
-          rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android
-          rustup default 1.95.0
-          sh scripts/cross-build-emissary.sh
-          readelf -lW .local/emissary-bin/artifactory-emissary-android-arm64 | grep -F /system/bin/linker64
-  linux-end-to-end:
-    needs: version-contract
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      ARTIFACTORY_TEST_DATABASE_URL: postgres://artifactory:local-test-only@127.0.0.1:15432/artifactory
-    steps:
-      - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
-        with:
-          version: v3.19.0
-      - name: Validate production and kind Helm manifests
-        run: |
-          helm lint charts/artifactory --strict
-          helm lint charts/artifactory --strict -f charts/artifactory/values-kind.yaml
-          helm lint charts/artifactory --strict -f charts/artifactory/values-ha.yaml
-          helm lint charts/artifactory --strict -f charts/artifactory/values-trial.yaml
-          helm lint charts/artifactory-planning-operator --strict
-          helm lint charts/artifactory-image-operator --strict
-          helm lint charts/artifactory-registry --strict
-          helm template native charts/artifactory-planning-operator > /dev/null
-          helm template images charts/artifactory-image-operator > /dev/null
-          helm template registry charts/artifactory-registry > /dev/null
-          helm template images charts/artifactory --set imageBuilds.enabled=true,ingress.enabled=true > /dev/null
-          helm template artifactory charts/artifactory --set ingress.enabled=true > /dev/null
-          helm template artifactory charts/artifactory -f charts/artifactory/values-kind.yaml > /dev/null
-          helm template artifactory charts/artifactory --namespace artifactory --kube-version 1.28.3 \
-            -f charts/artifactory/values-trial.yaml > /dev/null
-          helm template artifactory charts/artifactory -f charts/artifactory/values-ha.yaml \
-            --set postgres.enabled=false,s3.enabled=false,ingress.enabled=true \
-            --set s3.endpoint=https://objects.example.com > /dev/null
-          if helm template artifactory charts/artifactory --set console.publicUrl=http://build.example.com > /dev/null 2>&1; then
-            echo 'Production HTTP must be rejected' >&2
-            exit 1
-          fi
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: packages/planning-worker/package-lock.json
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools build-tools;36.0.0 platforms;android-36'
-      - name: Configure native Android signing test paths
-        shell: bash
-        run: |
-          {
-            echo "ARTIFACTORY_TEST_ANDROID_BUILD_TOOLS=$ANDROID_HOME/build-tools/36.0.0"
-            echo "ARTIFACTORY_TEST_ANDROID_PLATFORM=$ANDROID_HOME/platforms/android-36/android.jar"
-          } >> "$GITHUB_ENV"
-      - run: sudo apt-get update && sudo apt-get install -y protobuf-compiler openssh-server postgresql-client rclone git-lfs cmake pkg-config && sudo mkdir -p /run/sshd
-      - run: npm ci && npm run check && npm test
-        working-directory: packages/planning-worker
-      - run: rustup toolchain install 1.95.0 --profile minimal --component rustfmt,clippy && rustup default 1.95.0
-      - run: sh scripts/local-services.sh
-      - run: python3 scripts/check_data_access.py --dependencies
-      - run: python3 scripts/check_module_boundaries.py
-      - name: First-install Unix isolation and shell syntax
-        run: |
-          sh -n crates/control-plane/src/installation/installer.sh
-          python3 crates/control-plane/src/installation/tests.py
-      - run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
-      - run: python3 -m unittest discover -s tests/operator/acceptance -p 'test_*.py' -v
-      - run: python3 -m unittest discover -s tests/operator/pods -p 'test_*.py' -v
-      - run: cargo fmt --all --check && cargo clippy --locked --all-targets -- -D warnings
-      - name: Build isolated SSH source fixture
-        run: docker build --platform linux/amd64 -f crates/source-checkout/tests/sshd.Dockerfile -t artifactory-source-sshd-test:ci .
-      - name: Rust unit, Runtime/source checkout, business and Timescale telemetry regressions
-        env:
-          ARTIFACTORY_TEST_SSHD_IMAGE: artifactory-source-sshd-test:ci
-        run: |
-          set -a; source .local/env; set +a
-          ARTIFACTORY_SERVICE_TOKEN="$(openssl rand -hex 32)"
-          export ARTIFACTORY_SERVICE_TOKEN
-          cargo test --locked --workspace --all-targets -- --include-ignored --skip live_emissary_protocol --skip native_service_lifecycle --skip native_service_durable_recovery --skip native_service_disk_recovery --skip bundled_pi_uses_device_session_for_model_access --skip actual_filesystem_faults_preserve_original_assets --skip device_fleet_load --skip current_sender_to_frozen_legacy_receiver --skip frozen_legacy_sender_to_current_durable_receiver --skip reserve_frozen_sender_database --skip cleanup_frozen_sender_database --skip real_inventory_conflict_isolated_across_reopen_and_valid_refresh_commits --skip actual_current_main_uses_separate_databases_and_restricted_business_role --skip reserve_current_main_resources --skip cleanup_current_main_resources
-      - name: Generated CRDs match independent Operator charts
-        run: |
-          cargo run --locked -q -p artifactory-planning-operator --bin artifactory-planning-crdgen > /tmp/artifactory-crds.yaml
-          diff -u operators/planning-operator/config/crd/resources.yaml /tmp/artifactory-crds.yaml
-          diff -u charts/artifactory-planning-operator/crds/resources.yaml /tmp/artifactory-crds.yaml
-          cargo run --locked -q -p artifactory-image-operator --bin artifactory-image-crdgen > /tmp/artifactory-image-crds.yaml
-          diff -u operators/image-operator/config/crd/resources.yaml /tmp/artifactory-image-crds.yaml
-          diff -u charts/artifactory-image-operator/crds/resources.yaml /tmp/artifactory-image-crds.yaml
-      - name: Streaming gateway and end-to-end device mTLS
-        run: |
-          cargo build --locked -p artifactory-gateway
-          python3 tests/images/gateway.py
-      - run: cargo build --locked --bin artifactory-emissary
-      - run: sh scripts/cross-build-emissary.sh
-  frontend-contracts:
-    needs: version-contract
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: rustup toolchain install 1.95.0 --profile minimal && rustup default 1.95.0
-      - name: Install pinned documentation tools
-        run: |
-          cargo install --locked --version 0.4.40 mdbook
-          cargo install --locked --version 0.14.0 mdbook-mermaid
-      - run: npm ci && npm run typecheck && npm run build && npx playwright install --with-deps chromium
-        working-directory: web
-      - name: Validate complete documentation and generated links
-        run: python3 scripts/check_docs.py
-      - name: Production documentation routes and browser interactions
-        run: npm run test:docs
-        working-directory: web
-      - name: Frontend locales, themes and motion
-        run: npm run test:ui -- --workers=2
-        working-directory: web
-        env:
-          ARTIFACTORY_UI_PRODUCTION: '1'
-      - name: Preserve acceptance diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-acceptance-diagnostics
-          retention-days: 7
-          include-hidden-files: true
-          path: |
-            web/test-results/
-            web/playwright-report/
-            .local/frontend-evidence/
-            .local/docs-evidence/
-  kubernetes-images:
-    needs: version-contract
-    name: kubernetes-images (1.28.13)
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      KUBERNETES_VERSION: '1.28.13'
-      IMAGE_ACCEPTANCE_CLUSTER: image-k128
-      IMAGE_ACCEPTANCE_CONTEXT: kind-image-k128
-      IMAGE_ACCEPTANCE_NAMESPACE: artifact-image-k128
-      ARTIFACTORY_ACCEPTANCE_IMAGE_TAG: k128-ci
-    steps:
-      - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
-        with:
-          version: v3.19.0
-      - uses: actions/setup-go@v5
-        with:
-          go-version: 1.27.x
-      - uses: helm/kind-action@v1
-        with:
-          version: v0.24.0
-          cluster_name: image-k128
-          node_image: kindest/node:v1.28.13@sha256:45d319897776e11167e4698f6b14938eb4d52eb381d9e3d7a9086c16c69a8110
-          config: tests/images/kind-1.28.yaml
-          kubectl_version: v1.28.15
-          wait: 180s
-      - name: Validate CRDs and Operator charts on the selected Kubernetes version
-        run: |
-          kubectl version -o json
-          kubectl apply --dry-run=server -f operators/planning-operator/config/crd/resources.yaml
-          kubectl apply --dry-run=server -f operators/image-operator/config/crd/resources.yaml
-          helm template native charts/artifactory-planning-operator --kube-version "$KUBERNETES_VERSION" > /dev/null
-          helm template images charts/artifactory-image-operator --kube-version "$KUBERNETES_VERSION" > /dev/null
-      - name: Verify the minimum version without restartable init containers
-        run: |
-          docker exec "$IMAGE_ACCEPTANCE_CLUSTER-control-plane" cat /var/lib/kubelet/config.yaml | grep -A 2 featureGates | grep 'SidecarContainers: false'
-      - name: Install native acceptance tools
-        run: |
-          sudo apt-get update && sudo apt-get install -y protobuf-compiler rclone git-lfs apache2-utils
-      - name: Build independent Linux images including supervised BuildKit
-        run: python3 -u tests/operator/acceptance/prepare.py --platform linux/amd64 --tag "$ARTIFACTORY_ACCEPTANCE_IMAGE_TAG" --kind "$IMAGE_ACCEPTANCE_CLUSTER" --include-images
-      - name: Source, planning, leases and native delivery against the selected API
-        run: python3 -u tests/operator/acceptance/run.py --context "$IMAGE_ACCEPTANCE_CONTEXT" --namespace "$IMAGE_ACCEPTANCE_NAMESPACE" --pull-policy IfNotPresent
-      - name: Native amd64 image, private CA, internal and external registry
-        run: python3 -u tests/images/run.py --context "$IMAGE_ACCEPTANCE_CONTEXT" --namespace "$IMAGE_ACCEPTANCE_NAMESPACE" --tag "$ARTIFACTORY_ACCEPTANCE_IMAGE_TAG" --resume --mode amd64 --external-http
-      - name: Real process failures, OOM, cancellation and lease recovery
-        run: |
-          for fault in runner-kill buildkit-kill supervisor-kill runner-oom supervisor-oom cancel source-init pod-deadline operator-restart node-unreachable; do
-            python3 -u tests/images/run.py --context "$IMAGE_ACCEPTANCE_CONTEXT" --namespace "$IMAGE_ACCEPTANCE_NAMESPACE" --tag "$ARTIFACTORY_ACCEPTANCE_IMAGE_TAG" --resume --mode amd64 --fault "$fault" --node-container "$IMAGE_ACCEPTANCE_CLUSTER-control-plane"
-          done
-      - uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm64
-      - name: Verify explicitly enabled cross-architecture execution
-        run: |
-          docker run --rm --platform linux/arm64 --entrypoint uname moby/buildkit:v0.26.2-rootless@sha256:0ffa2fcf6b8757c47d569b3ef0f03f9d5eb3b9ff5ce68d858f994f89b749da0c -m | grep -x aarch64
-          kubectl label node "$IMAGE_ACCEPTANCE_CLUSTER-control-plane" artifactory.dev/acceptance-emulation=verified
-          python3 -u tests/images/run.py --context "$IMAGE_ACCEPTANCE_CONTEXT" --namespace "$IMAGE_ACCEPTANCE_NAMESPACE" --tag "$ARTIFACTORY_ACCEPTANCE_IMAGE_TAG" --resume --mode multiarch --allow-emulation --emulation-selector artifactory.dev/acceptance-emulation=verified --external-http
-      - name: Preserve sanitized evidence for the selected Kubernetes version
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: kubernetes-k128-image-diagnostics
-          include-hidden-files: true
-          retention-days: 7
-          path: |
-            .local/operator-acceptance/artifact-image-k128/evidence.json
-            .local/operator-acceptance/artifact-image-k128/image-evidence.json
-  kubernetes-planning:
-    needs: version-contract
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
-        with:
-          version: v3.19.0
-      - uses: actions/setup-go@v5
-        with:
-          go-version: 1.27.x
-      - name: Verify fixture Git LFS download origins
-        run: go test tests/operator/acceptance/fixture.go tests/operator/acceptance/live_provider.go tests/operator/acceptance/fixture_test.go
-      - uses: helm/kind-action@v1
-        with:
-          version: v0.24.0
-          cluster_name: operator
-          node_image: kindest/node:v1.28.13@sha256:45d319897776e11167e4698f6b14938eb4d52eb381d9e3d7a9086c16c69a8110
-          config: tests/operator/acceptance/kind-cilium.yaml
-          kubectl_version: v1.28.15
-          wait: 0s
-      - name: Verify the minimum version without restartable init containers
-        run: |
-          docker exec operator-control-plane cat /var/lib/kubelet/config.yaml | grep -A 2 featureGates | grep 'SidecarContainers: false'
-      - name: Install Cilium with policy enforcement during Pod creation
-        run: |
-          helm upgrade --install cilium cilium --repo https://helm.cilium.io --version 1.16.19 -n kube-system \
-            --set operator.replicas=1 --set envoy.enabled=false --set l7Proxy=false --set hubble.enabled=false \
-            --set kubeProxyReplacement=false --set ipam.mode=kubernetes --set policyCIDRMatchMode=nodes \
-            --set cgroup.autoMount.enabled=false --set cgroup.hostRoot=/sys/fs/cgroup --wait --timeout 5m
-          kubectl wait nodes --all --for=condition=Ready --timeout=180s
-      - name: Validate both Operator CRDs against Kubernetes
-        run: |
-          kubectl apply --dry-run=server -f operators/planning-operator/config/crd/resources.yaml
-          kubectl apply --dry-run=server -f operators/image-operator/config/crd/resources.yaml
-      - name: Native build dependencies and PostgreSQL 17 restore tools
-        run: |
-          sudo apt-get update && sudo apt-get install -y protobuf-compiler postgresql-common rclone git-lfs
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y postgresql-client-17
-          echo '/usr/lib/postgresql/17/bin' >> "$GITHUB_PATH"
-      - name: Build Linux images for the disposable cluster
-        run: python3 -u tests/operator/acceptance/prepare.py --platform linux/amd64 --kind operator
-      - name: SourceTask, init checkout, AI conversations and native artifact delivery
-        run: python3 -u tests/operator/acceptance/run.py --context kind-operator --namespace artifact-operator-ci --pull-policy IfNotPresent
-      - name: TimescaleDB host and managed build telemetry, outage and durable replay
-        run: python3 -u tests/operator/acceptance/telemetry.py --context kind-operator --namespace artifact-operator-ci
-      - name: Cancellation retains cleanup state while kubelet is unreachable
-        run: python3 -u tests/operator/acceptance/cleanup.py --context kind-operator --namespace artifact-operator-ci --node-container operator-control-plane
-      - name: Real Pi admission, steady CRD writes, restart and concurrent cancellation
-        run: python3 -u tests/operator/load/active.py --context kind-operator --namespace artifact-operator-ci --active 8 --queued 4 --hold-seconds 30 --memory 64Mi
-      - name: Cold-Pod network isolation and allowed business chain
-        run: python3 -u tests/operator/acceptance/network.py --context kind-operator --namespace artifact-operator-ci --controller 'Cilium 1.16.19'
-      - name: Direct Git/LFS checkout on an external host-native Linux Emissary
-        run: python3 -u tests/operator/acceptance/native.py --context kind-operator --namespace artifact-operator-ci
-      - name: Preserve sanitized Kubernetes evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: kubernetes-planning-diagnostics
-          include-hidden-files: true
-          retention-days: 7
-          path: |
-            .local/operator-acceptance/*/evidence.json
-            .local/operator-acceptance/*/build.json
-            .local/operator-acceptance/*/control-plane.log
-            .local/operator-acceptance/*/artifactory-planning-operator.log
-            .local/operator-acceptance/*/artifactory-telemetry.log
-            .local/operator-acceptance/*/device.log
-            .local/operator-load/*/evidence.json
-            .local/operator-load/*-native/build.json
-            .local/operator-load/*/runtime-before-restart.log
-            .local/operator-load/*/runtime-failure.log
-            .local/operator-load/*/operator-failure.log
-  emissary-legacy-receiver:
-    needs: version-contract
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      ARTIFACTORY_TEST_DATABASE_URL: postgres://artifactory:local-legacy-test-only@127.0.0.1:15432/artifactory
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_PROFILE_TEST_DEBUG: '0'
-      CARGO_INCREMENTAL: '0'
-    services:
-      timescale:
-        image: timescale/timescaledb:2.32.0-pg17
-        env:
-          POSTGRES_DB: artifactory
-          POSTGRES_USER: artifactory
-          POSTGRES_PASSWORD: local-legacy-test-only
-          TIMESCALEDB_TELEMETRY: 'off'
-        ports:
-          - 15432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: rustup toolchain install 1.95.0 --profile minimal && rustup default 1.95.0
-      - run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
-      - name: Current sender against frozen service main and storage
-        run: python3 scripts/check_emissary_legacy_receiver.py --receiver-main --evidence "$RUNNER_TEMP/emissary-legacy-evidence.json"
-      - name: Frozen sender against current service and storage
-        run: python3 scripts/check_emissary_legacy_sender.py --evidence "$RUNNER_TEMP/emissary-legacy-sender-evidence.json"
-      - name: Actual inventory conflict, durable quarantine and valid refresh
-        env:
-          ARTIFACTORY_INVENTORY_CONFLICT_EVIDENCE: ${{ runner.temp }}/emissary-inventory-conflict-evidence.json
-        run: |
-          cargo test --locked -p artifactory-emissary --test telemetry_inventory_conflict real_inventory_conflict_isolated_across_reopen_and_valid_refresh_commits -- --ignored --exact --nocapture
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          proof = json.loads(Path(os.environ["ARTIFACTORY_INVENTORY_CONFLICT_EVIDENCE"]).read_text())
-          for field in ("passed", "actual_mtls_service_store", "conflict_generated_by_real_store",
-                        "source_and_startup_checkpoint_preserved", "valid_refresh_matching_ack", "database_removed"):
-              if proof.get(field) is not True:
-                  raise SystemExit(f"inventory conflict evidence incomplete: {field}")
-          if type(proof.get("conflict_uploads_across_reopen")) is not int or proof["conflict_uploads_across_reopen"] != 1:
-              raise SystemExit("inventory conflict was replayed or evidence is invalid")
-          if proof.get("native_service_executed") is not False:
-              raise SystemExit("inventory conflict boundary differs")
-          PY
-      - name: Current main with separate databases and restricted business role
-        run: python3 scripts/check_emissary_current_main.py --with-legacy-sender --with-fairness --evidence "$RUNNER_TEMP/emissary-current-main-evidence.json"
-      - name: Retain legacy compatibility evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: emissary-legacy-evidence
-          path: |
-            ${{ runner.temp }}/emissary-legacy-evidence.json
-            ${{ runner.temp }}/emissary-legacy-sender-evidence.json
-            ${{ runner.temp }}/emissary-current-main-evidence.json
-            ${{ runner.temp }}/emissary-inventory-conflict-evidence.json
-          if-no-files-found: warn
-  emissary-control-main:
-    needs: version-contract
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_PROFILE_TEST_DEBUG: '0'
-      CARGO_INCREMENTAL: '0'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: rustup toolchain install 1.95.0 --profile minimal && rustup default 1.95.0
-      - run: sudo apt-get update && sudo apt-get install -y protobuf-compiler postgresql-client
-      - name: Start isolated authenticated dependencies
-        run: sh scripts/local-services.sh
-      - name: Real Control failure replay and frozen old retention protection
-        run: >-
-          python3 scripts/check_emissary_control_main.py
-          --with-control-restart --with-legacy-retention
-          --database-container artifactory-timescaledb-test
-          --s3-container artifactory-s3-test
-          --evidence "$RUNNER_TEMP/emissary-control-recovery-evidence.json"
-      - name: Real Control successful controlled inventory refresh
-        run: >-
-          python3 scripts/check_emissary_control_main.py --with-controlled-refresh
-          --database-container artifactory-timescaledb-test
-          --s3-container artifactory-s3-test
-          --evidence "$RUNNER_TEMP/emissary-controlled-refresh-evidence.json"
-      - name: Stop old replicas before migration and recover pending originals
-        run: >-
-          python3 scripts/check_emissary_control_main.py --with-safe-cutover
-          --database-container artifactory-timescaledb-test
-          --s3-container artifactory-s3-test
-          --evidence "$RUNNER_TEMP/emissary-safe-cutover-evidence.json"
-      - name: Real Control gateway and ordinary launcher runtime OTA
-        run: >-
-          python3 scripts/check_emissary_control_main.py --with-runtime-ota
-          --with-ota-renewal
-          --database-container artifactory-timescaledb-test
-          --s3-container artifactory-s3-test
-          --evidence "$RUNNER_TEMP/emissary-runtime-ota-evidence.json"
-      - name: Retain ordinary process evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: emissary-control-main-evidence
-          path: |
-            ${{ runner.temp }}/emissary-control-recovery-evidence.json
-            ${{ runner.temp }}/emissary-controlled-refresh-evidence.json
-            ${{ runner.temp }}/emissary-safe-cutover-evidence.json
-            ${{ runner.temp }}/emissary-runtime-ota-evidence.json
-          if-no-files-found: warn
-  native-emissary:
-    needs: version-contract
-    name: native-emissary (${{ matrix.os }})
-    timeout-minutes: 50
+  native:
     env:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
@@ -442,19 +17,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            platform: linux/amd64
           - os: ubuntu-24.04-arm
             platform: linux/arm64
-          - os: macos-latest
-            platform: darwin/arm64
-          - os: macos-15-intel
-            platform: darwin/amd64
-          - os: windows-latest
-            platform: windows/amd64
-          - os: windows-11-arm
-            platform: windows/arm64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
     services:
       timescale:
         image: ${{ startsWith(matrix.platform, 'linux/') && 'timescale/timescaledb:2.32.0-pg17' || '' }}
@@ -470,79 +36,64 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 20
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - name: Bind native test binaries to the checked-out commit
-        shell: bash
-        run: echo "ARTIFACTORY_BUILD_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-      - name: First-install PowerShell syntax
-        if: runner.os == 'Windows'
-        shell: pwsh
+      - name: Resolve release identity
+        id: source
         run: |
-          $parseTokens = $null
-          $parseErrors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/crates/control-plane/src/installation/installer.ps1", [ref]$parseTokens, [ref]$parseErrors) > $null
-          if ($parseErrors.Count) { $parseErrors | Format-List; exit 1 }
-      - name: Rust native runtime and process tree contracts
-        shell: bash
+          git fetch --no-tags origin refs/tags/emissary-v0.2.8:refs/tags/emissary-v0.2.8
+          test "$(git rev-parse 'emissary-v0.2.8^{commit}')" = 774008e368e7c83f5424385f2917f3b41f547219
+          git diff --exit-code emissary-v0.2.8 HEAD -- crates/emissary/src crates/emissary/Cargo.toml crates/emissary/VERSION scripts/cross-build-emissary.sh scripts/package_emissary_pi.py Cargo.lock
+          echo "version=$(cat crates/emissary/VERSION)" >> "$GITHUB_OUTPUT"
+      - name: Install Rust and Protobuf
         run: |
-          rustup toolchain install 1.95.0 --profile minimal --component clippy
+          rustup toolchain install 1.95.0 --profile minimal --component rustfmt,clippy
           rustup default 1.95.0
           if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y protobuf-compiler; fi
           if [ "$RUNNER_OS" = macOS ]; then brew install protobuf; fi
           if [ "$RUNNER_OS" = Windows ]; then choco install protoc --no-progress -y; fi
-          cargo test --locked -p artifactory-emissary -p artifactory-execution-support --all-targets
-          cargo clippy --locked -p artifactory-emissary -p artifactory-execution-support --all-targets -- -D warnings
-      - name: Disposable native service lifecycle under a dedicated account
-        shell: bash
+      - run: cargo test --locked -p artifactory-emissary -p artifactory-execution-support --all-targets
+      - run: cargo clippy --locked -p artifactory-emissary -p artifactory-execution-support --all-targets -- -D warnings
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+          architecture: ${{ endsWith(matrix.platform, '/arm64') && 'arm64' || 'x64' }}
+      - name: Package native Pi ACP
+        id: pi-bundle
         env:
-          ARTIFACTORY_NATIVE_SERVICE_TESTS: '1'
-          ARTIFACTORY_NATIVE_EXPECTED_PLATFORM: ${{ matrix.platform }}
-          ARTIFACTORY_NATIVE_EVIDENCE_DIR: ${{ runner.temp }}/emissary-native-evidence
-        run: cargo test --locked -p artifactory-emissary --test native_service native_service_lifecycle -- --ignored --exact --nocapture
-      - name: macOS isolated OTA filesystem faults
-        if: runner.os == 'macOS'
-        timeout-minutes: 5
-        shell: bash
+          EMISSARY_PLATFORM: ${{ matrix.platform }}
         run: |
-          python3 scripts/check_emissary_ota_filesystem.py --filesystem HFS+ --evidence "$RUNNER_TEMP/emissary-ota-filesystem-hfs.json"
-          python3 scripts/check_emissary_ota_filesystem.py --filesystem APFS --evidence "$RUNNER_TEMP/emissary-ota-filesystem-apfs.json"
-      - name: Linux native maintenance followed by durable transaction ACK
-        if: runner.os == 'Linux'
-        timeout-minutes: 20
-        shell: bash
+          set -eu
+          python3 scripts/package_emissary_pi.py --verify-native --platform "$EMISSARY_PLATFORM" --output .local/emissary-pi/pi-acp.zip
+          bundle=$(python3 -c 'from pathlib import Path; print(Path(".local/emissary-pi/pi-acp.zip").resolve())')
+          printf 'path=%s\n' "$bundle" >> "$GITHUB_OUTPUT"
+      - name: Build versioned native executable
         env:
-          ARTIFACTORY_NATIVE_SERVICE_TESTS: '1'
-          ARTIFACTORY_NATIVE_EXPECTED_PLATFORM: ${{ matrix.platform }}
-          ARTIFACTORY_NATIVE_EVIDENCE_DIR: ${{ runner.temp }}/emissary-native-durable-evidence
-          ARTIFACTORY_TEST_DATABASE_URL: postgres://artifactory:local-native-test-only@127.0.0.1:15432/artifactory
+          ARTIFACTORY_BUILD_VERSION: ${{ steps.source.outputs.version }}
+          ARTIFACTORY_PI_BUNDLE: ${{ steps.pi-bundle.outputs.path }}
         run: |
-          cargo test --locked -p artifactory-emissary --test native_service native_service_durable_recovery -- --ignored --exact --nocapture
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          proof = json.loads((Path(os.environ['ARTIFACTORY_NATIVE_EVIDENCE_DIR']) / 'durable_recovery.json').read_text())
-          required = ('passed', 'native_service_executed', 'real_business_migrations',
-                      'transaction_fence_observed', 'source_bytes_retained_before_commit',
-                      'business_ack_removed_sources', 'terminal_operation_unchanged',
-                      'service_account_directory_removed', 'database_removed')
-          if any(proof.get(key) is not True for key in required):
-              raise SystemExit('Native durable transaction or cleanup evidence is incomplete.')
-          if proof.get('source_batches') != 2 or proof.get('source_inventories') != 3:
-              raise SystemExit('Native durable original source coverage is incomplete.')
-          startups = proof.get('native_startups_registered')
-          if type(startups) is not int or startups < 4:
-              raise SystemExit('Native maintenance/OTA/rollback startup coverage is incomplete.')
-          PY
-      - name: Linux isolated ext4 OTA and active spool faults
-        if: runner.os == 'Linux'
-        timeout-minutes: 10
-        shell: bash
+          ARTIFACTORY_BUILD_COMMIT=$(git rev-parse 'emissary-v0.2.8^{commit}')
+          export ARTIFACTORY_BUILD_COMMIT
+          sh scripts/cross-build-emissary.sh
+      - name: Verify the native executable product version
+        id: native-candidate
         env:
-          ARTIFACTORY_TEST_DATABASE_URL: postgres://artifactory:local-native-test-only@127.0.0.1:15432/artifactory
+          EMISSARY_PLATFORM: ${{ matrix.platform }}
+          EMISSARY_VERSION: ${{ steps.source.outputs.version }}
         run: |
-          sudo apt-get install -y e2fsprogs util-linux
-          python3 scripts/check_emissary_ota_filesystem.py --filesystem ext4 --with-active-spool --evidence "$RUNNER_TEMP/emissary-ota-filesystem-ext4.json"
+          set -eu
+          platform_name=${EMISSARY_PLATFORM/\//-}
+          extension=''
+          if [ "$RUNNER_OS" = Windows ]; then extension='.exe'; fi
+          expected="artifactory-emissary $EMISSARY_VERSION $EMISSARY_PLATFORM protocol=1 commit=$(git rev-parse 'emissary-v0.2.8^{commit}')"
+          actual=$(".local/emissary-bin/artifactory-emissary-$platform_name$extension" version | tr -d '\r')
+          test "$actual" = "$expected"
+          binary=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' ".local/emissary-bin/artifactory-emissary-$platform_name$extension")
+          python3 -c 'from pathlib import Path; import sys; size = Path(sys.argv[1]).stat().st_size; print(f"Native release asset: {size} bytes"); sys.exit(not 0 < size <= 128 << 20)' "$binary"
+          printf 'binary=%s\n' "$binary" >> "$GITHUB_OUTPUT"
       - name: Linux native service ENOSPC and durable recovery
         if: runner.os == 'Linux'
         timeout-minutes: 20
@@ -550,6 +101,7 @@ jobs:
         env:
           ARTIFACTORY_NATIVE_SERVICE_TESTS: '1'
           ARTIFACTORY_TEST_DATABASE_URL: postgres://artifactory:local-native-test-only@127.0.0.1:15432/artifactory
+          ARTIFACTORY_NATIVE_BINARY: ${{ steps.native-candidate.outputs.binary }}
         run: python3 scripts/check_emissary_native_disk.py --evidence "$RUNNER_TEMP/emissary-native-disk.json"
       - name: Retain native maintenance evidence
         if: always()
@@ -562,26 +114,3 @@ jobs:
             ${{ runner.temp }}/emissary-ota-filesystem-*.json
             ${{ runner.temp }}/emissary-native-disk.json
           if-no-files-found: warn
-  compose-tls:
-    needs: version-contract
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - name: Compose service health, HTTPS and tenant authentication
-        run: python3 -u scripts/compose_acceptance.py
-      - name: Preserve Compose diagnostics without private deployment files
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: compose-tls-diagnostics
-          retention-days: 7
-          include-hidden-files: true
-          path: |
-            .local/compose-tls/*/evidence.json
-            .local/compose-tls/*/probe.log
-            .local/compose-tls/*/services.log
-            .local/compose-tls/*/startup.log
-            .local/compose-tls/*/cleanup.log
-            .local/compose-tls/*/*-build.log
-            .local/compose-tls/*/probe/probe-evidence.json

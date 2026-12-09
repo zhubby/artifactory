@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """[INPUT]: 专用Linux宿主、私有TimescaleDB与原生服务故障目标。
-[OUTPUT]: 私有ext4卷运行系统服务，验证满盘、事务补报和精确清理。
+[OUTPUT]: 私有ext4卷运行系统服务，记录满盘、事务补报、故障诊断和清理证据。
 [POS]: Linux原生磁盘门禁；拒绝覆盖既有服务和账户。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -116,6 +116,9 @@ def main():
         child = supervisor.start([native, "native_service_disk_recovery", "--ignored", "--exact", "--nocapture"],
                                  cwd=ROOT, env=env, log=directory / "native-disk.log", label="native-disk")
         if child.wait(930):
+            observations = directory / "evidence/native_disk_observations.json"
+            if observations.is_file():
+                evidence["observation_failure"] = json.loads(observations.read_text())
             # 只输出断言和Cause，避免把私有服务环境或凭据带入CI日志。
             lines = (directory / "native-disk.log").read_text(errors="replace").splitlines()
             diagnostics = []
