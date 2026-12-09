@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖平台与节点池筛选 URL、节点 API 和共用目录工具。
- * [OUTPUT]: 提供未吊销设备的分页目录、节点详情和安装入口。同步设备 ACP 快照。
+ * [OUTPUT]: 提供未吊销设备的分页目录、节点详情和安装入口。保存并同步智能委派状态。
  * [POS]: 原生节点目录将筛选条件传给服务端。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,8 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { useUI } from "@/components/providers";
-import { useRemote } from "@/lib/api";
+import { mutation, useRemote } from "@/lib/api";
+import { asError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
 import type { Node, Pool, User } from "@/lib/types";
 import { NodeCard, NodeCardSkeleton } from "@/components/node-card";
@@ -57,10 +58,14 @@ export function NodesWorkspace({
   const [selection, setSelection] = useState<string>();
   const [enroll, setEnroll] = useState(false);
   const [revokedIds, setRevokedIds] = useState<string[]>([]);
+  const [savingAcpIds, setSavingAcpIds] = useState<readonly string[]>([]);
+  const savingAcp = useRef(new Set<string>());
   const directory = useRef<HTMLElement>(null);
   const nodes = useRemote<Node[]>(
     `/nodes?limit=100&offset=${offset}&q=${encodeURIComponent(query)}&include_revoked=false${pool ? `&pool_id=${encodeURIComponent(pool)}` : ""}${os ? `&os=${encodeURIComponent(os)}` : ""}${arch ? `&arch=${encodeURIComponent(arch)}` : ""}`,
   );
+  const setNodes = useRef(nodes.setData);
+  setNodes.current = nodes.setData;
   const pools = useRemote<Pool[]>("/pools");
   const visibleNodes = nodes.data?.filter(node => !node.revoked && !revokedIds.includes(node.id));
   const selected = visibleNodes?.find(node => node.id === selection);
@@ -85,6 +90,28 @@ export function NodesWorkspace({
 
   function setOffset(offset: number) {
     setPage({ filterKey, offset });
+  }
+
+  async function changeAcp(id: string, enabled: boolean) {
+    if (savingAcp.current.has(id)) return;
+    savingAcp.current.add(id);
+    setSavingAcpIds([...savingAcp.current]);
+    try {
+      const policy = await mutation<{ enabled: boolean }>(
+        `/nodes/${id}/acp-policy`, { enabled }, "PATCH",
+      );
+      setNodes.current(items => items?.map(node =>
+        node.id === id ? { ...node, acp_enabled: policy.enabled } : node,
+      ));
+      notify.success(t(policy.enabled ? "nodes.acpEnabled" : "nodes.acpDisabled"));
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) {
+        notify.error(asError(error));
+      }
+    } finally {
+      savingAcp.current.delete(id);
+      setSavingAcpIds([...savingAcp.current]);
+    }
   }
 
   const filtering = Boolean(query.trim() || pool || os || arch);
@@ -179,9 +206,8 @@ export function NodesWorkspace({
             void nodes.reload();
           }}
           reload={nodes.reload}
-          onAcpChange={(enabled) => nodes.setData((items) => items?.map((node) =>
-            node.id === selected.id ? { ...node, acp_enabled: enabled } : node,
-          ))}
+          onAcpChange={(enabled) => void changeAcp(selected.id, enabled)}
+          acpSaving={savingAcpIds.includes(selected.id)}
           pools={pools.data || []}
         />
       )}

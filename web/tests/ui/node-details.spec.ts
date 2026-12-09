@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具。
- * [OUTPUT]: 验证节点详情布局、分区查询、智能委派弹窗、智能体角标与吊销状态。
+ * [OUTPUT]: 验证节点详情布局、工具探测表格、分区查询、智能委派开关、智能体角标与吊销状态。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -66,7 +66,16 @@ for (const theme of ["light", "dark"]) {
     await page.route("**/api/v1/nodes?*", (route) =>
       route.fulfill({
         json: [
-          nodes[0],
+          {
+            ...nodes[0],
+            diagnostics: {
+              ...nodes[0].diagnostics,
+              tools: {
+                ...nodes[0].diagnostics.tools,
+                git: { available: true, version: "2.56.0" },
+              },
+            },
+          },
           nodes[1],
           {
             ...nodes[0],
@@ -80,6 +89,11 @@ for (const theme of ["light", "dark"]) {
         ],
       }),
     );
+    const telemetry = structuredClone(nodeTelemetry);
+    telemetry.host!.sample.networks!.push(
+      { interface: "utun3", received_bytes: 0, transmit_errors: 0 },
+    );
+    await page.route("**/api/v1/nodes/*/telemetry", route => route.fulfill({ json: telemetry }));
     await page.goto(tenantURL("/nodes"));
     const cards = page.locator(".node-card");
     await expect(cards).toHaveCount(3);
@@ -116,9 +130,18 @@ for (const theme of ["light", "dark"]) {
     await expect(
       dialog.getByRole("cell", { name: "/Volumes/Build", exact: true }),
     ).toBeVisible();
-    await expect(
-      dialog.getByRole("cell", { name: "en0", exact: true }),
-    ).toBeVisible();
+    const networks = dialog.getByRole("list", { name: "Network interfaces" });
+    const ethernet = networks.getByRole("listitem").filter({ hasText: "en0" });
+    await expect(ethernet.getByText("11.8 MiB", { exact: true })).toBeVisible();
+    await expect(ethernet.getByText("22.4 MiB", { exact: true })).toBeVisible();
+    const received = (await ethernet.locator('[data-direction="received"]').boundingBox())!;
+    const sent = (await ethernet.locator('[data-direction="sent"]').boundingBox())!;
+    expect(received.width / sent.width).toBeCloseTo(12345678 / 23456789, 2);
+    const tunnel = networks.getByRole("listitem").filter({ hasText: "utun3" });
+    await expect(tunnel.getByText("0 B", { exact: true })).toBeVisible();
+    await expect(tunnel.getByText("Unknown", { exact: true })).toHaveCount(2);
+    await expect(tunnel.locator('[data-direction="received"]')).toHaveCSS("width", "0px");
+    await expect(tunnel.locator('[data-direction="sent"]')).toHaveCount(0);
     const graphics = dialog.locator(".node-detail-section").filter({
       has: page.getByRole("heading", { name: "Graphics devices", exact: true }),
     });
@@ -137,10 +160,16 @@ for (const theme of ["light", "dark"]) {
     ).toBeVisible();
     const tools = dialog.getByRole("table", { name: "Tool probe results" });
     await expect(tools.getByRole("columnheader")).toHaveText(["Name", "Version", "Status"]);
+    const git = tools.getByRole("row").filter({
+      has: page.getByRole("cell", { name: "git", exact: true }),
+    });
+    await expect(git.getByRole("cell", { name: "2.56.0", exact: true })).toBeVisible();
+    await expect(git.getByRole("button")).toHaveCount(0);
     await tools.getByRole("button", { name: "xcode", exact: true }).click();
     await expect(
-      dialog.getByText("/Applications/Xcode.app", { exact: true }),
+      tools.getByText("/Applications/Xcode.app", { exact: true }),
     ).toBeVisible();
+    await expect(tools.getByText("Xcode 26.0", { exact: true })).toHaveCount(1);
     await page.getByRole("tab", { name: "Metadata", exact: true }).click();
     await expect(
       dialog.getByText("custom.site", { exact: true }),
@@ -265,7 +294,7 @@ test("overview and toolchain share delegation health and agent information", asy
   await dialog.getByRole("heading", { name: "Intelligent delegation", exact: true }).locator("..")
     .screenshot({ path: test.info().outputPath("acp-overview.png") });
   await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "Edit intelligent delegation" })).toBeVisible();
+  await expect(dialog.getByRole("switch", { name: "Intelligent delegation on this device" })).toBeChecked();
   await expect(agents.getByRole("heading", { name: "Pi", exact: true })).toBeVisible();
   await expect(dialog.getByText("acp-diagnostics-v1", { exact: true })).toHaveCount(0);
   expect(metadataReads).toBe(1);
@@ -274,12 +303,14 @@ test("overview and toolchain share delegation health and agent information", asy
   await expect(dialog.getByText(/emissary\.acp/)).toHaveCount(0);
 });
 
-test("device delegation updates the selected node and both title badges only after saving", async ({ page }) => {
+test("device delegation switch updates both badges after the server confirms", async ({ page }) => {
   await fixtureAPI(page);
   await english(page);
   await page.setViewportSize({ width: 320, height: 740 });
   let enabled = false;
   const writes: unknown[] = [];
+  let confirmFirstWrite!: () => void;
+  const firstWrite = new Promise<void>(resolve => { confirmFirstWrite = resolve; });
   const browserDialogs: string[] = [];
   page.on("dialog", async (dialog) => {
     browserDialogs.push(dialog.type());
@@ -288,10 +319,11 @@ test("device delegation updates the selected node and both title badges only aft
   await page.route("**/api/v1/nodes?*", (route) =>
     route.fulfill({ json: [{ ...nodes[0], acp_enabled: enabled }, nodes[1]] }),
   );
-  await page.route(`**/api/v1/nodes/${nodes[0].id}/acp-policy`, (route) => {
+  await page.route(`**/api/v1/nodes/${nodes[0].id}/acp-policy`, async (route) => {
     expect(route.request().method()).toBe("PATCH");
     const update = route.request().postDataJSON();
     writes.push(update);
+    if (writes.length === 1) await firstWrite;
     if (writes.length === 2) return route.fulfill({ status: 409, json: { error: "Device setting changed" } });
     enabled = update.enabled;
     return route.fulfill({ json: { enabled } });
@@ -303,39 +335,41 @@ test("device delegation updates the selected node and both title badges only aft
   const detailBadge = page.locator(".node-detail-title-row .node-agent-badge");
   await expect(detailBadge).toHaveCount(0);
   await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
-  const edit = dialog.getByRole("button", { name: "Edit intelligent delegation" });
-  const editor = page.getByRole("dialog", { name: "Edit intelligent delegation", exact: true });
-  const toggle = editor.getByRole("checkbox", { name: "Enable intelligent delegation on this device" });
-  const save = editor.getByRole("button", { name: "Save", exact: true });
-  await expect(dialog.getByText("Disabled")).toBeVisible();
-  await expect(dialog.locator("form")).toHaveCount(0);
-  await edit.click();
+  const toggle = dialog.getByRole("switch", { name: "Intelligent delegation on this device" });
+  await expect(dialog.getByText("Disabled", { exact: true })).toBeVisible();
   await expect(toggle).not.toBeChecked();
-  await toggle.press("Space");
-  expect(writes).toEqual([]);
-  await save.click();
-  await expect(editor).toBeHidden();
-  await expect(edit).toBeFocused();
+  try {
+    await toggle.press("Space");
+    await expect.poll(() => writes.length).toBe(1);
+    await expect(toggle).toBeDisabled();
+    await expect(toggle).not.toBeChecked();
+    await expect(detailBadge).toHaveCount(0);
+    await expect(cardBadge).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    await dialog.getByRole("tab", { name: "Overview", exact: true }).click();
+    await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
+    await expect(toggle).toBeDisabled();
+    await toggle.press("Space");
+    expect(writes).toEqual([{ enabled: true }]);
+  } finally {
+    confirmFirstWrite();
+  }
+  await expect(toggle).toBeChecked();
   await expect(dialog.getByText("Enabled · No agent ready")).toBeVisible();
   await expect(detailBadge).toHaveText("Agent");
   await expect(cardBadge).toHaveText("Agent");
   await noOverflow(page);
   await dialog.locator(".node-detail-heading").screenshot({ path: test.info().outputPath("agent-badge-detail.png") });
-  await dialog.getByRole("tab", { name: "Overview", exact: true }).click();
-  await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
-  await edit.click();
-  await expect(toggle).toBeChecked();
-  await toggle.uncheck();
-  await save.click();
+  await toggle.click();
   const failure = page.getByRole("alert").filter({ hasText: "Device setting changed" });
   await expect(failure).toBeVisible();
-  await expect(toggle).not.toBeChecked();
+  await expect(toggle).toBeChecked();
   await expect(detailBadge).toHaveText("Agent");
   await expect(cardBadge).toHaveText("Agent");
   await failure.getByRole("button", { name: "Dismiss notification" }).click();
-  await save.click();
-  await expect(editor).toBeHidden();
-  await expect(dialog.getByText("Disabled")).toBeVisible();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(dialog.getByText("Disabled", { exact: true })).toBeVisible();
   await expect(detailBadge).toHaveCount(0);
   await expect(cardBadge).toHaveCount(0);
   expect(writes).toEqual([{ enabled: true }, { enabled: false }, { enabled: false }]);
@@ -343,7 +377,7 @@ test("device delegation updates the selected node and both title badges only aft
   await noOverflow(page);
 });
 
-test("device members can read delegation state without an edit button", async ({ page }) => {
+test("device members can read delegation state without a switch", async ({ page }) => {
   await fixtureAPI(page, "viewer");
   await english(page);
   await page.goto(tenantURL("/nodes"));
@@ -352,7 +386,7 @@ test("device members can read delegation state without an edit button", async ({
   await expect(dialog.getByText("No agent reported")).toBeVisible();
   await dialog.getByRole("tab", { name: "Toolchain", exact: true }).click();
   await expect(dialog.getByText("Disabled")).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Edit intelligent delegation" })).toHaveCount(0);
+  await expect(dialog.getByRole("switch")).toHaveCount(0);
 });
 
 test("arrow keys switch tabs and the revoke dialog restores focus", async ({
@@ -702,7 +736,12 @@ test("large metadata and tool output wrap while the dialog header remains visibl
   await page.getByRole("tab", { name: "Toolchain", exact: true }).click();
   const tools = dialog.getByRole("table", { name: "Tool probe results" });
   await expect(tools.locator(".node-tool-row")).toHaveCount(41);
-  await tools.getByRole("button", { name: "compiler-39", exact: true }).click();
+  const compiler = tools.getByRole("row").filter({
+    has: page.getByRole("button", { name: "compiler-39", exact: true }),
+  });
+  const version = compiler.getByText("long-version-output".repeat(30), { exact: true });
+  await expect(version).toHaveCSS("overflow-wrap", "anywhere");
+  await compiler.getByRole("button").click();
   await expect(tools.locator(".record-detail:visible").getByText(`/tools/${"compiler-path".repeat(30)}`, { exact: true })).toBeVisible();
   await noOverflow(page);
   await page.getByRole("tab", { name: "Metadata", exact: true }).click();

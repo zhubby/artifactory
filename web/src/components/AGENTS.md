@@ -36,11 +36,11 @@ credential-dialog.tsx: 新增与编辑 HTTPS 和 SSH 凭据。编辑只回显公
 lifecycle.tsx: 分别等待影响与当前操作，使用 HTTP 幂等键提交归档、恢复与删除。
 node-card.tsx: 展示平台图标、身份、硬件、状态和槽位。点击标题打开详情。启用委派时显示智能体角标。
 node-detail-dialog.tsx: 组合设备身份、详情标签与遥测。概览和工具链共用 ACP 元数据请求。转发吊销结果。标题同步智能体角标。
-node-acp.tsx: 展示智能委派与智能体状态。工具链提供有权限的编辑弹窗。
+node-acp.tsx: 展示智能委派与智能体状态。工具链提供有权限的页内开关。
 node-overview.tsx: 展示设备摘要、ACP 状态、接口与标签，按需展开硬件和连接信息。
-node-resources.tsx: 展示当前资源采样，按需加载分钟趋势，按设备 ID 查找图形设备型号。
+node-resources.tsx: 展示资源采样与接口累计流量。按需加载分钟趋势，按设备 ID 查找图形设备型号。
 node-resource-trends.tsx: 读取分钟历史，以统一中性色曲线呈现 CPU 和已用内存，保留缺失断点。
-node-tools.tsx: 组合智能委派分区、工具能力、紧凑工具表格和签名配置。隐藏 ACP 能力标识。
+node-tools.tsx: 组合智能委派分区、工具能力、工具探测表格和签名配置。工具版本完整换行，路径按需展开。隐藏 ACP 能力标识。
 node-operations.tsx: 展示连接、遥测、升级和调度配置。在弹窗修改设备配置或确认吊销。吊销成功通知目录。终端入口打开新标签。
 finite-node-operations.tsx: 按当前管理员权限发起有限探测，保留幂等请求、取消和分页结果。
 node-telemetry-status.tsx: 从心跳缓存解释队列进展、持久清单冲突、永久拒收、采样裁剪、磁盘占用与未知值。
@@ -49,7 +49,7 @@ node-network-addresses.tsx: 在设备摘要后按接口对齐 IPv4/IPv6、采样
 node-rename.tsx: 提供具名图标入口，只提交名称，按 Unicode White_Space 裁剪后校验 UTF8 与控制字符，保护草稿和焦点。
 node-detail-parts.tsx: 提供分区、带状态附件的折叠区、对齐字段、时间与重试。
 node-metadata.tsx: 按需读取元数据，直接展示普通值，复杂值与快照信息折叠，保留刷新快照。智能委派元数据由专用分区呈现。
-nodes-workspace.tsx: 分页展示未吊销节点。按池与有效平台组合筛选。同步 ACP 开关和吊销结果。
+nodes-workspace.tsx: 分页展示未吊销节点。按池与有效平台组合筛选。保存 ACP 开关并同步已确认状态。
 node-pools-workspace.tsx: 按名称或 ID 搜索节点池。计数、操作和骨架复用列表与卡片布局。
 image-builders-workspace.tsx: 搜索当前集群的 ImageBuild，按 UID 查询资源和关联 Pod 详情。
 notifications.tsx: 顶部居中显示通知，避开手机顶栏与抽屉导航，桥接校验和弹窗焦点。

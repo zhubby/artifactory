@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖节点身份、主机采样、硬件清单与共享状态图标。
- * [OUTPUT]: 提供资源指标、分钟趋势、图形设备型号与采样诊断。
+ * [OUTPUT]: 提供资源指标、分钟趋势、接口流量比较、图形设备型号与采样诊断。
  * [POS]: 节点详情的资源分区；比例只使用当前采样，保留未知值和诊断。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -48,6 +48,11 @@ export function NodeResources({
     <NodeResourceTrends key={node.id} nodeId={node.id} />
   </div>;
   const sample = host.sample;
+  const networks = sample.networks ?? [];
+  const networkScale = networks.reduce(
+    (maximum, network) => Math.max(maximum, network.received_bytes ?? 0, network.transmitted_bytes ?? 0),
+    0,
+  );
   const graphicsDevices = telemetry.inventory?.inventory.accelerators;
   const formatBytes = (value?: number | null) =>
     value == null ? t("nodes.unknown") : bytes(value);
@@ -163,38 +168,37 @@ export function NodeResources({
         )}
       </NodeSection>
       <NodeSection title={t("nodes.networks")}>
-        <p className="mb-3 text-xs text-muted-foreground">
-          {t("nodes.cumulativeCounters")}
-        </p>
-        {sample.networks?.length ? (
-          <div className="node-detail-table record-table" tabIndex={0} role="region" aria-label={t("nodes.networks")}>
-            <table>
-              <thead>
-                <tr>
-                  {[
-                    t("nodes.interface"),
-                    t("nodes.receivedBytes"),
-                    t("nodes.transmittedBytes"),
-                    t("nodes.receiveErrors"),
-                    t("nodes.transmitErrors"),
-                  ].map((label) => (
-                    <th key={label}>{label}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {sample.networks.map((network) => (
-                  <tr key={network.interface}>
-                    <td title={network.interface}>{network.interface}</td>
-                    <td>{formatBytes(network.received_bytes)}</td>
-                    <td>{formatBytes(network.transmitted_bytes)}</td>
-                    <td>{numeric(network.receive_errors)}</td>
-                    <td>{numeric(network.transmit_errors)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        {networks.length ? (
+          <>
+            <p className="node-section-note mb-3">{t("nodes.cumulativeCounters")}</p>
+            <ul className="node-network-chart" aria-label={t("nodes.networks")} role="list">
+              {networks.map((network) => (
+                <li key={network.interface}>
+                  <h4>{network.interface}</h4>
+                  <dl className="node-network-series">
+                    {([
+                      ["received", t("nodes.receivedBytes"), network.received_bytes],
+                      ["sent", t("nodes.transmittedBytes"), network.transmitted_bytes],
+                    ] as const).map(([direction, label, value]) => (
+                      <div key={direction}>
+                        <dt>{label}</dt>
+                        <dd>{formatBytes(value)}</dd>
+                        {value != null && (
+                          <dd className="node-network-track" aria-hidden="true">
+                            <span data-direction={direction} style={{ width: `${networkScale ? value / networkScale * 100 : 0}%` }} />
+                          </dd>
+                        )}
+                      </div>
+                    ))}
+                  </dl>
+                  <dl className="node-network-errors">
+                    <div><dt>{t("nodes.receiveErrors")}</dt><dd>{numeric(network.receive_errors)}</dd></div>
+                    <div><dt>{t("nodes.transmitErrors")}</dt><dd>{numeric(network.transmit_errors)}</dd></div>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+          </>
         ) : (
           <p className="node-empty">{t("nodes.notReported")}</p>
         )}
@@ -223,7 +227,7 @@ export function NodeResources({
                     <tr key={accelerator.id}>
                       <td>
                         <span className="record-line" title={model}>{model && model !== "unknown" ? model : t("nodes.unknown")}</span>
-                        <span className="record-line text-[11px] text-muted-foreground" title={accelerator.id}>
+                        <span className="record-line text-xs text-muted-foreground" title={accelerator.id}>
                           {t("nodes.deviceId")} · {accelerator.id}
                         </span>
                       </td>

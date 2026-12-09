@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖节点诊断、库存工具快照、ACP 分区和共享状态组件。
- * [OUTPUT]: 组合智能委派分区、工具能力、紧凑工具表格及签名授权。
+ * [OUTPUT]: 组合智能委派、工具能力、工具探测表格与签名授权。版本完整换行，路径按需展开。
  * [POS]: 节点详情的环境分区；库存字段覆盖同名诊断字段。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -76,13 +76,12 @@ export function NodeTools({
                 {tools.map((name, index) => {
                   const tool = { ...diagnostics[name], ...reported[name] };
                   const detailId = `${tableId}-${index}`;
-                  const hasDetails = Boolean(tool.path || tool.version);
                   const open = expanded[name] === true;
                   return (
                     <Fragment key={name}>
                       <tr className="node-tool-row">
                         <td>
-                          {hasDetails ? (
+                          {tool.path ? (
                             <button type="button" className="node-tool-toggle" title={name}
                               aria-expanded={open} aria-controls={detailId}
                               onClick={() => setExpanded(previous => ({ ...previous, [name]: previous[name] !== true }))}>
@@ -92,7 +91,7 @@ export function NodeTools({
                           ) : <span className="record-line" title={name}>{name}</span>}
                         </td>
                         <td>
-                          <span className="record-line text-muted-foreground" title={tool.version || undefined}>
+                          <span className="wrap-anywhere text-muted-foreground">
                             {tool.version || t("nodes.unknown")}
                           </span>
                         </td>
@@ -106,12 +105,9 @@ export function NodeTools({
                           )} />
                         </td>
                       </tr>
-                      {hasDetails && <tr className="record-detail" hidden={!open} id={detailId}>
+                      {tool.path && <tr className="record-detail" hidden={!open} id={detailId}>
                         <td colSpan={3}>
-                          <NodeFacts optional entries={[
-                            [t("nodes.toolVersion"), tool.version],
-                            [t("nodes.toolPath"), tool.path],
-                          ]} />
+                          <NodeFacts entries={[[t("nodes.toolPath"), tool.path]]} />
                         </td>
                       </tr>}
                     </Fragment>

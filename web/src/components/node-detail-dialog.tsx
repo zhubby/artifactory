@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖节点快照、遥测与 ACP 元数据请求、各标签和重命名控件。
+ * [INPUT]: 依赖节点快照、遥测与 ACP 元数据请求、委派保存状态和重命名控件。
  * [OUTPUT]: 提供带智能体角标的固定标题、标签导航、设备详情和吊销后的关闭回调。
  * [POS]: 组合设备档案侧面板，维持轮询生命周期和键盘焦点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -33,6 +33,7 @@ export function NodeDetailDialog({
   onRevoked,
   reload,
   onAcpChange,
+  acpSaving,
 }: {
   node: Node;
   user: User;
@@ -42,6 +43,7 @@ export function NodeDetailDialog({
   onRevoked: () => void;
   reload: () => Promise<unknown>;
   onAcpChange: (enabled: boolean) => void;
+  acpSaving: boolean;
 }) {
   const { t } = useUI();
   const tabs = [
@@ -179,7 +181,7 @@ export function NodeDetailDialog({
           />
         )}
         {tab === "tools" && <NodeTools node={node} inventory={inventory}
-          acp={<NodeAcp node={node} snapshot={acp}
+          acp={<NodeAcp node={node} snapshot={acp} saving={acpSaving}
             onChange={user.role === "admin" && !node.revoked ? onAcpChange : undefined} />} />}
         {tab === "metadata" && <NodeMetadata id={node.id} />}
         {tab === "operations" && (
