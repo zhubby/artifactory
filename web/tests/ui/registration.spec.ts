@@ -37,7 +37,7 @@ test("login exposes registration and submits only account credentials", async ({
   await page.locator('input[name="confirmPassword"]').fill("reader-password");
   await page.getByRole("button", { name: "注册并进入工作空间", exact: true }).click();
   await expect(page).toHaveURL(/\/tenants$/);
-  await expect(page.getByRole("heading", { name: "选择工作空间" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "工作空间", level: 1, exact: true })).toBeVisible();
   expect(credentials).toEqual({ username: "new-reader", password: "reader-password" });
   await expect(page.getByRole("button", { name: "发起构建", exact: true })).toHaveCount(0);
 });

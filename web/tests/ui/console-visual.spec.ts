@@ -45,7 +45,7 @@ for (const locale of ["zh-CN", "en"] as const)
       mkdirSync(directory, { recursive: true });
       const en = locale === "en";
       const routes = [
-        ["hall", "/tenants", en ? "Choose a workspace" : "选择工作空间"],
+        ["hall", "/tenants", en ? "Workspaces" : "工作空间"],
         ["tenant", tenantURL("/"), "Build Team"],
         ["projects", tenantURL("/projects"), en ? "Projects" : "项目"],
         ["project", tenantURL("/projects/desktop-client"), "Desktop Client"],

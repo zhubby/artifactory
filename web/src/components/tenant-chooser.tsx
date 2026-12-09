@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖账户、租户 API、共享幂等键、表单、通知与 Neutral 主题。
- * [OUTPUT]: 提供紧凑的工作空间卡片、项目入口、创建与邀请入口。
+ * [OUTPUT]: 提供单列工作空间目录、整行项目入口、创建与邀请入口。
  * [POS]: 根路径复用会话检查，确认后跳转到工作空间目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -41,8 +41,9 @@ export function TenantChooser({ homeEntry = false }: { homeEntry?: boolean }) {
   const [creating, setCreating] = useState(false);
   const [key, setKey] = useState("");
   const search = useRef<HTMLInputElement>(null);
+  const searchQuery = query.trim().toLowerCase();
   const filtered = tenants.data?.filter((tenant) =>
-    `${tenant.name} ${tenant.slug}`.toLowerCase().includes(query.trim().toLowerCase()),
+    `${tenant.name} ${tenant.slug}`.toLowerCase().includes(searchQuery),
   );
   if (homeEntry && account.data) redirect("/tenants");
   if (!account.data) {
@@ -83,12 +84,9 @@ export function TenantChooser({ homeEntry = false }: { homeEntry?: boolean }) {
         <HeaderTools notification={<NotificationBell />} />
       </header>
       <main className="hall-main">
-        <div className="hall-title mb-6 flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h1 id="tenant-list-title" className="text-2xl font-semibold tracking-tight sm:text-3xl">{t("tenants.choose")}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">{t("tenants.chooseDetail")}</p>
-          </div>
-            <Button onClick={beginCreate}>
+        <div className="hall-title">
+          <h1 id="tenant-list-title">{t("tenants.choose")}</h1>
+          <Button className="h-10" onClick={beginCreate}>
               <Plus aria-hidden="true" />
               {t("tenants.create")}
             </Button>
@@ -99,38 +97,35 @@ export function TenantChooser({ homeEntry = false }: { homeEntry?: boolean }) {
           aria-labelledby="tenant-list-title"
           tabIndex={-1}
         >
-          <div className="mb-4 flex justify-between gap-3">
-            <div className="hall-search workspace-filter">
-              <Search size={18} aria-hidden="true" />
-              <input
-                ref={search}
-                type="search"
-                aria-label={t("workspace.searchTenant")}
-                placeholder={t("workspace.searchTenant")}
-                autoComplete="off"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-              {query && (
-                <button
-                  type="button"
-                  className="hall-clear"
-                  onClick={clearSearch}
-                  aria-label={t("workspace.clearSearch")}
-                >
-                  <X size={17} aria-hidden="true" />
-                </button>
-              )}
-            </div>
+          <div className="hall-search workspace-filter">
+            <Search size={18} aria-hidden="true" />
+            <input
+              ref={search}
+              type="search"
+              aria-label={t("workspace.searchTenant")}
+              placeholder={t("workspace.searchTenantPlaceholder")}
+              autoComplete="off"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {query && (
+              <button
+                type="button"
+                className="hall-clear"
+                onClick={clearSearch}
+                aria-label={t("workspace.clearSearch")}
+              >
+                <X size={17} aria-hidden="true" />
+              </button>
+            )}
           </div>
-          {filtered && (
-            <p className="sr-only" role="status" aria-atomic="true">
-              {t("workspace.searchResults", {
-                count: filtered.length,
-                total: tenants.data?.length ?? 0,
-              })}
-            </p>
-          )}
+          <p className="hall-results" role="status" aria-atomic="true">
+            {filtered
+              ? searchQuery
+                ? t("workspace.searchResults", { count: filtered.length, total: tenants.data?.length ?? 0 })
+                : t("workspace.count", { count: filtered.length })
+              : !tenants.error && <SkeletonBlock className="h-3 w-24" />}
+          </p>
           <ErrorBox message={account.error || tenants.error} />
           {!filtered ? (
             tenants.error ? (
@@ -143,14 +138,19 @@ export function TenantChooser({ homeEntry = false }: { homeEntry?: boolean }) {
                 </Button>
               </div>
             ) : <Loading>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {[0, 1].map(card => <article className="hall-workspace-card" key={card}>
-                  <div className="flex items-center justify-between gap-3">
-                    <SkeletonBlock className="size-9" /><SkeletonBlock className="h-8 w-20" />
+              <div className="hall-workspaces">
+                {[0, 1].map((index) => (
+                  <div key={index}>
+                    <div className="hall-workspace-row">
+                      <SkeletonBlock className="size-11" />
+                      <div className="hall-workspace-identity">
+                        <SkeletonBlock className="h-5 w-2/5 max-w-40" />
+                        <SkeletonBlock className="h-3 w-1/3 max-w-28" />
+                      </div>
+                      <SkeletonBlock className="mx-auto size-4" />
+                    </div>
                   </div>
-                  <SkeletonBlock className="mt-2 h-5 w-3/5" />
-                  <SkeletonBlock className="mt-1 h-4 w-2/5" />
-                </article>)}
+                ))}
               </div>
             </Loading>
           ) : !filtered.length ? (
@@ -158,13 +158,13 @@ export function TenantChooser({ homeEntry = false }: { homeEntry?: boolean }) {
               <span className="grid size-10 place-items-center rounded-lg bg-muted" aria-hidden="true">
                 {tenants.data?.length ? <Search size={20} /> : <Building2 size={20} />}
               </span>
-              <h3>
+              <h2>
                 {t(
                   tenants.data?.length
                     ? "workspace.noResults"
                     : "tenants.welcome",
                 )}
-              </h3>
+              </h2>
               <p>
                 {t(
                   tenants.data?.length
@@ -179,31 +179,31 @@ export function TenantChooser({ homeEntry = false }: { homeEntry?: boolean }) {
               ) : null}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {filtered.map((tenant) => (
-                <article key={tenant.id} className="hall-workspace-card">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-md border bg-muted text-sm font-semibold" aria-hidden="true">
-                      {Array.from(tenant.name.trim())[0]?.toLocaleUpperCase() || "A"}
-                    </span>
-                    <Button asChild size="sm" variant="ghost" className="relative z-10">
-                      <Link
-                        href={`/tenants/${tenant.slug}/projects`}
-                        aria-label={t("workspace.enterNamed", { name: tenant.name })}
-                      >
-                        {t("workspace.enter")}
-                        <ArrowRight aria-hidden="true" />
-                      </Link>
-                    </Button>
-                  </div>
-                  <h2 className="mt-2 text-sm font-semibold"><Link className="hall-workspace-name" href={`/tenants/${tenant.slug}/projects`} title={tenant.name}><span className="block truncate">{tenant.name}</span></Link></h2>
-                  <div className="mt-1 flex min-w-0 items-center gap-1.5 text-muted-foreground">
-                    <Building2 size={14} aria-hidden="true" />
-                    <code className="truncate text-xs" title={tenant.slug}>{tenant.slug}</code>
-                  </div>
-                </article>
-              ))}
-            </div>
+            <ul className="hall-workspaces" role="list">
+              {filtered.map((tenant) => {
+                const slugId = `workspace-slug-${tenant.id}`;
+                const tint = Array.from(tenant.slug).reduce((sum, char) => sum + char.charCodeAt(0), 0) % 4;
+                return (
+                  <li key={tenant.id}>
+                    <Link
+                      className="hall-workspace-row"
+                      href={`/tenants/${tenant.slug}/projects`}
+                      aria-label={tenant.name}
+                      aria-describedby={slugId}
+                    >
+                      <span className="hall-workspace-mark" data-tint={tint} aria-hidden="true">
+                        {Array.from(tenant.name.trim())[0]?.toLocaleUpperCase() || "A"}
+                      </span>
+                      <span className="hall-workspace-identity">
+                        <span className="hall-workspace-name truncate" title={tenant.name}>{tenant.name}</span>
+                        <code id={slugId} className="truncate text-xs text-muted-foreground" title={tenant.slug}>{tenant.slug}</code>
+                      </span>
+                      <span className="hall-workspace-arrow" aria-hidden="true"><ArrowRight size={16} /></span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </section>
       </main>

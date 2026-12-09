@@ -1163,8 +1163,7 @@
     "messageCompleted": "Completed"
   },
   "tenants": {
-    "choose": "Choose a workspace",
-    "chooseDetail": "Choose a workspace to open your authorized projects.",
+    "choose": "Workspaces",
     "isolation": "Each workspace manages its own projects, devices and credentials.",
     "switch": "Switch",
     "owner": "Owner",
@@ -1204,8 +1203,7 @@
     "skipToSpaces": "Skip to workspaces",
     "clearSearch": "Clear search",
     "searchResults": "Showing {count} of {total} workspaces.",
-    "enter": "Enter workspace",
-    "enterNamed": "Open projects in {name}",
+    "count": "{count, plural, one {# workspace} other {# workspaces}}",
     "namePlaceholder": "For example: Design & Engineering",
     "tenantHall": "WORKSPACE HALL",
     "welcome": "Welcome, {name}",
@@ -1239,6 +1237,7 @@
     "search": "Search by name or slug",
     "searchTenant": "Search workspaces",
     "searchProject": "Search projects",
+    "searchTenantPlaceholder": "Search by name or identifier",
     "switchTenant": "Switch workspace",
     "switchProject": "Switch project",
     "recentActivity": "Recent activity",

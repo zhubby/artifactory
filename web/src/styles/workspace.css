@@ -185,10 +185,10 @@
 @media (min-width: 1024px) {
   .sidebar { padding-top: 0; }
   .sidebar > .brand, .hall-header > .brand {
-    @apply shrink-0 border-b border-border px-5 py-0;
+    @apply border-b border-border px-5 py-0;
     height: var(--workspace-header-height);
   }
-  .sidebar > .brand { @apply -mx-3 mb-3; }
+  .sidebar > .brand { @apply -mx-3 mb-3 shrink-0; }
   .workspace-topbar, .hall-header { height: var(--workspace-header-height); }
   .hall-header { @apply gap-0 border-0 px-0; }
   .hall-header > .brand {

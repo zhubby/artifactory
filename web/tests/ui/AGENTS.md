@@ -6,7 +6,7 @@ artifact-verification.spec.ts: 验证同摘要制品分别核验，以及轮询�
 
 acp-diagnostics.spec.ts: 验证时间线的智能委派事件耗时、实测回执和 320px 键盘交互。
 ai-builds.spec.ts: 验证应用与宿主分类、规划、具名消息、澄清和切回审计标签的终态补读。
-accessibility.spec.ts: 验证租户卡片、业务页面与覆盖面板的 WCAG 自动检查。
+accessibility.spec.ts: 验证工作空间目录、业务页面与覆盖面板的 WCAG 自动检查。
 browser-audit.spec.ts: 验证 Git 授权弹窗草稿、历史遍历、通知设置及 Webhook 删除使用站内确认。覆盖退出重试。
 build-source-edge.spec.ts: 验证万级引用搜索与虚拟滚动、键盘定位、显式确认和读取重试。
 build-history.spec.ts: 验证显式执行标签的终态静态日志、分页锚点、尾部事件与发布状态轮询。
@@ -56,7 +56,7 @@ readable-routes.spec.ts: 验证项目目录、概览构建深链接、slug 导�
 registration.spec.ts: 验证注册交互。
 signing.spec.ts: 验证新增签名弹窗导入与清空秘密、异步默认选择、不可用方案和验签状态。
 skeleton-loading.spec.ts: 比对目录骨架与真实行高、交付表格列和概览布局。验证失败退出与日志分页保留。
-tenant-chooser.spec.ts: 验证匿名和失效会话登录跳转、紧凑卡片、创建幂等、搜索和读取重试。
+tenant-chooser.spec.ts: 验证匿名和失效会话登录跳转、单列目录、整行项目入口、创建幂等、搜索和读取重试。
 tenancy.spec.ts: 验证租户隔离、项目权限、接入向导的默认节点池及成员和邀请弹窗。
 workspace-hierarchy.spec.ts: 验证项目导航、目录、节点标题入口、状态顺序、设置底栏及长凭据弹窗。
 

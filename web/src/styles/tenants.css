@@ -1,26 +1,48 @@
 /**
  * [INPUT]: 依赖 Neutral 主题和工作空间目录。
- * [OUTPUT]: 定义目录宽度、紧凑卡片和搜索工具的布局。
+ * [OUTPUT]: 对齐标题、搜索、结果数量与单列工作空间入口。
  * [POS]: 登录后的工作空间选择页和首读骨架。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-.hall-main { @apply mx-auto max-w-6xl px-4 pt-8 pb-12 md:px-6; }
-.tenant-hall .hall-search { @apply min-h-11 max-w-xs; }
+.hall-main { @apply mx-auto px-4 pb-12 md:px-6; max-width: 888px; padding-top: clamp(28px, 6vw, 62px); }
+.hall-title { @apply mb-6 flex flex-wrap items-center justify-between gap-3 md:mb-8; }
+.hall-title h1 { font-size: clamp(33px, 5.55vw, 52px); font-weight: 680; line-height: 1.12; letter-spacing: -.052em; }
+.tenant-hall .hall-search { @apply h-11 max-w-none rounded-lg py-0 shadow-none; }
 .hall-search input::-webkit-search-cancel-button { display: none; }
 .hall-search input:focus { outline: none; }
 .hall-clear { @apply grid size-8 shrink-0 place-items-center rounded-md hover:bg-accent hover:text-accent-foreground; }
-.hall-workspace-card {
-  @apply relative flex min-w-0 flex-col rounded-xl border bg-card px-4 py-3 text-card-foreground shadow-sm transition-colors hover:bg-muted/50;
+.hall-results { @apply flex min-h-12 items-center border-b text-xs text-muted-foreground; }
+.hall-workspaces > * { @apply border-b; }
+.hall-workspace-row {
+  @apply grid min-h-[72px] min-w-0 items-center gap-3 rounded-sm py-2 pr-2;
+  grid-template-columns: 44px minmax(0, 1fr) 32px;
+  transition: background-color var(--motion-fast) var(--ease);
 }
-.hall-workspace-name { @apply block; }
-.hall-workspace-name::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
-.hall-workspace-name:focus-visible { outline: none; }
-.hall-workspace-card:has(.hall-workspace-name:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
-.hall-empty { @apply grid justify-items-center gap-3 rounded-xl border border-dashed px-4 py-10 text-center; }
-.hall-empty h3 { @apply text-sm font-semibold; }
+.hall-workspace-row:is(:hover, :focus-visible) { background: var(--row-hover); }
+.hall-workspace-mark {
+  @apply grid size-11 place-items-center rounded-lg border text-base font-semibold;
+  background: color-mix(in oklab, var(--secondary), var(--hall-mark-tint) 19%);
+}
+.hall-workspace-mark[data-tint="0"] { --hall-mark-tint: #9594c6; }
+.hall-workspace-mark[data-tint="1"] { --hall-mark-tint: #8db0a1; }
+.hall-workspace-mark[data-tint="2"] { --hall-mark-tint: #c2a586; }
+.hall-workspace-mark[data-tint="3"] { --hall-mark-tint: #98a8b8; }
+.hall-workspace-identity { @apply grid min-w-0 gap-0.5; }
+.hall-workspace-name { font-size: clamp(16px, 2.8vw, 19px); font-weight: 635; line-height: 1.35; letter-spacing: -.02em; }
+.hall-workspace-arrow {
+  @apply grid size-8 place-items-center rounded-full text-muted-foreground;
+  transition: background-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease);
+}
+.hall-workspace-row:is(:hover, :focus-visible) .hall-workspace-arrow {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  transform: translateX(2px);
+}
+.hall-empty { @apply grid justify-items-center gap-3 px-4 py-10 text-center; }
+.hall-empty h2 { @apply text-sm font-semibold; }
 .hall-empty p { @apply max-w-sm text-sm text-muted-foreground; }
 
 @media (max-width: 767px) {
-  .tenant-hall .hall-search { max-width: none; }
+  .hall-workspace-row { min-height: 67px; }
   .hall-clear { @apply size-10; }
 }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、工作空间入口和确定性 API 夹具。
- * [OUTPUT]: 验证匿名和失效会话登录跳转、工作空间卡片、HTTP 创建与失败重试。
+ * [OUTPUT]: 验证匿名和失效会话登录跳转、单列目录、HTTP 创建与失败重试。
  * [POS]: 工作空间大厅的交互与响应式回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -70,7 +70,7 @@ test("the home entry offers retry when the session check fails", async ({ page, 
   accountAvailable = true;
   await retry.click();
   await expect(page).toHaveURL("/tenants");
-  await expect(page.getByRole("heading", { name: "选择工作空间", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "工作空间", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Build Team", exact: true })).toBeVisible();
 });
 
@@ -105,7 +105,7 @@ test("tenant creation works on an ordinary HTTP origin and keeps retries idempot
     expect(keys[1]).toBe(keys[0]);
 });
 
-test("tenant hall uses compact responsive cards with entry at the top right", async ({ page }, info) => {
+test("tenant hall stacks full-width rows with one project entry per workspace", async ({ page }, info) => {
   await fixtureAPI(page);
   await page.route("**/api/v1/tenants", route => route.fulfill({ json: tenants }));
   await page.route("**/api/v1/operations", route => route.fulfill({ json: [{
@@ -114,48 +114,58 @@ test("tenant hall uses compact responsive cards with entry at the top right", as
     error: null, created_at: "2026-11-20T00:00:00Z", updated_at: "2026-11-20T00:00:00Z",
   }] }));
   await page.goto("/tenants");
-  const cards = page.locator(".hall-workspace-card");
-  await expect(cards).toHaveCount(2);
-  await expect(cards.locator(".status")).toHaveCount(0);
-  await expect(cards.getByText(/^(所有者|成员)$/)).toHaveCount(0);
+  const directory = page.getByRole("region", { name: "工作空间", exact: true });
+  const rows = directory.getByRole("listitem");
+  const search = directory.getByRole("searchbox", { name: "搜索工作空间", exact: true });
+  const resultCount = directory.getByRole("status");
+  await expect(rows).toHaveCount(2);
+  await expect(resultCount).toHaveText("2 个工作空间");
+  await expect(rows.locator(".status")).toHaveCount(0);
+  await expect(rows.getByText(/^(所有者|成员)$/)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "操作进度", exact: true })).toHaveCount(0);
   await expect(page.getByText("removed-workspace", { exact: true })).toHaveCount(0);
-  const first = (await cards.nth(0).boundingBox())!;
-  const second = (await cards.nth(1).boundingBox())!;
-  if ((page.viewportSize()?.width || 0) >= 768) {
-    expect(Math.abs(first.y - second.y)).toBeLessThan(2);
-    expect(second.x).toBeGreaterThan(first.x + first.width);
-  } else {
-    expect(Math.abs(first.x - second.x)).toBeLessThan(2);
-    expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
-  }
+  const first = (await rows.nth(0).boundingBox())!;
+  const second = (await rows.nth(1).boundingBox())!;
+  const searchBox = (await directory.locator(".hall-search").boundingBox())!;
+  const heading = page.getByRole("heading", { name: "工作空间", exact: true, level: 1 });
+  const headingBox = (await heading.boundingBox())!;
+  expect(headingBox.y + headingBox.height).toBeLessThan(searchBox.y);
+  expect(searchBox.y + searchBox.height).toBeLessThan(first.y);
+  expect(first.x).toBeCloseTo(searchBox.x, 0);
+  expect(first.width).toBeCloseTo(searchBox.width, 0);
+  expect(second.x).toBeCloseTo(first.x, 0);
+  expect(second.width).toBeCloseTo(first.width, 0);
+  expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
   for (const [index, tenant] of tenants.entries()) {
-    const card = cards.nth(index);
-    const entry = card.getByRole("link", { name: `进入 ${tenant.name} 的项目目录`, exact: true });
-    await expect(card.getByRole("link")).toHaveCount(2);
+    const row = rows.nth(index);
+    const entry = row.getByRole("link", { name: tenant.name, exact: true });
+    await expect(row.getByRole("link")).toHaveCount(1);
     await expect(entry).toHaveAttribute("href", `/tenants/${tenant.slug}/projects`);
-    const cardBox = (await card.boundingBox())!;
+    await expect(entry).toHaveAccessibleDescription(tenant.slug);
+    const rowBox = (await row.boundingBox())!;
     const entryBox = (await entry.boundingBox())!;
-    const titleBox = (await card.getByRole("heading").boundingBox())!;
-    expect(cardBox.height).toBeLessThan(180);
-    expect(entryBox.y + entryBox.height).toBeLessThan(titleBox.y);
-    expect(cardBox.x + cardBox.width - (entryBox.x + entryBox.width)).toBeLessThan(28);
+    expect(entryBox.width).toBeCloseTo(rowBox.width, 0);
+    expect(rowBox.height - entryBox.height).toBeLessThan(2);
   }
-  const search = page.getByRole("searchbox", { name: "搜索工作空间", exact: true });
   await search.fill("BETA-LIBRARY");
-  await expect(cards).toHaveCount(1);
+  await expect(rows).toHaveCount(1);
+  await expect(resultCount).toHaveText("显示 1 个工作空间，共 2 个。");
   await expect(page.getByRole("link", { name: tenants[1].name, exact: true })).toBeVisible();
   await search.fill("unknown-tenant");
   await expect(page.getByRole("heading", { name: "没有匹配的结果", exact: true })).toBeVisible();
-  await search.clear();
-  await expect(cards).toHaveCount(2);
+  await directory.getByRole("button", { name: "清除搜索", exact: true }).first().click();
+  await expect(search).toBeFocused();
+  await expect(rows).toHaveCount(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  await page.getByRole("heading", { name: "选择工作空间", exact: true }).click();
-  await page.screenshot({ path: info.outputPath("tenant-hall-cards.png"), fullPage: true });
-  await cards.first().getByRole("link", { name: "进入 Build Team 的项目目录", exact: true }).click();
+  await heading.click();
+  await page.screenshot({ path: info.outputPath("tenant-hall-directory.png"), fullPage: true });
+  await rows.first().click({ position: { x: first.width - 4, y: 10 } });
   await expect(page).toHaveURL(tenantURL("/projects"));
   await page.goBack();
-  await cards.first().click({ position: { x: 10, y: 10 } });
+  await search.focus();
+  await page.keyboard.press("Tab");
+  await expect(rows.first().getByRole("link")).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(page).toHaveURL(tenantURL("/projects"));
 });
 

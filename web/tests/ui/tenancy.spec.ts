@@ -54,7 +54,7 @@ test("login always offers tenant choice even for one tenant", async ({
   await page.locator('input[name="password"]').fill("test-account-password");
   await page.getByRole("button", { name: "进入工作空间", exact: true }).click();
   await expect(page).toHaveURL(/\/tenants$/);
-  await expect(page.getByRole("heading", { name: "选择工作空间" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "工作空间", level: 1, exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Build Team", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/tenants/${tenantSlug}/projects$`));
   await expect(
