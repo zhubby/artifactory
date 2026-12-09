@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .select-ui { display: contents; }
-.select-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; cursor: pointer; }
+.select-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--type-body); font-weight: var(--type-weight-medium); text-align: left; cursor: pointer; }
 .select-trigger:not(:disabled) { background: var(--popover); color: var(--popover-foreground); }
 .select-trigger:hover:not(:disabled), .select-trigger[data-state="open"] { background: var(--accent); }
 .select-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
@@ -17,12 +17,12 @@
 .select-trigger[data-state="open"] .select-chevron { rotate: 180deg; }
 .select-content { z-index: 200; width: var(--radix-select-trigger-width); min-width: 0; max-width: calc(100vw - 24px); max-height: min(340px, var(--radix-select-content-available-height)); overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-menu); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow); transform-origin: var(--radix-select-content-transform-origin); animation: select-appear .12s ease-out; }
 .select-viewport { padding: 4px; }
-.select-option { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 32px; padding: 6px 8px; border-radius: var(--radius-sm); font-size: 14px; line-height: 1.5; cursor: pointer; outline: none; user-select: none; }
+.select-option { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 32px; padding: 6px 8px; border-radius: var(--radius-sm); font-size: var(--type-body); line-height: var(--type-leading-body); cursor: pointer; outline: none; user-select: none; }
 .select-option > span:first-child, .select-group-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select-option[data-highlighted] { background: var(--accent); color: var(--accent-foreground); }
 .select-option[data-disabled] { opacity: .4; cursor: default; }
 .select-option-indicator { display: flex; flex-shrink: 0; margin-left: auto; }
-.select-group-label { padding: 8px 9px 4px; color: var(--muted-foreground); font-size: 11px; }
+.select-group-label { padding: 8px 9px 4px; color: var(--muted-foreground); font-size: var(--type-caption); }
 .select-scroll { display: flex; align-items: center; justify-content: center; height: 24px; background: var(--popover); color: var(--muted-foreground); }
 .select-native { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; clip-path: inset(50%); overflow: hidden; white-space: nowrap; pointer-events: none; }
 @keyframes select-appear { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }

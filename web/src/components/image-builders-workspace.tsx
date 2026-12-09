@@ -19,7 +19,7 @@ import type { ImageBuilder, ImageBuilderDetail, ImageBuilderPage, ImageBuilderPo
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return <div className="min-w-0">
     <dt className="text-xs text-muted-foreground">{label}</dt>
-    <dd className="mt-1 wrap-anywhere font-mono text-xs leading-relaxed">{children ?? "—"}</dd>
+    <dd className="mt-1 wrap-anywhere font-mono text-code leading-relaxed">{children ?? "—"}</dd>
   </div>;
 }
 
@@ -105,7 +105,7 @@ function PodDetails({ pod }: { pod: ImageBuilderPod }) {
     {pod.conditions.length > 0 && <details className="mt-4 border-t border-border pt-3">
       <summary className="py-2 text-sm font-medium">{t("imageBuilders.conditions")}</summary>
       <ul className="mt-2 divide-y divide-border">
-        {pod.conditions.map(condition => <li key={condition.type} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2 font-mono text-xs leading-relaxed">
+        {pod.conditions.map(condition => <li key={condition.type} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2 font-mono text-code leading-relaxed">
           <span className="break-all text-foreground">{condition.type}</span>
           <Status small appearance="text" value={condition.status === "True" ? "ready" : condition.status === "False" ? "not_ready" : "unknown"} label={condition.status} />
           {condition.reason && <span className="break-all text-muted-foreground">{condition.reason}</span>}
@@ -117,10 +117,10 @@ function PodDetails({ pod }: { pod: ImageBuilderPod }) {
       <h5 className="text-sm font-medium">{t("imageBuilders.containers")}</h5>
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
         {pod.containers.map(container => <div key={`${container.init}/${container.name}`} className="min-w-0 rounded-xl bg-secondary p-3">
-          <h6 className="wrap-anywhere font-mono text-xs font-medium">
+          <h6 className="wrap-anywhere font-mono text-code font-medium">
             {container.name}{container.init ? ` · ${t("imageBuilders.initContainer")}` : ""}
           </h6>
-          {container.image && <p className="mt-1 wrap-anywhere font-mono text-xs text-muted-foreground">{container.image}</p>}
+          {container.image && <p className="mt-1 wrap-anywhere font-mono text-code text-muted-foreground">{container.image}</p>}
           <dl className="mt-3 grid grid-cols-2 gap-3">
             <Fact label={t("common.status")}><Phase value={container.state} /></Fact>
             <Fact label={t("imageBuilders.ready")}><Ready value={container.ready} /></Fact>

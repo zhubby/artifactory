@@ -17,7 +17,7 @@ import type { DashboardData } from "@/lib/dashboard-types";
 
 const chartMargin = { top: 12, right: 12, left: 0, bottom: 0 };
 const resultMargin = { top: 12, right: 12, left: 5, bottom: 3 };
-const axisTick = { fill: "var(--muted-foreground)", fontSize: 11 };
+const axisTick = { fill: "var(--muted-foreground)", fontSize: "var(--type-micro)" };
 const turnaroundColor = "var(--chart-turnaround)";
 
 function RoundedResultBar({ x, y, width, height, fill, isActive }: BarShapeProps) {
@@ -62,8 +62,8 @@ export default function DashboardCharts({ data }: { data: DashboardData }) {
   const axis = { tickLine: false, axisLine: false, tick: axisTick, tickMargin: 8 };
   const dateAxis = { ...axis, dataKey: "date", tickFormatter: date, minTickGap: 24, height: 30, interval: "preserveStartEnd" as const };
   const tooltip = {
-    contentStyle: { background: "var(--popover)", border: "1px solid var(--border)", borderRadius: "var(--radius-md)", padding: "8px 12px", fontSize: 12 },
-    labelStyle: { color: "var(--foreground)", fontWeight: 600 },
+    contentStyle: { background: "var(--popover)", border: "1px solid var(--border)", borderRadius: "var(--radius-md)", padding: "8px 12px", fontSize: "var(--type-caption)" },
+    labelStyle: { color: "var(--foreground)", fontWeight: "var(--type-weight-semibold)" },
     itemStyle: { color: "var(--foreground)", padding: "2px 0" },
     labelFormatter: (label: unknown) => typeof label === "string" ? date(label) : "",
     isAnimationActive: false,

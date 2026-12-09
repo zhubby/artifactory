@@ -182,7 +182,7 @@ export function Settings({
                             <td>
                               <span className="record-line" title={token.scopes.join(", ")}>{token.scopes.join(", ")}</span>
                             </td>
-                            <td className="font-mono text-xs text-muted-foreground">
+                            <td className="font-mono text-code text-muted-foreground">
                               {date(token.expires_at)}
                             </td>
                             <td className="text-xs text-muted-foreground">
@@ -222,11 +222,11 @@ export function Settings({
                                 <span className="tag">{credential.kind}</span>
                               </td>
                               <td>
-                                <span className="record-line font-mono text-xs text-muted-foreground" title={credential.source_origin ?? undefined}>
+                                <span className="record-line font-mono text-code text-muted-foreground" title={credential.source_origin ?? undefined}>
                                   {credential.source_origin || t("credentials.originUnset")}
                                 </span>
                               </td>
-                              <td className="font-mono text-xs text-muted-foreground">
+                              <td className="font-mono text-code text-muted-foreground">
                                 {date(credential.created_at)}
                               </td>
                               <td>

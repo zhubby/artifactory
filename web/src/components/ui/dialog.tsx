@@ -70,8 +70,8 @@ export function DiscardConfirmation({ open, onKeepEditing, onDiscard, depth }: {
               <TriangleAlert size={20} aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <Dialog.Title className="text-lg font-semibold">{t("dialog.discardTitle")}</Dialog.Title>
-              <Dialog.Description className="mt-1.5 text-sm leading-6 text-muted-foreground">
+              <Dialog.Title className="text-dialog font-semibold">{t("dialog.discardTitle")}</Dialog.Title>
+              <Dialog.Description className="mt-1.5 text-detail leading-relaxed text-muted-foreground">
                 {t("dialog.discardDescription")}
               </Dialog.Description>
             </div>
@@ -193,10 +193,10 @@ export function Modal({
                 size === "compact" && "modal-compact-heading",
               )}
             >
-              <Dialog.Title className="pr-7 text-lg font-medium">
+              <Dialog.Title className="pr-7 text-dialog font-semibold">
                 {title}
               </Dialog.Title>
-              <Dialog.Description className={size === "compact" ? "sr-only" : "mt-2 pr-5 text-sm leading-6 break-words text-muted-foreground"}>
+              <Dialog.Description className={size === "compact" ? "sr-only" : "mt-2 pr-5 text-detail leading-relaxed break-words text-muted-foreground"}>
                 {description}
               </Dialog.Description>
             </div>

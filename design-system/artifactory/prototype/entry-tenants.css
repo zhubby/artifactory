@@ -11,6 +11,7 @@
 [data-theme="dark"] .et-brand img { filter: invert(1); }
 .et-body { @apply mx-auto max-w-6xl px-4 pt-8 pb-12 md:px-6; }
 .et-directory-head { @apply mb-4 flex flex-wrap items-center justify-between gap-3; }
+.et-page .page-heading h1 { font-size: var(--type-display); }
 .et-directory-title { @apply flex items-center gap-2; }
 .et-directory-title h2 { @apply text-base font-semibold; }
 .et-directory-title > span { @apply text-sm text-muted-foreground; }
@@ -36,4 +37,7 @@
 .et-footer { @apply mt-6 border-t border-border py-3 text-xs text-muted-foreground; }
 @media (max-width: 600px) {
   .et-search { max-width: none; }
+}
+@media (max-width: 767px) {
+  .et-search input { font-size: var(--type-input-mobile); }
 }

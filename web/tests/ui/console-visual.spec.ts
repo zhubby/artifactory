@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证多语言工作台布局、本地字体、侧栏设置与个人设置。
+ * [OUTPUT]: 验证多语言工作台布局、排版尺度、本地字体、侧栏设置与个人设置。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -95,9 +95,12 @@ for (const locale of ["zh-CN", "en"] as const)
       ];
       for (const [name, path, heading] of routes) {
         await page.goto(path);
-        await expect(
-          page.getByRole("heading", { name: heading, level: 1, exact: true }),
-        ).toBeVisible();
+        const title = page.getByRole("heading", { name: heading, level: 1, exact: true });
+        const mobile = (page.viewportSize()?.width ?? 1440) <= 767;
+        const titleSize = name === "hall" ? (mobile ? 28 : 36) : (mobile ? 22 : 28);
+        await expect(title).toBeVisible();
+        await expect(title).toHaveCSS("font-size", `${titleSize}px`);
+        await expect(title).toHaveCSS("font-weight", "650");
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         await expect(page.locator('[data-notify][data-kind="error"]')).toHaveCount(0);
         await expect(page.locator(".account-trigger")).toBeVisible();
@@ -121,12 +124,14 @@ for (const locale of ["zh-CN", "en"] as const)
         await page.addStyleTag({ content: "nextjs-portal { display:none !important; }" });
         if (name === "overview" || name === "project") await expect(page.locator(".dashboard-charts .recharts-wrapper")).toHaveCount(2);
         await expect(page.locator("body")).toHaveCSS("font-family", /^"?MiSans"?,/);
+        await expect(page.locator("body")).toHaveCSS("font-size", "14px");
         await page.screenshot({
           path: resolve(directory, `${locale}-${theme}-${name}.png`),
           fullPage: true,
           animations: "disabled",
         });
         if (name === "build-detail") {
+          await expect(page.locator(".build-detail-heading .status")).toHaveCSS("font-size", "12px");
           for (const [tab, label] of [["plan", en ? "Plan" : "计划"], ["artifacts", en ? "Artifacts" : "制品"]]) {
             await page.getByRole("tab", { name: label, exact: true }).click();
             await page.screenshot({ path: resolve(directory, `${locale}-${theme}-build-${tab}.png`), fullPage: true, animations: "disabled" });
@@ -172,6 +177,7 @@ test("personal preferences preserve list filters and the SSE subscription", asyn
   await expect(page.getByRole("log")).toContainText(
     "native compilation complete",
   );
+  await expect(page.getByRole("log")).toHaveCSS("font-size", "13px");
   const before = events.streams;
   await openPreferences(page);
   await chooseOption(page.getByRole("combobox", { name: "Theme", exact: true }), "light");

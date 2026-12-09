@@ -27,11 +27,11 @@ export function AuthShell({ title, description, notice, children }: {
       <main className="flex flex-1 items-center justify-center px-4 py-8" aria-labelledby={headingId}>
         <div className="w-full max-w-sm">
           <div className="rounded-xl border bg-card p-5 text-card-foreground shadow-sm sm:p-6">
-            <h1 id={headingId} className="break-words text-xl font-semibold tracking-tight">{title}</h1>
+            <h1 id={headingId} className="break-words text-page font-title tracking-tight">{title}</h1>
             <p className="mt-1.5 mb-6 text-sm text-muted-foreground">{description}</p>
             {children}
           </div>
-          <p className="mt-4 flex items-start justify-center gap-2 text-xs leading-5 text-muted-foreground">
+          <p className="mt-4 flex items-start justify-center gap-2 text-detail leading-relaxed text-muted-foreground">
             <ShieldCheck size={15} className="mt-0.5 shrink-0" aria-hidden="true" /><span>{notice}</span>
           </p>
         </div>

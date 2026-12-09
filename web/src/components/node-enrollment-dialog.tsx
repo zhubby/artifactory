@@ -120,7 +120,7 @@ function EnrollmentForm({ options, pools, close }: { options: NodeInstallationOp
         <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-sm font-medium">{t("installation.command")}</h3>
           <CopyCommand value={installationCommand(material)} disabled={expired || busy} label={t("installation.copyCommand")} /></div>
         <p className="text-xs leading-5 text-muted-foreground">{t(os === "android" ? "installation.androidHint" : os === "windows" ? "installation.windowsHint" : "installation.unixHint")}</p>
-        <pre data-testid="node-install-command" tabIndex={0} className="max-h-56 overflow-auto rounded-md bg-muted p-3 font-mono text-xs leading-5 whitespace-pre-wrap break-all">{installationCommand(material)}</pre>
+        <pre data-testid="node-install-command" tabIndex={0} className="max-h-56 overflow-auto rounded-md bg-muted p-3 font-mono text-code whitespace-pre-wrap break-all">{installationCommand(material)}</pre>
         <p role="status" className="text-xs leading-5 text-muted-foreground">{expired ? t("installation.expired") : t("installation.remaining", { time: `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}` })}</p>
         <p className="text-xs leading-5 text-muted-foreground">{t("installation.historyHint")}</p>
       </div>
@@ -136,7 +136,7 @@ function EnrollmentForm({ options, pools, close }: { options: NodeInstallationOp
       <details className="min-w-0 rounded-lg border border-border p-3 sm:p-4"><summary className="cursor-pointer text-sm">{t("installation.existing")}</summary>
         <div className="mt-4 space-y-3"><p className="text-xs leading-5 text-muted-foreground">{t("installation.existingHint")}</p>
           <CopyCommand value={registrationCommand(material)} disabled={expired || busy} label={t("installation.copyRegistration")} />
-          <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-3 font-mono text-xs leading-5">{registrationCommand(material)}</pre>
+          <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-3 font-mono text-code">{registrationCommand(material)}</pre>
         </div>
       </details>
       <p className="text-xs leading-5 text-muted-foreground">{t(os === "android" ? "installation.androidAfterRun" : "installation.afterRun")}</p>

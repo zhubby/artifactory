@@ -84,7 +84,7 @@ export function NodePoolsWorkspace({ user, readOnly }: { user: User; readOnly: b
           <span className="node-pool-icon"><Layers3 size={23} aria-hidden="true" /></span>
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-sm font-medium" title={pool.name}>{pool.name}</h2>
-            <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground" title={pool.id}>{pool.id}</p>
+            <p className="mt-1 truncate font-mono text-code text-muted-foreground" title={pool.id}>{pool.id}</p>
           </div>
           {pool.is_default && <span className="shrink-0 rounded border border-border px-2 py-1 text-xs text-muted-foreground">{t("nodePools.default")}</span>}
         </div>

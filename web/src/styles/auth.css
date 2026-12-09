@@ -4,7 +4,7 @@
  * [POS]: 登录、注册和邀请页共用局部布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-.auth-header .brand { @apply gap-2 p-0 text-sm; }
+.auth-header .brand { @apply gap-2 p-0; }
 .auth-header .header-tools { @apply gap-2; }
 .auth-field { @apply grid min-w-0 gap-2; }
 .auth-field > label { @apply text-sm leading-none font-medium; }

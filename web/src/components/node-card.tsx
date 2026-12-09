@@ -65,7 +65,7 @@ export function NodeCard({ node, onDetails }: {
           </button>
           <NodeAgentBadge enabled={node.acp_enabled} />
         </h2>
-        <p className="node-identity-line mt-1 font-mono text-[11px] text-muted-foreground" title={subtitle}>
+        <p className="node-identity-line mt-1 font-mono text-code text-muted-foreground" title={subtitle}>
           {identity}{hardware && <> · <span>{hardware}</span></>}
         </p>
       </div>
@@ -75,7 +75,7 @@ export function NodeCard({ node, onDetails }: {
       <Layers3 size={14} className="shrink-0" aria-hidden="true" /><span className="truncate">{node.pool_name}</span>
     </div>
     <div className="node-capacity">
-      <div className="mb-2 flex justify-between gap-2 text-[11px] text-muted-foreground">
+      <div className="mb-2 flex justify-between gap-2 text-xs text-muted-foreground">
         <span className="truncate">{t("nodes.capacity")}</span><span className="shrink-0 whitespace-nowrap font-mono tabular-nums">{number(node.active_jobs)} / {number(node.slots)}</span>
       </div>
       <div className="node-capacity-track" data-empty={node.active_jobs === 0 || undefined} role="meter" aria-label={t("nodes.capacity")}

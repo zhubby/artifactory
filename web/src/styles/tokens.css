@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 shadcn/ui Neutral 色阶与系统主题。
- * [OUTPUT]: 提供语义色、圆角、字体和业务状态变量。
- * [POS]: 控制台和交互原型共用此文件。
+ * [OUTPUT]: 提供语义色、圆角、字体栈、排版尺度和业务状态变量。
+ * [POS]: 控制台、交互原型和文档共用此文件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 :root {
@@ -78,6 +78,33 @@
   --font-cjk: "MiSans", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC";
   --font-sans: var(--font-cjk), system-ui, sans-serif;
   --font-mono: "PT Mono", var(--font-cjk), monospace;
+  --type-display: 36px;
+  --type-page: 28px;
+  --type-dialog: 20px;
+  --type-section: 16px;
+  --type-body: 14px;
+  --type-secondary: 13px;
+  --type-caption: 12px;
+  --type-code: 13px;
+  --type-micro: 11px;
+  --type-metric: 28px;
+  --type-input-mobile: 16px;
+  --type-document: 16px;
+  --type-weight-regular: 400;
+  --type-weight-medium: 500;
+  --type-weight-semibold: 600;
+  --type-weight-title: 650;
+  --type-leading-tight: 1.25;
+  --type-leading-compact: 1.4;
+  --type-leading-body: 1.5;
+  --type-leading-reading: 1.7;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --type-display: 28px;
+    --type-page: 22px;
+  }
 }
 
 :root[data-theme=dark] {

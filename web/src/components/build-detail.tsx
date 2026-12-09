@@ -265,7 +265,7 @@ export function BuildDetail({
         >
           <pre
             tabIndex={0}
-            className="max-h-[50dvh] min-w-0 overflow-auto rounded-lg border border-border bg-secondary/60 p-4 font-mono text-xs leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]"
+            className="max-h-[50dvh] min-w-0 overflow-auto rounded-lg border border-border bg-secondary/60 p-4 font-mono text-code whitespace-pre-wrap [overflow-wrap:anywhere]"
           >{build.error}</pre>
           <div className="mt-3 flex justify-end"><CopyButton value={build.error} /></div>
         </Modal>
@@ -342,7 +342,7 @@ export function BuildDetail({
                 >
                   {target.target_config.executor === "buildkit" ? <Box size={15} aria-hidden="true" /> : <Package size={15} aria-hidden="true" />}
                   <div className="min-w-0 flex-1">
-                    <div className="record-line font-mono text-xs" title={target.target}>{target.target}</div>
+                    <div className="record-line font-mono text-code" title={target.target}>{target.target}</div>
                   </div>
                   <Status small value={target.status} />
                 </button>
@@ -429,7 +429,7 @@ export function BuildDetail({
               </div>
             </SectionTitle>
             {clipped && (
-              <div className="border-b border-border px-5 py-2 text-[10px] text-primary">
+              <div className="border-b border-border px-5 py-2 text-xs text-primary">
                 {t("builds.clipped")}
               </div>
             )}

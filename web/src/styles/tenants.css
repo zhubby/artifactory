@@ -6,7 +6,7 @@
  */
 .hall-main { @apply mx-auto px-4 pb-12 md:px-6; max-width: 888px; padding-top: clamp(28px, 6vw, 62px); }
 .hall-title { @apply mb-6 flex flex-wrap items-center justify-between gap-3 md:mb-8; }
-.hall-title h1 { font-size: clamp(33px, 5.55vw, 52px); font-weight: 680; line-height: 1.12; letter-spacing: -.052em; }
+.hall-title h1 { font-size: var(--type-display); font-weight: var(--type-weight-title); line-height: var(--type-leading-tight); letter-spacing: -.052em; }
 .tenant-hall .hall-search { @apply h-11 max-w-none rounded-lg py-0 shadow-none; }
 .hall-search input::-webkit-search-cancel-button { display: none; }
 .hall-search input:focus { outline: none; }
@@ -28,7 +28,7 @@
 .hall-workspace-mark[data-tint="2"] { --hall-mark-tint: #c2a586; }
 .hall-workspace-mark[data-tint="3"] { --hall-mark-tint: #98a8b8; }
 .hall-workspace-identity { @apply grid min-w-0 gap-0.5; }
-.hall-workspace-name { font-size: clamp(16px, 2.8vw, 19px); font-weight: 635; line-height: 1.35; letter-spacing: -.02em; }
+.hall-workspace-name { font-size: var(--type-section); font-weight: var(--type-weight-semibold); line-height: var(--type-leading-compact); letter-spacing: -.02em; }
 .hall-workspace-arrow {
   @apply grid size-8 place-items-center rounded-full text-muted-foreground;
   transition: background-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease);

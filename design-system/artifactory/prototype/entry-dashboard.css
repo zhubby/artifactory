@@ -15,7 +15,7 @@
 .entry-dashboard-footer{display:flex;justify-content:flex-end;border-top:1px solid var(--border);margin-top:16px;padding-top:12px}.entry-dashboard-footer a{min-height:44px;display:inline-flex;align-items:center}
 .entry-dashboard details:not(.select){margin-top:12px}
 .entry-dashboard details:not(.select)>summary{min-height:36px;display:flex;align-items:center;color:var(--muted-foreground);cursor:pointer}
-.entry-dashboard details:not(.select)>summary::before{content:'›';margin-right:8px;font-size:18px}
+.entry-dashboard details:not(.select)>summary::before{content:'›';margin-right:8px;font-size:var(--type-section)}
 .entry-dashboard details:not(.select)[open]>summary::before{transform:rotate(90deg)}
 @container entry-dashboard (width < 780px){.entry-dashboard .dashboard-body{grid-template-columns:minmax(0,1fr)}.entry-dashboard .metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:1023px),(any-pointer:coarse){.entry-dashboard .select>summary{height:44px;min-height:44px}}

@@ -15,7 +15,7 @@ api.md: 定义 HTTP 输入、Git 凭据匹配、镜像与对象存储凭据、�
 artifactory-rename-2026-11-11.md: 记录产品命名迁移。
 signing.md: 定义签名凭据、任务下发、原生验签与密钥轮换。
 configuration.md: 定义任务执行计划的结构与限制。
-design-system.md: 定义 shadcn/ui Neutral 主题、工作空间层级和真实交互合同。
+design-system.md: 定义 shadcn/ui Neutral 主题、共享排版尺度、工作空间层级和真实交互合同。
 direct-pod-execution-2026-11-19.md: 记录直接 Pod 编排、执行围栏、启动等待和故障依赖隔离的验证边界。
 control-ha.md: 定义控制平面多副本和容量验证。
 emissary-ota.md: 定义签名目标、内置 Pi 交付、手动升级和启动器维护。

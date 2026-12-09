@@ -10,7 +10,7 @@ COMPONENTS-FEEDBACK.md: 定义弹窗、通知、加载、错误和危险状态�
 COMPONENT-AUDIT.md: 记录旧版 Prism 组件审查和验证范围。
 PRODUCT.md: 定义信息架构、角色旅程与页面状态。
 SYNCHRONIZATION.md: 记录真实页面、共享组件与独立原型的双向差异。
-tokens.json: 提供可读取的 shadcn/ui Neutral 明暗主题与语义变量。
+tokens.json: 提供可读取的 shadcn/ui Neutral 明暗主题、语义变量和排版尺度。
 README.md: 提供原型启动、评审路径与交付边界。
 REVIEW.md: 保存旧版原型的浏览器与可访问性检查。
 PRODUCT-REVIEW.md: 保存旧版产品原型的验证记录。

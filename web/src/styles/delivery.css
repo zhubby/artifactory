@@ -11,9 +11,9 @@
 .delivery-artifact-table td:last-child a { display: flex; margin-inline-start: auto; }
 .release-notes-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; border-radius: var(--radius-md); text-align: start; }
 .release-notes-preview { flex: 1; }
-.release-notes-action { display: flex; flex-shrink: 0; align-items: center; gap: 5px; color: var(--primary); font-size: 12px; }
+.release-notes-action { display: flex; flex-shrink: 0; align-items: center; gap: 5px; color: var(--primary); font-size: var(--type-body); }
 .release-notes-toggle[aria-expanded=true] svg { rotate: 180deg; }
-.release-notes-body { line-height: 1.8; overflow-wrap: anywhere; }
+.release-notes-body { line-height: var(--type-leading-reading); overflow-wrap: anywhere; }
 .delivery-release-table th:first-child { width: 20%; min-width: 160px; }
 .delivery-release-table th:nth-child(2) { width: 128px; }
 .delivery-release-table th:nth-child(4) { width: 116px; }
@@ -44,5 +44,5 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--card);
-  font-size: 12px;
+  font-size: var(--type-caption);
 }

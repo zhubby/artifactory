@@ -29,9 +29,9 @@
   border-radius: 8px;
   background: var(--primary);
   color: var(--primary-foreground);
-  font-size: 9px;
+  font-size: var(--type-micro);
   line-height: 15px;
-  font-weight: 600;
+  font-weight: var(--type-weight-semibold);
 }
 .inbox-nav {
   width: 100%;
@@ -43,7 +43,7 @@
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  font-size: 10px;
+  font-size: var(--type-micro);
   line-height: 18px;
 }
 .inbox-overlay {
@@ -84,12 +84,13 @@
   border-bottom: 1px solid var(--border);
 }
 .inbox-heading h2 {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--type-dialog);
+  font-weight: var(--type-weight-semibold);
+  line-height: var(--type-leading-tight);
 }
 .inbox-heading p {
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--type-secondary);
   margin-top: 4px;
 }
 .inbox-drawer-scroll {
@@ -101,7 +102,7 @@
 .inbox-footer {
   border-top: 1px solid var(--border);
   padding: 16px 20px;
-  font-size: 12px;
+  font-size: var(--type-body);
 }
 .inbox-footer a {
   display: flex;
@@ -118,10 +119,10 @@
   justify-content: space-between;
   padding: 4px 20px 10px;
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: var(--type-caption);
 }
 .inbox-list-tools button {
-  font-size: 11px;
+  font-size: var(--type-body);
 }
 .inbox-list {
   margin: 0;
@@ -159,16 +160,16 @@
   white-space: nowrap;
 }
 .inbox-item strong {
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--type-body);
+  font-weight: var(--type-weight-medium);
 }
 .inbox-item-summary {
-  font-size: 12px;
+  font-size: var(--type-secondary);
   color: var(--muted-foreground);
   margin-block: 2px;
 }
 .inbox-item small {
-  font-size: 10px;
+  font-size: var(--type-caption);
   color: var(--muted-foreground);
   display: flex;
   block-size: 24px;
@@ -186,7 +187,7 @@
   background: var(--foreground);
 }
 .is-unread .inbox-item strong {
-  font-weight: 600;
+  font-weight: var(--type-weight-semibold);
 }
 .inbox-read {
   flex-shrink: 0;
@@ -202,13 +203,13 @@
   margin: 0 auto 18px;
 }
 .inbox-empty h3 {
-  font-size: 14px;
+  font-size: var(--type-section);
   color: var(--foreground);
   margin-bottom: 6px;
 }
 .inbox-empty p {
-  font-size: 12px;
-  line-height: 1.8;
+  font-size: var(--type-secondary);
+  line-height: var(--type-leading-reading);
 }
 .inbox-more {
   display: flex;
@@ -218,12 +219,12 @@
   padding: 20px;
 }
 .inbox-timeline > h2 {
-  font-size: 17px;
-  font-weight: 600;
+  font-size: var(--type-section);
+  font-weight: var(--type-weight-semibold);
   margin: 24px 0 8px;
 }
 .inbox-timeline > p {
-  font-size: 13px;
+  font-size: var(--type-secondary);
   color: var(--muted-foreground);
 }
 .inbox-timeline-actions {
@@ -232,8 +233,8 @@
   margin: 20px 0 28px;
 }
 .inbox-timeline > h3 {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--type-body);
+  font-weight: var(--type-weight-semibold);
 }
 .inbox-timeline ol {
   list-style: none;
@@ -243,14 +244,14 @@
 }
 .inbox-timeline li {
   padding: 0 0 22px 8px;
-  font-size: 12px;
+  font-size: var(--type-body);
 }
 .inbox-timeline li p {
   color: var(--muted-foreground);
   margin: 5px 0;
 }
 .inbox-timeline time {
-  font-size: 10px;
+  font-size: var(--type-caption);
   color: var(--muted-foreground);
 }
 .notification-page-header {
@@ -269,12 +270,12 @@
   margin-bottom: 32px;
 }
 .notification-page-title h1 {
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--type-page);
+  font-weight: var(--type-weight-title);
   margin: 8px 0;
 }
 .notification-page-title p:last-child {
-  font-size: 13px;
+  font-size: var(--type-secondary);
   color: var(--muted-foreground);
 }
 .notification-page .inbox-filters {
@@ -305,8 +306,8 @@
   border-bottom: 1px solid var(--border);
 }
 .notification-settings h2 {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--type-section);
+  font-weight: var(--type-weight-semibold);
   margin-bottom: 10px;
 }
 .notification-email-status {
@@ -314,7 +315,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  font-size: 12px;
+  font-size: var(--type-body);
   margin: 16px 0;
 }
 .notification-email-actions {
@@ -328,7 +329,7 @@
   align-items: center;
   block-size: 52px;
   border-bottom: 1px solid var(--border);
-  font-size: 12px;
+  font-size: var(--type-body);
 }
 .notification-preference-row > span {
   overflow: hidden;
@@ -343,7 +344,7 @@
 }
 .notification-preference-heading {
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: var(--type-caption);
 }
 .notification-preference-heading > span:not(:first-child) {
   text-align: center;
@@ -352,7 +353,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--type-body);
 }
 .notification-check input {
   accent-color: var(--foreground);
@@ -362,8 +363,8 @@
   margin-block: clamp(24px, 12vh, 96px);
 }
 .notification-verify h1 {
-  font-size: 24px;
-  font-weight: 600;
+  font-size: var(--type-page);
+  font-weight: var(--type-weight-title);
   margin: 16px 0;
 }
 .notification-verify > p {
@@ -373,7 +374,7 @@
 .notification-verify > a {
   @apply mt-4 inline-flex min-h-11 items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline;
 }
-.notification-webhook-empty { padding: 24px 18px; color: var(--muted-foreground); font-size: 13px; }
+.notification-webhook-empty { padding: 24px 18px; color: var(--muted-foreground); font-size: var(--type-secondary); }
 .notification-webhook-row {
   border-top: 1px solid var(--border);
   padding: 12px 18px;
@@ -395,21 +396,21 @@
   white-space: nowrap;
 }
 .notification-webhook-row h3 {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--type-body);
+  font-weight: var(--type-weight-semibold);
 }
 .notification-webhook-row p {
-  font-size: 12px;
+  font-size: var(--type-secondary);
   color: var(--muted-foreground);
   overflow-wrap: anywhere;
   margin: 4px 0;
 }
 .notification-webhook-row small {
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: var(--type-caption);
 }
 .notification-webhook-row summary {
-  font-size: 12px;
+  font-size: var(--type-body);
   padding: 12px 0;
 }
 .notification-webhook-actions {
@@ -423,7 +424,7 @@
   border: 1px solid var(--border);
   background: var(--muted);
   margin: 16px 0;
-  font-size: 12px;
+  font-size: var(--type-secondary);
 }
 .notification-secret code {
   display: block;
@@ -475,12 +476,6 @@
   .inbox-item {
     padding-left: 16px;
   }
-  .inbox-item strong {
-    font-size: 13px;
-  }
-  .inbox-item-summary {
-    font-size: 12px;
-  }
   .notification-page-header {
     padding-inline: 16px;
   }
@@ -490,9 +485,6 @@
   .notification-page-title {
     align-items: flex-start;
     flex-direction: column;
-  }
-  .notification-page-title h1 {
-    font-size: 24px;
   }
   .notification-preference-row {
     grid-template-columns: minmax(0, 1fr) 70px 70px;
@@ -505,7 +497,7 @@
   padding: 16px 20px 0;
 }
 .inbox-tabs button {
-  font-size: 12px;
+  font-size: var(--type-body);
   padding: 6px 10px;
   color: var(--muted-foreground);
   border-radius: var(--radius-md);
@@ -513,10 +505,10 @@
 .inbox-tabs button[aria-pressed="true"] {
   background: var(--accent);
   color: var(--primary);
-  font-weight: 500;
+  font-weight: var(--type-weight-medium);
 }
 .inbox-list-tools button {
-  font-size: 11px;
+  font-size: var(--type-body);
 }
 .inbox-dot {
   width: 5px;
@@ -530,7 +522,7 @@
   background: var(--foreground);
 }
 .is-unread .inbox-item strong {
-  font-weight: 600;
+  font-weight: var(--type-weight-semibold);
 }
 .inbox-read {
   margin-top: 10px;
@@ -545,12 +537,12 @@
 }
 .inbox-empty h3 {
   color: var(--foreground);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--type-section);
+  font-weight: var(--type-weight-semibold);
   margin: 16px 0 6px;
 }
 .inbox-empty p {
-  font-size: 12px;
+  font-size: var(--type-secondary);
   max-width: 250px;
 }
 .inbox-more {
@@ -558,12 +550,12 @@
   margin: 20px auto;
 }
 .inbox-timeline > h2 {
-  font-size: 17px;
-  font-weight: 600;
+  font-size: var(--type-section);
+  font-weight: var(--type-weight-semibold);
   margin: 22px 0 8px;
 }
 .inbox-timeline > p {
-  font-size: 13px;
+  font-size: var(--type-secondary);
   color: var(--muted-foreground);
 }
 .inbox-timeline {
@@ -575,7 +567,7 @@
   margin: 20px 0;
 }
 .inbox-timeline > h3 {
-  font-size: 12px;
+  font-size: var(--type-body);
   color: var(--muted-foreground);
   margin-top: 28px;
 }
@@ -601,15 +593,16 @@
   background: var(--card);
 }
 .inbox-timeline li strong {
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--type-body);
+  font-weight: var(--type-weight-medium);
 }
 .inbox-timeline li p,
 .inbox-timeline li time {
-  font-size: 11px;
   color: var(--muted-foreground);
   margin-top: 4px;
 }
+.inbox-timeline li p { font-size: var(--type-secondary); }
+.inbox-timeline li time { font-size: var(--type-caption); }
 .notification-page .inbox-tabs {
   padding-left: 0;
 }

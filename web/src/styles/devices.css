@@ -46,9 +46,9 @@
 
 .node-card h2,
 .node-pool-card h2 {
-  font-size: 14px;
-  font-weight: 620;
-  line-height: 1.45;
+  font-size: var(--type-body);
+  font-weight: var(--type-weight-semibold);
+  line-height: var(--type-leading-compact);
 }
 
 .node-title-row, .node-detail-title-row {
@@ -64,8 +64,8 @@
   padding: 2px 5px;
   background: var(--muted);
   color: var(--foreground);
-  font-size: 10px;
-  line-height: 1.4;
+  font-size: var(--type-caption);
+  line-height: var(--type-leading-compact);
   letter-spacing: 0;
   white-space: nowrap;
 }
@@ -89,8 +89,8 @@
 
 .node-identity-line {
   overflow: hidden;
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: var(--type-caption);
+  line-height: var(--type-leading-body);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -177,7 +177,7 @@
   min-width: 0;
   flex-wrap: wrap;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--type-caption);
 }
 
 .node-pagination > button { min-height: 44px; }
@@ -209,7 +209,7 @@
   align-items: center;
   gap: 6px;
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: var(--type-caption);
 }
 
 .node-pool-metrics dt svg { flex-shrink: 0; }
@@ -217,9 +217,9 @@
 .node-pool-metrics dd {
   margin: 3px 0 0;
   overflow: hidden;
-  font-size: 24px;
-  font-weight: 560;
-  line-height: 1.2;
+  font-size: var(--type-dialog);
+  font-weight: var(--type-weight-semibold);
+  line-height: var(--type-leading-tight);
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -248,8 +248,6 @@
   padding: 0;
   border: 0;
 }
-
-.node-pool-grid.is-list .node-pool-metrics dd { font-size: 19px; }
 
 .node-pool-grid.is-list .node-pool-actions {
   flex-wrap: nowrap;

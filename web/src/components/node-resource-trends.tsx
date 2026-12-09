@@ -21,7 +21,7 @@ const minute = 60_000;
 const trendColor = "var(--chart-turnaround)";
 const ranges = [15, 60, 360] as const;
 const axis = {
-  tick: { fill: "var(--muted-foreground)", fontSize: 11 },
+  tick: { fill: "var(--muted-foreground)", fontSize: "var(--type-micro)" },
   tickLine: false,
   axisLine: false,
   tickMargin: 8,
@@ -70,8 +70,8 @@ function TrendChart({ title, field, data, from, to }: {
                 allowDecimals={false} tickFormatter={formatValue} />
               <Tooltip
                 isAnimationActive={false}
-                contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: "var(--radius-md)", fontSize: 12, padding: "8px 12px" }}
-                labelStyle={{ color: "var(--foreground)", fontWeight: 600 }}
+                contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: "var(--radius-md)", fontSize: "var(--type-caption)", padding: "8px 12px" }}
+                labelStyle={{ color: "var(--foreground)", fontWeight: "var(--type-weight-semibold)" }}
                 itemStyle={{ color: "var(--foreground)" }}
                 cursor={{ stroke: trendColor, strokeDasharray: "3 3" }}
                 labelFormatter={value => typeof value === "number" ? dateTime.format(value) : ""}

@@ -40,8 +40,8 @@
 .notification[data-kind="error"] .notification-icon { color: var(--destructive); }
 .notification[data-kind="warning"] .notification-icon { color: var(--warning); }
 .notification[data-kind="info"] .notification-icon { color: var(--muted-foreground); }
-.notification-content { flex: 1; min-width: 0; max-height: min(30dvh, 240px); overflow: auto; overflow-wrap: anywhere; font-size: 13px; line-height: 1.6; }
-.notification-content strong { display: block; margin-bottom: 2px; font-weight: 500; }
+.notification-content { flex: 1; min-width: 0; max-height: min(30dvh, 240px); overflow: auto; overflow-wrap: anywhere; font-size: var(--type-body); line-height: var(--type-leading-body); }
+.notification-content strong { display: block; margin-bottom: 2px; font-weight: var(--type-weight-medium); }
 .notification-content p { margin: 0; white-space: pre-wrap; }
 .notification-close { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin: -3px 0; border-radius: var(--radius-md); color: var(--muted-foreground); }
 .notification-close:hover { background: var(--secondary); color: var(--foreground); }

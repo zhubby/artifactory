@@ -30,7 +30,7 @@ export function ImageBuilds({ executions, registry, mode = "publication" }: {
         <code className="min-w-0 wrap-anywhere text-xs">{ref}</code>
         {origin && <CopyButton value={ref} />}
       </div>}
-      {mode !== "execution" && !!execution.tags.length && <p className="wrap-anywhere font-mono text-xs">{execution.tags.join(" · ")}</p>}
+      {mode !== "execution" && !!execution.tags.length && <p className="wrap-anywhere font-mono text-code">{execution.tags.join(" · ")}</p>}
       <p className="text-xs text-muted-foreground">{execution.spec.platforms.join(" · ")}</p>
       {execution.error && <p className="whitespace-pre-wrap break-words text-sm text-destructive" role="status" aria-atomic="true">{execution.error}</p>}
       {mode !== "output" && <ImageLogs execution={execution} />}

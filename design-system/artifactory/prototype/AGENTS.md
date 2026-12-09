@@ -3,9 +3,9 @@
 
 index.html: 提供应用容器、跳过导航入口和资源声明。
 build.mjs: 使用 Bun 和锁定的 Tailwind 编译离线 HTML，嵌入控制台的字体与许可。
-theme.css: 导入控制台语义令牌、MiSans 分片声明与原型工具类。
+theme.css: 导入控制台主题与排版令牌、MiSans 分片声明和原型工具类。
 tokens.css: 注册离线字体和原型尺寸，映射高对比偏好。
-styles.css: 定义贴边侧栏、顶栏、状态标签和响应式布局。
+styles.css: 应用共用排版令牌。定义侧栏、顶栏、状态标签和响应式布局。
 flows.css: 定义阶段时间线、执行日志和发布布局。
 audit.css: 定义轮次、动作筛选和证据阅读面。
 admin.css: 呈现设备目录、侧面板、资源图表与节点池。

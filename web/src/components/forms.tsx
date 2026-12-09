@@ -123,7 +123,7 @@ export function GitCredentialOption({ name, kind, origin }: {
       <span className="min-w-0 flex-1">
         <span className="record-line font-medium" title={name}>{name}</span>
         {kind && (
-          <span className="record-line font-mono text-xs text-muted-foreground" title={origin ?? undefined}>
+          <span className="record-line font-mono text-code text-muted-foreground" title={origin ?? undefined}>
             {origin || t("credentials.originUnset")}
           </span>
         )}

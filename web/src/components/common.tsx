@@ -230,13 +230,13 @@ export function ArtifactTable({ artifacts }: { artifacts?: Artifact[] }) {
               return <tr key={artifact.id}>
                 <td>
                   <div className="record-line font-medium" title={filename}>{filename}</div>
-                  <div className="record-line mt-1 font-mono text-xs text-muted-foreground" title={target}>{target}</div>
+                  <div className="record-line mt-1 font-mono text-code text-muted-foreground" title={target}>{target}</div>
                 </td>
-                <td className="font-mono text-xs">{bytes(artifact.size)}</td>
+                <td className="font-mono text-code">{bytes(artifact.size)}</td>
                 <td>
                   <span
                     title={artifact.sha256}
-                    className="font-mono text-xs text-muted-foreground"
+                    className="font-mono text-code text-muted-foreground"
                   >
                     {short(artifact.sha256)}…{artifact.sha256.slice(-8)}
                   </span>

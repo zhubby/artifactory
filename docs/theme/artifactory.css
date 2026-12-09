@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 mdBook 结构与本地字体文件。
+ * [INPUT]: 依赖 mdBook 结构、控制台共用排版令牌与本地字体文件。
  * [OUTPUT]: 提供公开文档的颜色、字体和控件样式。
  * [POS]: 将文档外观与控制台设计规范对齐。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,7 +7,7 @@
 @import url("../../fonts/misans.css");
 
 @font-face { font-family: "PT Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("../../fonts/pt-mono.ttf") format("truetype"); }
-:root { --sidebar-width: 240px; --menu-bar-height: 48px; --content-max-width: 840px; --border: #e8e8e8; --focus: #737373; --font-cjk: "MiSans", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC"; --mono-font: "PT Mono", var(--font-cjk), monospace; }
+:root { --sidebar-width: 240px; --menu-bar-height: 48px; --content-max-width: 840px; --border: #e8e8e8; --focus: #737373; --mono-font: var(--font-mono); }
 .light, .rust {
   color-scheme: light; --bg: #fff; --fg: #202020; --sidebar-bg: #f7f7f7; --sidebar-fg: #686868; --links: #202020;
   --sidebar-active: #202020; --sidebar-non-existant: #686868; --quote-bg: #f7f7f7; --quote-border: #e8e8e8;
@@ -24,35 +24,34 @@
   --theme-popup-bg: #191919; --theme-popup-border: #2e2e2e; --theme-hover: #232323; --icons: #a1a1a1; --icons-hover: #ededed;
   --border: #2e2e2e; --focus: #b5b5b5;
 }
-html { font-family: var(--font-cjk), system-ui, sans-serif; }
-body { font-size: 14px; line-height: 1.8; }
+html { font-family: var(--font-sans); }
+body { font-size: var(--type-document); font-weight: var(--type-weight-regular); line-height: var(--type-leading-reading); }
 .content { padding: 28px 32px 64px; }
-.content h1 { margin-top: 20px; font-size: 26px; font-weight: 600; letter-spacing: -.6px; }
-.content h2 { margin-top: 40px; padding-bottom: 10px; border-bottom: 1px solid var(--border); font-size: 20px; font-weight: 550; }
-.content h3 { font-size: 16px; font-weight: 550; }
+.content h1 { margin-top: 20px; font-size: var(--type-page); font-weight: var(--type-weight-title); line-height: var(--type-leading-tight); letter-spacing: -.025em; }
+.content h2 { margin-top: 40px; padding-bottom: 10px; border-bottom: 1px solid var(--border); font-size: var(--type-dialog); font-weight: var(--type-weight-semibold); line-height: var(--type-leading-compact); }
+.content h3 { font-size: var(--type-section); font-weight: var(--type-weight-semibold); line-height: var(--type-leading-compact); }
+.content h4, .content h5, .content h6 { font-size: var(--type-body); font-weight: var(--type-weight-semibold); }
 .content a { text-decoration: underline; text-underline-offset: 3px; }
 .content h1 a, .content h2 a, .content h3 a { text-decoration: none; }
-.content p, .content li { line-height: 1.9; }
-.content code { border-radius: 4px; padding: 2px 5px; background: var(--quote-bg); font-family: var(--mono-font); font-size: 12px; }
+.content code { border-radius: 4px; padding: 2px 5px; background: var(--quote-bg); font-family: var(--mono-font); font-size: var(--type-code); }
 .content pre { padding: 16px; border: 1px solid var(--border); border-radius: 6px; background: var(--quote-bg); }
-.content pre > code { padding: 0; font-size: 12px; }
-.content table { font-size: 12px; }
+.content pre > code { padding: 0; }
+.content table { font-size: var(--type-body); }
 .content img, .mermaid svg { max-width: 100%; height: auto; }
 .mermaid { overflow-x: auto; }
-.sidebar { border-right: 1px solid var(--border); font-size: 12px; }
+.sidebar { border-right: 1px solid var(--border); font-size: var(--type-body); }
 .sidebar .sidebar-scrollbox { padding: 24px 16px; }
 .sidebar .chapter li a { padding: 5px 7px; border-radius: 4px; }
-.sidebar .chapter li a.active { font-weight: 600; background: var(--theme-hover); }
+.sidebar .chapter li a.active { font-weight: var(--type-weight-semibold); background: var(--theme-hover); }
 .menu-bar { border-bottom: 1px solid var(--border); background: var(--bg); }
-.menu-title { font-size: 14px; font-weight: 550; }
+.menu-title { font-size: var(--type-body); font-weight: var(--type-weight-medium); }
 .theme-popup { border-radius: 6px; padding: 4px; }
-.theme-popup .theme, .theme-system { width: 100%; min-height: 34px; padding: 6px 12px; border: 0; border-radius: 4px; background: transparent; color: var(--fg); text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
+.theme-popup .theme, .theme-system { width: 100%; min-height: 34px; padding: 6px 12px; border: 0; border-radius: 4px; background: transparent; color: var(--fg); text-align: left; font: inherit; font-size: var(--type-body); cursor: pointer; }
 .theme-system:hover { background: var(--theme-hover); }
 .theme-popup li:has(#rust), .theme-popup li:has(#coal), .theme-popup li:has(#ayu) { display: none; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (max-width: 767px) {
   .content { padding: 20px 20px 48px; }
-  .content h1 { font-size: 24px; }
   .sidebar .chapter li a, .theme-popup button, .menu-bar .icon-button { min-height: 44px; }
   .content table { display: block; max-width: 100%; overflow-x: auto; }
 }

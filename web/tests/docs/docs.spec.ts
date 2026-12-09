@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright 与构建后的 mdBook 资产和共享 Select 交互助手。
- * [OUTPUT]: 验证公开文档的顶栏导航、主题和字体。
+ * [OUTPUT]: 验证公开文档的顶栏导航、主题、字体和正文排版。
  * [POS]: Web 生产构建后的文档浏览器入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -93,6 +93,8 @@ test("reading, search, themes and diagrams work without the API", async ({
   await page.reload();
   await expect(page.locator("html")).toHaveClass(/navy/);
   await expect(page.locator(".mermaid svg").first()).toBeVisible();
+  await expect(page.locator("body")).toHaveCSS("font-size", "16px");
+  await expect(page.locator("body")).toHaveCSS("line-height", "27.2px");
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   if (info.project.name === "mobile") {
     await page.locator("#sidebar-toggle").click();

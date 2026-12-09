@@ -47,7 +47,7 @@ export function BuildTable({ builds }: { builds?: Build[] }) {
                 >
                   <span className="record-line">{build.project_name}</span>
                 </Link>
-                <div className="record-line mt-1 font-mono text-xs text-muted-foreground">
+                <div className="record-line mt-1 font-mono text-code text-muted-foreground">
                   #{build.number}
                   {build.release_version && (
                     <span className="ml-2 text-primary">
@@ -61,7 +61,7 @@ export function BuildTable({ builds }: { builds?: Build[] }) {
                   <GitBranch size={12} className="shrink-0" aria-hidden="true" />
                   <span className="record-line" title={build.requested_ref}>{build.requested_ref}</span>
                 </div>
-                <div className="mt-1.5 flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
+                <div className="mt-1.5 flex items-center gap-1.5 font-mono text-code text-muted-foreground">
                   <GitCommitHorizontal size={12} className="shrink-0" aria-hidden="true" />
                   <span className="record-line" title={build.commit_sha || undefined}>{short(build.commit_sha)}</span>
                 </div>
@@ -72,10 +72,10 @@ export function BuildTable({ builds }: { builds?: Build[] }) {
               <td>
                 <span className="record-line text-xs" title={targets}>{targets}</span>
               </td>
-              <td className="font-mono text-xs text-muted-foreground">
+              <td className="font-mono text-code text-muted-foreground">
                 {elapsed(build.created_at, build.finished_at)}
               </td>
-              <td className="font-mono text-xs text-muted-foreground">
+              <td className="font-mono text-code text-muted-foreground">
                 {date(build.created_at)}
               </td>
               <td>

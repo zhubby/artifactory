@@ -1,12 +1,34 @@
 /**
  * [INPUT]: 依赖 tokens.css 的主题变量与 Tailwind CSS。
- * [OUTPUT]: 将 shadcn/ui 语义颜色映射为 Tailwind 工具类。
+ * [OUTPUT]: 将 shadcn/ui 语义颜色和共享排版尺度映射为 Tailwind 工具类。
  * [POS]: 控制台和原型共用的工具类主题入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 @theme inline {
+  --text-xs: var(--type-caption);
+  --text-xs--line-height: var(--type-leading-body);
+  --text-sm: var(--type-body);
+  --text-sm--line-height: var(--type-leading-body);
+  --text-base: var(--type-input-mobile);
+  --text-base--line-height: var(--type-leading-body);
+  --text-lg: var(--type-section);
+  --text-lg--line-height: var(--type-leading-compact);
+  --text-xl: var(--type-dialog);
+  --text-xl--line-height: var(--type-leading-tight);
+  --text-page: var(--type-page);
+  --text-page--line-height: var(--type-leading-tight);
+  --text-detail: var(--type-secondary);
+  --text-detail--line-height: var(--type-leading-body);
+  --text-code: var(--type-code);
+  --text-code--line-height: var(--type-leading-reading);
+  --text-dialog: var(--type-dialog);
+  --text-dialog--line-height: var(--type-leading-tight);
+  --font-weight-normal: var(--type-weight-regular);
+  --font-weight-medium: var(--type-weight-medium);
+  --font-weight-semibold: var(--type-weight-semibold);
+  --font-weight-title: var(--type-weight-title);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

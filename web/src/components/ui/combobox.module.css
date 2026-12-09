@@ -16,7 +16,7 @@
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--type-body);
   cursor: pointer;
 }
 .filters button:hover { background: var(--secondary); }
@@ -48,7 +48,7 @@
   border: 0;
   border-radius: var(--radius-sm);
   text-align: start;
-  font-size: 12px;
+  font-size: var(--type-body);
   cursor: pointer;
   transition: background-color var(--motion-fast), box-shadow var(--motion-normal);
 }
@@ -56,14 +56,14 @@
 .option:hover, .option[data-active="true"] { background: var(--accent); }
 .option[data-active="true"] { box-shadow: inset 0 0 0 1px var(--control-border); }
 .option svg { flex-shrink: 0; }
-.copy { display: flex; flex: 1; align-items: center; min-width: 0; gap: 8px; font-weight: 500; }
+.copy { display: flex; flex: 1; align-items: center; min-width: 0; gap: 8px; font-weight: var(--type-weight-medium); }
 .copy > span, .draft { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kind { flex-shrink: 0; color: var(--muted-foreground); font-size: 11px; }
+.kind { flex-shrink: 0; color: var(--muted-foreground); font-size: var(--type-caption); }
 .manual { flex-shrink: 0; padding-top: 2px; border-top: 1px solid var(--border); }
 .manual .option { justify-content: space-between; }
-.manual .kind { color: var(--foreground); font-weight: 600; }
+.manual .kind { color: var(--foreground); font-weight: var(--type-weight-semibold); }
 .draft { color: var(--muted-foreground); font-family: var(--font-mono), monospace; }
-.message { overflow: auto; padding: 6px 8px; color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
+.message { overflow: auto; padding: 6px 8px; color: var(--muted-foreground); font-size: var(--type-secondary); line-height: var(--type-leading-body); }
 .loading { display: grid; gap: 8px; overflow: hidden; padding: 8px; }
 .skeleton { display: block; width: 70%; height: 10px; border-radius: 3px; background: var(--secondary); animation: pulse 1.6s ease-in-out infinite; }
 .skeleton:last-child { width: 46%; }

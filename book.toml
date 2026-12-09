@@ -22,7 +22,7 @@ default-theme = "light"
 preferred-dark-theme = "navy"
 git-repository-url = "https://github.com/zhubby/artifactory"
 edit-url-template = "https://github.com/zhubby/artifactory/edit/main/{path}"
-additional-css = ["docs/theme/artifactory.css"]
+additional-css = ["web/src/styles/tokens.css", "docs/theme/artifactory.css"]
 additional-js = ["docs/theme/appearance-init.js", "mermaid.min.js", "mermaid-init.js", "docs/theme/appearance.js"]
 input-404 = "404.md"
 

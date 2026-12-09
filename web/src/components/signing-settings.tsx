@@ -52,10 +52,10 @@ export function SigningSummary({ bindings }: { bindings: SigningBinding[] }) {
               {binding.metadata.identity} ·{" "}
               {new Date(binding.metadata.not_after * 1000).toLocaleDateString(locale)}
             </p>
-            <p className="truncate font-mono text-xs" title={binding.version_id}>
+            <p className="truncate font-mono text-code" title={binding.version_id}>
               {t("signing.version")}: {binding.version_id}
             </p>
-            <p className="truncate font-mono text-xs" title={binding.metadata.fingerprint_sha256}>
+            <p className="truncate font-mono text-code" title={binding.metadata.fingerprint_sha256}>
               SHA-256: {binding.metadata.fingerprint_sha256}
             </p>
           </div>
@@ -327,7 +327,7 @@ export function SigningSettings({ readOnly }: { readOnly: boolean }) {
                       {version.metadata.identity} · {t("signing.expires")}{" "}
                       {new Date(version.metadata.not_after * 1000).toLocaleDateString(locale)}
                     </p>
-                    <p className="truncate font-mono text-xs" title={`${version.id} · ${version.metadata.fingerprint_sha256}`}>
+                    <p className="truncate font-mono text-code" title={`${version.id} · ${version.metadata.fingerprint_sha256}`}>
                       {version.id} · {version.metadata.fingerprint_sha256}
                     </p>
                   </div>
