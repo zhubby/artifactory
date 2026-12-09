@@ -215,7 +215,8 @@ jobs:
   android-arm64:
     needs: verify-version
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # 从源码编译内置 Node.js 和 V8，再构建 Emissary。
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
