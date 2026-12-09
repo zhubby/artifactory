@@ -1,5 +1,5 @@
-//! [INPUT]: 依赖系统资源、UTF8字节预算、完整接口地址与受管任务身份。
-//! [OUTPUT]: 生成字节安全的新采样批次，每轮重建接口诊断缓存。
+//! [INPUT]: 依赖平台 CPU 计数、系统资源、完整接口地址与受管任务身份。
+//! [OUTPUT]: 生成有界遥测批次，保留未知 CPU 读数并重建接口诊断缓存。
 //! [POS]: 节点遥测循环的采样器，不建立网络连接。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::managed::{self, Registry};
@@ -22,11 +22,33 @@ pub(super) struct Collector {
     started: Instant,
     previous: HashMap<(u32, u64), Uuid>,
     cpu_ready: bool,
+    #[cfg(windows)]
+    windows_cpu: Option<super::windows_cpu::Sampler>,
 }
 
 #[cfg(all(test, windows))]
 mod windows_tests {
     use super::*;
+
+    #[test]
+    fn native_collector_reports_host_cpu_after_baseline() {
+        let root = tempfile::tempdir().unwrap();
+        let cfg = Config {
+            root: root.path().into(),
+            ..Default::default()
+        };
+        let registry = Registry::default();
+        let mut collector = Collector::new(Uuid::new_v4());
+        if collector.windows_cpu.is_none() {
+            return;
+        }
+        let (first, _) = collector.sample(&cfg, &registry, true, None);
+        assert_eq!(first.host.unwrap().cpu_percent, None);
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        let (second, _) = collector.sample(&cfg, &registry, true, None);
+        second.validate().unwrap();
+        assert!((0.0..=100.0).contains(&second.host.unwrap().cpu_percent.unwrap()));
+    }
 
     #[test]
     fn native_collector_uses_complete_adapter_addresses() {
@@ -58,8 +80,23 @@ impl Collector {
             started: Instant::now(),
             previous: HashMap::new(),
             cpu_ready: false,
+            #[cfg(windows)]
+            windows_cpu: super::windows_cpu::Sampler::new(),
         }
     }
+
+    fn sample_cpu(&mut self) -> Option<f64> {
+        #[cfg(windows)]
+        if let Some(cpu) = &mut self.windows_cpu {
+            return cpu.sample();
+        }
+
+        self.system.refresh_cpu_usage();
+        std::mem::replace(&mut self.cpu_ready, true)
+            .then(|| f64::from(self.system.global_cpu_usage()))
+            .filter(|usage| (0.0..=100.0).contains(usage))
+    }
+
     pub fn sample(
         &mut self,
         cfg: &Config,
@@ -67,7 +104,7 @@ impl Collector {
         host: bool,
         inventory: Option<Inventory>,
     ) -> (Batch, super::Snapshot) {
-        self.system.refresh_cpu_usage();
+        let cpu_percent = self.sample_cpu();
         self.system.refresh_memory();
         // sysinfo 保留仍存在接口的旧 IP；每轮从空集合枚举地址。
         self.networks = Networks::new_with_refreshed_list();
@@ -156,9 +193,7 @@ impl Collector {
                 .saturating_sub(256) as u64
                 + self.networks.iter().count().saturating_sub(256) as u64;
             HostSample {
-                cpu_percent: self
-                    .cpu_ready
-                    .then_some(f64::from(self.system.global_cpu_usage())),
+                cpu_percent,
                 memory_total_bytes: Some(self.system.total_memory()).filter(|n| *n > 0),
                 memory_used_bytes: Some(self.system.used_memory())
                     .filter(|_| self.system.total_memory() > 0),
@@ -220,7 +255,6 @@ impl Collector {
                 ..HostSample::default()
             }
         });
-        self.cpu_ready = true;
         let metrics = json!({"logical_cpus":self.system.cpus().len(),"emissary_rss_bytes":self.system.process(Pid::from_u32(std::process::id())).map(|p|p.memory()),"managed_free_bytes":fs2::available_space(&cfg.root).ok(),"collector_omitted_host_devices":collector_omitted_host_devices,"collector_truncated_host_fields":collector_truncated_host_fields});
         (
             Batch {

@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖固定主机诊断、Product 型号、平台接口枚举与有界磁盘队列。
+//! [INPUT]: 依赖固定主机诊断、Product 型号、平台资源采样与有界磁盘队列。
 //! [OUTPUT]: 固定启动元数据，隔离清单存储故障并异步发送资源采样。
 //! [POS]: 独立于任务租约和构建日志的节点遥测循环。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -15,6 +15,8 @@ mod scheduler;
 mod spool;
 mod storage_observation;
 mod upload;
+#[cfg(any(windows, test))]
+mod windows_cpu;
 #[cfg(any(windows, test))]
 mod windows_network;
 

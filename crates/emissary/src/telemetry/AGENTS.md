@@ -3,7 +3,7 @@
 
 mod.rs: 固定启动快照，隔离清单故障，缓存观测并驱动mTLS发送。
 durability.rs: 记录目录同步债务；命名空间修改成功后保持内存索引一致。
-collector.rs: 按UTF8字节预算生成新采样；每轮重建接口集合并清除失效地址。
+collector.rs: 生成有界遥测批次。使用平台 CPU 读数，每轮重建接口集合。
 inventory.rs: 探测工具、容器内存额度与可取消的平台加速器能力。
 inventory_upload.rs: 持久隔离永久冲突，继续发送有效观察；本地故障和真实ACK分别报告。
 inventory_upload_tests.rs: 真实mTLS回归本地故障、冲突后有效ACK与未知计数。
@@ -12,6 +12,7 @@ inventory_delivery.rs: 保留当前启动与最新刷新，持久隔离冲突身
 inventory_lane.rs: 隔离清单存储故障，透传永久冲突索引与未知计数，保护未提取来源。
 managed.rs: 按任务登记进程根，校验 PID 身份并归属后代。
 network.rs: 从本地接口生成有界地址诊断，过滤回环地址并保留私网与 VPN。
+windows_cpu.rs: 读取 Windows 单处理器组累计时间，计算有效 CPU 使用率并保留未知值。
 windows_network.rs: 以完整 IP Helper 单播枚举提供 Windows 地址，不依赖严格计数接口筛选。
 windows_network_tests.rs: 以 Windows ABI 缓冲区验证 VPN、地址生命周期、重试和安全遍历。
 scheduler.rs: 在1MiB内分离主机槽并报告新增计数，等量合并不触发历史淘汰。
