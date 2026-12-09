@@ -390,6 +390,7 @@ jobs:
 
   image:
     needs: [verify-version, image-build]
+    if: ${{ !cancelled() && needs.verify-version.result == 'success' && needs.image-build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
