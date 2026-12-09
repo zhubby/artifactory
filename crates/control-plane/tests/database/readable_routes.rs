@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖租户设备夹具、构建源码任务和 UUID 鉴权。
-//! [OUTPUT]: 验证 slug、构建序号与项目权限。
+//! [OUTPUT]: 验证 slug 格式、随机撞号恢复、构建序号与项目权限。
 //! [POS]: 可读地址的数据库与 HTTP 回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -130,9 +130,36 @@ async fn slugs_are_unique_scoped_and_stable_after_renaming() {
     )
     .await;
     assert_eq!(value["name"], "Renamed team");
-    let c = tenant(&db, &cookie, "开发团队").await;
-    let (_, value) = request(&db, &cookie, None, "GET", "/tenants/tenant", json!({})).await;
-    assert_eq!(value["id"], c.to_string());
+    let chinese = json!({"name":"开发团队","idempotency_key":Uuid::new_v4()});
+    let mixed = json!({"name":"AI 工作空间","idempotency_key":Uuid::new_v4()});
+    let ((status, first), (mixed_status, second)) = tokio::join!(
+        request(&db, &cookie, None, "POST", "/tenants", chinese.clone()),
+        request(&db, &cookie, None, "POST", "/tenants", mixed)
+    );
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(mixed_status, StatusCode::OK, "{second}");
+    assert_ne!(first["slug"], second["slug"]);
+    for tenant in [&first, &second] {
+        let slug = tenant["slug"].as_str().unwrap();
+        let suffix = slug.strip_prefix("tenant-").unwrap();
+        assert_eq!(suffix.len(), 5, "{slug}");
+        assert!(suffix.as_bytes()[0].is_ascii_lowercase(), "{slug}");
+        assert!(
+            suffix
+                .bytes()
+                .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit()),
+            "{slug}"
+        );
+        let path = format!("/tenants/{slug}");
+        let (status, value) = request(&db, &cookie, None, "GET", &path, json!({})).await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+        assert_eq!(value["id"], tenant["id"]);
+    }
+    assert_eq!(
+        request(&db, &cookie, None, "POST", "/tenants", chinese).await,
+        (StatusCode::OK, first.clone())
+    );
+    let c = Uuid::parse_str(first["id"].as_str().unwrap()).unwrap();
     project(&db, &cookie, c, "桌面应用").await;
     let (_, value) = request(
         &db,
@@ -153,6 +180,70 @@ async fn slugs_are_unique_scoped_and_stable_after_renaming() {
         .await
         .is_err()
     );
+    db.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
+async fn random_tenant_slugs_skip_live_and_retired_slugs() {
+    let db = Database::new().await;
+    let (owner, _) = account(&db, "owner", "viewer").await;
+    let mut connection = db.pool.clone();
+    let mut tx = connection.transaction().await.unwrap();
+    sql::execute(&mut tx, "SELECT setseed(0.42)", params![])
+        .await
+        .unwrap();
+    let mut candidates = Vec::new();
+    for _ in 0..3 {
+        let candidate: String = sql::scalar(
+            &mut tx,
+            "SELECT 'tenant-' || substr(alphabet, random(1, 26), 1)
+                || string_agg(substr(alphabet, random(1, char_length(alphabet)), 1), '' ORDER BY position)
+             FROM generate_series(1, 4) AS characters(position)
+             CROSS JOIN (VALUES ('abcdefghijklmnopqrstuvwxyz0123456789')) AS source(alphabet)
+             GROUP BY alphabet",
+            params![],
+        )
+        .await
+        .unwrap();
+        candidates.push(candidate);
+    }
+    sql::execute(
+        &mut tx,
+        "INSERT INTO tenants(id,name,owner_id,created_by,creation_key,slug)
+         VALUES($1,'Existing team',$2,$2,$3,$4)",
+        params![Uuid::new_v4(), owner, Uuid::new_v4(), &candidates[0]],
+    )
+    .await
+    .unwrap();
+    sql::execute(
+        &mut tx,
+        "INSERT INTO deleted_tenants(id,slug) VALUES($1,$2)",
+        params![Uuid::new_v4(), &candidates[1]],
+    )
+    .await
+    .unwrap();
+    sql::execute(&mut tx, "SELECT setseed(0.42)", params![])
+        .await
+        .unwrap();
+    let assigned: String = sql::scalar(
+        &mut tx,
+        "INSERT INTO tenants(id,name,owner_id,created_by,creation_key)
+         VALUES($1,'构建团队',$2,$2,$3) RETURNING slug",
+        params![Uuid::new_v4(), owner, Uuid::new_v4()],
+    )
+    .await
+    .unwrap();
+    assert_eq!(assigned, candidates[2]);
+    sql::execute(
+        &mut tx,
+        "INSERT INTO tenant_members(tenant_id,user_id,role)
+         SELECT id,owner_id,'owner' FROM tenants WHERE slug IN ($1,$2)",
+        params![&candidates[0], &assigned],
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
     db.close().await;
 }
 

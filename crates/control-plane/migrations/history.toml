@@ -1,5 +1,5 @@
 # [INPUT]: 依赖业务初始化 SQL 与追加迁移。
-# [OUTPUT]: 声明业务基线及镜像平台、设备 ACP 与工作空间凭据的追加迁移。
+# [OUTPUT]: 声明业务基线及镜像平台、设备 ACP、工作空间凭据和 slug 的追加迁移。
 # [POS]: 控制平面数据库身份；未知历史由启动校验拒绝。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 version = 1
@@ -108,3 +108,8 @@ snapshot_name = "0020_snapshot.toml"
 id = 2026120703
 name = "0022_storage_credentials.sql"
 snapshot_name = "0022_snapshot.toml"
+
+[[migrations]]
+id = 2026120901
+name = "0023_random_tenant_slugs.sql"
+snapshot_name = "0023_snapshot.toml"

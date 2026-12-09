@@ -20,7 +20,7 @@ node_identity.rs: 验证注册改名、识别摘要、任务租约、平台与�
 node_pools.rs: 验证池写入权限、删除保护、注册锁序、审计及授权计数和设备筛选。
 node_placement.rs: 验证候选准入、目标资源查询、资源时钟和设备槽位。
 node_tools.rs: 验证内嵌 Coordinator 前缀、服务鉴权及真实 MCP SDK 节点工具。
-readable_routes.rs: 以显式授权设备创建构建，验证 slug 路由和对象权限。
+readable_routes.rs: 以显式授权设备创建构建，验证 slug 路由、随机撞号恢复和对象权限。
 registration.rs: 验证账号生命周期、项目权限和网关对象票据。
 replication.rs: 验证副本锁和租约回收。
 planning_bridge.rs: 验证无条件规划 outbox 与取消版本。

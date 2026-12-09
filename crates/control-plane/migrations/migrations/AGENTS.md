@@ -24,5 +24,6 @@
 0019_acp_model_budget.sql: 保存节点探测频率和 ACP 工单推理预算。
 0020_edit_git_credential.sql: 要求凭据来源或认证方式变化与密文替换同事务写入。
 0022_storage_credentials.sql: 保存工作空间对象存储凭据，并约束停用时清空密文。
+0023_random_tenant_slugs.sql: 为非 ASCII 名称和无法生成可读 slug 的名称分配五位随机字符串。避开在用和已删除的 slug。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
