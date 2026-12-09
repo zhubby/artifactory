@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖账户会话和可控的令牌管理响应。
- * [OUTPUT]: 验证个人令牌的创建、复制、清除、吊销和旧入口。
+ * [OUTPUT]: 验证个人令牌的创建、复制、清除、吊销、迟到响应和旧入口。
  * [POS]: 账户安全设置的浏览器验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -110,4 +110,67 @@ test("an archived workspace still opens account security from its legacy route",
   await expect(account).toBeHidden();
   await expect(trigger).toBeFocused();
   expect(oldRequests).toBe(0);
+});
+
+test("a late token list cannot restore a revoked token", async ({ page }) => {
+  await fixtureAPI(page);
+  await page.route("**/api/v1/tenants", route => route.fulfill({ json: [] }));
+  const original: PersonalToken = {
+    id: "original",
+    name: "Original",
+    created_at: "2026-12-01T12:00:00Z",
+    expires_at: "2031-12-01T12:00:00Z",
+    revoked_at: null,
+  };
+  const created = { ...original, id: "created", name: "Created" };
+  let revoked = false;
+  let reads = 0;
+  const staleRequested = Promise.withResolvers<void>();
+  const releaseStale = Promise.withResolvers<void>();
+  await page.route("**/api/v1/auth/tokens", async route => {
+    if (route.request().method() === "POST") {
+      return route.fulfill({ status: 201, json: { id: created.id, token: "fixture_token" } });
+    }
+    if (++reads === 1) return route.fulfill({ json: [original] });
+    if (reads === 2) {
+      staleRequested.resolve();
+      await releaseStale.promise;
+      return route.fulfill({ json: [created, original] });
+    }
+    expect(revoked).toBe(true);
+    return route.fulfill({ json: [created, { ...original, revoked_at: new Date().toISOString() }] });
+  });
+  await page.route("**/api/v1/auth/tokens/original", route => {
+    expect(route.request().method()).toBe("DELETE");
+    revoked = true;
+    return route.fulfill({ json: { ok: true } });
+  });
+  try {
+    await page.goto("/tenants");
+    await page.getByRole("button", { name: "个人菜单", exact: true }).click();
+    await page.getByRole("menuitem", { name: "个人设置", exact: true }).click();
+    const account = page.getByRole("dialog", { name: "个人设置", exact: true });
+    await account.getByRole("button", { name: "安全", exact: true }).click();
+    const originalRow = account.getByRole("row").filter({ hasText: "Original" });
+    const revokeButton = originalRow.getByRole("button", { name: "吊销访问令牌 Original" });
+    await expect(revokeButton).toBeVisible();
+    await account.getByRole("button", { name: "创建令牌", exact: true }).click();
+    const create = page.getByRole("dialog", { name: "创建个人访问令牌" });
+    await create.getByRole("textbox", { name: "令牌名称" }).fill("Created");
+    await create.getByRole("button", { name: "创建令牌", exact: true }).click();
+    await staleRequested.promise;
+    await page.getByRole("button", { name: "已安全保存" }).click();
+    await revokeButton.click();
+    await page.getByRole("button", { name: "吊销令牌", exact: true }).click();
+    await expect(account.getByRole("row").filter({ hasText: "Created" })).toBeVisible();
+    const staleResponse = page.waitForResponse(response =>
+      response.url().endsWith("/auth/tokens") && response.request().method() === "GET");
+    releaseStale.resolve();
+    await (await staleResponse).finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(originalRow).toContainText("已吊销");
+    await expect(revokeButton).toHaveCount(0);
+  } finally {
+    releaseStale.resolve();
+  }
 });

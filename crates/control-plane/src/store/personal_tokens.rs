@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖账户、个人令牌表和安全通知。
-//! [OUTPUT]: 查询令牌摘要与有效身份，原子写入令牌、审计和通知。
+//! [OUTPUT]: 查询令牌摘要和身份，同步 Registry 签发与吊销，原子写入令牌、审计和通知。
 //! [POS]: 账户存储边界，业务请求通过租户鉴权单独解析角色。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{ControlStore, dto::PersonalTokenSummary};
@@ -10,7 +10,6 @@ use uuid::Uuid;
 pub(crate) struct PersonalTokenIdentity {
     pub user_id: Uuid,
     pub username: String,
-    pub expires_at: jiff::Timestamp,
 }
 
 impl ControlStore {
@@ -82,15 +81,11 @@ impl ControlStore {
         use toasty::stmt::Type;
         let row = sql::optional_record(
             &mut self.pool.clone(),
-            "SELECT u.id,u.username,t.expires_at
+            "SELECT u.id,u.username
              FROM personal_access_tokens t JOIN users u ON u.id=t.user_id
              WHERE t.token_hash=$1 AND t.revoked_at IS NULL AND t.expires_at>clock_timestamp()",
             params![hash],
-            &[
-                ("id", Type::Uuid),
-                ("username", Type::String),
-                ("expires_at", Type::Timestamp),
-            ],
+            &[("id", Type::Uuid), ("username", Type::String)],
         )
         .await?;
         Ok(row
@@ -98,10 +93,31 @@ impl ControlStore {
                 Ok::<_, artifactory_database::Error>(PersonalTokenIdentity {
                     user_id: row.decode("id")?,
                     username: row.decode("username")?,
-                    expires_at: row.decode("expires_at")?,
                 })
             })
             .transpose()?)
+    }
+
+    pub(crate) async fn with_active_personal_token<T>(
+        &self,
+        user: Uuid,
+        hash: &str,
+        issue: impl FnOnce(jiff::Timestamp) -> Result<T>,
+    ) -> Result<T> {
+        let mut db = self.pool.clone();
+        let mut tx = db.transaction().await?;
+        let expires_at = sql::optional_scalar(
+            &mut tx,
+            "SELECT expires_at FROM personal_access_tokens
+             WHERE user_id=$1 AND token_hash=$2 AND revoked_at IS NULL
+               AND expires_at>clock_timestamp() FOR SHARE",
+            params![user, hash],
+        )
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
+        let result = issue(expires_at)?;
+        tx.commit().await?;
+        Ok(result)
     }
 }
 

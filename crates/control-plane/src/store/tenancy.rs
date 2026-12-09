@@ -51,17 +51,29 @@ impl ControlStore {
     }
 
     pub async fn authorize_tenant(&self, auth: &mut Auth, tenant: Uuid) -> Result<()> {
-        let role: String = sql::optional_scalar(
+        let roles: Vec<(String, Option<Uuid>, Option<String>)> = sql::tuples(
             &mut self.pool.clone(),
-            "SELECT role FROM tenant_members WHERE tenant_id=$1 AND user_id=$2",
+            "SELECT member.role, project.id,
+                    CASE WHEN member.role IN ('owner','admin') THEN 'admin' ELSE project.role END
+             FROM tenant_members member
+             LEFT JOIN LATERAL (
+                 SELECT p.id, g.role
+                 FROM projects p
+                 LEFT JOIN project_members g ON g.project_id=p.id AND g.user_id=member.user_id
+                 WHERE p.tenant_id=member.tenant_id
+                   AND (member.role IN ('owner','admin') OR g.user_id IS NOT NULL)
+             ) project ON true
+             WHERE member.tenant_id=$1 AND member.user_id=$2",
             params![tenant, auth.user_id],
         )
-        .await?
-        .ok_or(ApiError::Forbidden)?;
+        .await?;
+        let (role, _, _) = roles.first().ok_or(ApiError::Forbidden)?;
         auth.tenant_id = tenant;
-        auth.role = role;
-        let roles:Vec<(Uuid,String)>=sql::tuples(&mut self.pool.clone(),"SELECT p.id,CASE WHEN $3 IN ('owner','admin') THEN 'admin' ELSE m.role END FROM projects p LEFT JOIN project_members m ON m.project_id=p.id AND m.user_id=$2 WHERE p.tenant_id=$1 AND ($3 IN ('owner','admin') OR m.user_id IS NOT NULL)",params![tenant,auth.user_id,&auth.role]).await?;
-        auth.project_roles = roles.into_iter().collect();
+        auth.role = role.clone();
+        auth.project_roles = roles
+            .into_iter()
+            .filter_map(|(_, project, role)| project.zip(role))
+            .collect();
         Ok(())
     }
 

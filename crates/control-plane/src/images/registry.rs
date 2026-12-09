@@ -61,7 +61,7 @@ pub async fn token(
     };
     let mut access = Vec::new();
     let mut ttl = 60u32;
-    let mut personal_expiry = None;
+    let mut personal = None;
     let subject;
     let mut generation = None;
     if let Some((id, publisher)) = release_publisher {
@@ -108,7 +108,6 @@ pub async fn token(
             .await?
             .ok_or(ApiError::Unauthorized)?;
         subject = identity.user_id.to_string();
-        personal_expiry = Some(identity.expires_at.as_second());
         let mut authorizations = std::collections::HashMap::<Uuid, Auth>::new();
         for item in scope.split_whitespace() {
             let (repo, actions) = repository_scope(item)?;
@@ -127,22 +126,37 @@ pub async fn token(
             auth.project(project, "read")?;
             access.push(json!({"type":"repository","name":repo,"actions":actions}));
         }
-    }
-    let now = chrono::Utc::now().timestamp();
-    let expires_at = match personal_expiry {
-        Some(expiry) => personal_registry_expiry(now, expiry).ok_or(ApiError::Unauthorized)?,
-        None => now + i64::from(ttl),
-    };
-    let mut claims = json!({"iss":config.issuer,"sub":subject,"aud":config.service,"exp":expires_at,"nbf":now-5,"iat":now,"jti":Uuid::new_v4(),"access":access});
-    if let Some(generation) = generation {
-        claims["generation"] = json!(generation);
+        personal = Some((identity.user_id, hash));
     }
     let key_bytes = std::fs::read(&config.signing_key).map_err(anyhow::Error::from)?;
     let cert_bytes = std::fs::read(&config.signing_cert).map_err(anyhow::Error::from)?;
-    let token = sign(&claims, &key_bytes, &cert_bytes)?;
-    Ok(Json(
-        json!({"token":token,"access_token":token,"expires_in":expires_at-now,"issued_at":chrono::Utc::now().to_rfc3339()}),
-    ))
+    let issue = |expiry: Option<jiff::Timestamp>| {
+        let issued_at = chrono::Utc::now();
+        let now = issued_at.timestamp();
+        let expires_at = match expiry {
+            Some(expiry) => {
+                personal_registry_expiry(now, expiry.as_second()).ok_or(ApiError::Unauthorized)?
+            }
+            None => now + i64::from(ttl),
+        };
+        let mut claims = json!({"iss":config.issuer,"sub":subject,"aud":config.service,"exp":expires_at,"nbf":now-5,"iat":now,"jti":Uuid::new_v4(),"access":access});
+        if let Some(generation) = generation {
+            claims["generation"] = json!(generation);
+        }
+        let token = sign(&claims, &key_bytes, &cert_bytes)?;
+        Ok(Json(
+            json!({"token":token,"access_token":token,"expires_in":expires_at-now,"issued_at":issued_at.to_rfc3339()}),
+        ))
+    };
+    match personal {
+        Some((user, hash)) => {
+            state
+                .store
+                .with_active_personal_token(user, &hash, |expiry| issue(Some(expiry)))
+                .await
+        }
+        None => issue(None),
+    }
 }
 
 fn personal_registry_expiry(now: i64, token_expiry: i64) -> Option<i64> {

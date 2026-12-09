@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖账户与租户作用域、邮箱返回地址校验、CSRF 和前台进度。
  * [OUTPUT]: 提供带进度的请求、附件下载和远端读取。会话失效跳转到登录页。
- * [POS]: 控制台远端数据的请求与取消边界。
+ * [POS]: 控制台远端数据的请求、取消与响应顺序边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -159,6 +159,8 @@ export function useRemote<Type>(
   }>({ path });
   const mounted = useRef(true);
   const requests = useRef(new Set<AbortController>());
+  const requestNumber = useRef(0);
+  const appliedNumber = useRef(0);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -171,6 +173,8 @@ export function useRemote<Type>(
   currentPath.current = path;
   const setData = useCallback(
     (value: SetStateAction<Type | undefined>) => {
+      if (!mounted.current || currentPath.current !== path) return;
+      appliedNumber.current = requestNumber.current;
       setSnapshot((previous) => ({
         path,
         data:
@@ -185,23 +189,23 @@ export function useRemote<Type>(
   );
   const reload = useCallback(async (progress: APIInit["progress"] = "foreground") => {
     if (!path) return;
+    const number = ++requestNumber.current;
     const controller = new AbortController();
     requests.current.add(controller);
+    function isCurrent() {
+      return mounted.current && !controller.signal.aborted &&
+        currentPath.current === path && number > appliedNumber.current;
+    }
     try {
       const data = await api<Type>(path, { signal: controller.signal, progress });
-      if (
-        mounted.current &&
-        !controller.signal.aborted &&
-        currentPath.current === path
-      )
+      if (isCurrent()) {
+        appliedNumber.current = number;
         setSnapshot({ path, data });
+      }
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
-      if (
-        mounted.current &&
-        !controller.signal.aborted &&
-        currentPath.current === path
-      )
+      if (isCurrent()) {
+        appliedNumber.current = number;
         setSnapshot((previous) => {
           const failure = asError(error, "common.requestFailed");
           return {
@@ -211,6 +215,7 @@ export function useRemote<Type>(
               ? previous.error : failure,
           };
         });
+      }
     } finally {
       requests.current.delete(controller);
     }
