@@ -1,46 +1,46 @@
 /**
  * [INPUT]: 依赖控制台主题、任务与终端操作和 xterm 结构。
- * [OUTPUT]: 提供操作栏、实底终端及窄屏局部滚动。
- * [POS]: 为独立设备终端定义工具和画布的布局。
+ * [OUTPUT]: 提供定高终端页、自适应画布与紧凑会话工具栏。
+ * [POS]: 独立终端把剩余视口高度交给 xterm 输出区。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-.terminal-page { min-height: 100dvh; min-width: 0; }
-.terminal-page-header { display: flex; justify-content: flex-end; align-items: center; min-height: 56px; padding: 4px 24px; border-bottom: 1px solid var(--border); }
-.terminal-page-content { padding: 24px; min-width: 0; }
-.terminal-workspace { min-width: 0; }
+.terminal-page { display: flex; flex-direction: column; height: 100dvh; min-width: 0; overflow: clip; }
+.terminal-page-header { display: flex; flex-shrink: 0; justify-content: flex-end; align-items: center; min-height: 56px; padding: 4px 16px; border-bottom: 1px solid var(--border); }
+.terminal-page-content,
+.terminal-workspace,
+:is(.terminal-page-content, .terminal-workspace) > .loading-state,
+:is(.terminal-page-content, .terminal-workspace) > .loading-state > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.terminal-page-content { padding: 12px 16px 16px; }
+.terminal-workspace { gap: 8px; }
+.terminal-heading { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
+.terminal-heading h1 { font-size: var(--type-section); font-weight: var(--type-weight-semibold); line-height: var(--type-leading-compact); }
+.terminal-heading p { overflow: hidden; color: var(--muted-foreground); font-size: var(--type-caption); text-overflow: ellipsis; white-space: nowrap; }
 .terminal-surface { --terminal-selection: #17171733; }
 [data-theme=dark] .terminal-surface { --terminal-selection: #fafafa33; }
 
-.terminal-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 8px;
-  margin: 0 0 16px;
-  padding-block: 8px;
-}
-.terminal-controls > label {
-  flex: 1 1 160px;
-  min-width: 0;
-  max-width: 280px;
-  margin: 0;
-}
-
-:is(.terminal-controls, .terminal-toolbar-actions, .terminal-footer) > button { min-height: 44px; }
-
 .terminal-unavailable {
-  margin: 12px 0 16px;
+  flex-shrink: 0;
   padding: 12px 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--card);
   color: var(--muted-foreground);
-  font-size: 13px;
-  line-height: 1.65;
+  font-size: var(--type-secondary);
+  line-height: var(--type-leading-reading);
 }
 
 .terminal-surface {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -51,10 +51,11 @@
 .terminal-toolbar,
 .terminal-footer {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 8px 12px;
+  gap: 4px 8px;
+  padding: 4px 8px;
   background: var(--card);
 }
 
@@ -66,10 +67,10 @@
 .terminal-target {
   display: flex;
   align-items: center;
-  flex: 1 1 180px;
+  flex: 1 1 148px;
   gap: 8px;
   min-width: 0;
-  font: 12px/1.5 var(--font-mono);
+  font: var(--type-code)/var(--type-leading-body) var(--font-mono);
   color: var(--muted-foreground);
 }
 .terminal-target > span {
@@ -79,30 +80,28 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.terminal-toolbar-actions { display: flex; flex: none; gap: 4px; }
+.terminal-target > [role=status] { flex-shrink: 0; font-family: var(--font-sans); }
+.terminal-toolbar-actions { display: flex; max-width: 100%; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; margin-inline-start: auto; }
+.terminal-profile { width: 144px; }
 
-.terminal-canvas { min-width: 0; height: max(320px, calc(100dvh - 300px)); padding: 12px 8px 8px 12px; font-family: var(--font-mono); }
+.terminal-canvas { flex: 1; min-width: 0; min-height: 0; overflow: hidden; padding: 12px 8px 8px 12px; font-family: var(--font-mono); }
 .terminal-canvas .xterm { height: 100%; }
 .terminal-canvas .xterm-viewport { background-color: var(--log-background); }
 .terminal-canvas:focus-within { box-shadow: inset 0 0 0 1px var(--ring); }
 
-.terminal-footer { border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 12px; }
-.terminal-footer > span { overflow-wrap: anywhere; }
-.terminal-footer > button { margin-left: auto; }
-.terminal-account-hint { color: var(--muted-foreground); margin: 10px 0 0; max-width: 76ch; font-size: 12px; line-height: 1.65; }
-.terminal-paste-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; background: var(--muted); font-size: 12px; }
+.terminal-footer { border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: var(--type-caption); }
+.terminal-footer > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-footer-hint { flex: 1 1 140px; }
+.terminal-footer > button { margin-inline-start: auto; }
+.terminal-paste-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; background: var(--muted); font-size: var(--type-code); }
 
 @media (max-width: 640px) {
   .terminal-page-header { padding-inline: 12px; }
-  .terminal-page-content { padding: 16px 12px; }
-  .terminal-controls > label { flex: 1 1 100%; max-width: none; }
-  .terminal-controls > button { flex: 1; }
-  .terminal-target,
-  .terminal-toolbar-actions { flex: 1 1 100%; }
-  .terminal-toolbar-actions > button { flex: 1; min-width: 0; height: auto; min-height: 44px; padding: 8px; white-space: normal; }
-  .terminal-canvas { height: 52dvh; min-height: 280px; padding: 8px 4px 4px 8px; }
+  .terminal-page-content { padding: 8px; }
+  .terminal-toolbar { padding: 4px; }
+  .terminal-canvas { padding: 8px 4px 4px 8px; }
 }
 
 @media (forced-colors: active) {
-  :is(.terminal-controls, .terminal-surface) { border-color: CanvasText; box-shadow: none; }
+  .terminal-surface { border-color: CanvasText; box-shadow: none; }
 }

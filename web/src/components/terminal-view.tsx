@@ -59,8 +59,9 @@ export const TerminalView = forwardRef<TerminalViewHandle, {
     let disposed = false;
     let cleanup = () => {};
     void Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit")]).then(async ([{ Terminal }, { FitAddon }]) => {
-      const fontFamily = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim();
-      const fontSize = 13;
+      const typography = getComputedStyle(document.documentElement);
+      const fontFamily = typography.getPropertyValue("--font-mono").trim();
+      const fontSize = Number.parseFloat(typography.getPropertyValue("--type-code"));
       // 等待字体就绪，让首次列宽测量使用终端字体。
       await document.fonts.load(`${fontSize}px ${fontFamily}`, "W").catch(() => {});
       if (disposed || !container.current) return;
@@ -69,7 +70,7 @@ export const TerminalView = forwardRef<TerminalViewHandle, {
       const term = new Terminal({
         fontFamily,
         fontSize,
-        lineHeight: 1.35,
+        lineHeight: Number.parseFloat(typography.getPropertyValue("--type-leading-compact")),
         cursorBlink: false,
         scrollback: 2000,
         screenReaderMode: true,

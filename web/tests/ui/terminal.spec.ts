@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实 xterm、Playwright WebSocket 路由和工作空间 API 夹具。
- * [OUTPUT]: 验证新标签直连、主题、字体、字节交互、撤权清屏与键盘边界。
+ * [OUTPUT]: 验证新标签直连、视口布局、会话操作、字节交互和撤权清屏。
  * [POS]: 终端完整前端链回归；后端 PTY 与设备验收另行执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -78,6 +78,9 @@ test("device entry opens an independent terminal and preserves raw keyboard inpu
   await expect(page.locator(".sidebar")).toHaveCount(0);
   await expect(page.locator(".terminal-page-header")).toBeVisible();
   await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Connected", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Shell", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open terminal", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "End session", exact: true })).toBeVisible();
   await expect(page.getByTestId("terminal-canvas")).toContainText("terminal-ready");
   await expect(page.getByTestId("terminal-canvas")).toHaveCSS("font-family", /^"?PT Mono"?,/);
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
@@ -182,9 +185,9 @@ test("revocation clears the screen and accessibility announcements without furth
   expect(events.attaches).toBe(1);
 });
 
-test("320px terminal keeps focus escape and content inside the page", async ({ page }) => {
+test("the narrow and short terminal fits the viewport and keeps session controls reachable", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
-  await setup(page);
+  const { events } = await setup(page);
   await open(page);
   await page.getByRole("button", { name: "Focus terminal", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Terminal input", exact: true })).toBeFocused();
@@ -194,9 +197,27 @@ test("320px terminal keeps focus escape and content inside the page", async ({ p
   const header = await page.locator(".terminal-page-header").boundingBox();
   expect(focusButton!.y).toBeGreaterThan(header!.y + header!.height);
   expect(focusButton!.x + focusButton!.width).toBeLessThanOrEqual(320);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  await page.evaluate(() => window.scrollTo(0, 0));
+  const canvas = page.getByTestId("terminal-canvas");
+  const portrait = (await canvas.boundingBox())!;
+  expect(portrait.height).toBeGreaterThan(200);
+  await expect(page.getByRole("button", { name: "Focus terminal", exact: true })).toBeInViewport();
+  expect(await page.evaluate(() => ({
+    horizontal: document.documentElement.scrollWidth - innerWidth,
+    vertical: document.documentElement.scrollHeight - innerHeight,
+  }))).toEqual({ horizontal: 0, vertical: 0 });
   await page.screenshot({ path: test.info().outputPath("terminal-320.png"), fullPage: true });
+  const portraitRows = Number(events.creates[0].rows);
+  await page.setViewportSize({ width: 740, height: 320 });
+  await expect.poll(() => canvas.evaluate(element => element.clientHeight)).toBeLessThan(320);
+  expect((await canvas.boundingBox())!.height).toBeGreaterThan(0);
+  await expect.poll(() => events.sizes.at(-1)?.rows ?? portraitRows).toBeLessThan(portraitRows);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBe(320);
+  const end = page.getByRole("button", { name: "End session", exact: true });
+  await expect(end).toBeInViewport();
+  await end.click();
+  await expect.poll(() => events.closes).toBe(1);
+  await expect(page.getByRole("button", { name: "Open terminal", exact: true })).toBeInViewport();
+  await expect(end).toHaveCount(0);
 });
 
 test("connecting remains truthful until the device confirms its shell", async ({ page }) => {
@@ -248,7 +269,8 @@ for (const option of [{ online: false }, { enabled: false }]) {
   test(`${Object.keys(option)[0]} false prevents a queued terminal`, async ({ page }) => {
     const { events } = await setup(page, option);
     await page.goto(tenantURL("/nodes/node-main/terminal"));
-    await expect(page.getByRole("button", { name: "Open terminal", exact: true })).toBeDisabled();
+    await expect(page.getByText("Not connected", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open terminal", exact: true })).toHaveCount(0);
     expect(events.creates).toHaveLength(0);
   });
 }

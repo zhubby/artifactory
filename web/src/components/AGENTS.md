@@ -80,7 +80,7 @@ notification-center.tsx: 铃铛与独立页面共用抽屉和未读数。后台�
 notification-settings.tsx: 配置站内偏好、邮箱订阅及项目名称旁的关注星标，保存失败保留既有状态。
 notification-webhooks.tsx: 展示端点与投递状态。在弹窗新增、编辑和确认删除端点。
 
-terminal-workspace.tsx: 提供新标签直连、显式重开、结束、权限状态和粘贴确认。
+terminal-workspace.tsx: 提供新标签直连、视口内工具栏、显式重开和粘贴确认。
 terminal-view.tsx: 按需加载 xterm，等待等宽字体后测量列宽。同步明暗主题，反馈字节消费，关闭时清除屏幕和播报缓存。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

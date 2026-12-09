@@ -1,14 +1,14 @@
 /**
  * [INPUT]: 依赖租户权限、设备终端 API、会话传输、终端渲染器与状态图标。
- * [OUTPUT]: 提供详情入口一次性直连、显式重开、结束、重连与粘贴确认。
+ * [OUTPUT]: 提供视口内终端、详情入口一次性直连、显式重开、结束与粘贴确认。
  * [POS]: 独立于设备列表和详情挂载；离开页面即结束会话。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Copy, LogOut, Square, Terminal } from "lucide-react";
-import { ErrorBox, Field, Loading, PageTitle, SkeletonBlock, Status } from "@/components/common";
+import { ArrowLeft, Copy, LogOut, ScanLine, Square, Terminal } from "lucide-react";
+import { ErrorBox, Loading, SkeletonBlock, Status } from "@/components/common";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -171,43 +171,57 @@ export function TerminalWorkspace({ nodeId, user, readOnly }: { nodeId: string; 
     : !capabilities.data.profiles.length ? t("terminal.noProfiles")
     : node?.revoked || node?.draining || node?.ota_draining ? t("terminal.unavailable") : undefined;
 
+  const device = node ? `${node.name} · ${node.os}/${node.arch}` : nodeId;
+  const canOpen = enabled && ready && !!selectedProfile && !active && !busy;
+  const statusHint = status.reason || t("terminal.focusHint");
+
   return <section className="terminal-workspace" data-testid="terminal-workspace">
-    <PageTitle eyebrow={t("workspace.sharedDevices")} title={t("terminal.title")} description={node ? `${node.name} · ${node.os}/${node.arch}` : nodeId}>
-      <Button variant="ghost" asChild><Link href="/nodes"><ArrowLeft size={15} />{t("terminal.back")}</Link></Button>
-    </PageTitle>
+    <div className="terminal-heading">
+      <Button variant="ghost" size="icon" asChild>
+        <Link href="/nodes" aria-label={t("terminal.back")} title={t("terminal.back")}><ArrowLeft size={15} /></Link>
+      </Button>
+      <div className="min-w-0">
+        <h1>{t("terminal.title")}</h1>
+        <p title={device}>{device}</p>
+      </div>
+    </div>
     <ErrorBox message={error || capabilities.error || nodes.error} />
     {!permitted ? <p className="terminal-unavailable" role="status">{unavailable}</p> : !capabilities.data ? (
-      capabilities.error ? <Button variant="secondary" onClick={() => void capabilities.reload()}>{t("common.retry")}</Button> : <TerminalSkeleton />
+      capabilities.error ? <Button className="self-start" variant="secondary" onClick={() => void capabilities.reload()}>{t("common.retry")}</Button> : <TerminalSkeleton />
     ) : <>
-      <div className="terminal-controls">
-        <Field label={t("terminal.profile")}>
-          <Select aria-label={t("terminal.profile")} value={selectedProfile} disabled={active || busy || !enabled}
-            onChange={event => { setProfile(event.target.value); idempotency.current = ""; }}>
-            {capabilities.data.profiles.map(value => <option value={value.id} key={value.id}>{value.label}</option>)}
-          </Select>
-        </Field>
-        <Button disabled={!enabled || !ready || active || busy || !selectedProfile} onClick={() => void open()}>
-          <Terminal size={15} />{t(busy ? "terminal.creating" : "terminal.open")}
-        </Button>
-        <Button variant="secondary" disabled={!active} onClick={() => { connection.current?.close(); setPaste(undefined); }}>
-          <Square size={13} />{t("terminal.end")}
-        </Button>
-      </div>
       {unavailable && <p className="terminal-unavailable" role="status">{unavailable}</p>}
       <div className="terminal-surface">
         <div className="terminal-toolbar">
           <div className="terminal-target">
             <div role="status" data-testid="terminal-state">
-              <Status small value={status.phase === "running" ? "connected" : status.phase} label={t(`terminal.state_${status.phase}`)} />
+              <Status small value={busy ? "connecting" : status.phase === "running" ? "connected" : status.phase} label={t(busy ? "terminal.creating" : `terminal.state_${status.phase}`)} />
             </div>
             <span title={status.account || capabilities.data.account}>{status.account || capabilities.data.account || t("nodes.unknown")}</span>
             {status.cwd && <span title={status.cwd}>{status.cwd}</span>}
             {status.shell && <span title={status.shell}>{status.shell}</span>}
           </div>
           <div className="terminal-toolbar-actions">
-            <Button variant="ghost" size="sm" onClick={() => void copy()}><Copy size={14} />{t("terminal.copy")}</Button>
-            <Button ref={release} variant="ghost" size="sm" onClick={() => release.current?.focus()} aria-label={t("terminal.leaveFocus")}>
-              <LogOut size={14} />{t("terminal.leaveFocus")}
+            {canOpen && profiles.length > 1 && (
+              <Select className="terminal-profile" aria-label={t("terminal.profile")} value={selectedProfile}
+                onChange={event => { setProfile(event.target.value); idempotency.current = ""; }}>
+                {profiles.map(value => <option value={value.id} key={value.id}>{value.label}</option>)}
+              </Select>
+            )}
+            {canOpen && (
+              <Button variant="secondary" size="sm" onClick={() => void open()}>
+                <Terminal size={15} />{t("terminal.open")}
+              </Button>
+            )}
+            {active && (
+              <Button variant="ghost" size="icon" aria-label={t("terminal.end")} title={t("terminal.end")} onClick={() => {
+                release.current?.focus({ preventScroll: true });
+                connection.current?.close();
+                setPaste(undefined);
+              }}><Square size={14} /></Button>
+            )}
+            <Button variant="ghost" size="icon" onClick={() => void copy()} aria-label={t("terminal.copy")} title={t("terminal.copy")}><Copy size={14} /></Button>
+            <Button ref={release} variant="ghost" size="icon" aria-label={t("terminal.leaveFocus")} title={t("terminal.leaveFocus")}>
+              <LogOut size={14} />
             </Button>
           </div>
         </div>
@@ -215,17 +229,14 @@ export function TerminalWorkspace({ nodeId, user, readOnly }: { nodeId: string; 
           onReady={onReady} onInput={input} onResize={resize} onPaste={receivePaste}
           onReleaseFocus={() => {
             release.current?.focus({ preventScroll: true });
-            release.current?.scrollIntoView({ block: "center" });
           }} onError={report} />
         <div className="terminal-footer">
-          <span>{status.reason || t("terminal.focusHint")}</span>
+          <span className="terminal-footer-hint" title={statusHint}>{statusHint}</span>
           {status.code != null && <span>{t("terminal.exitCode", { code: status.code })}</span>}
           {status.signal && <span>{t("terminal.signal", { signal: status.signal })}</span>}
-          <Button variant="ghost" size="sm" onClick={() => view.current?.focus()}>{t("terminal.focus")}</Button>
+          <Button variant="ghost" size="icon" aria-label={t("terminal.focus")} title={t("terminal.focus")} onClick={() => view.current?.focus()}><ScanLine size={14} /></Button>
         </div>
       </div>
-      <p className="terminal-account-hint">{t("terminal.accountHint")}</p>
-      <p className="terminal-account-hint">{t("terminal.refreshHint")}</p>
     </>}
     <Modal open={paste !== undefined} onOpenChange={value => { if (!value) setPaste(undefined); }}
       title={t("terminal.pasteTitle")} description={t("terminal.pasteDescription")}>
@@ -240,10 +251,6 @@ export function TerminalWorkspace({ nodeId, user, readOnly }: { nodeId: string; 
 
 export function TerminalSkeleton() {
   return <Loading>
-    <div className="terminal-controls">
-      <div className="grid gap-2"><SkeletonBlock className="w-20" /><SkeletonBlock className="h-9 w-40" /></div>
-      <SkeletonBlock className="h-9 w-24" /><SkeletonBlock className="h-9 w-20" />
-    </div>
     <div className="terminal-surface">
       <div className="terminal-toolbar"><SkeletonBlock className="w-28" /><SkeletonBlock className="w-20" /></div>
       <div className="terminal-canvas">
