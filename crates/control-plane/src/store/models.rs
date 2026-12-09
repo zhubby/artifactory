@@ -28,22 +28,6 @@ pub(super) struct Session {
 }
 
 #[derive(Debug, toasty::Model)]
-#[table = "api_tokens"]
-pub(super) struct ApiToken {
-    pub tenant_id: Uuid,
-    #[key]
-    pub id: Uuid,
-    pub user_id: Uuid,
-    pub name: String,
-    pub token_hash: String,
-    pub project_ids: Vec<Uuid>,
-    pub scopes: Vec<String>,
-    pub expires_at: jiff::Timestamp,
-    #[default(false)]
-    pub revoked: bool,
-}
-
-#[derive(Debug, toasty::Model)]
 #[table = "projects"]
 pub(super) struct Project {
     pub tenant_id: Uuid,

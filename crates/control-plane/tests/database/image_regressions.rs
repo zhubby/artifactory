@@ -432,9 +432,12 @@ async fn deletion_sweeps_orphan_image_logs_after_grace_and_resumes_storage_failu
     )
     .await
     .unwrap();
-    let mut auth =
-        artifactory_control_plane::auth::Auth::scoped(owner, "admin", vec![project], vec![]);
-    auth.token_projects = None;
+    let mut auth = artifactory_control_plane::auth::Auth::scoped(
+        owner,
+        "admin",
+        vec![project],
+        artifactory_control_plane::auth::CredentialKind::Session,
+    );
     store.authorize_tenant(&mut auth, tenant).await.unwrap();
     let operation = store
         .start_lifecycle(
@@ -627,9 +630,8 @@ async fn draining_preserves_accepted_images_and_rejects_new_work() {
             owner,
             "admin",
             vec![project],
-            vec!["admin".into(), "release".into()],
+            artifactory_control_plane::auth::CredentialKind::Session,
         );
-        auth.token_projects = None;
         store.authorize_tenant(&mut auth, tenant).await.unwrap();
         let operation = store
             .start_lifecycle(

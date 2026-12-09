@@ -141,7 +141,7 @@ async fn image_builders_scope_live_resources_and_verify_pod_ownership() {
 
 async fn assert_image_builder_authorization(fixture_path: PathBuf) {
     let db = Database::new().await;
-    let (owner_id, owner) = account(&db, "image-owner", "viewer").await;
+    let (_, owner) = account(&db, "image-owner", "viewer").await;
     let (member_id, member) = account(&db, "image-member", "viewer").await;
     let (_, outsider) = account(&db, "image-outsider", "viewer").await;
     let a = tenant(&db, &owner, "Alpha images").await;
@@ -221,16 +221,22 @@ async fn assert_image_builder_authorization(fixture_path: PathBuf) {
         StatusCode::FORBIDDEN
     );
 
-    let token = "image-build-only-token";
-    sql::execute(&mut db.pool.clone(),
-        "INSERT INTO api_tokens(id,user_id,tenant_id,name,token_hash,project_ids,scopes,expires_at) VALUES(gen_random_uuid(),$1,$2,'Writer',$3,$4,ARRAY['build'],now()+interval '1 hour')",
-        params![owner_id, a, crypto::hash(token), vec![visible]],
-    ).await.unwrap();
+    let (unassigned, _) = account(&db, "image-unassigned", "viewer").await;
+    sql::execute(
+        &mut db.pool.clone(),
+        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'member')",
+        params![a, unassigned],
+    )
+    .await
+    .unwrap();
+    let token = "image-unassigned-token";
+    db.personal_token(unassigned, token).await;
     let response = api::router(db.state.clone())
         .oneshot(
             Request::builder()
                 .uri("/api/v1/image-builders")
                 .header("authorization", format!("Bearer {token}"))
+                .header("X-Artifactory-Tenant", a.to_string())
                 .body(Body::empty())
                 .unwrap(),
         )

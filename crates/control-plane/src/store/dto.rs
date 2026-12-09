@@ -101,15 +101,12 @@ response! { UserSummary {
     created_at: String,
 }}
 
-response! { TokenSummary {
+response! { PersonalTokenSummary {
     id: Uuid,
-    user_id: Uuid,
     name: String,
-    project_ids: Vec<Uuid>,
-    scopes: Vec<String>,
-    expires_at: String,
-    revoked: bool,
     created_at: String,
+    expires_at: String,
+    revoked_at: Option<String>,
 }}
 
 response! { PoolSummary {

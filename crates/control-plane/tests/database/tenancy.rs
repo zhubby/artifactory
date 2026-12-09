@@ -34,6 +34,8 @@ mod readable_routes;
 
 #[path = "account_settings.rs"]
 mod account_settings;
+#[path = "personal_token_management.rs"]
+mod personal_token_management;
 
 #[path = "node_installation.rs"]
 mod node_installation;
@@ -55,6 +57,9 @@ mod node_pools;
 
 #[path = "workspace_lifecycle.rs"]
 mod workspace_lifecycle;
+
+#[path = "personal_token_authorization.rs"]
+mod personal_token_authorization;
 
 async fn account(db: &Database, name: &str, legacy_role: &str) -> (Uuid, String) {
     let id = Uuid::new_v4();
@@ -301,7 +306,7 @@ async fn invitations_single_use_owner_transfer_and_token_revocation_are_live() {
     let (member, bob) = account(&db, "bob", "viewer").await;
     let (_, carol) = account(&db, "carol", "viewer").await;
     let t = tenant(&db, &alice, "Team").await;
-    let p = project(&db, &alice, t, "App").await;
+    project(&db, &alice, t, "App").await;
     let (_, invite) = request(
         &db,
         &alice,
@@ -380,19 +385,20 @@ async fn invitations_single_use_owner_transfer_and_token_revocation_are_live() {
     let (_, issued) = request(
         &db,
         &bob,
-        Some(t),
+        None,
         "POST",
-        "/tokens",
-        json!({"name":"scoped","project_ids":[p],"scopes":["read"],"days":1}),
+        "/auth/tokens",
+        json!({"name":"personal","days":1}),
     )
     .await;
     let bearer = issued["token"].as_str().unwrap();
-    async fn token_request(db: &Database, bearer: &str) -> StatusCode {
+    async fn token_request(db: &Database, tenant: Uuid, bearer: &str) -> StatusCode {
         api::router(db.state.clone())
             .oneshot(
                 Request::builder()
                     .uri("/api/v1/projects")
                     .header("authorization", format!("Bearer {bearer}"))
+                    .header("X-Artifactory-Tenant", tenant.to_string())
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -400,7 +406,7 @@ async fn invitations_single_use_owner_transfer_and_token_revocation_are_live() {
             .unwrap()
             .status()
     }
-    assert_eq!(token_request(&db, bearer).await, StatusCode::OK);
+    assert_eq!(token_request(&db, t, bearer).await, StatusCode::OK);
     // Ownership can move while in-flight service tasks retain their project identity.
     assert_eq!(
         request(
@@ -428,7 +434,7 @@ async fn invitations_single_use_owner_transfer_and_token_revocation_are_live() {
         .0,
         StatusCode::OK
     );
-    assert_eq!(token_request(&db, bearer).await, StatusCode::FORBIDDEN);
+    assert_eq!(token_request(&db, t, bearer).await, StatusCode::FORBIDDEN);
     assert_eq!(
         request(&db, &bob, Some(t), "GET", "/projects", json!({}))
             .await
@@ -673,13 +679,13 @@ async fn project_administrators_cannot_expand_resources_and_role_changes_revoke_
     let (status, token) = request(
         &db,
         &admin,
-        Some(t),
+        None,
         "POST",
-        "/tokens",
-        json!({"name":"CI","project_ids":[p],"scopes":["read","build"],"days":1}),
+        "/auth/tokens",
+        json!({"name":"CI","days":1}),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{token}");
+    assert_eq!(status, StatusCode::CREATED);
     let bearer = token["token"].as_str().unwrap();
     let release_build_path = db.release_build_path(p).await;
     let token_request = || {
@@ -687,6 +693,7 @@ async fn project_administrators_cannot_expand_resources_and_role_changes_revoke_
             .method("POST")
             .uri(format!("/api/v1{release_build_path}"))
             .header("authorization", format!("Bearer {bearer}"))
+            .header("X-Artifactory-Tenant", t.to_string())
             .header("content-type", "application/json")
             .body(Body::from(crate::fixture::build_input().to_string()))
             .unwrap()

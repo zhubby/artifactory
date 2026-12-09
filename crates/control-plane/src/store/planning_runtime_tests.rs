@@ -154,7 +154,12 @@ impl Fixture {
             })
             .await?;
         coordinator.report_event(json!({"lease":lease,"event_id":Uuid::new_v4(),"sequence":1,"kind":"usage","payload":{"input":7,"output":3,"cacheRead":0,"totalTokens":10,"cost":0.25,"secret":"must-never-leak"}})).await?;
-        let mut auth = Auth::scoped(Uuid::new_v4(), "admin", vec![project], vec!["read".into()]);
+        let mut auth = Auth::scoped(
+            Uuid::new_v4(),
+            "admin",
+            vec![project],
+            crate::auth::CredentialKind::PersonalToken,
+        );
         auth.tenant_id = tenant;
         Ok(Self {
             admin,

@@ -150,7 +150,7 @@ async fn build_scope_can_retry_release_drafts_and_source_is_snapshotted() {
     database.node().await;
     let user = Uuid::new_v4();
     sql::execute(&mut database.pool.clone(), "INSERT INTO users(id,username,password_hash,role) VALUES($1,'builder','unused','operator')", params![user]).await.unwrap();
-    sql::execute(&mut database.pool.clone(), "INSERT INTO api_tokens(tenant_id,id,user_id,name,token_hash,project_ids,scopes,expires_at) VALUES('00000000-0000-0000-0000-000000000001',$1,$2,'build-only',$3,$4,'{read,build}',now()+interval '1 hour')", params![Uuid::new_v4(), user, crypto::hash("builder"), vec![project]]).await.unwrap();
+    database.personal_token(user, "builder").await;
     sql::execute(
         &mut database.pool.clone(),
         "UPDATE jobs SET status='failed' WHERE id=$1",
@@ -164,6 +164,7 @@ async fn build_scope_can_retry_release_drafts_and_source_is_snapshotted() {
         .uri(format!("/api/v1/jobs/{job}/retry"))
         .header("content-type", "application/json")
         .header("authorization", "Bearer builder")
+        .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string())
         .body(Body::from("{}"))
         .unwrap();
     assert_eq!(
@@ -178,6 +179,7 @@ async fn build_scope_can_retry_release_drafts_and_source_is_snapshotted() {
         ))
         .header("content-type", "application/json")
         .header("authorization", "Bearer builder")
+        .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string())
         .body(Body::from(fixture::build_input().to_string()))
         .unwrap();
     let response = router.oneshot(request).await.unwrap();
@@ -329,11 +331,17 @@ async fn publication_is_atomic_immutable_and_idempotent() {
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn real_http_authorization_rejects_csrf_and_scope_escalation() {
+async fn real_http_authorization_rejects_csrf_and_role_escalation() {
     let database = Database::with_tenant().await;
     let (project, _, _) = database.fixture().await;
     let user = Uuid::new_v4();
-    sql::execute(&mut database.pool.clone(), "INSERT INTO users(id,username,password_hash,role) VALUES($1,'operator','unused','operator')", params![user]).await.unwrap();
+    sql::execute(
+        &mut database.pool.clone(),
+        "INSERT INTO users(id,username,password_hash,role) VALUES($1,'viewer','unused','viewer')",
+        params![user],
+    )
+    .await
+    .unwrap();
     sql::execute(
         &mut database.pool.clone(),
         "INSERT INTO sessions VALUES($1,$2,now()+interval '1 hour')",
@@ -341,7 +349,7 @@ async fn real_http_authorization_rejects_csrf_and_scope_escalation() {
     )
     .await
     .unwrap();
-    sql::execute(&mut database.pool.clone(), "INSERT INTO api_tokens(tenant_id,id,user_id,name,token_hash,project_ids,scopes,expires_at) VALUES('00000000-0000-0000-0000-000000000001',$1,$2,'scoped',$3,$4,'{read}',now()+interval '1 hour')", params![Uuid::new_v4(), user, crypto::hash("api-token"), vec![project]]).await.unwrap();
+    database.personal_token(user, "api-token").await;
     let router = api::router(database.state.clone());
     let request = Request::builder()
         .method("POST")
@@ -369,6 +377,7 @@ async fn real_http_authorization_rejects_csrf_and_scope_escalation() {
         ))
         .header("content-type", "application/json")
         .header("authorization", "Bearer api-token")
+        .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string())
         .body(Body::from(fixture::build_input().to_string()))
         .unwrap();
     assert_eq!(
@@ -378,6 +387,7 @@ async fn real_http_authorization_rejects_csrf_and_scope_escalation() {
     let request = Request::builder()
         .uri("/api/v1/nodes")
         .header("authorization", "Bearer api-token")
+        .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string())
         .body(Body::empty())
         .unwrap();
     assert_eq!(
@@ -454,9 +464,9 @@ async fn node_revocation_audit_records_effective_irreversible_state() {
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn ota_management_rejects_operator_and_project_tokens() {
+async fn ota_management_rejects_operator_and_personal_tokens() {
     let database = Database::with_tenant().await;
-    let (project, _, _) = database.fixture().await;
+    database.fixture().await;
     let user = Uuid::new_v4();
     sql::execute(&mut database.pool.clone(), "INSERT INTO users(id,username,password_hash,role) VALUES($1,'ota-operator','unused','operator')", params![user]).await.unwrap();
     sql::execute(
@@ -466,7 +476,7 @@ async fn ota_management_rejects_operator_and_project_tokens() {
     )
     .await
     .unwrap();
-    sql::execute(&mut database.pool.clone(), "INSERT INTO api_tokens(tenant_id,id,user_id,name,token_hash,project_ids,scopes,expires_at) VALUES('00000000-0000-0000-0000-000000000001',$1,$2,'scoped',$3,$4,'{read,build,release}',now()+interval '1 hour')", params![Uuid::new_v4(), user, crypto::hash("ota-token"), vec![project]]).await.unwrap();
+    database.personal_token(user, "ota-token").await;
     let router = api::router(database.state.clone());
     for (method, path, body) in [
         (
@@ -508,7 +518,9 @@ async fn ota_management_rejects_operator_and_project_tokens() {
                 .header("origin", "http://localhost:3000")
                 .header("x-artifactory-csrf", "1");
             request = if token {
-                request.header("authorization", "Bearer ota-token")
+                request
+                    .header("authorization", "Bearer ota-token")
+                    .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string())
             } else {
                 request
                     .header(

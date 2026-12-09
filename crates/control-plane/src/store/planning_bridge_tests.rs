@@ -433,8 +433,12 @@ async fn coordinator_outbox_statistics_reach_failed_input_accepted_and_rejected_
             submit().await?,
             "duplicate delivery reuses its receipt"
         );
-        let mut auth =
-            crate::auth::Auth::scoped(Uuid::new_v4(), "admin", vec![project], vec!["read".into()]);
+        let mut auth = crate::auth::Auth::scoped(
+            Uuid::new_v4(),
+            "admin",
+            vec![project],
+            crate::auth::CredentialKind::PersonalToken,
+        );
         auth.tenant_id = tenant;
         let visible = serde_json::to_value(db.store.plans(build, &auth).await?)?;
         assert_eq!(visible["runs"][0]["calls"], 1, "{mode}");

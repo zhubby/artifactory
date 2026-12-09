@@ -249,7 +249,7 @@ async fn random_tenant_slugs_skip_live_and_retired_slugs() {
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn readable_lookup_checks_membership_project_grants_and_token_scopes() {
+async fn readable_lookup_checks_membership_and_current_project_grants() {
     let db = Database::new().await;
     let (_, alice) = account(&db, "alice", "viewer").await;
     let (_, bob) = account(&db, "bob", "admin").await;
@@ -331,51 +331,26 @@ async fn readable_lookup_checks_membership_project_grants_and_token_scopes() {
         .0,
         StatusCode::FORBIDDEN
     );
-    for scopes in [json!(["read"]), json!(["build"])] {
-        let (_, token) = request(
-            &db,
-            &alice,
-            Some(a),
-            "POST",
-            "/tokens",
-            json!({"name":"CI","project_ids":[p],"scopes":scopes,"days":1}),
-        )
-        .await;
-        for (path, expected) in [
-            ("/tenants/alice", StatusCode::FORBIDDEN),
-            (
-                "/projects/by-slug/visible",
-                if scopes == json!(["read"]) {
-                    StatusCode::OK
-                } else {
-                    StatusCode::FORBIDDEN
-                },
-            ),
-            (
-                "/projects/by-slug/visible/builds/1",
-                if scopes == json!(["read"]) {
-                    StatusCode::OK
-                } else {
-                    StatusCode::FORBIDDEN
-                },
-            ),
-            ("/projects/by-slug/hidden", StatusCode::FORBIDDEN),
-        ] {
-            let response = api::router(db.state.clone())
-                .oneshot(
-                    Request::builder()
-                        .uri(format!("/api/v1{path}"))
-                        .header(
-                            "authorization",
-                            format!("Bearer {}", token["token"].as_str().unwrap()),
-                        )
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
-            assert_eq!(response.status(), expected, "{path}");
-        }
+    let token = "readable-personal-token";
+    db.personal_token(reader_id, token).await;
+    for (path, expected) in [
+        ("/tenants/alice", StatusCode::FORBIDDEN),
+        ("/projects/by-slug/visible", StatusCode::OK),
+        ("/projects/by-slug/visible/builds/1", StatusCode::OK),
+        ("/projects/by-slug/hidden", StatusCode::FORBIDDEN),
+    ] {
+        let response = api::router(db.state.clone())
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1{path}"))
+                    .header("authorization", format!("Bearer {token}"))
+                    .header("X-Artifactory-Tenant", a.to_string())
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected, "{path}");
     }
     request(
         &db,

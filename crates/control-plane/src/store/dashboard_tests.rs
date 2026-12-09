@@ -78,7 +78,12 @@ impl Fixture {
     }
 
     fn visible(&self, projects: Vec<Uuid>) -> ControlStore {
-        let mut auth = Auth::scoped(Uuid::new_v4(), "viewer", projects, vec!["read".into()]);
+        let mut auth = Auth::scoped(
+            Uuid::new_v4(),
+            "viewer",
+            projects,
+            crate::auth::CredentialKind::PersonalToken,
+        );
         auth.tenant_id = Uuid::from_u128(1);
         self.store.for_auth(&auth)
     }

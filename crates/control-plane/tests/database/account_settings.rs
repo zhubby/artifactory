@@ -251,20 +251,19 @@ async fn credential_rotation_serializes_with_logins_and_security_attempts_are_ac
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn account_endpoints_reject_tenant_api_tokens() {
+async fn account_endpoints_reject_personal_tokens() {
     let db = Database::new().await;
     let (_, cookie) = account(&db, "token-owner", "viewer").await;
-    let tenant = tenant(&db, &cookie, "Tokens").await;
-    let project = project(&db, &cookie, tenant, "Desktop").await;
-    let (_, token) = request(
+    let (status, token) = request(
         &db,
         &cookie,
-        Some(tenant),
+        None,
         "POST",
-        "/tokens",
-        json!({"name":"CI","project_ids":[project],"scopes":["read"],"days":1}),
+        "/auth/tokens",
+        json!({"name":"CI","days":1}),
     )
     .await;
+    assert_eq!(status, StatusCode::CREATED);
     for (method, path, body) in [
         ("GET", "/auth/me", json!({})),
         ("PATCH", "/auth/me", json!({"display_name":"CI"})),

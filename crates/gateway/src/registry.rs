@@ -1,11 +1,33 @@
-//! [INPUT]: 依赖冻结发布授权、实际 Manifest 正文和固定仓库后端。
-//! [OUTPUT]: 正文缓冲上限内计算 SHA256，授权成功后执行单次写入。
-//! [POS]: 只截取正式镜像 Manifest；镜像层保持原有流式代理。
+//! [INPUT]: 依赖仓库 JWT、冻结发布授权、Manifest 正文和仓库后端。
+//! [OUTPUT]: 检查拉取凭据到期时间，并按正文摘要授权正式 Manifest 写入。
+//! [POS]: Distribution 校验仓库 JWT 的签名和范围，镜像层使用流式代理。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use pingora::{Result, http::ResponseHeader, proxy::Session};
 use sha2::{Digest, Sha256};
 
 pub const MAX_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
+
+pub fn expired_pull_bearer(authorization: &str) -> bool {
+    let Some((scheme, token)) = authorization.split_once(' ') else {
+        return false;
+    };
+    if !scheme.eq_ignore_ascii_case("Bearer") {
+        return false;
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    // Distribution 校验签名与仓库权限。网关按 exp 截止，消除仓库的时间宽限。
+    let expiration = token
+        .split('.')
+        .nth(1)
+        .and_then(|payload| URL_SAFE_NO_PAD.decode(payload).ok())
+        .and_then(|payload| serde_json::from_slice::<serde_json::Value>(&payload).ok())
+        .and_then(|claims| claims["exp"].as_u64());
+    expiration.is_none_or(|exp| exp <= now)
+}
 
 pub struct ManifestWrite<'a> {
     pub repository: &'a str,

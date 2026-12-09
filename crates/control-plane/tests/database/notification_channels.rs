@@ -162,10 +162,14 @@ async fn unsubscribe_is_binding_scoped_and_rebinding_preserves_monotonic_generat
 async fn webhook_rotation_cancels_old_generation_and_retry_is_bounded() {
     let (db, user) = fixture().await;
     let endpoint = Uuid::new_v4();
-    let mut auth = artifactory_control_plane::auth::Auth::scoped(user, "admin", vec![], vec![]);
+    let mut auth = artifactory_control_plane::auth::Auth::scoped(
+        user,
+        "admin",
+        vec![],
+        artifactory_control_plane::auth::CredentialKind::Session,
+    );
     auth.tenant_id = Uuid::from_u128(1);
     auth.role = "owner".into();
-    auth.token_projects = None;
     sql::execute(&mut db.pool.clone(),"INSERT INTO notification_webhooks(id,tenant_id,created_by,name,url,secret_encrypted) VALUES($1,$2,$3,'test','https://127.0.0.1/','unused')",params![endpoint,auth.tenant_id,user]).await.unwrap();
     let test = webhook::mutate(&db.state, &auth, None, endpoint, "test", None)
         .await

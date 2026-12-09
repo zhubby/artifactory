@@ -10,21 +10,11 @@ use crate::{
     source::GitCredential,
 };
 use artifactory_database::{params, sql};
-use chrono::{Duration, Utc};
 use serde_json::{Value, json};
 use uuid::Uuid;
 use zeroize::{Zeroize, Zeroizing};
 
 use serde::Deserialize;
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct NewToken {
-    pub(crate) name: String,
-    pub(crate) project_ids: Vec<Uuid>,
-    pub(crate) scopes: Vec<String>,
-    pub(crate) days: i64,
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -96,50 +86,6 @@ impl ControlStore {
     pub async fn overview(&self) -> Result<dto::Overview> {
         let visible = self.scoped_projects();
         Ok(sql::scalar(&mut self.pool.clone(), "WITH vp AS (SELECT id FROM projects WHERE tenant_id=$1 AND ($2::uuid[] IS NULL OR id=ANY($2))), vn AS (SELECT n.* FROM nodes n WHERE n.tenant_id=$1 AND ($3 OR EXISTS(SELECT 1 FROM vp WHERE project_node_allowed(vp.id,n.id)))) SELECT jsonb_build_object('projects',(SELECT count(*) FROM vp),'nodes_registered',(SELECT count(*) FROM vn),'nodes_online',(SELECT count(*) FROM vn WHERE NOT revoked AND last_seen>now()-interval '30 seconds'),'running',(SELECT count(*) FROM jobs j JOIN builds b ON b.id=j.build_id WHERE b.project_id IN(SELECT id FROM vp) AND j.status IN ('leased','running')),'queued',(SELECT count(*) FROM jobs j JOIN builds b ON b.id=j.build_id WHERE b.project_id IN(SELECT id FROM vp) AND j.status='queued'),'releases',(SELECT count(*) FROM releases WHERE project_id IN(SELECT id FROM vp)),'builds_today',(SELECT count(*) FROM builds WHERE project_id IN(SELECT id FROM vp) AND created_at>now()-interval '24 hours'))", params![self.tenant()?,visible,self.scoped_admin()]).await?)
-    }
-
-    pub async fn tokens(&self, user_id: Uuid) -> Result<Vec<dto::TokenSummary>> {
-        Ok(sql::scalars(&mut self.pool.clone(), "SELECT to_jsonb(t)-'token_hash' FROM api_tokens t WHERE user_id=$1 AND tenant_id=$2 ORDER BY created_at DESC", params![user_id,self.tenant()?]).await?)
-    }
-
-    pub async fn project_exists(&self, project: Uuid) -> Result<bool> {
-        Ok(sql::scalar(
-            &mut self.pool.clone(),
-            "SELECT EXISTS(SELECT 1 FROM projects WHERE id=$1)",
-            params![project],
-        )
-        .await?)
-    }
-
-    pub async fn create_token(
-        &self,
-        id: Uuid,
-        user_id: Uuid,
-        input: NewToken,
-        hash: String,
-    ) -> Result<()> {
-        super::models::ApiToken::create()
-            .tenant_id(self.tenant()?)
-            .id(id)
-            .user_id(user_id)
-            .name(input.name)
-            .token_hash(hash)
-            .project_ids(input.project_ids)
-            .scopes(input.scopes)
-            .expires_at(sql::timestamp(Utc::now() + Duration::days(input.days))?)
-            .exec(&mut self.pool.clone())
-            .await?;
-        Ok(())
-    }
-
-    pub async fn revoke_token(&self, id: Uuid, user_id: Uuid) -> Result<()> {
-        sql::execute(
-            &mut self.pool.clone(),
-            "UPDATE api_tokens SET revoked=true WHERE id=$1 AND user_id=$2 AND tenant_id=$3",
-            params![id, user_id, self.tenant()?],
-        )
-        .await?;
-        Ok(())
     }
 
     pub async fn pools(&self) -> Result<Vec<dto::PoolSummary>> {

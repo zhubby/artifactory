@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """[INPUT]: 本机构建的 Pingora 网关和 Python HTTP/TLS 夹具。
-[OUTPUT]: 验证监听就绪、交付文件名、Manifest 发布围栏和写请求禁止重放。
+[OUTPUT]: 验证监听就绪、交付文件名、仓库令牌到期、Manifest 发布围栏和写请求禁止重放。
 [POS]: 使用真实 TCP/TLS 和流式对象；不连接已有集群。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
 import argparse
+import base64
 import hashlib
 import http.client
 import json
@@ -67,6 +68,10 @@ class Handler(BaseHTTPRequestHandler):
             resolved['filename'] = DELIVERY_FILENAME if request['ticket'] == 'named' else 'bad\r\nX:injected'
         self.reply(200, json.dumps(resolved).encode(), Content_Type='application/json')
     def do_GET(self):
+        if self.path == '/v2/tenant/project/images/app/manifests/pull-fixture':
+            if not self.headers.get('Authorization'):
+                return self.reply(401, WWW_Authenticate='Bearer realm="https://auth.example.invalid/token",service="registry",scope="repository:tenant/project/images/app:pull"')
+            return self.reply(200, b'manifest')
         if self.path == '/v2/' and not self.headers.get('Authorization') and getattr(self.server, 'challenge_enabled', False):
             return self.reply(401, WWW_Authenticate='Bearer realm="https://auth.example.invalid/token",service="registry"')
         if self.path == '/api/hold':
@@ -388,6 +393,17 @@ def main():
             assert request(http_port,'GET','/artifacts/object?ticket=escape')[0] == 403
             assert request(http_port,'GET','/internal/artifact-resolve')[0] == 403
             assert request(http_port,'GET','/v2/',headers={'X-Client-Cert':'forged','X-Artifactory-Identity':'forged'})[2] == b'registry'
+            pull = '/v2/tenant/project/images/app/manifests/pull-fixture'
+            for offset, expected in [(-10, 401), (60, 200)]:
+                claims = json.dumps({'exp': int(time.time()) + offset}).encode()
+                encoded = base64.urlsafe_b64encode(claims).decode().rstrip('=')
+                for method in ['GET', 'HEAD']:
+                    status, headers, _ = request(http_port, method, pull, headers={
+                        'Authorization': 'Bearer fixture.' + encoded + '.fixture',
+                    })
+                    assert status == expected
+                    if status == 401:
+                        assert 'scope="repository:tenant/project/images/app:pull"' in headers['www-authenticate']
             status, headers, _ = request(http_port,'POST','/v2/repo/blobs/uploads/')
             assert status == 202 and headers['location'] == '/v2/repo/blobs/uploads/fixture'
             for chunk in [DATA[:4096], DATA[4096:]]:

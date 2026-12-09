@@ -1,4 +1,7 @@
-//! Authentication persistence and atomic registration.
+//! [INPUT]: 依赖账户模型、登录会话和数据库事务。
+//! [OUTPUT]: 提供账户会话校验、账户凭据和原子注册。
+//! [POS]: 账户登录和会话持久化边界。
+//! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use artifactory_database::{params, sql};
 use toasty::stmt::Type;
 
@@ -7,7 +10,7 @@ use super::{
     models::{Session, User},
 };
 use crate::{
-    auth::{AccountAuth, Auth},
+    auth::AccountAuth,
     error::{ApiError, Result},
 };
 
@@ -127,24 +130,6 @@ impl ControlStore {
         .await?;
         tx.commit().await?;
         Ok(())
-    }
-
-    pub async fn authenticate_token(&self, hash: &str) -> Result<Option<Auth>> {
-        let row = sql::optional_record(&mut self.pool.clone(), "SELECT u.id,u.username,t.tenant_id,t.project_ids,t.scopes FROM api_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=$1 AND NOT t.revoked AND t.expires_at>now()", params![hash], &[("id", Type::Uuid),("username", Type::String),("tenant_id", Type::Uuid),("project_ids", Type::List(Box::new(Type::Uuid))),("scopes", Type::List(Box::new(Type::String)))]).await?;
-        Ok(row
-            .map(|row| {
-                Ok::<_, artifactory_database::Error>(Auth {
-                    user_id: row.decode("id")?,
-                    username: row.decode("username")?,
-                    tenant_id: row.decode("tenant_id")?,
-                    role: String::new(),
-                    project_roles: Default::default(),
-                    credential_hash: hash.into(),
-                    token_projects: Some(row.decode("project_ids")?),
-                    token_scopes: row.decode("scopes")?,
-                })
-            })
-            .transpose()?)
     }
 
     pub async fn authenticate_session(&self, hash: &str) -> Result<Option<AccountAuth>> {

@@ -7,7 +7,7 @@ pools.rs: 冻结独立默认池，事务外查池；404 可修正，其余故障
 pool_tests.rs: 验证默认与显式池、404 与故障类型、超时和原生无集群依赖。
 dispatch.rs: 定义 CR 地址与代次检查，固定 UID 和 spec 后确认结果或失败原因。
 tasks.rs: 校验固定源码与凭据快照，仅交付 ID 和摘要；通过 OCI 仓库客户端复核镜像报告。
-registry.rs: 校验 RSA 配对，以 RFC 7638 kid 签发 Distribution 3 范围令牌。
+registry.rs: 按账户当前权限签发正式仓库拉取令牌。按执行授权签发构建与发布凭据。校验 RSA 配对与 RFC 7638 kid。
 release.rs: 按各 CR 终态协议复核物理停机，再以发布租约推广并读回完整镜像图。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

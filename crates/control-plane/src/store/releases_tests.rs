@@ -100,9 +100,9 @@ impl Database {
         }
         let mut auth = crate::auth::Auth::scoped(
             actor,
-            "builder",
+            "operator",
             vec![project],
-            vec!["read".into(), "build".into(), "release".into()],
+            crate::auth::CredentialKind::PersonalToken,
         );
         auth.tenant_id = tenant;
         let store = unscoped.for_auth(&auth);
@@ -441,7 +441,7 @@ async fn publication_freezes_exact_build_and_fences_expired_publishers() -> Resu
         ensure!(sql::execute(&mut db.pool.clone(),"INSERT INTO release_artifacts(release_id,artifact_id,delivery_filename) VALUES($1,$2,'foreign.tar.gz')",params![release,foreign_artifact]).await.is_err(),"another build's artifact entered the delivery");
         ensure!(db.store.publish_transaction(other).await.is_err(),"sealed release switched to another build");
         ensure!(db.build(release).await.is_err(),"sealed release accepted new build");
-        let auth=crate::auth::Auth::scoped(db.actor,"builder",vec![db.project],vec!["build".into()]);
+        let auth=crate::auth::Auth::scoped(db.actor,"operator",vec![db.project],crate::auth::CredentialKind::PersonalToken);
         ensure!(db.store.retry_job(other_job,&auth).await.is_err(),"sealed release accepted execution retry");
         db.store.update_release(release,&ReleaseUpdate{notes:"发布中补充说明".into()}).await?;
         let generation=db.store.acquire_release_publisher(release,&"a".repeat(64)).await?.unwrap();

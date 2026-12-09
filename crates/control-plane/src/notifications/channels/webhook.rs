@@ -157,7 +157,7 @@ pub fn signature(secret: &str, timestamp: i64, id: Uuid, body: &[u8]) -> String 
 }
 
 pub fn authorize(auth: &Auth, project: Option<Uuid>) -> Result<()> {
-    if auth.token_projects.is_some() {
+    if !auth.is_session() {
         return Err(ApiError::Forbidden);
     }
     if let Some(project) = project {

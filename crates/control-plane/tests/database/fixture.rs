@@ -29,6 +29,11 @@ impl Database {
         sql::execute(&mut self.pool.clone(),"CREATE TRIGGER fixture_account_grants AFTER INSERT ON users FOR EACH ROW EXECUTE FUNCTION grant_fixture_account()",params![]).await.unwrap();
     }
     pub(super) async fn initialize() -> Self {
+        Self::initialize_with_migrations(&artifactory_control_plane::store::MIGRATIONS).await
+    }
+    pub(super) async fn initialize_with_migrations(
+        migrations: &toasty::migration::MigrationSet,
+    ) -> Self {
         let url = std::env::var("ARTIFACTORY_TEST_DATABASE_URL")
             .expect("ARTIFACTORY_TEST_DATABASE_URL is required for explicit database tests");
         let admin = connect(&url, Default::default(), PoolSettings::new(2))
@@ -50,7 +55,7 @@ impl Database {
         )
         .await
         .unwrap();
-        artifactory_database::migrate(&pool, &artifactory_control_plane::store::MIGRATIONS)
+        artifactory_database::migrate(&pool, migrations)
             .await
             .unwrap();
         let settings = Settings {
@@ -91,6 +96,15 @@ impl Database {
             admin,
             schema,
         }
+    }
+    pub(super) async fn personal_token(&self, user_id: Uuid, secret: &str) {
+        sql::execute(
+            &mut self.pool.clone(),
+            "INSERT INTO personal_access_tokens(id,user_id,name,token_hash,expires_at) VALUES(gen_random_uuid(),$1,'Test credential',$2,now()+interval '1 hour')",
+            params![user_id, crypto::hash(secret)],
+        )
+        .await
+        .unwrap();
     }
     pub(super) async fn close(self) {
         self.state.coordination.stop();

@@ -242,13 +242,14 @@ async fn node_rename_is_tenant_admin_only_atomic_and_preserves_execution_state()
         .unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     let token = "node-rename-test-token";
-    sql::execute(&mut db.pool.clone(), "INSERT INTO api_tokens(id,tenant_id,user_id,name,token_hash,project_ids,scopes,expires_at) VALUES($1,$2,$3,'rename',$4,$5,'{read,build,release}',now()+interval '1 hour')", params![Uuid::new_v4(),a,admin_id,crypto::hash(token),vec![project]]).await.unwrap();
+    db.personal_token(admin_id, token).await;
     let response = api::router(db.state.clone())
         .oneshot(
             Request::builder()
                 .method("PATCH")
                 .uri(format!("/api/v1{path}"))
                 .header("authorization", format!("Bearer {token}"))
+                .header("X-Artifactory-Tenant", a.to_string())
                 .header("content-type", "application/json")
                 .body(Body::from(json!({"name":"Token"}).to_string()))
                 .unwrap(),
@@ -498,8 +499,12 @@ async fn node_list_keeps_large_metadata_within_page_and_connection_budget() {
     )
     .await
     .unwrap();
-    let mut auth = Auth::scoped(owner_id, "admin", vec![], vec![]);
-    auth.token_projects = None;
+    let mut auth = Auth::scoped(
+        owner_id,
+        "admin",
+        vec![],
+        artifactory_control_plane::auth::CredentialKind::Session,
+    );
     auth.tenant_id = tenant;
     db.state
         .store
@@ -553,8 +558,12 @@ async fn node_rename_preserves_assigned_tasks_and_leases() {
     .unwrap();
     assert_eq!(before["status"], "leased");
     let (owner, _) = account(&db, "task-admin", "admin").await;
-    let mut auth = Auth::scoped(owner, "admin", vec![], vec![]);
-    auth.token_projects = None;
+    let mut auth = Auth::scoped(
+        owner,
+        "admin",
+        vec![],
+        artifactory_control_plane::auth::CredentialKind::Session,
+    );
     auth.tenant_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
     let tenant = auth.tenant_id;
     db.state

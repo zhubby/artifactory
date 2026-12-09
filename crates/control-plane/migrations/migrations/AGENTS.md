@@ -25,5 +25,7 @@
 0020_edit_git_credential.sql: 要求凭据来源或认证方式变化与密文替换同事务写入。
 0022_storage_credentials.sql: 保存工作空间对象存储凭据，并约束停用时清空密文。
 0023_random_tenant_slugs.sql: 为非 ASCII 名称和无法生成可读 slug 的名称分配五位随机字符串。避开在用和已删除的 slug。
+0024_personal_access_tokens.sql: 建立账户级令牌表。按账户和创建时间索引列表。
+0025_revoke_legacy_api_tokens.sql: 在同一迁移内吊销遗留令牌并禁止重新启用。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

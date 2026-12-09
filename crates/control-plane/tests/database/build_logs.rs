@@ -1,9 +1,12 @@
-//! [INPUT]: 依赖隔离 PostgreSQL、HTTP 鉴权与对象响应夹具。
-//! [OUTPUT]: 验证日志分页、过滤、授权及终态流的结束与恢复。
+//! [INPUT]: 依赖隔离 PostgreSQL、HTTP 鉴权、个人令牌与对象响应夹具。
+//! [OUTPUT]: 验证日志分页、过滤、终态流恢复与个人令牌撤权断流。
 //! [POS]: 构建日志的真实数据库与 HTTP 边界验收。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
+use super::personal_token_authorization::bearer;
 use super::*;
+use futures::StreamExt;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
 
 async fn events(db: &Database, cookie: &str, build: Uuid, cursor: i64) -> axum::response::Response {
     let response = api::router(db.state.clone())
@@ -31,6 +34,73 @@ async fn closed_stream(response: axum::response::Response) -> String {
     .expect("completed stream must drain and close promptly")
     .unwrap();
     String::from_utf8(body.to_vec()).unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
+async fn personal_tokens_close_log_streams_after_revocation() {
+    let db = Database::with_tenant().await;
+    let (project, build, _) = db.fixture().await;
+    let (_, admin) = account(&db, "log-admin", "admin").await;
+    let (reader, cookie) = account(&db, "log-token-reader", "viewer").await;
+    let workspace = Some(Uuid::from_u128(1));
+    let path = format!("/builds/{build}/events");
+    for revoke_token in [true, false] {
+        let (status, token) = request(
+            &db,
+            &cookie,
+            None,
+            "POST",
+            "/auth/tokens",
+            json!({"name":"Log reader","days":1}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let response = bearer(
+            &db,
+            token["token"].as_str().unwrap(),
+            workspace,
+            "GET",
+            &path,
+            Value::Null,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let mut stream = response.into_body().into_data_stream();
+        let snapshot = tokio::time::timeout(Duration::from_secs(5), stream.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert!(snapshot.starts_with(b"event: snapshot\n"));
+
+        let (actor, tenant, path) = if revoke_token {
+            (
+                &cookie,
+                None,
+                format!("/auth/tokens/{}", token["id"].as_str().unwrap()),
+            )
+        } else {
+            (
+                &admin,
+                workspace,
+                format!("/projects/{project}/members/{reader}"),
+            )
+        };
+        assert_eq!(
+            request(&db, actor, tenant, "DELETE", &path, Value::Null)
+                .await
+                .0,
+            StatusCode::OK
+        );
+        assert!(
+            tokio::time::timeout(Duration::from_secs(5), stream.next())
+                .await
+                .expect("stream must close on its next authorization check")
+                .is_none()
+        );
+    }
+    db.close().await;
 }
 
 #[tokio::test]

@@ -25,19 +25,11 @@ pub struct Filter {
     pub project_id: Option<Uuid>,
 }
 
-fn read_scope(auth: &Auth) -> Result<()> {
-    if auth.token_projects.is_some() && !auth.token_scopes.iter().any(|scope| scope == "read") {
-        return Err(ApiError::Forbidden);
-    }
-    Ok(())
-}
-
 pub async fn list(
     TenantState(state): TenantState,
     auth: Auth,
     Query(filter): Query<Filter>,
 ) -> Result<Json<Vec<dto::BuildSummary>>> {
-    read_scope(&auth)?;
     if let Some(project) = filter.project_id {
         auth.project(project, "read")?;
     }
@@ -162,7 +154,6 @@ pub async fn artifacts(
     auth: Auth,
     Query(filter): Query<Filter>,
 ) -> Result<Json<Vec<dto::ArtifactSummary>>> {
-    read_scope(&auth)?;
     if let Some(project) = filter.project_id {
         auth.project(project, "read")?;
     }
@@ -206,7 +197,6 @@ pub async fn releases(
     auth: Auth,
     Query(filter): Query<Filter>,
 ) -> Result<Json<Vec<dto::ReleaseSummary>>> {
-    read_scope(&auth)?;
     if let Some(project) = filter.project_id {
         auth.project(project, "read")?;
     }

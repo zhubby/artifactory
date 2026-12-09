@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖固定后端、接单开关、交付票据和请求预算。
-//! [OUTPUT]: 暂停新规划请求，隔离终端预算并代理 HTTP。
+//! [OUTPUT]: 暂停新规划请求，隔离终端预算，限制仓库拉取凭据的有效期。
 //! [POS]: 不缓存认证结果，不缓冲镜像层，不重放写请求。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::config::Config;
@@ -332,6 +332,17 @@ impl ProxyHttp for Gateway {
             "X-Artifactory-Identity",
         ] {
             request.remove_header(name);
+        }
+        let path = request.uri.path();
+        if (path == "/v2" || path.starts_with("/v2/"))
+            && matches!(request.method.as_str(), "GET" | "HEAD")
+            && request
+                .headers
+                .get("authorization")
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(crate::registry::expired_pull_bearer)
+        {
+            request.remove_header("authorization");
         }
         if ctx.object {
             let retain = [

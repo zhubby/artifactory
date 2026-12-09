@@ -1,11 +1,12 @@
-//! [INPUT]: 依赖账户存储、Argon2、会话和租户权限。
-//! [OUTPUT]: 提供认证、权限检查及独立的首次管理员密码散列。
+//! [INPUT]: 依赖账户存储、Argon2、会话、个人令牌和租户权限。
+//! [OUTPUT]: 校验凭据并按当前工作空间解析角色。区分会话与个人令牌。
 //! [POS]: HTTP 认证边界；初始密码例外不扩展到注册或改密。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
     crypto,
     error::{ApiError, Result},
     state::AppState,
+    store::PersonalTokenIdentity,
 };
 use argon2::{
     Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
@@ -28,6 +29,12 @@ pub struct AccountAuth {
     pub username: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CredentialKind {
+    Session,
+    PersonalToken,
+}
+
 #[derive(Clone, Debug)]
 pub struct Auth {
     pub user_id: Uuid,
@@ -36,23 +43,46 @@ pub struct Auth {
     /// Effective tenant role, never users.role.
     pub role: String,
     pub project_roles: std::collections::BTreeMap<Uuid, String>,
-    pub token_projects: Option<Vec<Uuid>>,
-    pub token_scopes: Vec<String>,
+    credential_kind: CredentialKind,
     pub(crate) credential_hash: String,
 }
 
 impl Auth {
-    pub fn scoped(user_id: Uuid, role: &str, projects: Vec<Uuid>, scopes: Vec<String>) -> Self {
+    pub fn scoped(
+        user_id: Uuid,
+        role: &str,
+        projects: Vec<Uuid>,
+        credential_kind: CredentialKind,
+    ) -> Self {
         Self {
             user_id,
             username: String::new(),
             tenant_id: Uuid::nil(),
             role: "member".into(),
-            project_roles: projects.iter().map(|p| (*p, role.into())).collect(),
-            token_projects: Some(projects),
-            token_scopes: scopes,
+            project_roles: projects.into_iter().map(|p| (p, role.into())).collect(),
+            credential_kind,
             credential_hash: String::new(),
         }
+    }
+
+    pub(crate) fn for_personal_token(
+        identity: &PersonalTokenIdentity,
+        hash: &str,
+        tenant: Uuid,
+    ) -> Self {
+        Self {
+            user_id: identity.user_id,
+            username: identity.username.clone(),
+            tenant_id: tenant,
+            role: String::new(),
+            project_roles: Default::default(),
+            credential_kind: CredentialKind::PersonalToken,
+            credential_hash: hash.into(),
+        }
+    }
+
+    pub fn is_session(&self) -> bool {
+        self.credential_kind == CredentialKind::Session
     }
 
     pub fn tenant_admin(&self) -> bool {
@@ -60,7 +90,7 @@ impl Auth {
     }
 
     pub fn session_role(&self, role: &str) -> Result<()> {
-        if self.token_projects.is_some() || (role != "viewer" && !self.tenant_admin()) {
+        if !self.is_session() || (role != "viewer" && !self.tenant_admin()) {
             return Err(ApiError::Forbidden);
         }
         Ok(())
@@ -69,7 +99,7 @@ impl Auth {
     pub fn project(&self, project: Uuid, operation: &str) -> Result<()> {
         let required = match operation {
             "read" => 0,
-            "admin" => 2,
+            "admin" if self.is_session() => 2,
             "build" | "release" => 1,
             _ => return Err(ApiError::Forbidden),
         };
@@ -80,47 +110,39 @@ impl Auth {
         {
             return Err(ApiError::Forbidden);
         }
-        if let Some(projects) = &self.token_projects
-            && (!projects.contains(&project) || !self.token_scopes.iter().any(|s| s == operation))
-        {
-            return Err(ApiError::Forbidden);
-        }
         Ok(())
     }
 
     pub fn visible_projects(&self) -> Option<Vec<Uuid>> {
-        Some(
-            self.project_roles
-                .keys()
-                .copied()
-                .filter(|id| {
-                    self.token_projects
-                        .as_ref()
-                        .is_none_or(|ids| ids.contains(id))
-                })
-                .collect(),
-        )
+        Some(self.project_roles.keys().copied().collect())
     }
 
     pub async fn refresh(&self, state: &AppState) -> Result<Self> {
-        let mut current = if self.token_projects.is_some() {
-            state
-                .store
-                .authenticate_token(&self.credential_hash)
-                .await?
-                .ok_or(ApiError::Unauthorized)?
-        } else {
-            let account = state
-                .store
-                .authenticate_session(&self.credential_hash)
-                .await?
-                .ok_or(ApiError::Unauthorized)?;
-            Self {
-                user_id: account.user_id,
-                username: account.username,
-                ..self.clone()
+        let mut current = match self.credential_kind {
+            CredentialKind::PersonalToken => {
+                let identity = state
+                    .store
+                    .authenticate_personal_token(&self.credential_hash)
+                    .await?
+                    .ok_or(ApiError::Unauthorized)?;
+                Self::for_personal_token(&identity, &self.credential_hash, self.tenant_id)
+            }
+            CredentialKind::Session => {
+                let account = state
+                    .store
+                    .authenticate_session(&self.credential_hash)
+                    .await?
+                    .ok_or(ApiError::Unauthorized)?;
+                Self {
+                    user_id: account.user_id,
+                    username: account.username,
+                    ..self.clone()
+                }
             }
         };
+        if current.user_id != self.user_id {
+            return Err(ApiError::Unauthorized);
+        }
         state
             .store
             .authorize_tenant(&mut current, self.tenant_id)
@@ -177,16 +199,13 @@ impl FromRequestParts<AppState> for Auth {
             let token = value
                 .strip_prefix("Bearer ")
                 .ok_or(ApiError::Unauthorized)?;
-            let mut auth = state
+            let hash = crypto::hash(token);
+            let identity = state
                 .store
-                .authenticate_token(&crypto::hash(token))
+                .authenticate_personal_token(&hash)
                 .await?
                 .ok_or(ApiError::Unauthorized)?;
-            auth.credential_hash = crypto::hash(token);
-            if requested.is_some_and(|id| id != auth.tenant_id) {
-                return Err(ApiError::Forbidden);
-            }
-            auth
+            Auth::for_personal_token(&identity, &hash, requested.ok_or(ApiError::TenantRequired)?)
         } else {
             let account = AccountAuth::from_request_parts(parts, state).await?;
             Auth {
@@ -195,8 +214,7 @@ impl FromRequestParts<AppState> for Auth {
                 tenant_id: requested.ok_or(ApiError::TenantRequired)?,
                 role: String::new(),
                 project_roles: Default::default(),
-                token_projects: None,
-                token_scopes: vec![],
+                credential_kind: CredentialKind::Session,
                 credential_hash: crypto::hash(
                     cookie(&parts.headers).ok_or(ApiError::Unauthorized)?,
                 ),

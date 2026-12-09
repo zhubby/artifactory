@@ -488,6 +488,7 @@ version = "0.2.11"
 dependencies = [
  "anyhow",
  "async-trait",
+ "base64 0.22.1",
  "hex",
  "pingora",
  "reqwest",

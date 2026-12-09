@@ -1,5 +1,5 @@
-//! [INPUT]: 依赖租户成员、项目范围和行锁。
-//! [OUTPUT]: 提供授权锁、资源范围及工作区读取。
+//! [INPUT]: 依赖租户成员、项目角色和行锁。
+//! [OUTPUT]: 提供当前成员角色、授权锁、资源范围及工作区读取。
 //! [POS]: 签名和其他管理写入共用的租户边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Tenant authority and membership. No request may choose a default tenant implicitly.
@@ -58,9 +58,6 @@ impl ControlStore {
         )
         .await?
         .ok_or(ApiError::Forbidden)?;
-        if auth.token_projects.is_some() && auth.tenant_id != tenant {
-            return Err(ApiError::Forbidden);
-        }
         auth.tenant_id = tenant;
         auth.role = role;
         let roles:Vec<(Uuid,String)>=sql::tuples(&mut self.pool.clone(),"SELECT p.id,CASE WHEN $3 IN ('owner','admin') THEN 'admin' ELSE m.role END FROM projects p LEFT JOIN project_members m ON m.project_id=p.id AND m.user_id=$2 WHERE p.tenant_id=$1 AND ($3 IN ('owner','admin') OR m.user_id IS NOT NULL)",params![tenant,auth.user_id,&auth.role]).await?;
@@ -90,7 +87,7 @@ impl ControlStore {
             let project: Uuid = sql::optional_scalar(&mut self.pool.clone(), query, params![id])
                 .await?
                 .ok_or(ApiError::NotFound)?;
-            // A write-only API token can reach build operations; the handler checks its operation.
+            // 资源归属在此校验，处理器继续校验各项操作权限。
             if !auth
                 .visible_projects()
                 .unwrap_or_default()
@@ -108,8 +105,6 @@ impl ControlStore {
             "emissary-releases" => "emissary_releases",
             "credentials" => "credentials",
             "storage-credentials" => "storage_credentials",
-            // Token mutation also checks its user ID.
-            "tokens" => "api_tokens",
             _ => return Err(ApiError::Forbidden),
         };
         let owned: bool = sql::scalar(
@@ -126,7 +121,7 @@ impl ControlStore {
             if !visible {
                 return Err(ApiError::Forbidden);
             }
-        } else if !matches!(kind, "nodes" | "tokens") && !auth.tenant_admin() {
+        } else if kind != "nodes" && !auth.tenant_admin() {
             return Err(ApiError::Forbidden);
         }
         Ok(())

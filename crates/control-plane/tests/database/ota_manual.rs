@@ -437,13 +437,13 @@ async fn ota_manual_requires_admin_session_tenant_and_csrf_origin() {
         .header("x-artifactory-csrf", "1")
         .header("origin", "http://localhost:3000");
     assert_eq!(send(&db, cross_tenant).await.0, StatusCode::NOT_FOUND);
-    let (project, _, _) = db.fixture().await;
     let token = Uuid::new_v4().to_string();
-    sql::execute(&mut db.pool.clone(), "INSERT INTO api_tokens(tenant_id,id,user_id,name,token_hash,project_ids,scopes,expires_at) VALUES($1,$2,$3,'manual-test',$4,$5,'{read,build,release}',now()+interval '1 hour')", params![TENANT,Uuid::new_v4(),actor,crypto::hash(&token),vec![project]]).await.unwrap();
+    db.personal_token(actor, &token).await;
     let token_request = Request::builder()
         .method("POST")
         .uri(&path)
-        .header("authorization", format!("Bearer {token}"));
+        .header("authorization", format!("Bearer {token}"))
+        .header("X-Artifactory-Tenant", TENANT.to_string());
     assert_eq!(send(&db, token_request).await.0, StatusCode::FORBIDDEN);
     assert_eq!(counters(&db).await, (0, 0));
     db.close().await;

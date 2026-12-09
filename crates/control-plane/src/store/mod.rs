@@ -27,6 +27,8 @@ mod models;
 mod node_installation;
 pub mod node_operations;
 pub mod notifications;
+mod personal_tokens;
+pub(crate) use personal_tokens::PersonalTokenIdentity;
 mod planning_management;
 mod projects;
 mod signing;
@@ -76,7 +78,7 @@ impl ControlStore {
 }
 
 pub(crate) use management::NodeListFilters;
-pub use management::{NewToken, NodeUpdate};
+pub use management::NodeUpdate;
 pub use planning_management::ProfileInput;
 
 mod ota_management;

@@ -1,9 +1,10 @@
-//! [INPUT]: 依赖独立仓库 RSA 密钥、平台 API 令牌和镜像执行授权。
+//! [INPUT]: 依赖独立仓库 RSA 密钥、个人访问令牌和镜像执行授权。
 //! [OUTPUT]: 签发只读用户令牌与绑定发布租约代次的 Distribution JWT。
 //! [POS]: 内建仓库认证入口；不签发外部仓库凭据。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::Config;
 use crate::{
+    auth::Auth,
     crypto,
     error::{ApiError, Result},
     state::AppState,
@@ -60,6 +61,7 @@ pub async fn token(
     };
     let mut access = Vec::new();
     let mut ttl = 60u32;
+    let mut personal_expiry = None;
     let subject;
     let mut generation = None;
     if let Some((id, publisher)) = release_publisher {
@@ -99,30 +101,39 @@ pub async fn token(
             access.push(json!({"type":"repository","name":repo,"actions":actions}));
         }
     } else {
-        let mut auth = state
+        let hash = crypto::hash(&password);
+        let identity = state
             .store
-            .authenticate_token(&crypto::hash(&password))
+            .authenticate_personal_token(&hash)
             .await?
             .ok_or(ApiError::Unauthorized)?;
-        let tenant = auth.tenant_id;
-        state.store.authorize_tenant(&mut auth, tenant).await?;
-        subject = auth.user_id.to_string();
+        subject = identity.user_id.to_string();
+        personal_expiry = Some(identity.expires_at.as_second());
+        let mut authorizations = std::collections::HashMap::<Uuid, Auth>::new();
         for item in scope.split_whitespace() {
             let (repo, actions) = repository_scope(item)?;
-            let parts: Vec<_> = repo.split('/').collect();
-            if parts.len() != 4 || parts[0] != auth.tenant_id.to_string() || parts[2] != "images" {
-                return Err(ApiError::Forbidden);
-            }
-            let project = Uuid::parse_str(parts[1]).map_err(|_| ApiError::Forbidden)?;
-            auth.project(project, "read")?;
             if actions.iter().any(|action| *action != "pull") {
                 return Err(ApiError::Forbidden);
             }
+            let (tenant, project) = personal_repository_ids(repo)?;
+            let auth = match authorizations.entry(tenant) {
+                std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    let mut auth = Auth::for_personal_token(&identity, &hash, tenant);
+                    state.store.authorize_tenant(&mut auth, tenant).await?;
+                    entry.insert(auth)
+                }
+            };
+            auth.project(project, "read")?;
             access.push(json!({"type":"repository","name":repo,"actions":actions}));
         }
     }
     let now = chrono::Utc::now().timestamp();
-    let mut claims = json!({"iss":config.issuer,"sub":subject,"aud":config.service,"exp":now+i64::from(ttl),"nbf":now-5,"iat":now,"jti":Uuid::new_v4(),"access":access});
+    let expires_at = match personal_expiry {
+        Some(expiry) => personal_registry_expiry(now, expiry).ok_or(ApiError::Unauthorized)?,
+        None => now + i64::from(ttl),
+    };
+    let mut claims = json!({"iss":config.issuer,"sub":subject,"aud":config.service,"exp":expires_at,"nbf":now-5,"iat":now,"jti":Uuid::new_v4(),"access":access});
     if let Some(generation) = generation {
         claims["generation"] = json!(generation);
     }
@@ -130,8 +141,32 @@ pub async fn token(
     let cert_bytes = std::fs::read(&config.signing_cert).map_err(anyhow::Error::from)?;
     let token = sign(&claims, &key_bytes, &cert_bytes)?;
     Ok(Json(
-        json!({"token":token,"access_token":token,"expires_in":ttl,"issued_at":chrono::Utc::now().to_rfc3339()}),
+        json!({"token":token,"access_token":token,"expires_in":expires_at-now,"issued_at":chrono::Utc::now().to_rfc3339()}),
     ))
+}
+
+fn personal_registry_expiry(now: i64, token_expiry: i64) -> Option<i64> {
+    let expires_at = (now + 60).min(token_expiry);
+    (expires_at > now).then_some(expires_at)
+}
+
+fn personal_repository_ids(repository: &str) -> Result<(Uuid, Uuid)> {
+    let mut parts = repository.split('/');
+    let (Some(tenant), Some(project), Some("images"), Some(_), None) = (
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+    ) else {
+        return Err(ApiError::Forbidden);
+    };
+    let tenant_id = Uuid::parse_str(tenant).map_err(|_| ApiError::Forbidden)?;
+    let project_id = Uuid::parse_str(project).map_err(|_| ApiError::Forbidden)?;
+    if tenant_id.to_string() != tenant || project_id.to_string() != project {
+        return Err(ApiError::Forbidden);
+    }
+    Ok((tenant_id, project_id))
 }
 
 pub(crate) fn verify_release_registry_token(token: &str) -> Result<Option<(Uuid, i64)>> {
@@ -258,6 +293,20 @@ fn key_id(modulus: &[u8], exponent: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn personal_registry_limits_access_to_formal_repositories_and_token_expiry() {
+        let tenant = Uuid::new_v4();
+        let project = Uuid::new_v4();
+        assert_eq!(
+            personal_repository_ids(&format!("{tenant}/{project}/images/app")).unwrap(),
+            (tenant, project),
+        );
+        assert!(personal_repository_ids(&format!("{tenant}/{project}/candidates/app")).is_err());
+        assert!(personal_repository_ids(&format!("{tenant}/{project}/images/app/extra")).is_err());
+        assert_eq!(personal_registry_expiry(1_000, 1_090), Some(1_060));
+        assert_eq!(personal_registry_expiry(1_000, 1_015), Some(1_015));
+        assert_eq!(personal_registry_expiry(1_000, 1_000), None);
+    }
     #[test]
     fn registry_scope_rejects_catalog_delete_and_escapes() {
         for s in [

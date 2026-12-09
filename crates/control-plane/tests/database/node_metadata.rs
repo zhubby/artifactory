@@ -393,7 +393,7 @@ async fn metadata_detail_requires_a_viewer_session_and_stays_out_of_lists() {
     )
     .await
     .unwrap();
-    sql::execute(&mut database.pool.clone(), "INSERT INTO api_tokens(tenant_id,id,user_id,name,token_hash,project_ids,scopes,expires_at) VALUES('00000000-0000-0000-0000-000000000001',$1,$2,'metadata-test',$3,'{}','{read}',now()+interval '1 hour')",params![Uuid::new_v4(),user,crypto::hash("metadata-token")]).await.unwrap();
+    database.personal_token(user, "metadata-token").await;
     let app = api::router(database.state.clone());
     let uri = format!("/api/v1/nodes/{node}/metadata");
     for (header, status) in [

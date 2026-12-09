@@ -38,7 +38,12 @@ async fn ota_import_serializes_with_manual_acceptance_even_for_admitted_tasks() 
         params![],
     )
     .await?;
-    let mut auth = Auth::scoped(actor, "admin", vec![], vec![]);
+    let mut auth = Auth::scoped(
+        actor,
+        "admin",
+        vec![],
+        crate::auth::CredentialKind::PersonalToken,
+    );
     auth.tenant_id = tenant;
     let store = unscoped.for_auth(&auth);
     let hash = "a".repeat(64);

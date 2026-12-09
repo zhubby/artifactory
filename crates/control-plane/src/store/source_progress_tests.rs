@@ -18,7 +18,7 @@ async fn build_activity_keeps_preparation_summary_and_uses_actual_ready_events()
         let events = json!([{"execution":{"generation":2,"uid":"pod-2","name":"planning-2","bootstrap_token":"do-not-project"},"progress":{"sequence":1,"stage":"fetch","state":"completed"},"created_at":"2026-11-25T12:00:01Z","private":"do-not-project"},{"kind":"source_local_ready","execution":{"generation":2,"uid":"pod-2","name":"planning-2"},"created_at":"2026-11-25T12:00:02Z"},{"kind":"planning_started","execution":{"generation":2,"uid":"pod-2","name":"planning-2"},"created_at":"2026-11-25T12:00:03Z"}]);
         sql::execute(&mut db.pool.clone(), "INSERT INTO planning_runs(id,build_id,purpose,model_config,source_preparation,source_preparation_events) VALUES($1,$2,'initial','{}',$3,$4)", params![run,build,preparation,events]).await?;
         let project:Uuid = sql::scalar(&mut db.pool.clone(), "SELECT project_id FROM builds WHERE id=$1", params![build]).await?;
-        let mut auth = crate::auth::Auth::scoped(Uuid::new_v4(),"viewer",vec![project],vec!["read".into()]);
+        let mut auth = crate::auth::Auth::scoped(Uuid::new_v4(),"viewer",vec![project],crate::auth::CredentialKind::PersonalToken);
         auth.tenant_id = Uuid::from_u128(1);
         let data = db.store.for_auth(&auth).build_activity(build).await?;
         assert_eq!(data["source"]["protocol_version"],2);
@@ -43,7 +43,7 @@ async fn build_activity_keeps_native_steps_and_artifacts_attached_to_their_attem
         let (_,attempt,manifest) = db.native().await?;
         let project:Uuid = sql::scalar(&mut db.pool.clone(),"SELECT project_id FROM builds WHERE id=$1",params![manifest.id]).await?;
         sql::execute(&mut db.pool.clone(),"INSERT INTO step_runs(attempt_id,step_index,name,phase,status,finished_at,exit_code) VALUES($1,0,'compile','build','failed',now(),7)",params![attempt]).await?;
-        let mut auth = crate::auth::Auth::scoped(Uuid::new_v4(),"viewer",vec![project],vec!["read".into()]);
+        let mut auth = crate::auth::Auth::scoped(Uuid::new_v4(),"viewer",vec![project],crate::auth::CredentialKind::PersonalToken);
         auth.tenant_id = Uuid::from_u128(1);
         let data = db.store.for_auth(&auth).build_activity(manifest.id).await?;
         let events=data["events"].as_array().context("events missing")?;

@@ -8,8 +8,15 @@ use serde_json::{Value, json};
 
 async fn grant_release_token(db: &Database, project: Uuid) {
     let user = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO users(id,username,password_hash,role) VALUES($1,'release-api-user','unused','admin')",params![user]).await.unwrap();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO api_tokens(id,tenant_id,user_id,name,token_hash,project_ids,scopes,expires_at) VALUES($1,'00000000-0000-0000-0000-000000000001',$2,'release-api',$3,$4,'{read,build,release}',now()+interval '1 day')",params![Uuid::new_v4(),user,crypto::hash("release-api"),vec![project]]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO users(id,username,password_hash,role) VALUES($1,'release-api-user','unused','operator')",params![user]).await.unwrap();
+    sql::execute(
+        &mut db.pool.clone(),
+        "DELETE FROM project_members WHERE user_id=$1 AND project_id<>$2",
+        params![user, project],
+    )
+    .await
+    .unwrap();
+    db.personal_token(user, "release-api").await;
 }
 
 fn release_input(version: &str, notes: &str) -> Value {
@@ -22,6 +29,7 @@ async fn call(db: &Database, method: &str, path: String, body: Value) -> (Status
         .uri(format!("/api/v1{path}"))
         .header("content-type", "application/json")
         .header("authorization", "Bearer release-api")
+        .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string())
         .body(Body::from(body.to_string()))
         .unwrap();
     let response = api::router(db.state.clone())
@@ -269,13 +277,6 @@ async fn release_http_contract_owns_builds_and_rejects_mutable_identity() {
         .0,
         StatusCode::NOT_FOUND
     );
-    sql::execute(
-        &mut db.pool.clone(),
-        "UPDATE api_tokens SET scopes='{read,build}' WHERE token_hash=$1",
-        params![crypto::hash("release-api")],
-    )
-    .await
-    .unwrap();
     assert_eq!(
         call(
             &db,
@@ -287,6 +288,13 @@ async fn release_http_contract_owns_builds_and_rejects_mutable_identity() {
         .0,
         StatusCode::OK
     );
+    sql::execute(
+        &mut db.pool.clone(),
+        "UPDATE project_members SET role='viewer' WHERE project_id=$1 AND user_id=(SELECT id FROM users WHERE username='release-api-user')",
+        params![project],
+    )
+    .await
+    .unwrap();
     assert_eq!(
         call(
             &db,

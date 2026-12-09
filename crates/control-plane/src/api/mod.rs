@@ -17,6 +17,7 @@ mod node_operations;
 mod notification_channels;
 mod notification_health;
 mod notifications;
+mod personal_tokens;
 mod projects;
 mod registry_guard;
 mod releases;
@@ -184,6 +185,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/auth/me", get(auth::me).patch(auth::update_profile))
         .route("/api/v1/auth/password", post(auth::change_password))
         .route(
+            "/api/v1/auth/tokens",
+            get(personal_tokens::list).post(personal_tokens::create),
+        )
+        .route("/api/v1/auth/tokens/{id}", delete(personal_tokens::revoke))
+        .route(
             "/api/v1/storage-credentials",
             get(storage_credentials::list).post(storage_credentials::create),
         )
@@ -202,11 +208,6 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/users",
             get(tenants::members).post(tenants::add_member),
         )
-        .route(
-            "/api/v1/tokens",
-            get(management::tokens).post(management::create_token),
-        )
-        .route("/api/v1/tokens/{id}", delete(management::revoke_token))
         .route(
             "/api/v1/pools",
             get(management::pools).post(management::create_pool),

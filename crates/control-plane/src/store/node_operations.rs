@@ -50,7 +50,7 @@ pub struct NodeOperationDelivery {
     pub execute_allowed: bool,
 }
 fn permission(auth: &Auth) -> Result<()> {
-    if auth.token_projects.is_some() || !auth.tenant_admin() {
+    if !auth.is_session() || !auth.tenant_admin() {
         return Err(ApiError::Forbidden);
     }
     Ok(())

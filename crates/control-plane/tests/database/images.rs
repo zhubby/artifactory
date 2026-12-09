@@ -217,8 +217,12 @@ async fn image_publication_is_complete_and_idempotent() {
     )
     .await
     .unwrap();
-    let mut auth = artifactory_control_plane::auth::Auth::scoped(owner, "admin", vec![], vec![]);
-    auth.token_projects = None;
+    let mut auth = artifactory_control_plane::auth::Auth::scoped(
+        owner,
+        "admin",
+        vec![],
+        artifactory_control_plane::auth::CredentialKind::Session,
+    );
     store.authorize_tenant(&mut auth, tenant).await.unwrap();
     let visible = auth.visible_projects().unwrap();
     assert!(visible.contains(&project));
@@ -248,7 +252,7 @@ fn publication_store(
         Uuid::parse_str("ffffffff-ffff-ffff-ffff-ffffffffffff").unwrap(),
         "admin",
         vec![project],
-        vec!["read".into(), "release".into()],
+        artifactory_control_plane::auth::CredentialKind::PersonalToken,
     );
     auth.tenant_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
     db.state.store.for_auth(&auth)
@@ -676,7 +680,7 @@ async fn disabled_namespace_rejects_image_retry_but_preserves_native_retry_and_a
         owner,
         "admin",
         vec![image_project, native_project],
-        vec!["read".into(), "build".into(), "release".into()],
+        artifactory_control_plane::auth::CredentialKind::PersonalToken,
     );
     auth.tenant_id = tenant;
     let error = db

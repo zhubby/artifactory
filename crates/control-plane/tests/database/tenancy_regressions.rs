@@ -815,8 +815,12 @@ async fn project_resource_validation_reuses_the_transaction_connection() {
     .await;
     assert_eq!(status, StatusCode::OK, "{value}");
     let id = Uuid::parse_str(value["id"].as_str().unwrap()).unwrap();
-    let mut auth = Auth::scoped(user, "admin", vec![id], vec![]);
-    auth.token_projects = None;
+    let mut auth = Auth::scoped(
+        user,
+        "admin",
+        vec![id],
+        artifactory_control_plane::auth::CredentialKind::Session,
+    );
     auth.tenant_id = tenant;
     db.state
         .store

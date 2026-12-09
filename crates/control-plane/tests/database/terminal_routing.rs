@@ -179,8 +179,12 @@ async fn exercise(ending: End, direct: bool) {
     )
     .await
     .unwrap();
-    let mut auth = artifactory_control_plane::auth::Auth::scoped(user, "admin", vec![], vec![]);
-    auth.token_projects = None;
+    let mut auth = artifactory_control_plane::auth::Auth::scoped(
+        user,
+        "admin",
+        vec![],
+        artifactory_control_plane::auth::CredentialKind::Session,
+    );
     auth.role = "owner".into();
     auth.tenant_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
     // 通过真实 HTTP 提取器取得原 Session 身份，测试不能伪造 credential_hash。

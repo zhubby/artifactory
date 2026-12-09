@@ -1,7 +1,8 @@
-//! [INPUT]: 依赖租户设备夹具、构建请求和工作区租约。
-//! [OUTPUT]: 验证工作区准入、归档、凭据清理、删除和恢复。
+//! [INPUT]: 依赖租户设备夹具、构建请求、工作区租约和个人令牌。
+//! [OUTPUT]: 验证工作区准入、归档、凭据清理、删除隔离和恢复。
 //! [POS]: 工作区生命周期的数据库与 HTTP 回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
+use super::personal_token_authorization::bearer;
 use super::*;
 use std::time::Duration;
 
@@ -259,6 +260,15 @@ async fn permanent_deletion_preserves_other_workspaces_and_tombstones_survive_re
     let target = project(&db, &owner, a, "Desktop").await;
     let survivor = project(&db, &owner, a, "Survivor").await;
     let other = project(&db, &owner, b, "Desktop").await;
+    let secret = "workspace-deletion-personal-token";
+    db.personal_token(actor, secret).await;
+    let other_path = format!("/projects/{other}");
+    assert_eq!(
+        bearer(&db, secret, Some(b), "GET", &other_path, Value::Null)
+            .await
+            .status(),
+        StatusCode::OK
+    );
     let device = device(&db, a).await;
     for slug in ["desktop-partial", "Desktop"] {
         assert_eq!(request(&db,&owner,Some(a),"POST",&format!("/projects/{target}/lifecycle"),json!({"action":"delete","idempotency_key":Uuid::new_v4(),"slug":slug,"current_password":"deletion-password"})).await.0,StatusCode::BAD_REQUEST);
@@ -319,6 +329,14 @@ async fn permanent_deletion_preserves_other_workspaces_and_tombstones_survive_re
     );
     let op = deletion(&db, &owner, a, None, "delete-team").await;
     finish(&db, &owner, &op).await;
+    for (tenant, status) in [(a, StatusCode::FORBIDDEN), (b, StatusCode::OK)] {
+        assert_eq!(
+            bearer(&db, secret, Some(tenant), "GET", &other_path, Value::Null)
+                .await
+                .status(),
+            status
+        );
+    }
     let credential_tenants: Vec<Uuid> = sql::scalars(
         &mut db.pool.clone(),
         "SELECT tenant_id FROM storage_credentials",

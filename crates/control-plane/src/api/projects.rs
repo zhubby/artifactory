@@ -19,9 +19,6 @@ pub async fn list(
     TenantState(state): TenantState,
     auth: Auth,
 ) -> Result<Json<Vec<dto::ProjectSummary>>> {
-    if auth.token_projects.is_some() && !auth.token_scopes.iter().any(|scope| scope == "read") {
-        return Err(ApiError::Forbidden);
-    }
     Ok(Json(state.store.projects(auth.visible_projects()).await?))
 }
 

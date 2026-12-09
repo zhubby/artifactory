@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """[INPUT]: 显式 Kubernetes context、隔离 namespace、镜像 tag 和平台。
-[OUTPUT]: 验证容器隔离、源码 init 和 Release 正式镜像交付。
+[OUTPUT]: 验证容器隔离、源码 init、正式镜像交付和个人令牌拉取。
 [POS]: 复用只读安全规则；仅保存白名单证据并回收临时身份。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -17,6 +17,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 
 from registry import registry_graph
 from setup import ImageAcceptance, install
@@ -210,7 +211,7 @@ def verify(a, args, platforms):
         assert delivery['version']==release['version']==build['release_version']
         assert delivery['repository']!=execution['destination_repository']
         evidence['release']={key:release[key] for key in ['id','version','notes','status','selected_build_id']}
-        issued=a.api('/api/v1/tokens',{'name':'Image digest verification','project_ids':[project_id],'scopes':['read'],'days':1})
+        issued=a.api('/api/v1/auth/tokens',{'name':'Image digest verification','days':1})
         token_id=issued['id']
         query=urllib.parse.urlencode({'service':'artifactory-registry','scope':'repository:'+delivery['repository']+':pull'})
         basic=base64.b64encode(('_token:'+issued['token']).encode()).decode()
@@ -224,6 +225,19 @@ def verify(a, args, platforms):
         assert status==200 and 'sha256:'+hashlib.sha256(version_manifest).hexdigest()==delivery['root_digest']
         evidence['internal_registry']=registry_graph(internal,delivery['repository'],delivery['root_digest'],platforms,
             release_version=release['version'],commit_sha=commit)
+        push_query=urllib.parse.urlencode({
+            'service':'artifactory-registry','scope':'repository:'+delivery['repository']+':push',
+        })
+        assert raw(a,'/api/v1/registry/token?'+push_query,headers={'Authorization':'Basic '+basic})[0]==403
+        foreign_repository=f'{uuid.uuid4()}/{project_id}/images/foreign'
+        mixed_query=urllib.parse.urlencode({
+            'service':'artifactory-registry',
+            'scope':f"repository:{delivery['repository']}:pull repository:{foreign_repository}:pull",
+        })
+        status,_,denied=raw(a,'/api/v1/registry/token?'+mixed_query,headers={'Authorization':'Basic '+basic})
+        assert status==403 and 'token' not in json.loads(denied)
+        a.api('/api/v1/auth/tokens/'+token_id,None,'DELETE')
+        assert raw(a,'/api/v1/registry/token?'+query,headers={'Authorization':'Basic '+basic})[0]==401
         if args.external_http:
             login={key:base64.b64decode(value).decode() for key,value in json.loads(a.kubectl('get','secret','external-registry-login','-o','json'))['data'].items()}
             credential_id=a.api('/api/v1/projects/'+project_id+'/image-credentials',{'kind':'registry','name':'Isolated external HTTP registry','login':login})['id']
@@ -285,7 +299,7 @@ def verify(a, args, platforms):
         if build_id and evidence['result']!='passed' and evidence.get('build',{}).get('status') not in ['succeeded','failed','canceled','lost']:
             cleanup.append(('cancel','/api/v1/builds/'+build_id+'/cancel',{},'POST'))
         if token_id:
-            cleanup.append(('token','/api/v1/tokens/'+token_id,None,'DELETE'))
+            cleanup.append(('token','/api/v1/auth/tokens/'+token_id,None,'DELETE'))
         if credential_id:
             cleanup.append(('credential','/api/v1/projects/'+project_id+'/image-credentials/'+credential_id,None,'DELETE'))
         if logged_in:

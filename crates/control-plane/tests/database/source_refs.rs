@@ -15,17 +15,24 @@ async fn read_body(response: axum::response::Response) -> Value {
     .unwrap()
 }
 
-async fn token(database: &Database, role: &str, projects: &[Uuid], scopes: &[&str]) -> String {
+async fn token(database: &Database, project: Option<Uuid>) -> String {
     let user = Uuid::new_v4();
     let secret = Uuid::new_v4().to_string();
     sql::execute(
         &mut database.pool.clone(),
-        "INSERT INTO users(id,username,password_hash,role) VALUES($1,$2,'unused',$3)",
-        params![user, user.to_string(), role],
+        "INSERT INTO users(id,username,password_hash,role) VALUES($1,$2,'unused','viewer')",
+        params![user, user.to_string()],
     )
     .await
     .unwrap();
-    sql::execute(&mut database.pool.clone(), "INSERT INTO api_tokens(tenant_id,id,user_id,name,token_hash,project_ids,scopes,expires_at) VALUES('00000000-0000-0000-0000-000000000001',$1,$2,'refs-test',$3,$4,$5,now()+interval '1 hour')", params![Uuid::new_v4(), user, crypto::hash(&secret), projects, scopes]).await.unwrap();
+    sql::execute(
+        &mut database.pool.clone(),
+        "DELETE FROM project_members WHERE user_id=$1 AND project_id IS DISTINCT FROM $2",
+        params![user, project],
+    )
+    .await
+    .unwrap();
+    database.personal_token(user, &secret).await;
     secret
 }
 
@@ -34,7 +41,9 @@ async fn request(
     project: Uuid,
     secret: Option<&str>,
 ) -> axum::response::Response {
-    let mut builder = Request::builder().uri(format!("/api/v1/projects/{project}/refs"));
+    let mut builder = Request::builder()
+        .uri(format!("/api/v1/projects/{project}/refs"))
+        .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string());
     if let Some(secret) = secret {
         builder = builder.header("authorization", format!("Bearer {secret}"));
     }
@@ -46,7 +55,7 @@ async fn request(
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn references_enforce_read_scope_project_scope_and_not_found() {
+async fn references_enforce_current_project_grants_and_not_found() {
     let database = Database::with_tenant().await;
     let project = Uuid::new_v4();
     sql::execute(&mut database.pool.clone(), "INSERT INTO projects(tenant_id,id,name,repository_url) VALUES('00000000-0000-0000-0000-000000000001',$1,'refs','https://127.0.0.1:1/repo.git')", params![project]).await.unwrap();
@@ -54,18 +63,15 @@ async fn references_enforce_read_scope_project_scope_and_not_found() {
         request(&database, project, None).await.status(),
         StatusCode::UNAUTHORIZED
     );
-    for (projects, scopes) in [
-        (vec![Uuid::new_v4()], vec!["read"]),
-        (vec![project], vec!["build"]),
-    ] {
-        let secret = token(&database, "operator", &projects, &scopes).await;
-        assert_eq!(
-            request(&database, project, Some(&secret)).await.status(),
-            StatusCode::FORBIDDEN
-        );
-    }
+    let unassigned = token(&database, None).await;
+    assert_eq!(
+        request(&database, project, Some(&unassigned))
+            .await
+            .status(),
+        StatusCode::FORBIDDEN
+    );
     let missing = Uuid::new_v4();
-    let secret = token(&database, "viewer", &[project, missing], &["read"]).await;
+    let secret = token(&database, Some(project)).await;
     assert_eq!(
         request(&database, missing, Some(&secret)).await.status(),
         StatusCode::NOT_FOUND
@@ -77,6 +83,7 @@ async fn references_enforce_read_scope_project_scope_and_not_found() {
                 Request::builder()
                     .uri(format!("/api/v1/projects/{project}/refs"))
                     .header("authorization", format!("Bearer {secret}"))
+                    .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string())
                     .body(Body::empty())
                     .unwrap(),
             )

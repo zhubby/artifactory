@@ -3,9 +3,9 @@
 //! [POS]: 管理写入先验证权限，再进入业务存储。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::auth::TenantState;
+pub use crate::store::NodeUpdate;
 use crate::store::audit::AuditQuery;
 use crate::store::dto;
-pub use crate::store::{NewToken, NodeUpdate};
 use crate::{
     auth::Auth,
     crypto,
@@ -25,66 +25,6 @@ pub async fn overview(TenantState(state): TenantState, auth: Auth) -> Result<Jso
     auth.session_role("viewer")?;
     let value = state.store.overview().await?;
     Ok(Json(value))
-}
-
-pub async fn tokens(
-    TenantState(state): TenantState,
-    auth: Auth,
-) -> Result<Json<Vec<dto::TokenSummary>>> {
-    auth.session_role("viewer")?;
-    Ok(Json(state.store.tokens(auth.user_id).await?))
-}
-
-pub async fn create_token(
-    TenantState(state): TenantState,
-    auth: Auth,
-    Json(input): Json<NewToken>,
-) -> Result<Json<Value>> {
-    auth.session_role("viewer")?;
-    if input.name.is_empty()
-        || input.name.len() > 100
-        || input.project_ids.is_empty()
-        || input.scopes.is_empty()
-        || !(1..=365).contains(&input.days)
-        || input
-            .scopes
-            .iter()
-            .any(|scope| !["read", "build", "release"].contains(&scope.as_str()))
-    {
-        return Err(ApiError::BadRequest("invalid token scope or expiry".into()));
-    }
-    for project in &input.project_ids {
-        for scope in &input.scopes {
-            auth.project(*project, scope)?;
-        }
-        let exists: bool = state.store.project_exists(*project).await?;
-        if !exists {
-            return Err(ApiError::NotFound);
-        }
-    }
-    let id = Uuid::new_v4();
-    let token = format!("artifactory_{}", crypto::token());
-    state
-        .store
-        .create_token(id, auth.user_id, input, crypto::hash(&token))
-        .await?;
-    state
-        .audit(auth.user_id, "api_token_created", id, json!({}))
-        .await?;
-    Ok(Json(json!({"id":id,"token":token})))
-}
-
-pub async fn revoke_token(
-    TenantState(state): TenantState,
-    auth: Auth,
-    Path(id): Path<Uuid>,
-) -> Result<Json<Value>> {
-    auth.session_role("viewer")?;
-    state.store.revoke_token(id, auth.user_id).await?;
-    state
-        .audit(auth.user_id, "api_token_revoked", id, json!({}))
-        .await?;
-    Ok(Json(json!({"ok":true})))
 }
 
 pub async fn pools(
