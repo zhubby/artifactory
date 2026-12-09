@@ -4,6 +4,7 @@
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{protocol::Command, state::AppState};
 use anyhow::{Context, Result, ensure};
+use artifactory_emissary_protocol::nodes::{NATIVE_PLATFORMS, supports_native_platform};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
@@ -110,24 +111,11 @@ pub fn verify(raw: &[u8], signature: &str, keys: &[String]) -> Result<Manifest> 
             && m.protocol_max >= 1,
         "incompatible manifest version or protocol"
     );
-    ensure!(
-        m.assets.len() == 6,
-        "release must contain all six native platforms"
-    );
     let mut seen = std::collections::HashSet::new();
     for a in &m.assets {
-        let platform = format!("{}/{}", a.os, a.arch);
         ensure!(
-            [
-                "linux/amd64",
-                "linux/arm64",
-                "darwin/amd64",
-                "darwin/arm64",
-                "windows/amd64",
-                "windows/arm64"
-            ]
-            .contains(&platform.as_str())
-                && seen.insert(platform),
+            supports_native_platform(&a.os, &a.arch)
+                && seen.insert((a.os.as_str(), a.arch.as_str())),
             "invalid or duplicate platform"
         );
         ensure!(
@@ -147,6 +135,14 @@ pub fn verify(raw: &[u8], signature: &str, keys: &[String]) -> Result<Manifest> 
             "invalid release asset"
         );
     }
+    // 正式签名工具生成七个平台。旧发行仍须包含完整的原六个平台。
+    ensure!(
+        NATIVE_PLATFORMS
+            .iter()
+            .filter(|(os, _)| *os != "android")
+            .all(|platform| seen.contains(platform)),
+        "release must contain all legacy native platforms"
+    );
     Ok(m)
 }
 
@@ -436,14 +432,7 @@ mod tests {
     #[test]
     fn signed_release_requires_all_platforms_and_protocol_one() {
         let key = SigningKey::from_bytes(&[7; 32]);
-        let platforms = [
-            ("linux", "amd64"),
-            ("linux", "arm64"),
-            ("darwin", "amd64"),
-            ("darwin", "arm64"),
-            ("windows", "amd64"),
-            ("windows", "arm64"),
-        ];
+        let platforms = NATIVE_PLATFORMS;
         let mut m = Manifest {
             version: "v1.2.3".into(),
             commit: "a".repeat(40),
@@ -475,6 +464,13 @@ mod tests {
         assert!(verify(&raw, &STANDARD.encode(key.sign(&raw).to_bytes()), &keys).is_err());
         m.protocol_min = 1;
         m.protocol_max = 1;
+        let android = m.assets.last_mut().unwrap();
+        android.arch = "amd64".into();
+        let raw = serde_json::to_vec(&m).unwrap();
+        assert!(verify(&raw, &STANDARD.encode(key.sign(&raw).to_bytes()), &keys).is_err());
+        m.assets.pop();
+        let raw = serde_json::to_vec(&m).unwrap();
+        assert!(verify(&raw, &STANDARD.encode(key.sign(&raw).to_bytes()), &keys).is_ok());
         m.assets.pop();
         let raw = serde_json::to_vec(&m).unwrap();
         assert!(verify(&raw, &STANDARD.encode(key.sign(&raw).to_bytes()), &keys).is_err());

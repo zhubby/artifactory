@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作空间 HTTP 夹具、真实下拉与受控安装材料。
- * [OUTPUT]: 验证 Emissary 安装、过期、秘密清理及公开地址的权限和布局。
+ * [OUTPUT]: 验证 Emissary 安装、Android ARM64 选择、秘密清理及公开地址权限。
  * [POS]: 首次节点安装流程的浏览器行为回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@ import { fixtureAPI, tenantURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
 import AxeBuilder from "@axe-core/playwright";
 
-const platforms = ["linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64", "windows/amd64", "windows/arm64"];
+const platforms = ["linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64", "windows/amd64", "windows/arm64", "android/arm64"];
 async function installationAPI(page: Page, endpoint = "agents.example.com:31443") {
   await fixtureAPI(page);
   await page.context().addCookies([{ name: "artifactory-locale", value: "en", url: "http://127.0.0.1:3100" }]);
@@ -73,6 +73,25 @@ test("missing endpoint guides settings without issuing a token", async ({ page }
   await expect(dialog.getByRole("link", { name: "Open node settings" })).toHaveAttribute("href", tenantURL("/settings/emissary"));
   await expect(dialog.getByRole("button", { name: "Generate installation command" })).toBeDisabled();
   expect(writes).toEqual([]);
+});
+
+test("Android installation selects ARM64 and generates a Termux command", async ({ page }) => {
+  await installationAPI(page);
+  const writes: unknown[] = [];
+  await page.route("**/api/v1/node-installation", async route => {
+    const input = route.request().postDataJSON();
+    writes.push(input);
+    await route.fulfill({ json: material(input.os, input.arch) });
+  });
+  await page.goto(tenantURL("/nodes"));
+  await page.getByRole("button", { name: "Register new node", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await chooseOption(dialog.getByRole("combobox", { name: "Target system" }), "android");
+  await expect(dialog.getByRole("combobox", { name: "Architecture" })).toHaveAttribute("data-value", "arm64");
+  await dialog.getByRole("button", { name: "Generate installation command" }).click();
+  await expect(dialog.getByTestId("node-install-command")).toContainText("--os 'android'");
+  await expect(dialog.getByText("Run in Termux with curl and OpenSSL installed.")).toBeVisible();
+  expect(writes).toEqual([{ pool_id: "pool-main", release_id: "release-install", os: "android", arch: "arm64" }]);
 });
 
 test("failed generation retains choices and expired material cannot be copied", async ({ page }) => {

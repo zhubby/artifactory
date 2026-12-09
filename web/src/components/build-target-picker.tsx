@@ -36,13 +36,14 @@ const desktopFormats = {
   linux: [".deb", ".rpm", ".AppImage", ".tar.gz"],
   darwin: [".pkg", ".dmg", ".zip"],
   windows: [".msi", ".exe", ".zip"],
+  android: [".apk", ".tar.gz", ".zip"],
 } as const;
 const mobileFormats = {
   android: [".apk"],
   ios: [".ipa", ".zip"],
 } as const;
 
-const platformKey = ({ os, arch }: HostPlatform) => `${os}-${arch}`;
+const platformKey = ({ os, arch }: HostPlatform) => os === "android" ? `android-host-${arch}` : `${os}-${arch}`;
 
 function nativeTarget(platform: HostPlatform, key = platformKey(platform), app?: MobileApplication, abi?: AndroidAbi): NativeTarget {
   return {
@@ -92,7 +93,7 @@ export function BuildTargetPicker({ choice, onChange, platforms, managedMacSigni
   const { t } = useUI();
   const panelId = useId();
   const preferred = defaultBuildPlatform(platforms);
-  const androidHosts = platforms?.filter(platform => platform.os === "linux" || platform.os === "darwin");
+  const androidHosts = platforms?.filter(platform => platform.os === "linux" || platform.os === "darwin" || platform.os === "android");
   const androidHost = androidHosts?.find(platform =>
     platform.os === "linux" && platform.arch === "amd64" && platform.device_count > 0 && platform.online_count > 0
   ) ?? defaultBuildPlatform(androidHosts);
@@ -102,6 +103,7 @@ export function BuildTargetPicker({ choice, onChange, platforms, managedMacSigni
       key: platformKey(platform), label: t(`wizard.${platform.label}`),
       arch: platform.arch === "amd64" ? "x64" : "ARM64", icon: platform.os, platform,
     })),
+    ...(hasBuildPlatform(platforms, "android", "arm64") ? [{ key: "android-host-arm64", label: t("wizard.platformAndroidHost"), arch: "ARM64", icon: "android" as const, platform: { os: "android", arch: "arm64" } as const }] : []),
     { key: "android-arm64", label: "Android · arm64-v8a", arch: "arm64-v8a", icon: "android", platform: androidHost, app: "android", abi: "arm64-v8a" },
     { key: "android-x86-64", label: "Android · x86_64", arch: "x86_64", icon: "android", platform: androidHost, app: "android", abi: "x86_64" },
     { key: "ios", label: "iOS · ARM64", arch: "ARM64", icon: "ios", platform: iosHost, app: "ios" },

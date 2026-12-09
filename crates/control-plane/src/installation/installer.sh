@@ -1,12 +1,16 @@
 #!/bin/sh
 # [INPUT]: 固定资产、签名候选、服务私有路径与环境注册凭证。
-# [OUTPUT]: 以专用账户首次安装，或固定私有候选来维护原启动器。
+# [OUTPUT]: 以专用账户或 Android 当前用户安装。固定私有候选维护原启动器。
 # [POS]: Unix安装与管理员维护入口；保留既有节点身份。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 set -eu
 umask 077
 
 fail() { printf '%s\n' "Artifactory: $*" >&2; exit 1; }
+printable_path() (
+    export LC_ALL=C
+    case "$1" in *[!' '-~]*) return 1 ;; esac
+)
 enrollment_token=${ARTIFACTORY_ENROLLMENT_TOKEN-}
 unset ARTIFACTORY_ENROLLMENT_TOKEN
 temporary=
@@ -99,49 +103,68 @@ case "$host" in
     \[*\]) [ -n "$(printf '%s' "$host" | tr -d '[]:')" ] || fail 'Invalid IPv6 host.' ;;
     ''|*:*|*[!A-Za-z0-9.-]*) fail 'Invalid device host.' ;;
 esac
-case "$(uname -s)" in Linux) actual_os=linux ;; Darwin) actual_os=darwin ;; *) fail 'Unsupported platform.' ;; esac
+case "$(uname -s)" in
+    Linux)
+        actual_os=linux
+        if [ -x /system/bin/getprop ]; then actual_os=android; fi
+        ;;
+    Darwin) actual_os=darwin ;;
+    *) fail 'Unsupported platform.' ;;
+esac
 case "$(uname -m)" in x86_64|amd64) actual_arch=amd64 ;; aarch64|arm64) actual_arch=arm64 ;; *) fail 'Unsupported platform architecture.' ;; esac
 if [ "$actual_os" = darwin ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ]; then actual_arch=arm64; fi
 [ "$os/$arch" = "$actual_os/$actual_arch" ] || fail "Selected platform $os/$arch does not match $actual_os/$actual_arch."
-[ "$(id -u)" != 0 ] || fail 'Run this installer from an ordinary operator account; sudo is requested for installation.'
-for command in sudo curl openssl install; do command -v "$command" >/dev/null 2>&1 || fail "Required command missing: $command"; done
-if [ -z "$service_user" ]; then
-    printf 'Existing dedicated non-administrator service account: ' >/dev/tty
-    read -r service_user </dev/tty || fail 'A dedicated service account is required.'
-fi
-case "$service_user" in ''|*[!A-Za-z0-9_.-]*|-*|root) fail 'Invalid dedicated service account.' ;; esac
-uid=$(id -u "$service_user" 2>/dev/null) || fail 'Create the dedicated non-administrator service account first.'
-gid=$(id -g "$service_user")
-[ "$uid" != 0 ] || fail 'The service account must not be root.'
-case " $(id -Gn "$service_user") " in *' sudo '*|*' wheel '*|*' admin '*|*' root '*) fail 'The service account must not belong to an administrator group.' ;; esac
-if [ "$os" = linux ]; then
-    command -v systemctl >/dev/null 2>&1 || fail 'This installer requires systemd.'
-    directory=${directory:-/var/lib/artifactory-emissary}
-    binary_directory=${binary_directory:-/usr/local/lib/artifactory-emissary}
+[ "$(id -u)" != 0 ] || fail 'Run this installer from an ordinary account.'
+for command in curl openssl install; do command -v "$command" >/dev/null 2>&1 || fail "Required command missing: $command"; done
+if [ "$os" = android ]; then
+    [ "$arch" = arm64 ] || fail 'Android installation requires ARM64.'
+    [ -z "$service_user$binary_directory" ] || fail 'Android installs under the current account in one private directory.'
+    directory=${directory:-"${XDG_DATA_HOME:-$HOME/.local/share}/artifactory-emissary"}
+    case "$directory" in /*) ;; *) fail 'Installation path must be absolute.' ;; esac
+    case "$directory/" in *'/../'*|*'/./'*|*'//'*) fail 'Invalid installation path.' ;; esac
+    printable_path "$directory" || fail 'Invalid installation path.'
+    [ ! -e "$directory" ] && [ ! -L "$directory" ] || fail 'Installation path already exists. Existing identity preserved.'
 else
-    directory=${directory:-/Library/Application Support/Artifactory/Emissary/state}
-    binary_directory=${binary_directory:-/Library/Application Support/Artifactory/Emissary/bin}
-fi
-for path in "$directory" "$binary_directory"; do
-    case "$path" in /*) ;; *) fail 'Installation paths must be absolute.' ;; esac
-    case "$path/" in *'/../'*|*'/./'*|*'//'*) fail 'Installation paths must not contain relative or empty segments.' ;; esac
-    [ "$path" != / ] && [ -z "$(printf '%s' "$path" | LC_ALL=C tr -d '[:print:]')" ] || fail 'Invalid installation path.'
-done
-sudo -v
-for path in "$directory" "$binary_directory"; do
-    if sudo -- test -e "$path" || sudo -- test -L "$path"; then fail "Installation path already exists; existing identities are preserved: $path"; fi
-    parent=${path%/*}
-    while [ -n "$parent" ] && [ "$parent" != / ]; do
-        if sudo -- test -L "$parent"; then fail "Installation parent is a symbolic link: $parent"; fi
-        parent=${parent%/*}
+    command -v sudo >/dev/null 2>&1 || fail 'Required command missing: sudo'
+    if [ -z "$service_user" ]; then
+        printf 'Existing dedicated non-administrator service account: ' >/dev/tty
+        read -r service_user </dev/tty || fail 'A dedicated service account is required.'
+    fi
+    case "$service_user" in ''|*[!A-Za-z0-9_.-]*|-*|root) fail 'Invalid dedicated service account.' ;; esac
+    uid=$(id -u "$service_user" 2>/dev/null) || fail 'Create the dedicated non-administrator service account first.'
+    gid=$(id -g "$service_user")
+    [ "$uid" != 0 ] || fail 'The service account must not be root.'
+    case " $(id -Gn "$service_user") " in *' sudo '*|*' wheel '*|*' admin '*|*' root '*) fail 'The service account must not belong to an administrator group.' ;; esac
+    if [ "$os" = linux ]; then
+        command -v systemctl >/dev/null 2>&1 || fail 'This installer requires systemd.'
+        directory=${directory:-/var/lib/artifactory-emissary}
+        binary_directory=${binary_directory:-/usr/local/lib/artifactory-emissary}
+    else
+        directory=${directory:-/Library/Application Support/Artifactory/Emissary/state}
+        binary_directory=${binary_directory:-/Library/Application Support/Artifactory/Emissary/bin}
+    fi
+    for path in "$directory" "$binary_directory"; do
+        case "$path" in /*) ;; *) fail 'Installation paths must be absolute.' ;; esac
+        case "$path/" in *'/../'*|*'/./'*|*'//'*) fail 'Installation paths must not contain relative or empty segments.' ;; esac
+        [ "$path" != / ] && printable_path "$path" || fail 'Invalid installation path.'
     done
-done
-if [ "$os" = linux ]; then
-    state=$(systemctl show --property=LoadState --value artifactory-emissary.service 2>/dev/null || true)
-    [ -z "$state" ] || [ "$state" = not-found ] || fail 'The Emissary service already exists.'
-    [ ! -e /etc/systemd/system/artifactory-emissary.service ] || fail 'The Emissary service already exists.'
-else
-    if launchctl print system/artifactory-emissary >/dev/null 2>&1 || [ -e /Library/LaunchDaemons/artifactory-emissary.plist ]; then fail 'The Emissary service already exists.'; fi
+    sudo -v
+    for path in "$directory" "$binary_directory"; do
+        if sudo -- test -e "$path" || sudo -- test -L "$path"; then fail "Installation path already exists; existing identities are preserved: $path"; fi
+        parent=${path%/*}
+        while [ -n "$parent" ] && [ "$parent" != / ]; do
+            if sudo -- test -L "$parent"; then fail "Installation parent is a symbolic link: $parent"; fi
+            parent=${parent%/*}
+        done
+    done
+    if [ "$os" = linux ]; then
+        state=$(systemctl show --property=LoadState --value artifactory-emissary.service 2>/dev/null || true)
+        [ -z "$state" ] || [ "$state" = not-found ] || fail 'The Emissary service already exists.'
+        [ ! -e /etc/systemd/system/artifactory-emissary.service ] || fail 'The Emissary service already exists.'
+    else
+        if launchctl print system/artifactory-emissary >/dev/null 2>&1 || [ -e /Library/LaunchDaemons/artifactory-emissary.plist ]; then fail 'The Emissary service already exists.'; fi
+    fi
+
 fi
 
 # ---- 下载校验先于任何身份或服务变更 ----
@@ -164,6 +187,25 @@ status=$(curl --fail --silent --show-error --proto '=https' --tlsv1.2 --connect-
 [ "$status" = 200 ] || fail 'Binary download must return HTTP 200 without redirects.'
 [ "$(wc -c < "$temporary/emissary" | tr -d ' ')" = "$size" ] || fail 'Binary size mismatch.'
 [ "$(digest "$temporary/emissary")" = "$sha256" ] || fail 'Binary SHA-256 mismatch.'
+
+if [ "$os" = android ]; then
+    mkdir -p "$(dirname "$directory")"
+    mkdir -m 700 "$directory"
+    binary=$directory/artifactory-emissary
+    config=$directory/emissary.json
+    install -m 700 "$temporary/emissary" "$binary"
+    install -m 600 "$temporary/ca.pem" "$directory/ca.pem"
+    ARTIFACTORY_ENROLLMENT_TOKEN=$enrollment_token "$binary" register --endpoint "$endpoint" --ca "$directory/ca.pem" --config "$config" --root "$directory/data"
+    unset enrollment_token
+    "$binary" ota-init --config "$config" --public-keys "$public_keys"
+    shell_quote() { printf "'"; printf '%s' "$1" | sed "s/'/'\\\\''/g"; printf "'"; }
+    printf '%s\n' 'Start Emissary in this Termux session:'
+    shell_quote "$binary"
+    printf ' run --config '
+    shell_quote "$config"
+    printf '\n'
+    exit 0
+fi
 
 # ---- 启动器归管理员，身份与运行目录归专用账户 ----
 binary_parent=$(dirname "$binary_directory")

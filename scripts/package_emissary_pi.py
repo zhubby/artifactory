@@ -1,4 +1,4 @@
-# [INPUT]: 固定的 Node.js 发行摘要、Pi ACP 入口和 npm 锁文件。
+# [INPUT]: 固定的 Node.js 发行或源码摘要、Android NDK 和 npm 锁文件。
 # [OUTPUT]: 生成目标平台的 Emissary 内置 Pi ACP 归档。
 # [POS]: 原生签名发行构建前准备运行时，组件随主资产交付。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import stat
 import subprocess
@@ -17,6 +18,7 @@ import zipfile
 
 
 NODE_VERSION = "22.23.5"
+NODE_SOURCE_SHA256 = "6cce7c58bf058700c643944903d60a325e8c9ceede1f5c2c088b435f2ada091a"
 NODE_DIGESTS = {
     "linux/amd64": "cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8",
     "linux/arm64": "2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313fd5e09",
@@ -77,6 +79,68 @@ def install_adapter(directory, payload):
     shutil.move(modules, payload / "node_modules")
 
 
+def build_android_node(work, payload):
+    if os.name != "posix" or (os.uname().sysname, os.uname().machine) != ("Linux", "x86_64"):
+        raise ValueError("The Android Pi ACP bundle requires a Linux x86_64 build host")
+    ndk = Path(os.environ["ANDROID_NDK_HOME"]).resolve(strict=True)
+    toolchain = ndk / "toolchains" / "llvm" / "prebuilt" / "linux-x86_64" / "bin"
+    prefix = f"node-v{NODE_VERSION}"
+    source_archive = work / f"{prefix}.tar.xz"
+    download(f"https://nodejs.org/dist/v{NODE_VERSION}/{source_archive.name}",
+             source_archive, NODE_SOURCE_SHA256)
+    with tarfile.open(source_archive) as source:
+        source.extractall(work, filter="data")
+    source = work / prefix
+    # V8 按目标 OS 选择信号处理源码。构建快照的 Linux 宿主工具也需要这些文件。
+    v8_project = source / "tools" / "v8_gypfiles" / "v8.gyp"
+    config = v8_project.read_text(encoding="utf-8")
+    x64 = '(_toolset=="host" and host_arch=="x64" or _toolset=="target" and target_arch=="x64")'
+    for platforms in ("linux mac openharmony", "linux mac win openharmony"):
+        condition = f'{x64} and (OS in "{platforms}")'
+        host_condition = f'{x64} and (OS in "{platforms}" or (_toolset=="host" and host_os=="linux"))'
+        if config.count(condition) != 2:
+            raise ValueError("Node.js V8 trap-handler build rules changed")
+        config = config.replace(condition, host_condition)
+    v8_project.write_text(config, encoding="utf-8")
+    env = dict(
+        os.environ,
+        CC=str(toolchain / "aarch64-linux-android28-clang"),
+        CXX=str(toolchain / "aarch64-linux-android28-clang++"),
+        CC_host="clang",
+        CXX_host="clang++",
+        GYP_DEFINES=f"target_arch=arm64 v8_target_arch=arm64 android_target_arch=arm64 "
+                    f"host_os=linux OS=android android_ndk_path={ndk}",
+    )
+    subprocess.run(
+        ["./configure", "--dest-os=android", "--dest-cpu=arm64", "--cross-compiling",
+         "--openssl-no-asm", "--with-intl=small-icu", "--without-node-snapshot",
+         "--without-node-code-cache"],
+        cwd=source, env=env, check=True,
+    )
+    # zlib 调用 NDK 的 CPU 特性检测。将实现静态链接到 Android Node.js。
+    cpufeatures = work / "android-cpufeatures.o"
+    cpufeatures_source = ndk / "sources/android/cpufeatures/cpu-features.c"
+    subprocess.run(
+        [env["CC"], "-O2", "-c", cpufeatures_source, "-o", cpufeatures],
+        check=True,
+    )
+    subprocess.run(
+        ["make", "-C", "out", "BUILDTYPE=Release", "node",
+         f"-j{min(8, os.cpu_count() or 1)}", f"AR.host={toolchain / 'llvm-ar'}",
+         f"AR.target={toolchain / 'llvm-ar'}",
+         f"LDFLAGS.target=-static-libstdc++ -Wl,-z,max-page-size=16384 {shlex.quote(str(cpufeatures))}"],
+        cwd=source, check=True,
+    )
+    node = source / "out" / "Release" / "node"
+    subprocess.run([toolchain / "llvm-strip", node], check=True)
+    shutil.copyfile(node, payload / "node")
+    shutil.copyfile(source / "LICENSE", payload / "LICENSE.node")
+    # 静态链接的 NDK 源码许可证随 Android ZIP 交付。
+    license_block = cpufeatures_source.read_text(encoding="utf-8").split("*/", 1)[0]
+    license_text = "\n".join(line.removeprefix(" *").lstrip() for line in license_block.splitlines()[1:])
+    (payload / "LICENSE.android-cpufeatures").write_text(license_text.strip() + "\n", encoding="utf-8")
+
+
 def verify_native(payload, executable):
     payload = payload.resolve()
     node = payload / executable
@@ -108,7 +172,6 @@ def package(platform, output, check_native):
     node_os = "win" if windows else os_name
     node_arch = "x64" if arch == "amd64" else "arm64"
     node_prefix = f"node-v{NODE_VERSION}-{node_os}-{node_arch}"
-    node_suffix = {"linux": "tar.xz", "darwin": "tar.gz", "windows": "zip"}[os_name]
     output = output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
 
@@ -116,10 +179,16 @@ def package(platform, output, check_native):
         work = Path(temporary)
         payload = work / "payload"
         payload.mkdir()
-        node_archive = work / f"{node_prefix}.{node_suffix}"
-        download(f"https://nodejs.org/dist/v{NODE_VERSION}/{node_archive.name}",
-                 node_archive, NODE_DIGESTS[platform])
-        unpack_node(node_archive, payload, node_prefix, windows)
+        if os_name == "android":
+            if check_native:
+                raise ValueError("Verify the Android bundle on an Android ARM64 device")
+            build_android_node(work, payload)
+        else:
+            node_suffix = {"linux": "tar.xz", "darwin": "tar.gz", "windows": "zip"}[os_name]
+            node_archive = work / f"{node_prefix}.{node_suffix}"
+            download(f"https://nodejs.org/dist/v{NODE_VERSION}/{node_archive.name}",
+                     node_archive, NODE_DIGESTS[platform])
+            unpack_node(node_archive, payload, node_prefix, windows)
         install_adapter(work, payload)
         adapter = payload / "adapter"
         adapter.mkdir()
@@ -155,7 +224,7 @@ def package(platform, output, check_native):
 
 def main():
     parser = argparse.ArgumentParser(description="Assemble the Pi ACP payload for one Emissary platform.")
-    parser.add_argument("--platform", choices=NODE_DIGESTS, required=True)
+    parser.add_argument("--platform", choices=[*NODE_DIGESTS, "android/arm64"], required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--verify-native", action="store_true", help="run ACP initialize with the packaged Node.js")
     args = parser.parse_args()

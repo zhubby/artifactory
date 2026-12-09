@@ -110,8 +110,7 @@ pub(crate) fn validate_build_contract(
         } else {
             let os = item["os"].as_str().unwrap_or("");
             let arch = item["arch"].as_str().unwrap_or("");
-            if !["linux", "darwin", "windows"].contains(&os) || !["amd64", "arm64"].contains(&arch)
-            {
+            if !artifactory_emissary_protocol::nodes::supports_native_platform(os, arch) {
                 return Err(bad("invalid native platform"));
             }
             if let Some(platform) = item["application_platform"].as_str() {
@@ -119,7 +118,7 @@ pub(crate) fn validate_build_contract(
                     "ios" | "macos" => os == "darwin",
                     "linux" => os == "linux",
                     "windows" => os == "windows",
-                    "android" => os == "linux" || os == "darwin",
+                    "android" => matches!(os, "linux" | "darwin" | "android"),
                     _ => false,
                 };
                 if !valid {

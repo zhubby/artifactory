@@ -4,7 +4,7 @@
  * [POS]: 弹窗的纯命令渲染边界；不请求或持久化凭证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-export type InstallationOS = "linux" | "darwin" | "windows";
+export type InstallationOS = "linux" | "darwin" | "windows" | "android";
 export type InstallationArch = "amd64" | "arm64";
 export interface NodeInstallationOptions {
   product_version: string;
@@ -114,6 +114,7 @@ export function registrationCommand(material: NodeInstallationMaterial): string 
   }
 }`;
   }
+  const android = material.os === "android";
   const base = material.os === "darwin" ? '"$HOME/Library/Application Support/artifactory"' : '"\${XDG_CONFIG_HOME:-$HOME/.config}/artifactory"';
   return `(
   set -eu
@@ -125,6 +126,6 @@ export function registrationCommand(material: NodeInstallationMaterial): string 
   ca="$directory/ca.pem"
   printf '%s' ${shell(ca)} | ${material.os === "darwin" ? "base64 -D" : "base64 -d"} > "$ca"
   export ARTIFACTORY_ENROLLMENT_TOKEN=${shell(material.token)}
-  artifactory-emissary register --endpoint ${shell(material.device_endpoint)} --ca "$ca"
+  artifactory-emissary register --endpoint ${shell(material.device_endpoint)} --ca "$ca"${android ? ' --config "$directory/emissary.json" --root "$directory/data"' : ""}
 )`;
 }

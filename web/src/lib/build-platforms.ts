@@ -11,7 +11,7 @@ import { asError } from "@/lib/errors";
 import type { BuildTarget } from "@/lib/types";
 
 export type BuildPlatform = {
-  os: "linux"|"darwin"|"windows";
+  os: "linux"|"darwin"|"windows"|"android";
   arch: "amd64"|"arm64";
   device_count: number;
   online_count: number;

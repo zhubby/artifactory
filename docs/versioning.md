@@ -33,7 +33,7 @@ cargo metadata --locked --no-deps --format-version 1 > /dev/null
 
 1. 运行版本检查和组件测试，提交源码。为要发布的组件创建指向该提交的注释标签。推送前运行 `python3 scripts/check_release_changes.py --tag <标签>`。
 2. 平台使用同标签 GitHub Release。`release-images` 发布九类 Linux amd64 / arm64 镜像及四个 Helm 包，并提供 `VERSION`、`SOURCE_COMMIT` 和 `SHA256SUMS`。
-3. Emissary 推送 `emissary-v<version>` 后由 `emissary-release` 构建六平台二进制并签名。该流程使用独立的签名 Secret 和发布环境。同一流水线使用 `emissary-v<version>` 发布 Linux 双架构镜像，并写入 Emissary 版本及源码提交标识。
+3. Emissary 推送 `emissary-v<version>` 后由 `emissary-release` 构建七平台二进制并签名。该流程使用独立的签名 Secret 和发布环境。同一流水线使用 `emissary-v<version>` 发布 Linux 双架构镜像，并写入 Emissary 版本及源码提交标识。
 4. 部署时核对镜像摘要及制品校验和。使用独立的 Emissary 目标版本配置首次安装和手动升级。见 [Emissary OTA](emissary-ota.md)。
 
 尚未发布的候选镜像按源码 SHA 交付。历史平台标签的镜像可通过 `release-images` 手动指定原标签恢复。已有 Helm 资产时使用 `images_only=true`。历史 Emissary 标签的签名流程使用该标签所在源码的版本文件。

@@ -1,5 +1,5 @@
 // [INPUT]: 节点可执行文件、配置路径与专用非特权账号。
-// [OUTPUT]: 生成原生服务定义，保留身份和备份来维护固定启动器。
+// [OUTPUT]: 生成原生服务定义，保留身份和备份来维护固定启动器。Android 使用前台入口。
 // [POS]: 将 CLI 服务操作映射到宿主服务接口，Windows SCM 实现位于子模块。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 use anyhow::{Context, Result, ensure};
@@ -102,7 +102,7 @@ pub fn manage(action: &str, config: &Path, user: Option<&str>) -> Result<()> {
     }
     platform_manage(action, config, user)
 }
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "android")))]
 fn run(program: &str, args: &[&std::ffi::OsStr]) -> Result<()> {
     let status = std::process::Command::new(program).args(args).status()?;
     ensure!(
@@ -111,7 +111,11 @@ fn run(program: &str, args: &[&std::ffi::OsStr]) -> Result<()> {
     );
     Ok(())
 }
-#[cfg(unix)]
+#[cfg(target_os = "android")]
+fn platform_manage(_action: &str, _config: &Path, _user: Option<&str>) -> Result<()> {
+    anyhow::bail!("Android uses the Emissary foreground run command from Termux");
+}
+#[cfg(all(unix, not(target_os = "android")))]
 fn platform_manage(action: &str, config: &Path, user: Option<&str>) -> Result<()> {
     use std::{ffi::OsStr, fs};
     let executable = std::env::current_exe()?;

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离数据库、租户会话与节点列表。
-//! [OUTPUT]: 验证注册改名、任务租约、平台与吊销筛选、列表查询预算。
+//! [OUTPUT]: 验证 Android ARM64 注册、设备改名、任务租约、吊销筛选与列表预算。
 //! [POS]: 复用 tenancy 夹具验证控制台设备身份边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -37,8 +37,8 @@ async fn node_enrollment_normalizes_names_and_rejects_control_characters() {
     let input = EnrollRequest {
         token: "a".repeat(64),
         name: "  中文设备  ".into(),
-        os: "linux".into(),
-        arch: "amd64".into(),
+        os: "android".into(),
+        arch: "arm64".into(),
         protocol_major: 1,
         csr_pem: csr,
     };
@@ -57,6 +57,14 @@ async fn node_enrollment_normalizes_names_and_rejects_control_characters() {
         );
     }
     sql::execute(&mut db.pool.clone(), "INSERT INTO enrollment_tokens(id,token_hash,pool_id,expires_at) VALUES($1,$2,'00000000-0000-0000-0000-000000000001',now()+interval '1 hour')", params![Uuid::new_v4(),crypto::hash(&input.token)]).await.unwrap();
+    let error = service
+        .enroll(tonic::Request::new(EnrollRequest {
+            arch: "amd64".into(),
+            ..input.clone()
+        }))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), tonic::Code::InvalidArgument);
     let enrolled = service
         .enroll(tonic::Request::new(input))
         .await
@@ -64,14 +72,14 @@ async fn node_enrollment_normalizes_names_and_rejects_control_characters() {
         .into_inner();
     let id = Uuid::parse_str(&enrolled.emissary_id).unwrap();
     assert_eq!(
-        sql::scalar::<String>(
+        sql::tuple::<(String, String, String)>(
             &mut db.pool.clone(),
-            "SELECT name FROM nodes WHERE id=$1",
+            "SELECT name,os,arch FROM nodes WHERE id=$1",
             params![id]
         )
         .await
         .unwrap(),
-        "中文设备"
+        ("中文设备".into(), "android".into(), "arm64".into())
     );
     db.close().await;
 }

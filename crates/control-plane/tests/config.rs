@@ -24,6 +24,20 @@ fn parses_native_recipe() {
 }
 
 #[test]
+fn android_host_requires_arm64_and_keeps_apk_abi_independent() {
+    let android = VALID
+        .replace("os: linux", "os: android")
+        .replace(
+            "arch: amd64",
+            "arch: arm64\n    application_platform: android\n    android_abi: x86_64",
+        )
+        .replace("dist/app", "dist/app.apk");
+    let recipe = Recipe::parse(&android).unwrap();
+    assert_eq!(recipe.targets["linux"].os, "android");
+    assert!(Recipe::parse(&android.replace("arch: arm64", "arch: amd64")).is_err());
+}
+
+#[test]
 fn application_platform_does_not_come_from_host_or_artifact_name() {
     let darwin = VALID.replace("os: linux", "os: darwin");
     assert_eq!(

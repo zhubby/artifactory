@@ -1,3 +1,7 @@
+//! [INPUT]: 依赖隔离制品、测试签名密钥、原生平台和 OTA 状态。
+//! [OUTPUT]: 验证制品路径、签名清单和升级状态契约。
+//! [POS]: Emissary 的本地制品与 OTA 回归。
+//! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use artifactory_emissary::{artifacts, config::Config, ota, worker::Lease};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
@@ -82,16 +86,9 @@ fn signed_package_verification() {
 }
 
 #[test]
-fn signed_six_platform_release_selects_windows_arm64() {
+fn signed_seven_platform_release_selects_all_platforms() {
     let key = SigningKey::from_bytes(&[7; 32]);
-    let platforms = [
-        ("linux", "amd64"),
-        ("linux", "arm64"),
-        ("darwin", "amd64"),
-        ("darwin", "arm64"),
-        ("windows", "amd64"),
-        ("windows", "arm64"),
-    ];
+    let platforms = artifactory_emissary_protocol::nodes::NATIVE_PLATFORMS;
     let mut manifest = ota::Manifest {
         version: "emissary-v1.0.0".into(),
         commit: "a".repeat(40),
@@ -115,6 +112,9 @@ fn signed_six_platform_release_selects_windows_arm64() {
             "signed release must select {os}/{arch}"
         );
     }
+    manifest.assets.pop();
+    assert!(verify(&manifest, "windows", "amd64").is_ok());
+    assert!(verify(&manifest, "android", "arm64").is_err());
     manifest.assets[5] = manifest.assets[4].clone();
     assert!(verify(&manifest, "windows", "amd64").is_err());
     manifest.assets[5] = ota::Asset::from_bytes("windows", "386", b"unsupported");

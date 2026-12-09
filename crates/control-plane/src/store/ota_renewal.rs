@@ -25,8 +25,10 @@ impl ControlStore {
                 && valid_digest(&input.asset_sha256)
                 && input.asset_size > 0
                 && input.asset_size <= 128 << 20
-                && matches!(input.os.as_str(), "linux" | "darwin" | "windows")
-                && matches!(input.arch.as_str(), "amd64" | "arm64"),
+                && artifactory_emissary_protocol::nodes::supports_native_platform(
+                    &input.os,
+                    &input.arch
+                ),
             "invalid frozen asset request"
         );
         let mut db = self.pool.clone();

@@ -27,7 +27,7 @@ that suite were opt-in; this baseline does not claim they ran.
 | ota.MaxBinarySize, Asset, Manifest, Verify, VerifyBytes | ota::{MAX_BINARY_SIZE,Asset,Manifest,verify,verify_bytes} | signed manifest and exact size/hash verification |
 | ota.Initialize, Supervise | ota::{initialize,supervise} | signed executable replacement and rollback |
 | cmd/artifactory-agent | main, service::{manage,launchd,systemd} | CLI, foreground, systemd / launchd / SCM lifecycle |
-| cmd/agent-release | bin/emissary-release | six-platform Ed25519 release manifest |
+| cmd/agent-release | bin/emissary-release | seven-platform Ed25519 release manifest |
 
 通用进程树、事件管道、私有写入和脱敏由 `artifactory-execution-support` 提供。
 节点模块保留原有调用入口，Worker 会话登记与源码清扫仍由 Emissary 负责。

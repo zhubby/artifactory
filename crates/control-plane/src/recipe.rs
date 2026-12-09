@@ -132,7 +132,7 @@ impl Recipe {
                 ensure!(
                     target.executor == "native"
                         && target.application_platform.as_deref() == Some("android")
-                        && matches!(target.os.as_str(), "linux" | "darwin")
+                        && matches!(target.os.as_str(), "linux" | "darwin" | "android")
                         && target.artifacts.iter().all(|path| path.ends_with(".apk")),
                     "Android ABI requires a native Android APK target"
                 );
@@ -169,12 +169,11 @@ impl Recipe {
                 "unsupported executor or image on native target"
             );
             ensure!(
-                ["linux", "darwin", "windows"].contains(&target.os.as_str()),
-                "invalid host OS"
-            );
-            ensure!(
-                ["amd64", "arm64"].contains(&target.arch.as_str()),
-                "invalid host architecture"
+                artifactory_emissary_protocol::nodes::supports_native_platform(
+                    &target.os,
+                    &target.arch
+                ),
+                "invalid native host platform"
             );
             ensure!(
                 !target.steps.is_empty() && target.steps.len() <= 64,

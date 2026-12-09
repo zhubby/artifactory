@@ -322,10 +322,18 @@ async fn project_build_platforms_enforce_scope_and_native_build_admission() {
     let path = db.release_build_path(project).await;
     db.node().await;
     let mac = db.node().await;
+    let android = db.node().await;
     sql::execute(
         &mut db.pool.clone(),
         "UPDATE nodes SET os='darwin',arch='arm64',active_session=NULL WHERE id=$1",
         params![mac],
+    )
+    .await
+    .unwrap();
+    sql::execute(
+        &mut db.pool.clone(),
+        "UPDATE nodes SET os='android',arch='arm64' WHERE id=$1",
+        params![android],
     )
     .await
     .unwrap();
@@ -340,6 +348,7 @@ async fn project_build_platforms_enforce_scope_and_native_build_admission() {
     assert_eq!(
         platforms,
         json!([
+            {"os":"android","arch":"arm64","device_count":1,"online_count":1},
             {"os":"darwin","arch":"arm64","device_count":1,"online_count":0},
             {"os":"linux","arch":"amd64","device_count":1,"online_count":1},
         ])
@@ -360,6 +369,11 @@ async fn project_build_platforms_enforce_scope_and_native_build_admission() {
     let (status, error) = call(&db, "POST", path.clone(), unsupported).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
     assert!(error["error"].as_str().unwrap().contains("linux/arm64"));
+    let mut android_input = build_input();
+    android_input["target_requirements"][0]["os"] = json!("android");
+    android_input["target_requirements"][0]["arch"] = json!("arm64");
+    let (status, body) = call(&db, "POST", path.clone(), android_input).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         call(&db, "POST", path.clone(), build_input()).await.0,
         StatusCode::OK

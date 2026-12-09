@@ -55,7 +55,7 @@ releases_tests.rs: 验证版本元数据、设备授权、源码隔离、交付�
 lookups.rs: 读取调度、构建和授权对象。
 node_metadata.rs: 记录启动元数据并提供 ACP 预检能力摘要。
 terminals.rs: 原子登记设备终端、Session 票据和实例租约，审计真实账户与字节计数。
-node_queries.rs: 查询授权设备，按设备 ACP 开关投影选路。核验运行只公开当前制品适用的配方。
+node_queries.rs: 查询已授权的原生平台和设备。按 ACP 开关投影选路，按当前制品公开核验配方。
 ota.rs: 串行导入发行，只派发已接受升级并保留冻结清单和健康回执。
 ota_renewal.rs: 在节点锁内复验当前会话、取消和原资产，续签不变更目标。
 ota_management.rs: 按真实管理员会话接受手动升级，约束 Emissary 目标版本、重试、并发和取消。

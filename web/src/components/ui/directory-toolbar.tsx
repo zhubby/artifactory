@@ -63,11 +63,12 @@ export function PlatformFilters({ os, arch, onOsChange, onArchChange }: {
       <option value="linux">Linux</option>
       <option value="darwin">macOS</option>
       <option value="windows">Windows</option>
-      {os && !["linux", "darwin", "windows"].includes(os) && <option value={os}>{os}</option>}
+      <option value="android">Android</option>
+      {os && !["linux", "darwin", "windows", "android"].includes(os) && <option value={os}>{os}</option>}
     </Select>
     <Select value={arch} onChange={event => onArchChange(event.target.value)} aria-label={t("directory.arch")}>
       <option value="">{t("directory.allArch")}</option>
-      <option value="amd64">AMD64 / x86-64</option>
+      {os !== "android" && <option value="amd64">AMD64 / x86-64</option>}
       <option value="arm64">ARM64</option>
       {arch && !["amd64", "arm64"].includes(arch) && <option value={arch}>{arch}</option>}
     </Select>

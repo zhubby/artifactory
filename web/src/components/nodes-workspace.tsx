@@ -46,7 +46,8 @@ export function NodesWorkspace({
   const router = useRouter();
   const pool = parameters.get("pool") || "";
   const os = parameters.get("os") || "";
-  const arch = parameters.get("arch") || "";
+  const selectedArch = parameters.get("arch") || "";
+  const arch = os === "android" && selectedArch === "amd64" ? "" : selectedArch;
   const [query, setQuery] = useState("");
   const [view, setView] = useState<DirectoryView>("list");
   const filterKey = JSON.stringify([query, pool, os, arch]);
@@ -77,6 +78,7 @@ export function NodesWorkspace({
     const next = new URLSearchParams(parameters.toString());
     if (value) next.set(name, value);
     else next.delete(name);
+    if (next.get("os") === "android" && next.get("arch") === "amd64") next.delete("arch");
     const search = next.toString();
     router.replace(search ? `/nodes?${search}` : "/nodes", { scroll: false });
   }

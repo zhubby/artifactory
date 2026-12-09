@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖设备本地配置、系统账户查询与公开终端能力契约。
-//! [OUTPUT]: 提供默认关闭的终端设置、显式 Shell profile 校验和可选的本地备用 Shell。
+//! [OUTPUT]: 提供默认关闭的终端设置、平台默认 Shell 和本地 profile 校验。
 //! [POS]: 设备本地准入边界；浏览器不能选择任意可执行路径。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use anyhow::{Context, Result, ensure};
@@ -31,11 +31,18 @@ pub struct TerminalSettings {
 
 impl Default for TerminalSettings {
     fn default() -> Self {
-        #[cfg(unix)]
+        #[cfg(all(unix, not(target_os = "android")))]
         let profile = ShellProfile {
             label: "Shell".into(),
             shell: "/bin/bash".into(),
             fallback_shell: Some("/bin/sh".into()),
+            args: vec!["-i".into()],
+        };
+        #[cfg(target_os = "android")]
+        let profile = ShellProfile {
+            label: "Shell".into(),
+            shell: "/system/bin/sh".into(),
+            fallback_shell: None,
             args: vec!["-i".into()],
         };
         #[cfg(windows)]
@@ -171,7 +178,7 @@ mod tests {
         assert!(settings.validate().is_ok());
     }
 
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "android")))]
     #[test]
     fn built_in_shell_paths_prefer_bash_and_preserve_custom_profiles() {
         let settings: TerminalSettings = serde_json::from_str(r#"{"enabled":true}"#).unwrap();

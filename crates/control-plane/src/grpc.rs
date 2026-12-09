@@ -63,8 +63,10 @@ impl protocol::enrollment_server::Enrollment for EmissaryService {
             return Err(Status::failed_precondition("unsupported protocol major"));
         }
         if input.token.len() != 64
-            || !["linux", "darwin", "windows"].contains(&input.os.as_str())
-            || !["amd64", "arm64"].contains(&input.arch.as_str())
+            || !artifactory_emissary_protocol::nodes::supports_native_platform(
+                &input.os,
+                &input.arch,
+            )
         {
             return Err(Status::invalid_argument("invalid enrollment request"));
         }

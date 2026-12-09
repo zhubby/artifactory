@@ -73,7 +73,7 @@ function EnrollmentForm({ options, pools, close }: { options: NodeInstallationOp
   const supported = selected?.platforms.includes(`${os}/${arch}`);
   const ready = !!options.device_endpoint && !!pool && !!selected && !!supported;
   const locked = busy || !!material;
-  const targetSummary = material ? `${pools.find(item => item.id === pool)?.name || pool} · ${material.os === "darwin" ? "macOS" : material.os === "windows" ? "Windows" : "Linux"} / ${material.arch.toUpperCase()} · ${material.version}` : undefined;
+  const targetSummary = material ? `${pools.find(item => item.id === pool)?.name || pool} · ${material.os === "darwin" ? "macOS" : material.os === "windows" ? "Windows" : material.os === "android" ? "Android" : "Linux"} / ${material.arch.toUpperCase()} · ${material.version}` : undefined;
   async function generate() {
     if (!ready || busy) return;
     const controller = new AbortController();
@@ -97,11 +97,15 @@ function EnrollmentForm({ options, pools, close }: { options: NodeInstallationOp
         {pools.map(pool => <option key={pool.id} value={pool.id}>{pool.name}</option>)}
       </Select></Field>
       <div className="grid gap-2 text-sm"><span className="font-medium">{t("installation.version")}</span><p className="rounded-md border border-border px-3 py-2.5 font-mono" data-testid="installation-product-version">{options.product_version}</p></div>
-      <Field label={t("installation.os")}><Select aria-label={t("installation.os")} className="input" value={os} disabled={locked} onChange={event => setOS(event.target.value as InstallationOS)}>
-        <option value="linux">Linux</option><option value="darwin">macOS</option><option value="windows">Windows</option>
+      <Field label={t("installation.os")}><Select aria-label={t("installation.os")} className="input" value={os} disabled={locked} onChange={event => {
+        const next = event.target.value as InstallationOS;
+        if (next === "android") setArch("arm64");
+        setOS(next);
+      }}>
+        <option value="linux">Linux</option><option value="darwin">macOS</option><option value="windows">Windows</option><option value="android">Android</option>
       </Select></Field>
       <Field label={t("installation.arch")}><Select aria-label={t("installation.arch")} className="input" value={arch} disabled={locked} onChange={event => setArch(event.target.value as InstallationArch)}>
-        <option value="amd64">AMD64 / x86-64</option><option value="arm64">ARM64</option>
+        {os !== "android" && <option value="amd64">AMD64 / x86-64</option>}<option value="arm64">ARM64</option>
       </Select></Field>
     </div>
     <p className="mt-3 text-xs leading-5 text-muted-foreground">{t("installation.followsProduct")}</p>
@@ -115,7 +119,7 @@ function EnrollmentForm({ options, pools, close }: { options: NodeInstallationOp
       <div className="space-y-3 rounded-lg border border-border p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-sm font-medium">{t("installation.command")}</h3>
           <CopyCommand value={installationCommand(material)} disabled={expired || busy} label={t("installation.copyCommand")} /></div>
-        <p className="text-xs leading-5 text-muted-foreground">{t(os === "windows" ? "installation.windowsHint" : "installation.unixHint")}</p>
+        <p className="text-xs leading-5 text-muted-foreground">{t(os === "android" ? "installation.androidHint" : os === "windows" ? "installation.windowsHint" : "installation.unixHint")}</p>
         <pre data-testid="node-install-command" tabIndex={0} className="max-h-56 overflow-auto rounded-md bg-muted p-3 font-mono text-xs leading-5 whitespace-pre-wrap break-all">{installationCommand(material)}</pre>
         <p role="status" className="text-xs leading-5 text-muted-foreground">{expired ? t("installation.expired") : t("installation.remaining", { time: `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}` })}</p>
         <p className="text-xs leading-5 text-muted-foreground">{t("installation.historyHint")}</p>
@@ -135,7 +139,7 @@ function EnrollmentForm({ options, pools, close }: { options: NodeInstallationOp
           <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-3 font-mono text-xs leading-5">{registrationCommand(material)}</pre>
         </div>
       </details>
-      <p className="text-xs leading-5 text-muted-foreground">{t("installation.afterRun")}</p>
+      <p className="text-xs leading-5 text-muted-foreground">{t(os === "android" ? "installation.androidAfterRun" : "installation.afterRun")}</p>
       <div className="flex flex-wrap justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={() => setMaterial(undefined)}>{t("installation.changeOptions")}</Button><Button variant="secondary" disabled={busy} onClick={() => void generate()}>{t("installation.regenerate")}</Button><Button onClick={close}>{t("installation.done")}</Button></div>
     </>}
   </div>;

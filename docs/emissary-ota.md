@@ -50,7 +50,13 @@ Helm 使用 `controlPlane.emissaryTargetVersion`，所有 Control 副本使用�
 
 ## 发布与信任配置
 
-`.github/workflows/emissary-release.yml` 在 Linux、macOS 和 Windows 的 amd64 与 arm64 原生 runner 上构建发行。每个平台将固定版本的 Pi SDK、适配器和 Node.js 打入 Emissary 二进制，并检查 ACP 握手和 128 MiB 单资产上限。普通测试和原生系统服务验收通过后，发布 job 生成 `emissary-manifest.json` 与 `emissary-manifest.sig`。控制平面导入必须包含全部六个资产。manifest 包含版本、Git commit、协议兼容范围和每个二进制的大小及 SHA-256。签名覆盖 manifest 的原始字节。协议主版本仍为 1。
+`.github/workflows/emissary-release.yml` 在 Linux、macOS 和 Windows 的 amd64 与 arm64 原生 runner 上构建发行，并用 NDK 交叉构建 Android ARM64。
+七个平台均内置固定版本的 Pi SDK、适配器和 Node.js。
+发布 job 签名七个平台的大小、SHA-256、版本、Git commit 和协议范围。
+单资产上限为 128 MiB。签名覆盖清单原始字节。
+控制平面继续接受完整的旧六平台签名发行。
+只识别六平台清单的旧节点需先更新运行程序与启动器的验证器，再接收七平台 OTA。
+协议主版本仍为 1。
 
 在受保护的 GitHub `emissary-release` Environment 中设置 `EMISSARY_RELEASE_SIGNING_SEED`，值为独立 Ed25519 私钥的 32 字节 seed 的 base64。只允许发布 job 读取该 Secret。推送 `emissary-v*` Git 标签，或手动执行工作流并选择一个已存在的 Git 标签。工作流不覆盖已有 Release。
 
@@ -243,7 +249,7 @@ artifactory-emissary launcher-rollback --config /path/to/emissary.json \
 
 设备终端 Worker 计入 OTA 排空条件。实际 downloading、draining、activating 阶段拒绝新终端并取消已有终端；取消、下载失败与回退后允许显式创建新终端。终端关闭与真实进程回收完成后才计为零；已关闭会话不恢复。见[设备终端](terminals.md)。
 
-`cargo test -p artifactory-emissary --all-targets` 覆盖签名、下载中断、generation、排空和真实子进程经 mTLS 确认的升级 / 回滚。PostgreSQL 测试覆盖节点锁竞争、池限流 / 暂停、权限、过期会话、吊销和证书期限。六平台 CI 覆盖 Darwin、Windows、Linux 各自的 arm64 / amd64，使用 Rust 原生构建；具体通过结果以 CI run 为准。
+`cargo test -p artifactory-emissary --all-targets` 覆盖签名、下载中断、generation、排空和真实子进程经 mTLS 确认的升级 / 回滚。PostgreSQL 测试覆盖节点锁竞争、池限流 / 暂停、权限、过期会话、吊销和证书期限。CI 覆盖 Darwin、Windows、Linux 的 arm64 / amd64 原生服务，以及 Android ARM64 交叉构建。
 
 原生服务门禁在隔离账户中执行启动器维护、签名runtime OTA及两种回退。
 它比较节点身份、证书、有效待确认队列、OTA指向、服务账户和权限。

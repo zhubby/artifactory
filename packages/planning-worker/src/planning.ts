@@ -64,7 +64,7 @@ do not change to ARTIFACTORY_WORK_DIR when reading source or collecting artifact
 Artifacts must be relative paths under the source working directory. Copy final
 deliverables to an untracked dist directory if the build output is external.
 Use ARTIFACTORY_PARAM_NAME for supplied parameters, declaring their defaults in
-recipe.parameters. Choose native os linux/darwin/windows and arch amd64/arm64.
+recipe.parameters. Choose native os linux/darwin/windows with arch amd64/arm64, or android with arch arm64.
 Target capabilities and labels must match real authorized nodes. Available
 signing profile names are permissions, never secrets. Signed targets must have
 ordered build, sign and verify phases; never weaken verification to claim success.
@@ -73,7 +73,7 @@ for this build. Every target must explicitly declare application_platform:
 macos/ios/android/linux/windows for an application, or null for a CLI, library,
 server or OCI image. It describes the application, not the host OS or artifact
 extension. iOS applications use ios on a darwin host. Android applications use
-an authorized linux or darwin host with the required SDK and JDK.
+an authorized linux, darwin or android host with the required SDK and JDK.
 Never relabel a product to bypass its default. Matching
 managed defaults require exactly that signing_profiles entry, literal final
 signing_outputs paths matching every artifact, and ordered build/sign/verify.
@@ -131,7 +131,7 @@ const step = object({ name: text, phase: { type: "string", enum: ["build", "sign
 const imagePlatforms = ["linux/amd64", "linux/arm64", "linux/riscv64", "linux/arm/v7", "linux/arm/v6"];
 const image = object({name:text,context:text,dockerfile:text,platforms:{type:"array",minItems:1,maxItems:imagePlatforms.length,uniqueItems:true,items:{type:"string",enum:imagePlatforms}},pool:text,allow_emulation:{type:"boolean"},build_args:{type:"object",additionalProperties:text},secrets:{type:"object",additionalProperties:{type:"string",format:"uuid"}},pull_credentials:{type:"array",items:{type:"string",format:"uuid"}},tags:{type:"array",items:text}},["name"]);
 const target = object({
-  os: { type: "string", enum: ["linux", "darwin", "windows"] },
+  os: { type: "string", enum: ["linux", "darwin", "windows", "android"] },
   arch: { type: "string", enum: ["amd64", "arm64"] },
   executor: { type: "string", enum: ["native", "buildkit"] },
   image,

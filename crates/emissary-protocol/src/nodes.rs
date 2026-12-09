@@ -1,5 +1,5 @@
 // [INPUT]: 依赖节点启动身份、有界元数据和 UTC 时间。
-// [OUTPUT]: 导出有界诊断、心跳解码、启动快照摘要与选机契约。
+// [OUTPUT]: 导出原生平台、心跳解码、启动快照摘要与选机契约。
 // [POS]: 节点协议的分配边界；隔离旧启动采样与当前选机。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 use anyhow::{Result, ensure};
@@ -9,6 +9,21 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
 use uuid::Uuid;
+
+/// 固定原生设备、构建目标与签名发行的平台组合。
+pub const NATIVE_PLATFORMS: [(&str, &str); 7] = [
+    ("linux", "amd64"),
+    ("linux", "arm64"),
+    ("darwin", "amd64"),
+    ("darwin", "arm64"),
+    ("windows", "amd64"),
+    ("windows", "arm64"),
+    ("android", "arm64"),
+];
+
+pub fn supports_native_platform(os: &str, arch: &str) -> bool {
+    NATIVE_PLATFORMS.contains(&(os, arch))
+}
 
 /// Maximum encoded startup snapshot, including capabilities and startup identity.
 pub const MAX_METADATA_BYTES: usize = 64 * 1024;

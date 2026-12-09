@@ -34,13 +34,12 @@ impl Query {
             "node page limit must be 1 to 100"
         );
         ensure!(
-            self.os
-                .as_ref()
-                .is_none_or(|s| ["linux", "darwin", "windows"].contains(&s.as_str()))
-                && self
-                    .arch
-                    .as_ref()
-                    .is_none_or(|s| ["amd64", "arm64"].contains(&s.as_str())),
+            artifactory_emissary_protocol::nodes::NATIVE_PLATFORMS
+                .iter()
+                .any(|&(os, arch)| {
+                    self.os.as_deref().is_none_or(|value| value == os)
+                        && self.arch.as_deref().is_none_or(|value| value == arch)
+                }),
             "invalid platform"
         );
         ensure!(

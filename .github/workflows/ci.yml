@@ -1,5 +1,5 @@
 # [INPUT]: 提交源码、Kubernetes 1.28 kind、Cilium 网络策略与隔离租户服务。
-# [OUTPUT]: 分离前端与服务验收，验证镜像链、Control OTA及原生满盘补报。
+# [OUTPUT]: 验证前端、镜像链、Control OTA、原生满盘补报和 Android ARM64 构建。
 # [POS]: 合并交付的自动化验证入口。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: platform-contracts
@@ -13,6 +13,23 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 scripts/version.py --check
       - run: python3 -m unittest scripts.test_version scripts.test_release_changes -v
+  android-arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cross-build Android Emissary
+        env:
+          EMISSARY_TARGETS: aarch64-linux-android
+        run: |
+          sdkmanager 'ndk;28.2.13676358'
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          sudo apt-get update
+          sudo apt-get install -y protobuf-compiler
+          rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android
+          rustup default 1.95.0
+          sh scripts/cross-build-emissary.sh
+          readelf -lW .local/emissary-bin/artifactory-emissary-android-arm64 | grep -F /system/bin/linker64
   linux-end-to-end:
     needs: version-contract
     runs-on: ubuntu-latest

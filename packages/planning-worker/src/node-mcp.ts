@@ -131,7 +131,7 @@ function runAction(rpc: Rpc, scope: NativeActions, name: string, args: Record<st
 }
 
 const properties = {
-  os: { type: "string", enum: ["linux", "darwin", "windows"] },
+  os: { type: "string", enum: ["linux", "darwin", "windows", "android"] },
   arch: { type: "string", enum: ["amd64", "arm64"] },
   metadata: { type: "object", additionalProperties: true, maxProperties: 32 },
   tools: { type: "array", items: { type: "string" }, maxItems: 32 },

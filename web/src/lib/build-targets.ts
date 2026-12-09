@@ -21,7 +21,7 @@ export function validBuildTargets(targets: BuildTarget[]) {
     if (target.android_abi && (app !== "android" || target.format_suffix !== ".apk")) return false;
     if (!app) return true;
     if (app === "macos" || app === "ios") return target.os === "darwin";
-    if (app === "android") return target.os === "darwin" || target.os === "linux";
+    if (app === "android") return target.os === "darwin" || target.os === "linux" || target.os === "android";
     return (app === "linux" || app === "windows") && app === target.os;
   });
 }

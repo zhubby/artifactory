@@ -7,6 +7,7 @@ use crate::{
     process, source,
 };
 use anyhow::{Context, Result, bail, ensure};
+use artifactory_emissary_protocol::nodes::{NATIVE_PLATFORMS, supports_native_platform};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{DateTime, Utc};
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
@@ -111,23 +112,15 @@ pub fn verify(raw: &[u8], signature: &str, keys: &[String], os: &str, arch: &str
             && manifest.protocol_min == 1
             && manifest.protocol_max >= 1
             && !manifest.assets.is_empty()
-            && manifest.assets.len() <= 6,
+            && manifest.assets.len() <= NATIVE_PLATFORMS.len(),
         "incompatible release manifest"
     );
     let mut seen = std::collections::HashSet::new();
     let mut result = None;
     for asset in manifest.assets {
-        let platform = format!("{}/{}", asset.os, asset.arch);
         ensure!(
-            matches!(
-                platform.as_str(),
-                "linux/amd64"
-                    | "linux/arm64"
-                    | "darwin/amd64"
-                    | "darwin/arm64"
-                    | "windows/amd64"
-                    | "windows/arm64"
-            ) && seen.insert(platform)
+            supports_native_platform(&asset.os, &asset.arch)
+                && seen.insert((asset.os.clone(), asset.arch.clone()))
                 && asset.name == asset_name(&asset.os, &asset.arch)
                 && asset.size > 0
                 && asset.size <= MAX_BINARY_SIZE

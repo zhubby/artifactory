@@ -195,17 +195,7 @@ pub async fn create(
     Json(input): Json<InstallationInput>,
 ) -> Result<impl IntoResponse> {
     auth.session_role("admin")?;
-    let platform = format!("{}/{}", input.os, input.arch);
-    if ![
-        "linux/amd64",
-        "linux/arm64",
-        "darwin/amd64",
-        "darwin/arm64",
-        "windows/amd64",
-        "windows/arm64",
-    ]
-    .contains(&platform.as_str())
-    {
+    if !artifactory_emissary_protocol::nodes::supports_native_platform(&input.os, &input.arch) {
         return Err(ApiError::BadRequest(
             "unsupported installation platform".into(),
         ));

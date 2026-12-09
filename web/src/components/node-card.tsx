@@ -6,13 +6,14 @@
  */
 "use client";
 
-import { Apple, ArrowUpRight, Bot, Layers3, Monitor, Terminal } from "lucide-react";
+import { Apple, ArrowUpRight, Bot, Layers3, Monitor, Smartphone, Terminal } from "lucide-react";
 import { SkeletonBlock, Status } from "@/components/common";
 import { useUI } from "@/components/providers";
 import type { Node } from "@/lib/types";
 import { nodeHardware, nodeHostname } from "@/lib/node-identity";
 
-export const nodePlatform = (os: string) => ({ darwin: "macOS", linux: "Linux", windows: "Windows" })[os] || os;
+export const nodePlatform = (os: string) => ({ android: "Android", darwin: "macOS", linux: "Linux", windows: "Windows" })[os] || os;
+const platformIcons = new Map([["android", Smartphone], ["darwin", Apple], ["linux", Terminal]]);
 export const nodeStatus = (node: Node) => node.revoked ? "revoked" : node.draining || node.ota_draining ? "draining" : node.online ? "online" : "offline";
 
 export function NodeAgentBadge({ enabled }: { enabled: boolean }) {
@@ -51,7 +52,7 @@ export function NodeCard({ node, onDetails }: {
   const identity = [hostname && hostname !== node.name ? hostname : undefined, `${nodePlatform(node.os)} / ${node.arch}`, node.id.slice(0, 8)].filter(Boolean).join(" · ");
   const hardware = nodeHardware(node).join(" · ");
   const subtitle = [identity, hardware].filter(Boolean).join(" · ");
-  const PlatformIcon = node.os === "darwin" ? Apple : node.os === "linux" ? Terminal : Monitor;
+  const PlatformIcon = platformIcons.get(node.os) ?? Monitor;
   const detailsLabel = t("nodes.viewNamed", { name: node.name });
   return <article className="node-card" aria-label={node.name} data-node-platform={node.os}>
     <div className="node-identity">

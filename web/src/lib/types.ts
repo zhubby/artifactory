@@ -540,7 +540,7 @@ export type OciImagePlatform = (typeof OCI_IMAGE_PLATFORMS)[number];
 export type BuildTarget = {
   kind: "native";
   key: string;
-  os: "linux" | "darwin" | "windows";
+  os: "linux" | "darwin" | "windows" | "android";
   arch: "amd64" | "arm64";
   application_platform?: ApplicationPlatform | null;
   android_abi?: AndroidAbi | null;

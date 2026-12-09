@@ -1,9 +1,10 @@
-//! [INPUT]: 依赖包版本、固定源码提交、六平台资产与发布签名密钥。
+//! [INPUT]: 依赖包版本、固定源码提交、七平台资产与发布签名密钥。
 //! [OUTPUT]: 生成统一产品版本的签名清单及资产摘要。
 //! [POS]: 原生发布入口；Git 标签不作为运行版本。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use anyhow::{Context, Result, ensure};
 use artifactory_emissary::ota::{self, Asset, Manifest};
+use artifactory_emissary_protocol::nodes::NATIVE_PLATFORMS;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use clap::Parser;
 use ed25519_dalek::{Signer, SigningKey};
@@ -40,14 +41,7 @@ fn main() -> Result<()> {
         .map_err(|_| anyhow::anyhow!("release seed must be 32 bytes"))?;
     let key = SigningKey::from_bytes(&seed);
     let mut assets = Vec::new();
-    for (os, arch) in [
-        ("linux", "amd64"),
-        ("linux", "arm64"),
-        ("darwin", "amd64"),
-        ("darwin", "arm64"),
-        ("windows", "amd64"),
-        ("windows", "arm64"),
-    ] {
+    for (os, arch) in NATIVE_PLATFORMS {
         let bytes = fs::read(args.directory.join(ota::asset_name(os, arch)))?;
         let asset = Asset::from_bytes(os, arch, &bytes);
         ensure!(
@@ -69,7 +63,10 @@ fn main() -> Result<()> {
         args.directory.join("emissary-manifest.sig"),
         STANDARD.encode(key.sign(&raw).to_bytes()),
     )?;
-    println!("signed Emissary manifest for six platforms");
+    println!(
+        "signed Emissary manifest for {} platforms",
+        NATIVE_PLATFORMS.len()
+    );
     Ok(())
 }
 

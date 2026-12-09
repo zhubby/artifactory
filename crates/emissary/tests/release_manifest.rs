@@ -1,25 +1,17 @@
-//! [INPUT]: 依赖发布 CLI、隔离六平台字节夹具与独立测试签名密钥。
+//! [INPUT]: 依赖发布 CLI、隔离七平台字节夹具与独立测试签名密钥。
 //! [OUTPUT]: 验证统一版本签名清单和错误版本的无写入拒绝。
 //! [POS]: 原生发布边界回归，不运行夹具二进制或发布资产。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use artifactory_emissary::ota;
+use artifactory_emissary_protocol::nodes::NATIVE_PLATFORMS;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signature, SigningKey, VerifyingKey};
 use std::{fs, process::Command};
 
-const PLATFORMS: [(&str, &str); 6] = [
-    ("linux", "amd64"),
-    ("linux", "arm64"),
-    ("darwin", "amd64"),
-    ("darwin", "arm64"),
-    ("windows", "amd64"),
-    ("windows", "arm64"),
-];
-
 #[test]
 fn publisher_signs_the_unified_product_version_and_all_asset_bytes() {
     let directory = tempfile::tempdir().unwrap();
-    for (os, arch) in PLATFORMS {
+    for (os, arch) in NATIVE_PLATFORMS {
         fs::write(
             directory.path().join(ota::asset_name(os, arch)),
             format!("test-only-{os}-{arch}"),
@@ -49,9 +41,9 @@ fn publisher_signs_the_unified_product_version_and_all_asset_bytes() {
     let manifest: ota::Manifest = serde_json::from_slice(&raw).unwrap();
     assert_eq!(manifest.version, env!("CARGO_PKG_VERSION"));
     assert_eq!(manifest.commit, "a".repeat(40));
-    assert_eq!(manifest.assets.len(), 6);
+    assert_eq!(manifest.assets.len(), NATIVE_PLATFORMS.len());
     let keys = [STANDARD.encode(key.verifying_key().to_bytes())];
-    for (os, arch) in PLATFORMS {
+    for (os, arch) in NATIVE_PLATFORMS {
         let asset = ota::verify(&raw, &signature, &keys, os, arch).unwrap();
         let bytes = fs::read(directory.path().join(&asset.name)).unwrap();
         ota::verify_bytes(&bytes, &asset).unwrap();

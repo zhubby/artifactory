@@ -80,7 +80,8 @@
           "enum": [
             "linux",
             "darwin",
-            "windows"
+            "windows",
+            "android"
           ],
           "description": "Agent host OS, not application target OS"
         },
@@ -143,6 +144,15 @@
         }
       },
       "allOf": [
+        {
+          "if": { "properties": { "os": { "const": "android" } } },
+          "then": {
+            "properties": {
+              "arch": { "const": "arm64" },
+              "executor": { "const": "native" }
+            }
+          }
+        },
         {
           "if": {
             "properties": {
