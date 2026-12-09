@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Radix Dialog、通知焦点与导航边界、UI 词条及 cn 工具。
- * [OUTPUT]: 提供 Modal、关闭控件和应用内草稿确认，关闭后恢复或转交焦点。
+ * [OUTPUT]: 提供 Modal、嵌套层级、关闭控件和应用内草稿确认。
  * [POS]: 统一焦点恢复与弹窗布局。向导随内容收缩，长正文独立滚动。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -18,6 +18,10 @@ import { NotificationFocusBranch } from "@/components/notifications";
 
 const modalClosers = new WeakMap<HTMLElement, () => void>();
 const ModalDepth = createContext(0);
+
+export function ModalLayer({ depth, children }: { depth: number; children: ReactNode }) {
+  return <ModalDepth.Provider value={depth}>{children}</ModalDepth.Provider>;
+}
 
 export const ModalClose = Dialog.Close;
 

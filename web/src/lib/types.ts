@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖控制平面公开 JSON 契约。
- * [OUTPUT]: 提供 Git 与镜像凭据来源、构建平台、节点池、设备连接诊断与 ACP 开关、交付与审计名称、筛选及分页类型。
+ * [OUTPUT]: 提供个人令牌摘要、凭据来源、构建、设备、交付、审计与分页类型。
  * [POS]: API 数据与组件的类型边界；不定义私钥响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -591,13 +591,12 @@ export interface SourceCredentialBinding {
   credential_id: string;
   repository_url?: string | null;
 }
-export interface Token {
+export interface PersonalToken {
   id: string;
   name: string;
-  scopes: string[];
-  project_ids: string[];
+  created_at: string;
   expires_at: string;
-  revoked: boolean;
+  revoked_at: string | null;
 }
 export interface Audit {
   id: number;

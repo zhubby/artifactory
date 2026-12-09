@@ -1,7 +1,7 @@
 # web/src/components/
 > L2 | Parent: ../AGENTS.md
 
-account.tsx: 检查根路径及账户页面的会话。保持单实例账户菜单、设置草稿和焦点，退出后发出会话清理信号。
+account.tsx: 检查登录会话。管理单实例账户菜单、个人安全入口和关闭后的焦点恢复。
 acp-policy-settings.tsx: 展示项目智能体优先级与制品核验策略。在弹窗编辑并检测并发修改。
 audit-workspace.tsx: 展示工作空间审计操作、操作者、资源与时间。调用服务端组合筛选和分页，在弹窗保留完整标识。
 ai-settings.tsx: 模型名称前显示 API 类型对应的品牌标志。编辑弹窗复用标志，并提供连接、预算和兼容字段。
@@ -28,7 +28,7 @@ dashboard-charts.tsx: 用 Recharts 呈现构建结果堆叠柱和成功周转曲
 emissary-ota.tsx: 展示节点安装、版本、节点池策略与升级历史。在弹窗导入版本和修改策略。
 node-installation-settings.tsx: 展示公开设备地址。系统管理员在弹窗修改地址。
 node-enrollment-dialog.tsx: 按部署指定的 Emissary 版本，展示对应平台安装命令、单用凭证与过期状态。
-forms.tsx: 提供项目接入、项目授权与设备调度配置表单。
+forms.tsx: 提供项目接入、项目授权、设备调度配置表单和一次性明文弹窗。
 project-credentials.tsx: 分标签展示 Git 授权和镜像凭据。Git 行显示来源地址，新增与授权多选使用弹窗。
 project-general.tsx: 展示项目标识、仓库、模型和构建说明。复用项目表单弹窗修改。
 project-resources.tsx: 显示设备和签名授权。复用项目表单在弹窗中修改授权。
@@ -58,13 +58,14 @@ providers.tsx: 组合账户、语言、主题、顶部进度和全局通知，�
 release-detail.tsx: 展示两种版本状态。打开三步构建向导，轮询保留草稿和发布候选。
 release-form.tsx: 在弹窗创建版本和编辑说明。共用底部操作和草稿保护。
 release-table.tsx: 版本和首读骨架共用表格列。操作列按权限与发布状态打开构建向导。说明在独立行展开。
-settings.tsx: 列出令牌、Git 凭据与来源地址。通过弹窗新增、编辑与删除凭据。
+personal-token-settings.tsx: 通过账户 API 列出、创建和吊销个人令牌。明文只在创建后的弹窗显示。
+settings.tsx: 列出工作空间 Git 凭据与来源地址。通过弹窗新增、编辑与删除凭据。
 signing-settings.tsx: 展示签名凭据、方案、状态与项目预览。在弹窗导入、创建、变更状态或修改默认方案。
 space-switcher.tsx: 提供可搜索的工作空间与项目切换菜单。工作空间选项显示名称和角色，项目选项显示名称。两个菜单均标记当前选项。
 tenant-chooser.tsx: 确认会话后从根路径跳转到工作空间目录。单列目录提供搜索、结果数量、整行项目入口和幂等创建。
 top-progress.tsx: 根据并发前台计数延迟显示顶部细进度条，最后请求结束后淡出。
 tenant-members.tsx: 展示成员角色与邀请历史。在弹窗修改工作空间或项目角色、添加成员和生成邀请。
-workspace-management.tsx: 展示工作空间与项目资料，并在弹窗修改。按权限分派各设置分区。
+workspace-management.tsx: 按权限分派工作空间和项目设置。旧令牌分区打开个人安全设置。
 workspace-navigation.tsx: 显示工作空间图标和名称，分组展示业务与设置入口。高亮当前页。
 workspace-skeletons.tsx: 复用标题、版本与构建详情、设备趋势的布局类，提供首读骨架。
 ui/: 提供统一基础控件。

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖账户 API、顶栏与侧栏插槽、Radix 弹窗和未保存保护。
- * [OUTPUT]: 检查根路径及账户页面的会话，提供上下文、菜单和退出信号。
+ * [OUTPUT]: 检查账户会话，提供个人菜单、安全设置入口和退出信号。
  * [POS]: 单实例菜单在插槽间移动；记录宿主焦点以恢复断点隐藏造成的失焦。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
@@ -42,6 +43,8 @@ import { isNotificationTarget, notify } from "@/lib/notify";
 import { NotificationProvider } from "@/components/notification-provider";
 import { NotificationSettings } from "@/components/notification-settings";
 import { NotificationFocusBranch } from "@/components/notifications";
+import { PersonalTokenSettings } from "@/components/personal-token-settings";
+import { ModalLayer } from "@/components/ui/dialog";
 
 const Context = createContext<ReturnType<typeof useRemote<Account>> | null>(
   null,
@@ -49,6 +52,17 @@ const Context = createContext<ReturnType<typeof useRemote<Account>> | null>(
 type AccountPlacement = "header" | "sidebar";
 type AccountSlots = Record<AccountPlacement, HTMLDivElement | null>;
 const PlacementContext = createContext<((placement: AccountPlacement, element: HTMLDivElement | null) => void) | null>(null);
+type OpenSecurity = (origin: HTMLButtonElement) => void;
+const SecurityContext = createContext<OpenSecurity | null>(null);
+
+export function AccountSecurityButton() {
+  const { t } = useUI();
+  const openSecurity = useContext(SecurityContext);
+  return <Button variant="secondary" aria-haspopup="dialog"
+    disabled={!openSecurity} onClick={event => openSecurity?.(event.currentTarget)}>
+    {t("accountTokens.openSecurity")}
+  </Button>;
+}
 
 export function AccountSlot({ placement }: { placement: AccountPlacement }) {
   const register = useContext(PlacementContext);
@@ -62,6 +76,8 @@ export function useAccount() {
 }
 export function AccountProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const securityLauncher = useRef<OpenSecurity>(null);
+  const openSecurity = useCallback<OpenSecurity>(origin => securityLauncher.current?.(origin), []);
   const [slots, setSlots] = useState<AccountSlots>({ header: null, sidebar: null });
   const register = useCallback((placement: AccountPlacement, element: HTMLDivElement | null) => {
     setSlots((current) => current[placement] === element ? current : { ...current, [placement]: element });
@@ -77,9 +93,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     <Context.Provider value={account}>
       <PlacementContext.Provider value={register}>
         <UnsavedChanges />
-        <NotificationProvider>{children}</NotificationProvider>
+        <NotificationProvider>
+          <SecurityContext.Provider value={account.data ? openSecurity : null}>{children}</SecurityContext.Provider>
+        </NotificationProvider>
         {account.data && (
-          <AccountMenu account={account.data} update={account.setData} slots={slots} />
+          <AccountMenu key={account.data.id} account={account.data} update={account.setData}
+            slots={slots} securityLauncher={securityLauncher} />
         )}
       </PlacementContext.Provider>
     </Context.Provider>
@@ -89,10 +108,12 @@ function AccountMenu({
   account,
   update,
   slots,
+  securityLauncher,
 }: {
   account: Account;
   update: (account: Account) => void;
   slots: AccountSlots;
+  securityLauncher: RefObject<OpenSecurity | null>;
 }) {
   const settingsPanel = useRef<HTMLDivElement>(null);
   const { t } = useUI();
@@ -127,6 +148,16 @@ function AccountMenu({
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<Error>();
   const trigger = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    securityLauncher.current = origin => {
+      returnFocus.current = origin;
+      setMenu(false);
+      setSection("security");
+      setPanel(true);
+    };
+    return () => { securityLauncher.current = null; };
+  }, [securityLauncher]);
   const sections = [
     { id: "profile", icon: UserRound },
     { id: "security", icon: ShieldCheck },
@@ -134,6 +165,7 @@ function AccountMenu({
     { id: "notifications", icon: Bell },
   ];
   function open() {
+    returnFocus.current = trigger.current;
     setSection("profile");
     setMenu(false);
     setPanel(true);
@@ -256,7 +288,9 @@ function AccountMenu({
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              trigger.current?.focus();
+              const origin = returnFocus.current;
+              returnFocus.current = null;
+              (origin?.isConnected ? origin : trigger.current)?.focus();
             }}
           >
             <NotificationFocusBranch />
@@ -343,53 +377,58 @@ function AccountMenu({
                   </SubmitForm>
                 </>
               ) : section === "security" ? (
-                <SubmitForm
-                  label={t("account.changePassword")}
-                  successMessage={false}
-                  onSubmit={async (form, markSaved) => {
-                    const password = String(form.get("new_password"));
-                    if (password !== form.get("confirm_password"))
-                      throw new Error(t("account.passwordMismatch"));
-                    await mutation("/auth/password", {
-                      current_password: form.get("current_password"),
-                      new_password: password,
-                    });
-                    markSaved();
-                    notify.success(t("common.operationSucceeded"), { persist: true });
-                    window.location.assign("/login");
-                  }}
-                >
-                  <p className="notice">{t("account.passwordNotice")}</p>
-                  <Field label={t("account.currentPassword")}>
-                    <Input
-                      name="current_password"
-                      type="password"
-                      required
-                      maxLength={256}
-                      autoComplete="current-password"
-                    />
-                  </Field>
-                  <Field label={t("account.newPassword")}>
-                    <Input
-                      name="new_password"
-                      type="password"
-                      required
-                      minLength={12}
-                      maxLength={256}
-                      autoComplete="new-password"
-                    />
-                  </Field>
-                  <Field label={t("account.confirmPassword")}>
-                    <Input
-                      name="confirm_password"
-                      type="password"
-                      required
-                      minLength={12}
-                      maxLength={256}
-                      autoComplete="new-password"
-                    />
-                  </Field>
-                </SubmitForm>
+                <div className="grid gap-8">
+                  <ModalLayer depth={2}>
+                    <PersonalTokenSettings />
+                  </ModalLayer>
+                  <SubmitForm
+                    label={t("account.changePassword")}
+                    successMessage={false}
+                    onSubmit={async (form, markSaved) => {
+                      const password = String(form.get("new_password"));
+                      if (password !== form.get("confirm_password"))
+                        throw new Error(t("account.passwordMismatch"));
+                      await mutation("/auth/password", {
+                        current_password: form.get("current_password"),
+                        new_password: password,
+                      });
+                      markSaved();
+                      notify.success(t("common.operationSucceeded"), { persist: true });
+                      window.location.assign("/login");
+                    }}
+                  >
+                    <p className="notice">{t("account.passwordNotice")}</p>
+                    <Field label={t("account.currentPassword")}>
+                      <Input
+                        name="current_password"
+                        type="password"
+                        required
+                        maxLength={256}
+                        autoComplete="current-password"
+                      />
+                    </Field>
+                    <Field label={t("account.newPassword")}>
+                      <Input
+                        name="new_password"
+                        type="password"
+                        required
+                        minLength={12}
+                        maxLength={256}
+                        autoComplete="new-password"
+                      />
+                    </Field>
+                    <Field label={t("account.confirmPassword")}>
+                      <Input
+                        name="confirm_password"
+                        type="password"
+                        required
+                        minLength={12}
+                        maxLength={256}
+                        autoComplete="new-password"
+                      />
+                    </Field>
+                  </SubmitForm>
+                </div>
               ) : section === "notifications" ? <NotificationSettings /> : (
                 <div>
                   <h3 className="mb-3 text-lg">{t("account.preferences")}</h3>

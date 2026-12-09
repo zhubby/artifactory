@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖共享 Select、MarkdownEditor、租户链接、业务 API、全局通知和 UI 词条。
- * [OUTPUT]: 提供项目接入与设置表单、设备配置表单及 Git 凭据授权索引。
+ * [OUTPUT]: 提供业务表单、Git 凭据授权索引和一次性明文弹窗。
  * [POS]: 收集业务输入；提交反馈不占用表单布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -717,11 +717,13 @@ export function SecretDialog({
   title,
   close,
   hint,
+  onCloseAutoFocus,
 }: {
   value?: string;
   title: string;
   close: () => void;
   hint?: string;
+  onCloseAutoFocus?: () => void;
 }) {
   const { t } = useUI();
   return (
@@ -732,6 +734,7 @@ export function SecretDialog({
       }}
       title={title}
       description={t("secrets.description")}
+      onCloseAutoFocus={onCloseAutoFocus}
     >
       <div className="flex items-start gap-2 rounded-md border border-border bg-background p-3">
         <code className="min-w-0 flex-1 break-all text-xs leading-6 text-primary">

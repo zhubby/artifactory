@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设置 API、统一通知、表单及 UI 词条。
- * [OUTPUT]: 提供令牌目录与 Git 凭据编辑。
+ * [OUTPUT]: 提供工作空间的 Git 凭据目录和编辑入口。
  * [POS]: 在独立分区实例内编辑设置；首读失败提供重试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,41 +8,25 @@
 
 import { useUI } from "@/components/providers";
 
-import { useEffect, useRef, useState } from "react";
-import { KeyRound, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import {
   Empty,
   ErrorBox,
-  Field,
   TableSkeleton,
   SectionTitle,
-  Status,
 } from "@/components/common";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/dialog";
 import { CredentialDialog } from "@/components/credential-dialog";
-import { SecretDialog, SubmitForm } from "@/components/forms";
-import { api, mutation, useRemote } from "@/lib/api";
+import { api, useRemote } from "@/lib/api";
 import { asError, LocalizedError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
-import type { Credential, Project, Token, User } from "@/lib/types";
+import type { Credential } from "@/lib/types";
 
-export function Settings({
-  user,
-  projects,
-  section = "tokens",
-  readOnly = false,
-}: {
-  user: User;
-  projects: Project[];
-  section?: string;
-  readOnly?: boolean;
-}) {
+export function Settings({ readOnly = false }: { readOnly?: boolean }) {
   const { t, date } = useUI();
-  const tab = section;
   const [adding, setAdding] = useState(false);
-  const [secret, setSecret] = useState<string>();
   const [credentialToDelete, setCredentialToDelete] = useState<Credential>();
   const [credentialToEdit, setCredentialToEdit] = useState<Credential>();
   const [deletingCredential, setDeletingCredential] = useState(false);
@@ -52,25 +36,9 @@ export function Settings({
   const credentialDeleteTrigger = useRef<HTMLButtonElement>(null);
   const cancelCredentialDelete = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<Error>();
-  const [tokenProjects, setTokenProjects] = useState<string[]>([]);
-  useEffect(() => {
-    setAdding(false);
-    setCredentialToEdit(undefined);
-    setSecret(undefined);
-    setError(undefined);
-  }, [tab]);
-  const remote = useRemote<unknown[]>(
-    ["users", "emissary", "ai"].includes(tab)
-      ? null
-      : tab === "credentials"
-        ? "/credentials"
-        : "/tokens",
-  );
+  const remote = useRemote<Credential[]>("/credentials");
   const entries = remote.data;
-  async function done() {
-    setAdding(false);
-    await remote.reload();
-  }
+
   async function deleteCredential() {
     if (readOnly || !credentialToDelete || credentialDeletePending.current) return;
     credentialDeletePending.current = true;
@@ -78,7 +46,7 @@ export function Settings({
     setError(undefined);
     try {
       await api(`/credentials/${credentialToDelete.id}`, { method: "DELETE" });
-      remote.setData(current => current?.filter(entry => (entry as Credential).id !== credentialToDelete.id));
+      remote.setData(current => current?.filter(entry => entry.id !== credentialToDelete.id));
       setCredentialToDelete(undefined);
       notify.success(t("common.operationSucceeded"));
       await remote.reload();
@@ -91,22 +59,14 @@ export function Settings({
       setDeletingCredential(false);
     }
   }
-  const tabs = [
-    { id: "tokens", label: t("security.tokens") },
-    ...(user.role === "admin"
-      ? [
-          { id: "credentials", label: t("security.credentials") },
-        ]
-      : []),
-  ];
-  const sectionTitle = tabs.find((entry) => entry.id === tab)?.label || t("security.tokens");
+  const sectionTitle = t("security.credentials");
   return (
     <>
       <div className="management-section-heading settings-heading">
         <p>{t("security.description")}</p>
         <Button ref={addButton} disabled={readOnly} aria-haspopup="dialog" onClick={() => setAdding(true)}>
           <Plus />
-          {t(tab === "tokens" ? "security.createToken" : "security.addCredential")}
+          {t("security.addCredential")}
         </Button>
       </div>
       <ErrorBox message={error || remote.error} />
@@ -116,164 +76,93 @@ export function Settings({
         role="region"
         aria-label={sectionTitle}
       >
-        {tab === "credentials" && (
-          <div className="notice mb-5 flex gap-3">
-            <ShieldCheck className="mt-1 size-4 shrink-0" />
-            <span>{t("security.credentialNotice")}</span>
-          </div>
-        )}
-        {
-          <section className="panel settings-records">
-            <SectionTitle
-              title={sectionTitle}
-              detail={
-                entries
-                  ? t("common.recordCount", { count: entries.length })
-                  : undefined
-              }
+        <div className="notice mb-5 flex gap-3">
+          <ShieldCheck className="mt-1 size-4 shrink-0" />
+          <span>{t("security.credentialNotice")}</span>
+        </div>
+        <section className="panel settings-records">
+          <SectionTitle
+            title={sectionTitle}
+            detail={
+              entries
+                ? t("common.recordCount", { count: entries.length })
+                : undefined
+            }
+          />
+          {!entries && remote.error ? null : entries?.length === 0 ? (
+            <Empty
+              title={t("security.empty")}
+              detail={t("security.emptyDetail")}
             />
-            {!entries && remote.error ? null : entries?.length === 0 ? (
-              <Empty
-                title={t("security.empty")}
-                detail={
-                  tab === "tokens"
-                    ? t("security.emptyTokens")
-                    : t("security.emptyDetail")
-                }
-              />
-            ) : (
-              <div className="table-scroll record-table settings-record-table" tabIndex={0} role="region"
-                aria-label={sectionTitle}>
-                <table>
-                  <thead>
-                    <tr>
-                      {(tab === "tokens"
-                        ? [
-                            t("common.name"),
-                            t("security.scopes"),
-                            t("security.expires"),
-                            t("common.status"),
-                            "",
-                          ]
-                        : [
-                              t("common.name"),
-                              t("common.type"),
-                              t("credentials.sourceOrigin"),
-                              t("common.createdAt"),
-                            ]
-                      ).map((label, index) => (
-                        <th key={index}>{label}</th>
-                      ))}
-                      {tab === "credentials" && <th className="w-32">{t("common.action")}</th>}
+          ) : (
+            <div className="table-scroll record-table settings-record-table" tabIndex={0} role="region"
+              aria-label={sectionTitle}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t("common.name")}</th>
+                    <th>{t("common.type")}</th>
+                    <th>{t("credentials.sourceOrigin")}</th>
+                    <th>{t("common.createdAt")}</th>
+                    <th className="w-32">{t("common.action")}</th>
+                  </tr>
+                </thead>
+                {entries ? <tbody>
+                  {entries.map((credential) => (
+                    <tr key={credential.id}>
+                      <td className="font-medium" title={credential.name}>{credential.name}</td>
+                      <td>
+                        <span className="tag">{credential.kind}</span>
+                      </td>
+                      <td>
+                        <span className="record-line font-mono text-code text-muted-foreground" title={credential.source_origin ?? undefined}>
+                          {credential.source_origin || t("credentials.originUnset")}
+                        </span>
+                      </td>
+                      <td className="font-mono text-code text-muted-foreground">
+                        {date(credential.created_at)}
+                      </td>
+                      <td>
+                        <div className="flex items-center gap-1">
+                          {!readOnly && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-haspopup="dialog"
+                              aria-label={t("credentials.editAction", { name: credential.name })}
+                              title={t("credentials.edit")}
+                              onClick={(event) => {
+                                credentialEditTrigger.current = event.currentTarget;
+                                setCredentialToEdit(credential);
+                              }}
+                            >
+                              <Pencil aria-hidden="true" />
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            disabled={readOnly}
+                            aria-label={t("security.deleteCredential", { name: credential.name })}
+                            onClick={(event) => {
+                              credentialDeleteTrigger.current = event.currentTarget;
+                              setError(undefined);
+                              setCredentialToDelete(credential);
+                            }}
+                          >
+                            <Trash2 aria-hidden="true" />
+                          </Button>
+                        </div>
+                      </td>
                     </tr>
-                  </thead>
-                  {entries ? <tbody>
-                    {tab === "tokens"
-                      ? (entries as Token[]).map((token) => (
-                          <tr key={token.id}>
-                            <td>
-                              <span className="record-line" title={token.name}>{token.name}</span>
-                              <div className="settings-record-caption">
-                                {t("common.projectCount", {
-                                  count: token.project_ids.length,
-                                })}
-                              </div>
-                            </td>
-                            <td>
-                              <span className="record-line" title={token.scopes.join(", ")}>{token.scopes.join(", ")}</span>
-                            </td>
-                            <td className="font-mono text-code text-muted-foreground">
-                              {date(token.expires_at)}
-                            </td>
-                            <td className="text-xs text-muted-foreground">
-                              <Status value={token.revoked ? "revoked" : Date.parse(token.expires_at) < Date.now() ? "expired" : "valid"} small />
-                            </td>
-                            <td>
-                              {!token.revoked && (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  aria-label={t("security.revokeToken", {
-                                    name: token.name,
-                                  })}
-                                  onClick={async () => {
-                                    setError(undefined);
-                                    try {
-                                      await api(`/tokens/${token.id}`, {
-                                        method: "DELETE",
-                                      });
-                                      notify.success(t("common.operationSucceeded"));
-                                      await remote.reload();
-                                    } catch (error) {
-                                      setError(asError(error));
-                                    }
-                                  }}
-                                >
-                                  <Trash2 />
-                                </Button>
-                              )}
-                            </td>
-                          </tr>
-                        ))
-                      : (entries as Credential[]).map((credential) => (
-                            <tr key={credential.id}>
-                              <td className="font-medium" title={credential.name}>{credential.name}</td>
-                              <td>
-                                <span className="tag">{credential.kind}</span>
-                              </td>
-                              <td>
-                                <span className="record-line font-mono text-code text-muted-foreground" title={credential.source_origin ?? undefined}>
-                                  {credential.source_origin || t("credentials.originUnset")}
-                                </span>
-                              </td>
-                              <td className="font-mono text-code text-muted-foreground">
-                                {date(credential.created_at)}
-                              </td>
-                              <td>
-                                <div className="flex items-center gap-1">
-                                  {!readOnly && (
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon"
-                                      aria-haspopup="dialog"
-                                      aria-label={t("credentials.editAction", { name: credential.name })}
-                                      title={t("credentials.edit")}
-                                      onClick={(event) => {
-                                        credentialEditTrigger.current = event.currentTarget;
-                                        setCredentialToEdit(credential);
-                                      }}
-                                    >
-                                      <Pencil aria-hidden="true" />
-                                    </Button>
-                                  )}
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    disabled={readOnly}
-                                    aria-label={t("security.deleteCredential", { name: credential.name })}
-                                    onClick={(event) => {
-                                      credentialDeleteTrigger.current = event.currentTarget;
-                                      setError(undefined);
-                                      setCredentialToDelete(credential);
-                                    }}
-                                  >
-                                    <Trash2 aria-hidden="true" />
-                                  </Button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))
-                      }
-                  </tbody> : <TableSkeleton columns={tab === "tokens"
-                    ? ["stacked", "text", "text", "icon", "icon"]
-                    : ["text", "text", "text", "text", "icon"]} />}
-                </table>
-              </div>
-            )}
-          </section>
-        }
+                ))}
+                </tbody> : <TableSkeleton columns={["text", "text", "text", "text", "icon"]} />}
+              </table>
+            </div>
+          )}
+        </section>
       </div>
       <Modal
         open={!!credentialToDelete && !readOnly}
@@ -305,127 +194,20 @@ export function Settings({
           </Button>
         </div>
       </Modal>
-      {tab === "credentials" ? (
-        <>
-          <CredentialDialog
-            open={adding && !readOnly}
-            onOpenChange={setAdding}
-            onSaved={() => void remote.reload({ progress: "background" })}
-            trigger={addButton}
-          />
-          <CredentialDialog
-            open={!!credentialToEdit && !readOnly}
-            onOpenChange={(open) => { if (!open) setCredentialToEdit(undefined); }}
-            onSaved={() => void remote.reload({ progress: "background" })}
-            trigger={credentialEditTrigger}
-            fallbackTrigger={addButton}
-            credential={credentialToEdit}
-          />
-        </>
-      ) : tab === "tokens" && (
-        <Modal
-          open={adding && !readOnly}
-          onOpenChange={setAdding}
-          title={t("security.createProjectToken")}
-          description={t("security.tokenHint")}
-        >
-          {adding && !readOnly && (
-            <SubmitForm
-              label={t("security.createToken")}
-              onCancel={() => setAdding(false)}
-              onSubmit={async (form) => {
-                const result = await mutation<{ token: string }>("/tokens", {
-                  name: form.get("name"),
-                  project_ids: form.getAll("projects"),
-                  scopes: form.getAll("scopes"),
-                  days: Number(form.get("days")),
-                });
-                await done();
-                setSecret(result.token);
-              }}
-            >
-              <Field label={t("security.tokenName")}>
-                <Input name="name" required maxLength={100} />
-              </Field>
-              <fieldset className="settings-choice-group">
-                <legend className="mb-3 text-sm font-medium">
-                  {t("security.projects")}
-                </legend>
-                <div className="settings-project-choices">
-                  {projects.map((project) => (
-                    <label key={project.id}>
-                      <input
-                        type="checkbox"
-                        name="projects"
-                        value={project.id}
-                        checked={tokenProjects.includes(project.id)}
-                        onChange={(event) =>
-                          setTokenProjects((previous) =>
-                            event.target.checked
-                              ? [...previous, project.id]
-                              : previous.filter((id) => id !== project.id),
-                          )
-                        }
-                      />
-                      {project.name}
-                    </label>
-                  ))}
-                  {!projects.length && (
-                    <p className="text-xs text-muted-foreground">
-                      {t("security.noProjects")}
-                    </p>
-                  )}
-                </div>
-              </fieldset>
-              <fieldset className="settings-choice-group">
-                <legend className="mb-3 text-sm font-medium">
-                  {t("security.scopes")}
-                </legend>
-                <div className="settings-scope-choices">
-                  {(!tokenProjects.length ||
-                  tokenProjects.some(
-                    (id) =>
-                      projects.find((project) => project.id === id)
-                        ?.effective_role === "viewer",
-                  )
-                    ? ["read"]
-                    : ["read", "build", "release"]
-                  ).map((scope) => (
-                    <label key={scope}>
-                      <input
-                        type="checkbox"
-                        name="scopes"
-                        value={scope}
-                        defaultChecked={scope === "read"}
-                      />
-                      {scope}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              <Field label={t("security.days")}>
-                <Input
-                  name="days"
-                  type="number"
-                  min={1}
-                  max={365}
-                  defaultValue={30}
-                  required
-                />
-              </Field>
-            </SubmitForm>
-          )}
-        </Modal>
-      )}
-      <SecretDialog
-        value={secret}
-        title={t("security.saveToken")}
-        close={() => setSecret(undefined)}
+      <CredentialDialog
+        open={adding && !readOnly}
+        onOpenChange={setAdding}
+        onSaved={() => void remote.reload({ progress: "background" })}
+        trigger={addButton}
       />
-      {tab === "tokens" && <div className="settings-footnote">
-        <KeyRound size={15} aria-hidden="true" />
-        {t("security.notice")}
-      </div>}
+      <CredentialDialog
+        open={!!credentialToEdit && !readOnly}
+        onOpenChange={(open) => { if (!open) setCredentialToEdit(undefined); }}
+        onSaved={() => void remote.reload({ progress: "background" })}
+        trigger={credentialEditTrigger}
+        fallbackTrigger={addButton}
+        credential={credentialToEdit}
+      />
     </>
   );
 }

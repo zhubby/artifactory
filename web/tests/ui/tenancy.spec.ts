@@ -301,6 +301,7 @@ test("tenant settings use grouped keyboard navigation and preserve ownership con
     }),
   );
   await page.goto(tenantURL("/settings/security"));
+  await expect(page.getByRole("button", { name: "打开个人安全设置", exact: true })).toBeEnabled();
   await openNavigation(page);
   const navigation = page.locator(".sidebar").getByRole("navigation", { name: "工作空间", exact: true });
   const credentials = navigation.getByRole("link", { name: "Git 凭据", exact: true });

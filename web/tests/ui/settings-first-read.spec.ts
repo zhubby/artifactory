@@ -133,7 +133,11 @@ test("settings section changes discard previous rows until their own data arrive
   });
   try {
     await page.goto(tenantURL("/settings/tokens"));
-    await expect(page.getByRole("cell", { name: /^Desktop release(?:\s|$)/ })).toBeVisible();
+    const security = page.getByRole("button", { name: "打开个人安全设置", exact: true });
+    await security.click();
+    await expect(page.getByRole("cell", { name: "Desktop release", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(security).toBeFocused();
     await openNavigation(page);
     await page.locator(".sidebar").getByRole("link", { name: "Git 凭据", exact: true }).click();
     await expect(page).toHaveURL(tenantURL("/settings/credentials"));

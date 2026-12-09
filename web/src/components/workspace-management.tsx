@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 依赖统一设置导航、项目 API、Webhook、签名与 ACP 配置。
- * [OUTPUT]: 展示工作空间与项目资料，在弹窗修改资料，并提供资源、签名、凭据与智能体设置分区。
+ * [OUTPUT]: 提供工作空间与项目设置。旧令牌分区打开个人安全设置。
  * [POS]: 按分区隔离设置状态，将归档只读状态传给弹窗和 Emissary 设置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 import { NotificationWebhooks } from "@/components/notification-webhooks";
+import { AccountSecurityButton } from "@/components/account";
 import { AcpPolicySettings } from "@/components/acp-policy-settings";
 import { Fragment, useState } from "react";
 import { Pencil } from "lucide-react";
@@ -77,7 +78,14 @@ export function WorkspaceManagement({
     ) : (
       <p className="notice">{t("workspace.adminRequired")}</p>
     );
-  else if (!admin && !(!project && section === "tokens"))
+  else if (!project && section === "tokens")
+    content = (
+      <div className="settings-heading management-section-heading">
+        <p>{t("accountTokens.description")}</p>
+        <AccountSecurityButton />
+      </div>
+    );
+  else if (!admin)
     content = <p className="notice">{t("workspace.adminRequired")}</p>;
   else if (section === "integrations")
     content = <fieldset disabled={readOnly}><NotificationWebhooks projectId={project?.id} readOnly={readOnly} /></fieldset>;
@@ -130,13 +138,7 @@ export function WorkspaceManagement({
   else
     content = (
       <fieldset disabled={readOnly}>
-        <Settings
-          key={section}
-          user={user}
-          projects={projects}
-          section={section}
-          readOnly={readOnly}
-        />
+        <Settings readOnly={readOnly} />
       </fieldset>
     );
   return (

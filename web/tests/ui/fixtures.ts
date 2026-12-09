@@ -393,6 +393,15 @@ export async function fixtureAPI(page: Page | BrowserContext, role: User["role"]
     const responses: Record<string, unknown> = {
       "/auth/config": { registration_enabled: true },
       "/auth/me": { id: "user-main", username: "alex", display_name: "Alex" },
+      "/auth/tokens": [
+        {
+          id: "token-main",
+          name: "Desktop release",
+          created_at: created,
+          expires_at: "2027-11-10T08:30:00Z",
+          revoked_at: null,
+        },
+      ],
       "/notifications": {items:[],next_cursor:null,watermark:0,unread_count:0,needs_action_count:0},
       "/notifications/scopes": {tenants:[{id:tenantId,name:"Build Team",slug:tenantSlug}],projects:[{id:project.id,name:project.name,slug:project.slug,tenant_id:tenantId}]},
       "/notifications/summary": {watermark:0,unread_count:0,needs_action_count:0},
@@ -543,16 +552,6 @@ export async function fixtureAPI(page: Page | BrowserContext, role: User["role"]
           name: "Read-only deploy",
           kind: "https",
           created_at: created,
-        },
-      ],
-      "/tokens": [
-        {
-          id: "token-main",
-          name: "Desktop release",
-          scopes: ["read", "build"],
-          project_ids: [project.id],
-          expires_at: "2027-11-10T08:30:00Z",
-          revoked: false,
         },
       ],
       "/model-options": [],

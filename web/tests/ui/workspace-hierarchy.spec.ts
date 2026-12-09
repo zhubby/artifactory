@@ -435,6 +435,7 @@ test("ordinary members retain tokens while project settings require effective ad
   await expect(sidebar.getByRole("link", { name: "基本信息", exact: true })).toHaveCount(0);
   await sidebar.getByRole("link", { name: "访问令牌", exact: true }).click();
   await expect(page).toHaveURL(tenantURL("/settings/tokens"));
+  await expect(page.getByRole("button", { name: "打开个人安全设置", exact: true })).toBeEnabled();
   await openNavigation(page);
   const navigation = sidebar.getByRole("navigation", { name: "工作空间", exact: true });
   await expect(navigation.locator('a[href*="/settings/"]')).toHaveText(["访问令牌"]);
