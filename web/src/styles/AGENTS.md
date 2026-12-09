@@ -9,7 +9,7 @@ build-detail.css: 对齐构建元信息。定义主标签导航、执行面板�
 build-process.css: 突出当前阶段并排列阻塞原因与阶段详情。
 build-timeline.css: 对齐比例图时间条、状态、耗时与证据，固定刻度与阶段列。
 planning-audit.css: 在同一阅读区布局筛选、单行截断的动作与可滚动证据。
-dashboard.css: 提供实体指标、等宽圆角图表与等高活动行，按容器宽度重排并适配强制颜色。
+dashboard.css: 对齐概览图表和活动行。为构建结果绘图区、状态图例和提示应用主题令牌，按容器宽度重排并适配强制颜色。
 node-detail.css: 为设备档案、智能体角标布局、资源图表、紧凑工具表格与折叠信息提供 Neutral 分区。
 dropdown.css: 对齐触发器图标与选中值，约束等宽浮层和单行选项。
 notifications.css: 顶部居中浮层，不占页面空间，适配长文案并避开手机导航。

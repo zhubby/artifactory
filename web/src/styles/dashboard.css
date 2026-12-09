@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖主题令牌、概览内容和 Recharts 图形类名。
- * [OUTPUT]: 定义实体指标面、等宽图表与固定高度的活动行。
+ * [OUTPUT]: 定义实体指标面、等宽图表、构建结果绘图区与固定高度的活动行。
  * [POS]: 同时服务工作空间和项目概览。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -40,15 +40,44 @@
 .dashboard-chart .recharts-wrapper:focus-visible, .dashboard-chart .recharts-surface:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: var(--radius-lg); }
 .dashboard-chart .recharts-tooltip-wrapper { z-index: 1; outline: none; }
 .dashboard-chart .recharts-default-tooltip { @apply shadow-md; }
+.dashboard-result-plot {
+  --dashboard-result-tint: 82%;
+  margin-inline: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in oklab, var(--muted) 44%, var(--card));
+}
 .dashboard-result-bar { stroke-linejoin: round; }
-.dashboard-result-bar[data-active] { filter: brightness(1.08); }
+.dashboard-result-tooltip {
+  min-width: 152px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.dashboard-result-tooltip time {
+  display: block;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+}
+.dashboard-result-tooltip ul { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.dashboard-result-tooltip li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 7px; }
+.dashboard-result-tooltip-count { margin-inline-start: 12px; font-weight: 600; }
 .dashboard-turnaround-line .recharts-line-curve { stroke-linecap: round; stroke-linejoin: round; }
 .dashboard-charts[data-empty="true"] .dashboard-chart { height: 150px; }
 .dashboard-chart-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; height: 100%; padding: 14px; border: 1px dashed var(--border); border-radius: var(--radius-md); background: var(--muted); color: var(--muted-foreground); text-align: center; font-size: 13px; line-height: 1.7; }
 .dashboard-chart-footer { display: grid; align-content: start; gap: 10px; margin-top: 14px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 11px; line-height: 1.8; }
-.dashboard-chart-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; list-style: none; padding: 0; }
+.dashboard-result-footer { gap: 6px; margin-top: 12px; padding-top: 0; border-top: 0; }
+.dashboard-chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; padding: 0; }
 .dashboard-chart-legend li { display: inline-flex; align-items: center; gap: 7px; }
-.dashboard-chart-swatch { width: 13px; height: 7px; border-radius: 6px; }
+.dashboard-chart-swatch { width: 7px; height: 7px; border-radius: 50%; opacity: .82; }
 
 /* --- 活动清单保留真实状态、时间与直接导航 --- */
 .dashboard-activity { min-width: 0; padding: 16px 16px 6px; }
@@ -92,6 +121,7 @@
   .dashboard-metric > p { font-size: 11px; }
   .dashboard-chart-panel { padding: 12px; }
   .dashboard-chart { height: 218px; margin-inline: -5px; }
+  .dashboard-result-plot { margin-inline: 0; }
   .dashboard-chart-panel header p { font-size: 11px; }
   .dashboard-chart-footer { font-size: 11px; }
   .dashboard-activity { padding: 12px 12px 5px; }
@@ -106,13 +136,15 @@
 }
 @media (prefers-contrast: more) {
   .dashboard :is(.dashboard-metric, .dashboard-chart-panel, .dashboard-activity, .dashboard-chart-empty) { border-color: var(--control-border); }
+  .dashboard-result-plot { --dashboard-result-tint: 100%; }
   .dashboard-result-bar { stroke: var(--foreground); }
 }
 @media (forced-colors: active) {
   .dashboard :is(.dashboard-metric, .dashboard-chart-panel, .dashboard-activity, .dashboard-chart-empty) { border-color: CanvasText; color: CanvasText; background: Canvas; box-shadow: none; }
-  .dashboard-result-bar { fill: Highlight; stroke: Canvas; filter: none; }
+  .dashboard-result-plot, .dashboard-result-tooltip { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .dashboard-result-bar { fill: Highlight; stroke: Canvas; }
   .dashboard-turnaround-line .recharts-line-curve { stroke: Highlight; }
   .dashboard-chart-sample { fill: Highlight; stroke: Canvas; }
-  .dashboard-chart-swatch { border: 1px solid CanvasText; background: Canvas !important; box-shadow: none; }
+  .dashboard-chart-swatch { border: 1px solid CanvasText; background: Canvas !important; opacity: 1; }
   .dashboard-activity-icon { @apply grid size-8 flex-none place-items-center rounded-md border bg-muted text-muted-foreground; }
 }

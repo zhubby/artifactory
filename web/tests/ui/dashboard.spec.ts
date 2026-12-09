@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖完整窗口概览夹具、真实导航、共享下拉和无障碍扫描。
- * [OUTPUT]: 验证双层概览的默认时间范围、范围切换、服务端统计、请求隔离与图表。
+ * [OUTPUT]: 验证双层概览的默认时间范围、服务端统计、请求隔离与键盘图表提示。
  * [POS]: 概览聚合与项目目录拆分的浏览器验收，不从构建列表计算统计。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -59,7 +59,7 @@ test("daily result tooltip identifies every count, including zero", async ({ pag
   await page.goto(tenantURL("/"));
   const results = page.getByRole("region", { name: "每日构建结果", exact: true });
   const chart = results.getByRole("application");
-  const tooltip = results.locator(".recharts-tooltip-wrapper");
+  const tooltip = results.getByRole("status");
   await chart.focus();
   await expect(tooltip).toBeVisible();
   await expect(tooltip.getByRole("listitem")).toHaveText(["成功 0", "失败 0", "已取消 0", "进行中 0"]);

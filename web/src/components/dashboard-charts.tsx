@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖服务端日期桶、Recharts、状态译文及主题变量。
- * [OUTPUT]: 提供构建柱、文字状态图例、当日计数和成功周转曲线。
+ * [OUTPUT]: 提供每日构建堆叠柱、带状态图例的计数提示和成功周转曲线。
  * [POS]: 两层概览的图表入口；保留真实比例、日期断点与孤立样本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,6 +16,7 @@ import { useUI } from "@/components/providers";
 import type { DashboardData } from "@/lib/dashboard-types";
 
 const chartMargin = { top: 12, right: 12, left: 0, bottom: 0 };
+const resultMargin = { top: 12, right: 12, left: 5, bottom: 3 };
 const axisTick = { fill: "var(--muted-foreground)", fontSize: 11 };
 const turnaroundColor = "var(--chart-turnaround)";
 
@@ -24,7 +25,7 @@ function RoundedResultBar({ x, y, width, height, fill, isActive }: BarShapeProps
   const barWidth = Math.abs(width);
   const barHeight = Math.abs(height);
   // 圆角收敛到实际高度；不使用最小高度放大小比重。
-  const radius = Math.min(4, barWidth / 2, barHeight / 2);
+  const radius = Math.min(3, barWidth / 2, barHeight / 2);
   return <rect
     x={width < 0 ? x + width : x}
     y={height < 0 ? y + height : y}
@@ -32,11 +33,10 @@ function RoundedResultBar({ x, y, width, height, fill, isActive }: BarShapeProps
     height={barHeight}
     rx={radius}
     ry={radius}
-    fill={fill}
+    fill={isActive ? fill : `color-mix(in oklab, ${fill} var(--dashboard-result-tint), var(--card))`}
     stroke="var(--card)"
     strokeWidth={Math.min(0.8, barHeight * 0.12)}
     className="dashboard-result-bar"
-    data-active={isActive || undefined}
   />;
 }
 
@@ -80,25 +80,38 @@ export default function DashboardCharts({ data }: { data: DashboardData }) {
   return <div className="dashboard-charts" data-empty={!hasBuilds && !hasDuration}>
     <section className="dashboard-chart-panel" aria-labelledby={resultTitle}>
       <header><h2 id={resultTitle}>{t("dashboard.dailyResults")}</h2><p>{t("dashboard.dailyResultsHint")}</p></header>
-      <div className="dashboard-chart">
+      <div className={hasBuilds ? "dashboard-chart dashboard-result-plot" : "dashboard-chart"}>
         {hasBuilds ? <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-          <BarChart data={data.daily} accessibilityLayer margin={chartMargin} barCategoryGap="38%">
-            <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 5" vertical={false} />
-            <XAxis {...dateAxis} />
+          <BarChart data={data.daily} accessibilityLayer margin={resultMargin} barCategoryGap="24%">
+            <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
+            <XAxis {...dateAxis} minTickGap={18} axisLine={{ stroke: "var(--chart-grid)" }} />
             <YAxis {...axis} width="auto" tickCount={5} allowDecimals={false} tickFormatter={number} />
-            <Tooltip {...tooltip} cursor={{ fill: "var(--row-hover)", radius: 8 }} separator=" "
-              itemSorter={entry => series.findIndex(item => item.key === entry.dataKey)}
-              formatter={value => typeof value === "number" ? number(value) : "—"} />
+            <Tooltip cursor={{ fill: "var(--accent)", stroke: "none" }} isAnimationActive={false}
+              content={({ active, label }) => {
+                const day = active ? data.daily.find(day => day.date === label) : undefined;
+                if (!day) return null;
+                return <div className="dashboard-result-tooltip" role="status" aria-live="assertive">
+                  <time dateTime={day.date}>{date(day.date)}</time>
+                  <ul>
+                    {series.map(item => <li key={item.key}>
+                      <span className="dashboard-chart-swatch" style={{ background: item.color }} aria-hidden="true" />
+                      <span>{item.label}</span>{" "}
+                      <span className="dashboard-result-tooltip-count">{number(day[item.key])}</span>
+                    </li>)}
+                  </ul>
+                </div>;
+              }}
+            />
             {series.map(item => <Bar key={item.key} dataKey={item.key} name={item.label} stackId="results"
               fill={item.color} shape={RoundedResultBar} activeBar={RoundedResultBar}
-              isAnimationActive={false} maxBarSize={30} />)}
+              isAnimationActive={false} maxBarSize={26} />)}
           </BarChart>
         </ResponsiveContainer> : <div className="dashboard-chart-empty">
           <ChartNoAxesColumn size={20} aria-hidden="true" />
           <p>{t("dashboard.noBuilds")}</p>
         </div>}
       </div>
-      {hasBuilds && <footer className="dashboard-chart-footer">
+      {hasBuilds && <footer className="dashboard-chart-footer dashboard-result-footer">
         <ul className="dashboard-chart-legend" aria-label={t("dashboard.resultLegend")}>{series.map(item => <li key={item.key}>
           <span className="dashboard-chart-swatch" style={{ background: item.color }} aria-hidden="true" />
           <span>{item.label}</span>

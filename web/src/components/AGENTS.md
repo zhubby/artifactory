@@ -24,7 +24,7 @@ command-palette.tsx: 分组搜索授权页面、项目和设置。关闭后将�
 projects-workspace.tsx: 展示可筛选的项目双视图。首读骨架复用列表与网格的断点。
 console.tsx: 隔离项目状态。提供原生制品、镜像和版本目录。项目设置可等待详情刷新。终端路由使用独立页面。
 dashboard.tsx: 默认读取近 7 天的完整窗口指标与近期构建活动。首读与图表分包加载复用真实布局。
-dashboard-charts.tsx: 用 Recharts 呈现构建结果和成功周转。图例与提示共用文字状态和顺序。
+dashboard-charts.tsx: 用 Recharts 呈现构建结果堆叠柱和成功周转曲线。构建提示按日期读取完整状态计数，与图例共用顺序。
 emissary-ota.tsx: 展示节点安装、版本、节点池策略与升级历史。在弹窗导入版本和修改策略。
 node-installation-settings.tsx: 展示公开设备地址。系统管理员在弹窗修改地址。
 node-enrollment-dialog.tsx: 按部署指定的 Emissary 版本，展示对应平台安装命令、单用凭证与过期状态。
