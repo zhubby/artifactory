@@ -11,7 +11,7 @@
 # 使用与配置
 
 - [零侵入 AI 构建](ai-builds.md)
-- [多租户、项目权限与共享设备](multitenancy.md)
+- [多租户、项目权限与设备归属](multitenancy.md)
 - [租户与项目工作台、个人设置及生命周期](workspaces.md)
 - [通知中心与外部渠道](notifications.md)
 - [节点元数据、MCP 与 AI 选机](node-placement.md)

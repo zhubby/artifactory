@@ -27,9 +27,9 @@ image-builds-kubernetes-acceptance-2026-11-17.md: 记录镜像、独立 Operator
 image-builds-kubernetes-128-acceptance-2026-11-18.md: 记录 1.28 生命周期、正式部署与原生设备验收。
 local-macmini-acceptance-2026-11-11.md: 记录本机和 Mac mini 的验收。
 module-layout.md: 定义模块命名和依赖边界。
-multitenancy.md: 定义租户权限和设备共享边界。
+multitenancy.md: 定义租户权限、设备归属和空间内的项目授权。
 node-placement.md: 定义节点识别、网络诊断、ACP 注册、MCP 选路和 AI 选机。
-node-installation.md: 定义设备地址、安装命令、签名材料和内置 Pi 交付。
+node-installation.md: 定义设备空间归属、安装命令、签名材料和内置 Pi 交付。
 notifications.md: 定义顶栏收件箱、项目星标、事务事件、渠道订阅和通知运维。
 operations.md: 定义部署、迁移、备份恢复、内置 Pi 启用和自定义适配器配置。
 operator-operations.md: 定义临时源码、池级出口代理、内部直连和任务收尾。
