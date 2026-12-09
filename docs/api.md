@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 当前 HTTP 路由、模型能力和租户项目授权。
-[OUTPUT]: 定义节点池管理、Git、镜像和对象存储凭据、设备 ACP 开关、首次安装与目标准入。
+[INPUT]: 当前 HTTP 路由、账户凭据、模型能力和项目授权。
+[OUTPUT]: 定义个人令牌、节点池、项目凭据、设备 ACP、首次安装与目标准入。
 [POS]: 控制台与外部集成共用的 HTTP 契约入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -20,7 +20,7 @@
 - `POST /auth/logout` 注销当前 Session。
 - Cookie 写请求需要 `x-artifactory-csrf: 1`，有 Origin 时必须精确匹配 `ARTIFACTORY_PUBLIC_URL`。Bearer Token 不使用 cookie 身份。
 - 业务请求必须携带 `X-Artifactory-Tenant`，租户所有者和管理员管理共享配置；普通成员按项目 admin/operator/viewer 授权。租户生命周期仅所有者可操作，项目生命周期允许项目管理员。账号历史角色不授予跨租户权限。
-- API Token 明确绑定项目 ID 列表与 `read/build/release` scopes，同时不能超过所属账户角色；不能调用管理 API 或再创建 Token。
+- 个人访问令牌归属账户。Bearer 请求使用 `X-Artifactory-Tenant` 指定工作空间。读取、构建和发布根据账户当前的成员资格及项目角色授权。账号安全、令牌管理、管理 API 和设备终端要求登录 Session。
 - session 有效期 24 小时；Token 有效期 1 到 365 天。登录失败按账号持久化限流，反向代理仍应部署连接 / IP 级保护。
 
 ## 资源
@@ -36,8 +36,9 @@
 | `POST /tenant/lifecycle`、`POST /projects/{id}/lifecycle` | `{action,idempotency_key,slug?,current_password?}`；action 为 archive/restore/delete，删除必填完整 slug 和当前密码，返回 `202` 操作记录 |
 | `GET /operations`、`GET /operations/{id}` | 仅账号 Session，查询本人持久操作记录，无需租户 header |
 | `POST /operations/{id}/cancel`、`POST /operations/{id}/retry` | 空对象；撤销排空等待，或重试失败步骤，返回操作记录 |
-| `GET, POST /tokens` | 创建 `{name,project_ids,scopes,days}`，仅本次返回明文 |
-| `DELETE /tokens/{id}` | 吊销当前用户的 Token |
+| `GET /auth/tokens` | 登录 Session，列出本人令牌的 `id,name,created_at,expires_at,revoked_at`，按创建时间倒序 |
+| `POST /auth/tokens` | 登录 Session，接收 `{name,days}`，返回 `201 {id,token}` 和 `Cache-Control: no-store`。名称修剪后为 1–100 UTF-8 字节，有效期 1–365 天 |
+| `DELETE /auth/tokens/{id}` | 登录 Session，幂等吊销本人令牌。成功返回 `200 {ok:true}`，他人或未知令牌返回 404 |
 | `GET, POST /pools` | 读取可见池及授权设备计数；管理员创建 `{name}` |
 | `PATCH /pools/{id}` | 租户 owner/admin 会话；`{name}`，只更新池名称 |
 | `DELETE /pools/{id}` | 租户 owner/admin 会话；删除无引用的非默认池，并撤销注册令牌 |
@@ -205,7 +206,7 @@ curl --fail-with-body -X POST 'https://build.example.com/api/v1/projects/PROJECT
 
 当前业务列表为内部小团队规模的有界查询，并未提供全量导出或外部商店发布 API；OIDC 尚未实现。
 
-OCI 客户端通过公开网关的 `/v2/` 访问内建仓库。Registry Token realm 为 `/api/v1/registry/token`，使用 HTTP Basic 携带平台 API Token 或执行专属短期身份，不使用浏览器 Cookie。返回的仓库 JWT 有效期为 60 秒，scope 严格约束租户、项目和仓库。普通 API Token 对正式仓只读；平台发布 JWT 额外绑定 Release 与发布租约代次。构建回执与 publication 接口只接受执行专属 Bearer Token。部署与取消边界见 [镜像构建与网关](image-builds.md)。
+OCI 客户端通过公开网关的 `/v2/` 访问内建仓库。Registry Token realm 为 `/api/v1/registry/token`。HTTP Basic 密码使用个人访问令牌或执行专属短期凭据。个人令牌仅用于拉取正式仓镜像。服务端从每个仓库路径读取工作空间和项目，再检查个人读权限。仓库 JWT 最长有效 60 秒，且在个人令牌到期前失效。吊销后拒绝新兑换，已签 JWT 在其到期时失效。平台发布 JWT 绑定 Release 与发布租约代次。构建回执与 publication 接口接受执行专属 Bearer Token。 [镜像构建与网关](image-builds.md)
 
 ## 设备终端
 
@@ -228,7 +229,7 @@ OCI 客户端通过公开网关的 `/v2/` 访问内建仓库。Registry Token re
 
 节点名称去除首尾空白后必须为1–100个 UTF-8 字节，且不能包含控制字符。注册和改名使用相同校验。改名需要 CSRF 和可写租户，普通成员、项目管理员和 API Token 均无此权限。成功记录 `node_renamed` 审计及 `old_name`、`new_name`，不更换节点 UUID、证书或节点设置。心跳与重连不覆盖已保存名称。
 
-版本目录、节点 / 节点池目标、执行记录、重试及取消见 [Emissary OTA 管理接口](emissary-ota.md#管理接口)。这些管理写操作只允许管理员会话，项目 API Token 不获得升级权限。
+版本目录、节点 / 节点池目标、执行记录、重试及取消均要求管理员登录 Session。 [Emissary OTA 管理接口](emissary-ota.md#管理接口)
 
 ## 设备与项目 ACP 配置
 
@@ -238,7 +239,7 @@ OCI 客户端通过公开网关的 `/v2/` 访问内建仓库。Registry Token re
 
 ## 设备有限操作
 
-以下接口仅允许当前租户 owner/admin 的登录 Session；项目 Token、API Token 和普通成员均无权限。写入复用统一 CSRF 与 Origin 校验。读取重新校验当前会话和租户成员身份。
+以下接口要求当前租户 owner/admin 的登录 Session。写入复用统一 CSRF 与 Origin 校验。读取重新校验当前会话和租户成员身份。
 
 | 方法 | 路径 | 输入与结果 |
 |---|---|---|

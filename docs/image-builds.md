@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 独立镜像 Operator、池代理、监督型 BuildKit 与私有仓库。
-[OUTPUT]: 定义 OCI 平台与变体、镜像池准入、租户实例查询和交付边界。
+[OUTPUT]: 定义 OCI 平台与变体、镜像池准入、租户实例查询和交付授权。
 [POS]: 镜像构建与统一网关的部署入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -225,7 +225,7 @@ targets:
 
 在工作空间「镜像凭据」选择项目，或在项目「凭据」打开「镜像凭据」。凭据加密存储，API 只回传元数据。通过编辑弹窗可改名和轮换认证材料。镜像目标的 `pull_credentials` 是同项目 Registry 凭据 UUID 数组。`secrets` 将 BuildKit Secret 名称映射到同项目凭据 UUID。Secret 通过 BuildKit secret mount 使用。Runner 取得内建候选镜像的任务推送权限。外部 Registry push 凭据仅进入 Publisher。
 
-构建输出页显示平台结果、Index digest、构建日志与发布状态。内建仓库路径由租户、项目和镜像名称组成。使用平台 API Token 登录公开网关域名，并按控制台提供的完整路径拉取。令牌的项目权限仍适用，跨项目仓库访问被拒绝。
+构建输出页显示平台结果、Index digest、构建日志与发布状态。内建仓库路径由工作空间、项目和镜像名称组成。使用个人访问令牌登录公开网关域名，并按控制台提供的完整路径拉取。仓库签发短期凭据时检查账户对目标工作空间和项目的当前读权限。
 
 项目制品页列出已验证镜像、完整摘要引用和来源构建。Release 固定一次完整成功构建的镜像摘要。正式标签只等于 Release.version，永久绑定根摘要。
 

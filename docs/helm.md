@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 主 Chart、独立 Operator Chart 与持久身份。
-[OUTPUT]: 定义 Kubernetes 1.28 安装、入口排空和统一网关。
+[OUTPUT]: 定义 Kubernetes 1.28 安装、入口排空、统一网关与个人令牌切换。
 [POS]: Kubernetes 部署操作入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -184,6 +184,16 @@ kubectl --context YOUR_KIND_CONTEXT -n artifactory port-forward \
 浏览器访问 `http://127.0.0.1:31080`。Agent 注册使用 `127.0.0.1:31443`、本次 `pki/ca.pem`，并仅在这个开发环境添加 `--allow-http-uploads`。使用实际节点 IP 时，更新 `console.publicUrl`，并将该 IP 加入 `--grpc-host`。浏览器和制品票据使用同一个公开网关地址；不要随意切换 localhost / IP。
 
 ## 检查与升级
+
+### 个人访问令牌一次切换
+
+1. 盘点使用旧令牌的脚本、CI 和镜像拉取任务。安排窗口暂停这些调用方。按下文暂停接单并等待现有任务排空。保存当前 Helm values、运行镜像摘要和业务数据库备份。先在独立实例验证备份恢复。
+2. 使用同一交付提交的镜像。更新 Gateway 并确认就绪，使仓库按 JWT 的到期时间停止拉取。升级 Control，验证业务迁移 `2026120902` 和 `2026120903` 已登记，旧 Control 副本已退出。用只读查询 `SELECT count(*) FROM api_tokens WHERE NOT revoked` 验证结果为 0。
+3. 更新 Telemetry 至同一 Control 镜像版本。它在启动时校验完整业务库迁移记录。确认 Telemetry 采集和查询就绪后更新 Web。
+4. 用切换前准备的测试令牌验证业务 HTTP 与 Registry 新兑换返回 401。通过「个人设置 → 安全」换发测试令牌。验证构建读取、镜像拉取和吊销。已签发的旧 Registry JWT 至多在切换后存活 60 秒。
+5. 将新令牌写入各调用方的现有凭据存储。验证脚本、CI 和镜像拉取后恢复流量及接单。记录凭据状态、迁移 ID 和镜像摘要。
+
+切换后的恢复优先使用支持相同迁移版本的镜像。恢复到旧应用版本需要配套的业务库备份，并重新检查旧令牌状态和切换窗口内的数据。先在隔离实例演练。
 
 ### 独立清单协议切换
 

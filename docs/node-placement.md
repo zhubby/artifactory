@@ -74,7 +74,7 @@ Telemetry 的兼容字段 `Batch.session_id` 对新版 Emissary 表示 `startup_
 
 查询取当前项目节点池／签名权限与构建创建时冻结范围的交集。没有授权的节点不会返回详情。分页默认 50 台、最多 100 台，以 UUID 游标继续；整个响应最多 128 KiB，超出预算时返回 `truncated` 和 `next_cursor`。资源包含 `sampled_at`、`received_at`，外层包含 `queried_at` 和 `resources_fresh`；Telemetry 不可用时资源为未知。
 
-控制台可用只读 `GET /api/v1/nodes/{id}/metadata` 展开设备详情，需要具有 viewer 及以上角色的用户会话。列表不默认加载全量 metadata；项目 API token 不能读取全局节点信息。
+控制台使用只读 `GET /api/v1/nodes/{id}/metadata` 展开设备详情。接口要求工作空间成员的登录 Session。节点列表仅返回摘要。
 
 ## 排序、分配与有限重选
 

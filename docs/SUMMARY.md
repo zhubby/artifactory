@@ -124,6 +124,8 @@
 - [构建过程与源码诊断设计 · 2026-11-24](superpowers/specs/2026-11-24-build-observability.md)
 - [构建过程实施计划 · 2026-11-24](superpowers/plans/2026-11-24-build-observability.md)
 - [源码准备与规划复用实施计划 · 2026-11-25](superpowers/plans/2026-11-25-source-planning-reuse.md)
+- [个人访问令牌设计 · 2026-12-09](superpowers/specs/2026-12-09-personal-access-tokens-design.md)
+- [个人访问令牌实施计划 · 2026-12-09](superpowers/plans/2026-12-09-personal-access-tokens.md)
 
 # 品牌与变更记录
 

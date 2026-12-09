@@ -12,5 +12,6 @@
 
 2026-11-25-source-planning-reuse.md: 定义同 Pod 源码准备、清单绑定、阶段展示与排空交付。
 2026-12-04-emissary-acp-agents.md: 定义本机 ACP 会话、能力注册、诊断调度、Pi 衔接和试点验收。
+2026-12-09-personal-access-tokens.md: 定义个人令牌存储、实时授权、Registry 兑换、个人设置和切换验收步骤。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
