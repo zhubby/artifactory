@@ -33,7 +33,7 @@ loading-progress.spec.ts: 验证前台并发结束、失败释放、租户解析
 loading-motion.spec.ts: 采样骨架与进度条动画帧，验证系统减少动态效果、快速请求防闪及 SSE 静默。
 images.spec.ts: 验证正式镜像分发、候选只读、工作空间凭据项目切换、弹窗秘密清空、完整引用和增量日志阅读。
 monochrome-workspace.spec.ts: 验证快捷导航、平台切换时保留目标要求、草稿保护与日志状态。
-model-compatibility.spec.ts: 验证模型目录列定义、接口图标、兼容配置回显、协议切换与密钥留空保存。
+model-compatibility.spec.ts: 验证模型名称及接口下拉的 API 品牌标志、兼容配置回显、协议切换与密钥留空保存。
 planning-feedback.spec.ts: 验证主体规划的实时与已确认统计、终态优先、旧审计身份和镜像确认说明。
 planning-audit.spec.ts: 验证连续审计顺序、跨会话调用隔离、分页、搜索、摘要截断和阅读状态。
 planning-audit-data.spec.ts: 验证调用和提案身份、完整分片、原文保留与预算提示分类。

@@ -4,7 +4,7 @@
 account.tsx: 检查根路径及账户页面的会话。保持单实例账户菜单、设置草稿和焦点，退出后发出会话清理信号。
 acp-policy-settings.tsx: 展示项目智能体优先级与制品核验策略。在弹窗编辑并检测并发修改。
 audit-workspace.tsx: 展示工作空间审计操作、操作者、资源与时间。调用服务端组合筛选和分页，在弹窗保留完整标识。
-ai-settings.tsx: 模型目录单行显示标题、标识和 API 类型。编辑弹窗用图标区分接口类型，提供连接、预算和兼容字段。
+ai-settings.tsx: 模型名称前显示 API 类型对应的品牌标志。编辑弹窗复用标志，并提供连接、预算和兼容字段。
 auth-shell.tsx: 登录、注册和邀请共用居中表单卡片及顶栏账户插槽。
 brand-mark.tsx: 渲染 Artifactory 品牌标记。
 build-artifact-verification.tsx: 展示候选制品核验回执，按当前项目权限与规则重试。

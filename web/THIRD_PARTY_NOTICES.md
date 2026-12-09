@@ -23,7 +23,7 @@ Markdown previews use react-markdown 10.1.0 (MIT) and remark-gfm 4.0.1 (MIT).
 Package versions and dependency licenses are recorded by npm in
 `package-lock.json` and the installed packages.
 
-Build platform logos are bundled from [Simple Icons 11.15.0](https://github.com/simple-icons/simple-icons/tree/11.15.0)
+Build platform and model provider logos are bundled from [Simple Icons 11.15.0](https://github.com/simple-icons/simple-icons/tree/11.15.0)
 under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 ## MIT-licensed components
