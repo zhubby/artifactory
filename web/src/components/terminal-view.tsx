@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 xterm、fit、本地等宽字体、主题变量和会话输入回调。
- * [OUTPUT]: 提供主题同步、字节渲染、完整清屏、窗口调整和受控粘贴。
+ * [OUTPUT]: 同步终端配色与滑块状态，提供字节渲染、清屏、窗口调整和受控粘贴。
  * [POS]: 只渲染终端，不创建会话或持有网络票据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -122,6 +122,9 @@ export const TerminalView = forwardRef<TerminalViewHandle, {
           cursor: style.getPropertyValue("--foreground").trim(),
           cursorAccent: style.getPropertyValue("--log-background").trim(),
           selectionBackground: style.getPropertyValue("--terminal-selection").trim(),
+          scrollbarSliderBackground: style.getPropertyValue("--terminal-scroll-thumb").trim(),
+          scrollbarSliderHoverBackground: style.getPropertyValue("--terminal-scroll-hover").trim(),
+          scrollbarSliderActiveBackground: style.getPropertyValue("--terminal-scroll-active").trim(),
           black: dark ? "#262626" : "#171717",
           red: style.getPropertyValue("--chart-failed").trim(),
           green: style.getPropertyValue("--chart-succeeded").trim(),

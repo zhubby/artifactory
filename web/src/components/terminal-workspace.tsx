@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖租户权限、设备终端 API、会话传输、终端渲染器与状态图标。
+ * [INPUT]: 依赖租户权限、设备终端 API、会话传输、终端渲染器和聚光外框。
  * [OUTPUT]: 提供视口内终端、详情入口一次性直连、显式重开、结束与粘贴确认。
  * [POS]: 独立于设备列表和详情挂载；离开页面即结束会话。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -13,6 +13,7 @@ import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Modal } from "@/components/ui/dialog";
+import { TerminalSpotlight } from "@/components/terminal-spotlight";
 import { TerminalView, type TerminalViewHandle } from "@/components/terminal-view";
 import { api, useRemote } from "@/lib/api";
 import { asError } from "@/lib/errors";
@@ -190,7 +191,7 @@ export function TerminalWorkspace({ nodeId, user, readOnly }: { nodeId: string; 
       capabilities.error ? <Button className="self-start" variant="secondary" onClick={() => void capabilities.reload()}>{t("common.retry")}</Button> : <TerminalSkeleton />
     ) : <>
       {unavailable && <p className="terminal-unavailable" role="status">{unavailable}</p>}
-      <div className="terminal-surface">
+      <TerminalSpotlight>
         <div className="terminal-toolbar">
           <div className="terminal-target">
             <div role="status" data-testid="terminal-state">
@@ -236,7 +237,7 @@ export function TerminalWorkspace({ nodeId, user, readOnly }: { nodeId: string; 
           {status.signal && <span>{t("terminal.signal", { signal: status.signal })}</span>}
           <Button variant="ghost" size="icon" aria-label={t("terminal.focus")} title={t("terminal.focus")} onClick={() => view.current?.focus()}><ScanLine size={14} /></Button>
         </div>
-      </div>
+      </TerminalSpotlight>
     </>}
     <Modal open={paste !== undefined} onOpenChange={value => { if (!value) setPaste(undefined); }}
       title={t("terminal.pasteTitle")} description={t("terminal.pasteDescription")}>

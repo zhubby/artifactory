@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实 xterm、Playwright WebSocket 路由和工作空间 API 夹具。
- * [OUTPUT]: 验证新标签直连、视口布局、会话操作、字节交互和撤权清屏。
+ * [OUTPUT]: 验证新标签直连、品牌、焦点、历史滚动、字节交互和撤权清屏。
  * [POS]: 终端完整前端链回归；后端 PTY 与设备验收另行执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -83,11 +83,16 @@ test("device entry opens an independent terminal and preserves raw keyboard inpu
   await expect(page.getByRole("button", { name: "End session", exact: true })).toBeVisible();
   await expect(page.getByTestId("terminal-canvas")).toContainText("terminal-ready");
   await expect(page.getByTestId("terminal-canvas")).toHaveCSS("font-family", /^"?PT Mono"?,/);
-  await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   const viewport = page.locator(".xterm-scrollable-element");
   const light = await viewport.evaluate(element => getComputedStyle(element).backgroundColor);
-  await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+  const rows = viewport.locator(".xterm-rows");
+  const lightText = await rows.evaluate(element => getComputedStyle(element).color);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect.poll(() => viewport.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(light);
+  await expect.poll(() => rows.evaluate(element => getComputedStyle(element).color)).not.toBe(lightText);
   await page.screenshot({ path: test.info().outputPath("terminal-desktop.png"), fullPage: true });
   await expect.poll(() => events.acks.at(-1)).toBe(Buffer.byteLength("terminal-ready\r\n"));
   await page.getByRole("button", { name: "Focus terminal", exact: true }).click();
@@ -124,6 +129,50 @@ test("device entry opens an independent terminal and preserves raw keyboard inpu
   await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Not connected", exact: true })).toBeVisible();
   expect(events.creates).toHaveLength(1);
   await page.close();
+});
+
+test("terminal branding and panel feedback keep scrollback usable", async ({ page }) => {
+  const { send } = await setup(page);
+  await open(page);
+  const brand = page.getByRole("banner").getByRole("link", { name: "Artifactory", exact: true });
+  await expect(brand).toHaveAttribute("href", "/tenants");
+  await expect(brand.locator(".brand-mark svg")).toBeVisible();
+  const surface = page.locator(".terminal-surface");
+  const canvas = page.getByTestId("terminal-canvas");
+  const input = page.getByRole("textbox", { name: "Terminal input", exact: true });
+  await expect(input).toBeFocused();
+  const focusedBorder = await surface.evaluate(element => getComputedStyle(element).borderColor);
+  await page.keyboard.press("Control+Shift+Space");
+  await expect.poll(() => surface.evaluate(element => getComputedStyle(element).borderColor)).not.toBe(focusedBorder);
+
+  send(Array.from({ length: 160 }, (_, index) => `History line ${index + 1}\r\n`).join(""));
+  await expect(canvas).toContainText("History line 160");
+  const scrollbar = canvas.locator(".scrollbar.vertical > .slider");
+  await canvas.hover();
+  await expect(scrollbar).toBeVisible();
+  await expect(scrollbar).toHaveCSS("border-top-left-radius", "999px");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(scrollbar).toHaveCSS("background-color", "rgba(115, 115, 115, 0.467)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(scrollbar).toHaveCSS("background-color", "rgba(163, 163, 163, 0.467)");
+  const handlePosition = () => scrollbar.evaluate(element => element.getBoundingClientRect().top);
+  const bottom = await handlePosition();
+  await page.mouse.wheel(0, -750);
+  await expect.poll(handlePosition).toBeLessThan(bottom);
+
+  if (await page.evaluate(() => matchMedia("(hover: hover) and (pointer: fine)").matches)) {
+    const edge = surface.locator(".spotlight-edge");
+    await expect(edge).toHaveCSS("opacity", "0");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect(page.locator("html")).toHaveAttribute("data-motion", "on");
+    const bounds = (await surface.boundingBox())!;
+    await page.mouse.move(bounds.x + 16, bounds.y + 8);
+    await expect(edge).toHaveCSS("opacity", "1");
+    await expect.poll(() => surface.evaluate(element => Math.round(parseFloat(element.style.getPropertyValue("--spotlight-x"))))).toBe(16);
+    await page.screenshot({ path: test.info().outputPath("terminal-spotlight.png"), fullPage: true });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(edge).toHaveCSS("opacity", "0");
+  }
 });
 
 test("network reconnect attaches the same session without replaying keyboard input", async ({ page }) => {
@@ -173,6 +222,9 @@ test("multiline paste requires confirmation and remote OSC52 cannot write clipbo
 test("revocation clears the screen and accessibility announcements without further input", async ({ page }) => {
   const { events } = await setup(page);
   await open(page);
+  const brand = page.getByRole("banner").getByRole("link", { name: "Artifactory", exact: true });
+  await expect(brand).toBeInViewport();
+  await expect(brand.locator(".brand-mark svg")).toBeInViewport();
   await expect(page.getByTestId("terminal-canvas")).toContainText("terminal-ready");
   await expect(page.locator(".xterm .live-region")).toContainText("terminal-ready");
   events.peers[0].send(JSON.stringify({ type: "status", state: "closed", reason: "permission revoked" }));
@@ -214,6 +266,7 @@ test("the narrow and short terminal fits the viewport and keeps session controls
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBe(320);
   const end = page.getByRole("button", { name: "End session", exact: true });
   await expect(end).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath("terminal-landscape.png"), fullPage: true });
   await end.click();
   await expect.poll(() => events.closes).toBe(1);
   await expect(page.getByRole("button", { name: "Open terminal", exact: true })).toBeInViewport();

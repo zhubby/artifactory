@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖工作空间路由、目录筛选栏、租户业务和共享顶栏。
+ * [INPUT]: 依赖工作空间路由、目录筛选栏、租户业务、共享顶栏和品牌标志。
  * [OUTPUT]: 提供项目交付目录、版本构建入口与可等待刷新的设置容器。
  * [POS]: 由租户布局持续挂载，按租户与项目隔离状态，非法路径让位于 404。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { ProjectNotificationFollow } from "@/components/notification-settings";
 import { HeaderTools } from "@/components/header-tools";
+import { BrandMark } from "@/components/brand-mark";
 import { NotificationBell } from "@/components/notification-center";
 import { useUI } from "@/components/providers";
 import { useAccount } from "@/components/account";
@@ -195,7 +196,12 @@ function Workspace({
   if (terminalPage) {
     const error = account.error || context.error;
     return <div className="terminal-page">
-      <header className="terminal-page-header"><HeaderTools /></header>
+      <header className="terminal-page-header">
+        <Link href="/tenants" className="brand">
+          <span className="brand-mark"><BrandMark /></span><span className="truncate">Artifactory</span>
+        </Link>
+        <HeaderTools />
+      </header>
       <main className="terminal-page-content">
         <ErrorBox message={error} />
         {error && <Button variant="secondary" onClick={retryWorkspace}>{t("common.retry")}</Button>}

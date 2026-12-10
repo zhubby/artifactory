@@ -22,7 +22,7 @@ build-target-picker.tsx: 默认勾选可用的原生和 OCI 类型。按实际�
 common.tsx: 提供骨架、标题动作和共享状态入口。制品表分开显示验签、公证及证书信息。
 command-palette.tsx: 分组搜索授权页面、项目和设置。关闭后将焦点交给版本创建弹窗。
 projects-workspace.tsx: 对授权项目先筛选排序再分页。列表与卡片共用当前页。首读骨架复用双视图断点。
-console.tsx: 隔离项目状态。提供原生制品、镜像和版本目录。项目设置可等待详情刷新。终端路由使用独立页面。
+console.tsx: 隔离项目状态。提供原生制品、镜像和版本目录。终端独立页复用控制台品牌。
 dashboard.tsx: 默认读取近 7 天的完整窗口指标与近期构建活动。首读与图表分包加载复用真实布局。
 dashboard-charts.tsx: 用 Recharts 呈现构建结果堆叠柱和成功周转曲线。构建提示按日期读取完整状态计数，与图例共用顺序。
 emissary-ota.tsx: 展示节点安装、版本、节点池策略与升级历史。在弹窗导入版本和修改策略。
@@ -81,7 +81,8 @@ notification-center.tsx: 铃铛与独立页面共用抽屉和未读数。后台�
 notification-settings.tsx: 配置站内偏好、邮箱订阅及项目名称旁的关注星标，保存失败保留既有状态。
 notification-webhooks.tsx: 展示端点与投递状态。在弹窗新增、编辑和确认删除端点。
 
-terminal-workspace.tsx: 提供新标签直连、视口内工具栏、显式重开和粘贴确认。
-terminal-view.tsx: 按需加载 xterm，等待等宽字体后测量列宽。同步明暗主题，反馈字节消费，关闭时清除屏幕和播报缓存。
+terminal-workspace.tsx: 提供新标签直连、聚光终端面板、显式重开和粘贴确认。
+terminal-spotlight.tsx: 适配 React Bits 边缘聚光。按动效偏好跟随指针。
+terminal-view.tsx: 按需加载 xterm，等待等宽字体后测量列宽。同步主题和滚动滑块，反馈字节消费，关闭时清屏。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

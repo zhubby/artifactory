@@ -27,6 +27,6 @@ workspace.css: 对齐大厅与工作台的品牌区、顶栏和分割线。截�
 
 notification-center.css: 定义通知页、实体抽屉、订阅与窄屏 Webhook 表单。
 
-terminal.css: 定义视口内终端页面、紧凑工具栏、明暗主题和自适应画布。
+terminal.css: 定义视口内终端、共用品牌、圆角聚光和主题滚动条。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

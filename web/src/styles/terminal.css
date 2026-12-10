@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖控制台主题、任务与终端操作和 xterm 结构。
- * [OUTPUT]: 提供定高终端页、自适应画布与紧凑会话工具栏。
+ * [INPUT]: 依赖控制台主题、品牌组件、聚光坐标和 xterm 滑块。
+ * [OUTPUT]: 提供视口布局、品牌顶栏、圆角焦点与终端滚动条。
  * [POS]: 独立终端把剩余视口高度交给 xterm 输出区。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .terminal-page { display: flex; flex-direction: column; height: 100dvh; min-width: 0; overflow: clip; }
-.terminal-page-header { display: flex; flex-shrink: 0; justify-content: flex-end; align-items: center; min-height: 56px; padding: 4px 16px; border-bottom: 1px solid var(--border); }
+.terminal-page-header { display: flex; flex-shrink: 0; justify-content: space-between; align-items: center; gap: 8px; min-height: 56px; padding: 4px 16px; border-bottom: 1px solid var(--border); }
+.terminal-page-header > .brand { min-width: 0; min-height: 44px; padding: 0; border-radius: var(--radius-control); }
 .terminal-page-content,
 .terminal-workspace,
 :is(.terminal-page-content, .terminal-workspace) > .loading-state,
@@ -23,6 +24,16 @@
 .terminal-heading p { overflow: hidden; color: var(--muted-foreground); font-size: var(--type-caption); text-overflow: ellipsis; white-space: nowrap; }
 .terminal-surface { --terminal-selection: #17171733; }
 [data-theme=dark] .terminal-surface { --terminal-selection: #fafafa33; }
+:is(.terminal-surface, .terminal-paste-preview) {
+  --terminal-scroll-thumb: #73737377;
+  --terminal-scroll-hover: #525252a6;
+  --terminal-scroll-active: #404040cc;
+}
+[data-theme=dark] :is(.terminal-surface, .terminal-paste-preview) {
+  --terminal-scroll-thumb: #a3a3a377;
+  --terminal-scroll-hover: #a3a3a3ae;
+  --terminal-scroll-active: #d4d4d4cc;
+}
 
 .terminal-unavailable {
   flex-shrink: 0;
@@ -36,6 +47,7 @@
 }
 
 .terminal-surface {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -46,6 +58,28 @@
   border-radius: var(--radius-xl);
   background: var(--log-background);
   box-shadow: var(--content-shadow);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.terminal-surface:has(.terminal-canvas:focus-within) {
+  border-color: color-mix(in srgb, var(--ring) 80%, var(--info));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--info) 9%, transparent), var(--content-shadow);
+}
+
+.terminal-surface > .spotlight-edge {
+  position: absolute;
+  z-index: 12;
+  inset: 0;
+  border-radius: inherit;
+  padding: 2px;
+  background: radial-gradient(145px at var(--spotlight-x, 50%) var(--spotlight-y, 50%),
+    color-mix(in srgb, var(--info) 68%, transparent), transparent);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :root[data-motion=on] .terminal-surface:hover > .spotlight-edge { opacity: 1; }
 }
 
 .terminal-toolbar,
@@ -86,14 +120,19 @@
 
 .terminal-canvas { flex: 1; min-width: 0; min-height: 0; overflow: hidden; padding: 12px 8px 8px 12px; font-family: var(--font-mono); }
 .terminal-canvas .xterm { height: 100%; }
-.terminal-canvas .xterm-viewport { background-color: var(--log-background); }
-.terminal-canvas:focus-within { box-shadow: inset 0 0 0 1px var(--ring); }
+.terminal-canvas .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+  transition: background-color 120ms ease;
+}
 
 .terminal-footer { border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: var(--type-caption); }
 .terminal-footer > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .terminal-footer-hint { flex: 1 1 140px; }
 .terminal-footer > button { margin-inline-start: auto; }
-.terminal-paste-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; background: var(--muted); font-size: var(--type-code); }
+.terminal-paste-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; background: var(--muted); font-size: var(--type-code); scrollbar-width: thin; scrollbar-color: var(--terminal-scroll-thumb) transparent; }
+.terminal-paste-preview:hover { scrollbar-color: var(--terminal-scroll-hover) transparent; }
 
 @media (max-width: 640px) {
   .terminal-page-header { padding-inline: 12px; }
@@ -104,4 +143,6 @@
 
 @media (forced-colors: active) {
   .terminal-surface { border-color: CanvasText; box-shadow: none; }
+  .terminal-surface:has(.terminal-canvas:focus-within) { border-color: Highlight; outline: 2px solid Highlight; outline-offset: 1px; box-shadow: none; }
+  .terminal-surface > .spotlight-edge { display: none; }
 }

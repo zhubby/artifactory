@@ -41,7 +41,7 @@ substrate-scheduling-assessment-2026-11-12.md: 评估可选调度后端的适用
 tasknotes-application-acceptance-2026-11-18.md: 记录 TaskNotes 真实应用的构建、网关下载、运行证据和环境阻塞。
 tasknotes-platform-fixes-2026-11-18.md: 罗列 TaskNotes 暴露的平台缺陷、修复验证与剩余能力边界。
 telemetry.md: 定义时序观测、清单冲突隔离、正文外键、版本切换、私有双端口与设备mTLS。
-terminals.md: 定义设备终端权限、配置、输入背压、字节协议、多副本与进程回收。
+terminals.md: 定义设备终端交互、权限、配置、输入背压、字节协议、多副本与进程回收。
 toasty-acceptance-2026-11-13.md: 记录 Toasty 数据迁移验收。
 versioning.md: 定义平台与 Emissary 独立升版、标签与交付检查。
 release-delivery.md: 定义版本元数据、联合构建、平台与 ABI 选择、制品核验和单次不可变交付。
