@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖授权节点池快照、共享目录工具栏、表单和弹窗。
  * [OUTPUT]: 提供节点池搜索、固定行高的双视图与管理操作。
- * [POS]: 工作空间的 Standard 节点池目录；设备计数来自授权聚合。
+ * [POS]: 节点池目录显示未吊销设备数。删除入口使用设备记录总数。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -79,29 +79,32 @@ export function NodePoolsWorkspace({ user, readOnly }: { user: User; readOnly: b
         </div>}
       </section>
     ) : <div className={`node-pool-grid${view === "list" ? " is-list" : ""}`}>
-      {visible.map(pool => <article key={pool.id} aria-label={pool.name} className="panel node-pool-card min-w-0">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="node-pool-icon"><Layers3 size={23} aria-hidden="true" /></span>
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate text-sm font-medium" title={pool.name}>{pool.name}</h2>
-            <p className="mt-1 truncate font-mono text-code text-muted-foreground" title={pool.id}>{pool.id}</p>
+      {visible.map(pool => {
+        const deviceCount = pool.visible_node_count ?? pool.node_count;
+        return <article key={pool.id} aria-label={pool.name} className="panel node-pool-card min-w-0">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="node-pool-icon"><Layers3 size={23} aria-hidden="true" /></span>
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-sm font-medium" title={pool.name}>{pool.name}</h2>
+              <p className="mt-1 truncate font-mono text-code text-muted-foreground" title={pool.id}>{pool.id}</p>
+            </div>
+            {pool.is_default && <span className="shrink-0 rounded border border-border px-2 py-1 text-xs text-muted-foreground">{t("nodePools.default")}</span>}
           </div>
-          {pool.is_default && <span className="shrink-0 rounded border border-border px-2 py-1 text-xs text-muted-foreground">{t("nodePools.default")}</span>}
-        </div>
-        <dl className="node-pool-metrics">
-          <div><dt><Monitor size={15} aria-hidden="true" /><span className="truncate">{t("deviceDirectory.deviceCount")}</span></dt><dd title={pool.node_count == null ? t("nodePools.countUnavailable") : number(pool.node_count)}>{pool.node_count == null ? t("nodes.unknown") : number(pool.node_count)}</dd></div>
-          <div data-known={pool.online_count != null}><dt><Activity size={15} aria-hidden="true" /><span className="truncate">{t("deviceDirectory.onlineCount")}</span></dt><dd title={pool.online_count == null ? t("nodePools.countUnavailable") : number(pool.online_count)}>{pool.online_count == null ? t("nodes.unknown") : number(pool.online_count)}</dd></div>
-        </dl>
-        <div className="node-pool-actions">
-          <Button asChild variant="secondary" size="sm"><Link href={`/nodes?pool=${encodeURIComponent(pool.id)}`}>{t("nodePools.viewDevices")}<ArrowUpRight aria-hidden="true" /></Link></Button>
-          {canManage && <>
-            <Button variant="ghost" size="sm" onClick={() => setAction({ kind: "rename", pool })}><Pencil aria-hidden="true" />{t("nodePools.rename")}</Button>
-            <Button variant="ghost" size="sm" disabled={pool.is_default || (pool.node_count ?? 0) > 0}
-              title={pool.is_default ? t("nodePools.defaultProtected") : (pool.node_count ?? 0) > 0 ? t("nodePools.moveDevicesFirst") : undefined}
-              onClick={() => setAction({ kind: "delete", pool })}><Trash2 aria-hidden="true" />{t("nodePools.delete")}</Button>
-          </>}
-        </div>
-      </article>)}
+          <dl className="node-pool-metrics">
+            <div><dt><Monitor size={15} aria-hidden="true" /><span className="truncate">{t("deviceDirectory.deviceCount")}</span></dt><dd title={deviceCount == null ? t("nodePools.countUnavailable") : number(deviceCount)}>{deviceCount == null ? t("nodes.unknown") : number(deviceCount)}</dd></div>
+            <div data-known={pool.online_count != null}><dt><Activity size={15} aria-hidden="true" /><span className="truncate">{t("deviceDirectory.onlineCount")}</span></dt><dd title={pool.online_count == null ? t("nodePools.countUnavailable") : number(pool.online_count)}>{pool.online_count == null ? t("nodes.unknown") : number(pool.online_count)}</dd></div>
+          </dl>
+          <div className="node-pool-actions">
+            <Button asChild variant="secondary" size="sm"><Link href={`/nodes?pool=${encodeURIComponent(pool.id)}`}>{t("nodePools.viewDevices")}<ArrowUpRight aria-hidden="true" /></Link></Button>
+            {canManage && <>
+              <Button variant="ghost" size="sm" onClick={() => setAction({ kind: "rename", pool })}><Pencil aria-hidden="true" />{t("nodePools.rename")}</Button>
+              <Button variant="ghost" size="sm" disabled={pool.is_default || (pool.node_count ?? 0) > 0}
+                title={pool.is_default ? t("nodePools.defaultProtected") : (pool.node_count ?? 0) > 0 ? t("nodePools.moveDevicesFirst") : undefined}
+                onClick={() => setAction({ kind: "delete", pool })}><Trash2 aria-hidden="true" />{t("nodePools.delete")}</Button>
+            </>}
+          </div>
+        </article>;
+      })}
     </div>}
     {canManage && action && <PoolDialog key={action.kind === "create" ? "create" : `${action.kind}/${action.pool.id}`}
       action={action} close={() => setAction(undefined)} reload={pools.reload} />}

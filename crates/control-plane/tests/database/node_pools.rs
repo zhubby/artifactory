@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离 PostgreSQL、租户会话与设备夹具。
-//! [OUTPUT]: 验证节点池权限、引用保护、注册锁序、审计和设备筛选。
+//! [OUTPUT]: 验证节点池权限、引用保护、注册锁序、审计和可见设备数。
 //! [POS]: 租户管理验收；使用真实 HTTP 与数据库约束。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -164,7 +164,7 @@ async fn node_pool_management_enforces_tenant_permissions_and_safe_deletion() {
     let node = device(&db, a).await;
     sql::execute(
         &mut db.pool.clone(),
-        "UPDATE nodes SET pool_id=$2 WHERE id=$1",
+        "UPDATE nodes SET pool_id=$2,revoked=true WHERE id=$1",
         params![node, id],
     )
     .await
@@ -254,6 +254,8 @@ async fn node_pool_counts_and_device_filters_respect_project_visibility() {
     let b = tenant(&db, &owner, "B").await;
     let project = project(&db, &owner, a, "Project").await;
     let allowed = device(&db, a).await;
+    let offline = device(&db, a).await;
+    let revoked = device(&db, a).await;
     device(&db, a).await;
     let foreign = device(&db, b).await;
     sql::execute(
@@ -272,8 +274,22 @@ async fn node_pool_counts_and_device_filters_respect_project_visibility() {
     .unwrap();
     sql::execute(
         &mut db.pool.clone(),
+        "UPDATE nodes SET revoked=true WHERE id=$1",
+        params![revoked],
+    )
+    .await
+    .unwrap();
+    sql::execute(
+        &mut db.pool.clone(),
+        "UPDATE nodes SET last_seen=now()-interval '1 minute' WHERE id=$1",
+        params![offline],
+    )
+    .await
+    .unwrap();
+    sql::execute(
+        &mut db.pool.clone(),
         "UPDATE projects SET node_access_mode='nodes',node_ids=$2 WHERE id=$1",
-        params![project, vec![allowed]],
+        params![project, vec![allowed, offline, revoked]],
     )
     .await
     .unwrap();
@@ -292,19 +308,27 @@ async fn node_pool_counts_and_device_filters_respect_project_visibility() {
     .await
     .unwrap();
     let (_, pools) = request(&db, &member, Some(a), "GET", "/pools", json!({})).await;
-    assert_eq!(pools[0]["node_count"], 1);
+    assert_eq!(pools[0]["node_count"], 3);
+    assert_eq!(pools[0]["visible_node_count"], 2);
     assert_eq!(pools[0]["online_count"], 1);
     let (_, nodes) = request(
         &db,
         &member,
         Some(a),
         "GET",
-        &format!("/nodes?pool_id={pool}"),
+        &format!("/nodes?pool_id={pool}&include_revoked=false"),
         json!({}),
     )
     .await;
-    assert_eq!(nodes.as_array().unwrap().len(), 1);
-    assert_eq!(nodes[0]["id"], allowed.to_string());
+    let nodes = nodes.as_array().unwrap();
+    assert_eq!(nodes.len(), 2);
+    for (id, online) in [(allowed, true), (offline, false)] {
+        assert!(
+            nodes
+                .iter()
+                .any(|node| node["id"] == id.to_string() && node["online"] == online)
+        );
+    }
     let (_, nodes) = request(
         &db,
         &owner,

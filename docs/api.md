@@ -39,7 +39,7 @@
 | `GET /auth/tokens` | 登录 Session，列出本人令牌的 `id,name,created_at,expires_at,revoked_at`，按创建时间倒序 |
 | `POST /auth/tokens` | 登录 Session，接收 `{name,days}`，返回 `201 {id,token}` 和 `Cache-Control: no-store`。名称修剪后为 1–100 UTF-8 字节，有效期 1–365 天 |
 | `DELETE /auth/tokens/{id}` | 登录 Session，幂等吊销本人令牌。成功返回 `200 {ok:true}`，他人或未知令牌返回 404 |
-| `GET, POST /pools` | 读取可见池及授权设备计数；管理员创建 `{name}` |
+| `GET, POST /pools` | `node_count` 为授权设备记录总数。`visible_node_count` 为未吊销设备数。`online_count` 为其中在线的设备数。管理员可提交 `{name}` 创建节点池。 |
 | `PATCH /pools/{id}` | 租户 owner/admin 会话；`{name}`，只更新池名称 |
 | `DELETE /pools/{id}` | 租户 owner/admin 会话；删除无引用的非默认池，并撤销注册令牌 |
 | `POST /enrollment-tokens` | `{pool_id}`，返回一次性令牌 |

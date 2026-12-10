@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、工作空间夹具与真实控制台组件。
- * [OUTPUT]: 验证节点池搜索、双视图、导航、写入流程与只读权限。
+ * [OUTPUT]: 验证节点池搜索、双视图、可见设备数、写入流程与只读权限。
  * [POS]: 节点池管理的浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -53,12 +53,26 @@ test("members can inspect pools and follow an exact device filter without admini
   await expect(page.getByRole("button", { name: /创建节点池|重命名|^删除$/ })).toHaveCount(0);
   await page.getByRole("link", { name: "查看设备", exact: true }).click();
   await expect(page).toHaveURL(tenantURL("/nodes?pool=pool-main"));
-  await expect(page.getByRole("heading", { name: nodes[0].name, exact: true })).toBeVisible();
+  await expect(page.getByRole("article", { name: nodes[0].name, exact: true })).toBeVisible();
   const requests: string[] = [];
   page.on("request", request => { if (request.url().includes("/api/v1/nodes?")) requests.push(request.url()); });
   await page.reload();
   await expect.poll(() => requests.some(url => new URL(url).searchParams.get("pool_id") === "pool-main")).toBe(true);
   expect(events.writes).toEqual([]);
+});
+
+test("pool cards count visible devices and keep deletion blocked by revoked records", async ({ page }) => {
+  await fixtureAPI(page);
+  await page.route("**/api/v1/pools", route => route.fulfill({ json: [
+    { id: "pool-main", name: "Default", is_default: true, node_count: 3, visible_node_count: 2, online_count: 2 },
+    { id: "pool-revoked", name: "Retired", is_default: false, node_count: 1, visible_node_count: 0, online_count: 0 },
+  ] }));
+  await page.goto(tenantURL("/pools"));
+  const current = page.getByRole("article", { name: "Default", exact: true });
+  const retired = page.getByRole("article", { name: "Retired", exact: true });
+  await expect(current.locator("dd")).toHaveText(["2", "2"]);
+  await expect(retired.locator("dd")).toHaveText(["0", "0"]);
+  await expect(retired.getByRole("button", { name: "删除", exact: true })).toBeDisabled();
 });
 
 test("pool search matches partial names and IDs in both views", async ({ page }) => {

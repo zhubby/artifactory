@@ -46,7 +46,7 @@ node-detail-design.spec.ts: 验证设备摘要、图形设备型号、分钟趋�
 node-identification.spec.ts: 验证身份、重名短 ID、重命名权限、草稿、UTF8、Unicode 空白与边框取整下的溢出。
 notifications.spec.ts: 验证浮层文档布局、顶栏访问、字段校验、弹窗焦点、计时暂停及交互期间的来源隔离与轮询恢复。
 node-pagination.spec.ts: 验证列表默认值、平台与吊销筛选分页及结构化元数据。
-node-pools.spec.ts: 验证节点池双视图、名称与 ID 搜索、管理写入和双语窄屏无障碍。
+node-pools.spec.ts: 验证双视图、设备计数、删除保护、搜索、管理写入和双语窄屏无障碍。
 node-installation.spec.ts: 验证固定目标安装、Android ARM64 命令、过期、秘密清理和系统地址权限。
 node-installation-commands.spec.ts: 隔离执行 Shell 与 PowerShell，验证传参、摘要、进程策略与 CA 保留。
 peripheral-visual.spec.ts: 验证认证顶栏账户不遮挡说明、邀请页、项目目录空态和错误页的视觉边界。

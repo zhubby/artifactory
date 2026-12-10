@@ -19,7 +19,7 @@ acp_capabilities.rs: 验证 ACP 能力协商、实测预检投影、会话围栏
 acp_policy.rs: 验证设备 ACP 开关、租户隔离、工单撤权和策略兼容写入。
 node_metadata.rs: 验证启动、心跳确认的会话绑定、重连保留名称及节点查询范围。
 node_identity.rs: 验证 Android ARM64 注册、识别摘要、设备改名、任务租约、平台与吊销筛选、列表预算。
-node_pools.rs: 验证池写入权限、删除保护、注册锁序、审计及授权计数和设备筛选。
+node_pools.rs: 验证池写入权限、注册锁序、审计、目录计数及吊销记录的删除保护。
 node_placement.rs: 验证候选准入、目标资源查询、资源时钟和设备槽位。
 node_tools.rs: 验证内嵌 Coordinator 前缀、服务鉴权及真实 MCP SDK 节点工具。
 readable_routes.rs: 以显式授权设备创建构建，验证 slug 路由、随机撞号恢复和对象权限。

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖控制平面公开 JSON 契约。
- * [OUTPUT]: 提供个人令牌摘要、凭据来源、构建、设备、交付、审计与分页类型。
+ * [OUTPUT]: 提供个人令牌、构建、设备和节点池计数、交付、凭据及审计分页类型。
  * [POS]: API 数据与组件的类型边界；不定义私钥响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -572,6 +572,7 @@ export interface ImageArtifact extends ReleaseImage {
 }
 export interface Pool {
   node_count?: number;
+  visible_node_count?: number;
   online_count?: number;
   is_default?: boolean;
   id: string;

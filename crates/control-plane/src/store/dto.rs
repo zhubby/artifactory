@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖公开 JSON 字段和数据库解码。
-//! [OUTPUT]: 提供构建概览、节点池授权计数、凭据来源、版本、规划及审计分页投影。
+//! [OUTPUT]: 提供节点池记录数和可见数，以及概览、凭据、版本、规划和审计投影。
 //! [POS]: HTTP 响应的数据边界；不包含秘密信封。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Explicit API projections. These types never contain ORM models or database handles.
@@ -114,6 +114,7 @@ response! { PoolSummary {
     name: String,
     is_default: bool,
     node_count: i64,
+    visible_node_count: i64,
     online_count: i64,
     emissary_target_release: Option<Uuid>,
     emissary_update_concurrency: i32,

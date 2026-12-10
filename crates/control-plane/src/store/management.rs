@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖租户作用域、节点状态、数据库事务与凭据加解密。
-//! [OUTPUT]: 提供节点池、设备分页筛选和 Git 凭据编辑、来源登记及删除审计事务。
+//! [OUTPUT]: 提供节点池设备计数、设备分页筛选和 Git 凭据审计事务。
 //! [POS]: 管理接口的持久化边界。设备摘要保留公开诊断字段。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -91,7 +91,27 @@ impl ControlStore {
     pub async fn pools(&self) -> Result<Vec<dto::PoolSummary>> {
         Ok(sql::scalars(
             &mut self.pool.clone(),
-            "WITH visible_nodes AS (SELECT n.pool_id,NOT n.revoked AND n.last_seen>now()-interval '30 seconds' AS online FROM nodes n WHERE n.tenant_id=$1 AND ($2 OR EXISTS(SELECT 1 FROM projects pr WHERE pr.id=ANY($3) AND project_node_allowed(pr.id,n.id)))) SELECT to_jsonb(p)||jsonb_build_object('node_count',(SELECT count(*) FROM visible_nodes n WHERE n.pool_id=p.id),'online_count',(SELECT count(*) FROM visible_nodes n WHERE n.pool_id=p.id AND n.online)) FROM node_pools p WHERE p.tenant_id=$1 AND ($2 OR EXISTS(SELECT 1 FROM visible_nodes n WHERE n.pool_id=p.id) OR EXISTS(SELECT 1 FROM projects pr WHERE pr.id=ANY($3) AND pr.node_access_mode='pools' AND p.id=ANY(pr.pool_ids))) ORDER BY p.name,p.id",
+            "WITH pool_counts AS (
+                SELECT n.pool_id, count(*) AS node_count,
+                    count(*) FILTER (WHERE NOT n.revoked) AS visible_node_count,
+                    count(*) FILTER (WHERE NOT n.revoked AND n.last_seen>now()-interval '30 seconds') AS online_count
+                FROM nodes n
+                WHERE n.tenant_id=$1 AND ($2 OR EXISTS(
+                    SELECT 1 FROM projects pr WHERE pr.id=ANY($3) AND project_node_allowed(pr.id,n.id)
+                ))
+                GROUP BY n.pool_id
+            )
+            SELECT to_jsonb(p)||jsonb_build_object(
+                'node_count',coalesce(counts.node_count,0),
+                'visible_node_count',coalesce(counts.visible_node_count,0),
+                'online_count',coalesce(counts.online_count,0)
+            )
+            FROM node_pools p LEFT JOIN pool_counts counts ON counts.pool_id=p.id
+            WHERE p.tenant_id=$1 AND ($2 OR counts.pool_id IS NOT NULL OR EXISTS(
+                SELECT 1 FROM projects pr WHERE pr.id=ANY($3)
+                  AND pr.node_access_mode='pools' AND p.id=ANY(pr.pool_ids)
+            ))
+            ORDER BY p.name,p.id",
             params![self.tenant()?,self.scoped_admin(),self.scoped_projects().unwrap_or_default()],
         )
         .await?)

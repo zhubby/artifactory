@@ -50,7 +50,7 @@ node-rename.tsx: 提供具名图标入口，只提交名称，按 Unicode White_
 node-detail-parts.tsx: 提供分区、带状态附件的折叠区、对齐字段、时间与重试。
 node-metadata.tsx: 按需读取元数据，直接展示普通值，复杂值与快照信息折叠，保留刷新快照。智能委派元数据由专用分区呈现。
 nodes-workspace.tsx: 分页展示未吊销节点。按池与有效平台组合筛选。保存 ACP 开关并同步已确认状态。
-node-pools-workspace.tsx: 按名称或 ID 搜索节点池。计数、操作和骨架复用列表与卡片布局。
+node-pools-workspace.tsx: 按名称或 ID 搜索节点池。显示可见设备数，按设备记录总数保护删除。
 image-builders-workspace.tsx: 搜索当前集群的 ImageBuild，按 UID 查询资源和关联 Pod 详情。
 notifications.tsx: 顶部居中显示通知，避开手机顶栏与抽屉导航，桥接校验和弹窗焦点。
 preferences-controls.tsx: 为认证页与个人设置提供带行内图标的语言和主题下拉。
