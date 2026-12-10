@@ -78,6 +78,7 @@ async fn main() -> Result<()> {
     scheduler::start(state.clone());
     artifactory_control_plane::terminals::start(state.clone()).await?;
     artifactory_control_plane::notifications::start(state.clone());
+    artifactory_control_plane::webhooks::start(state.clone());
     artifactory_control_plane::images::start(state.clone())?;
     let coordinator = if std::env::var_os("ARTIFACTORY_PLANNING_URL").is_some() {
         let database_url =

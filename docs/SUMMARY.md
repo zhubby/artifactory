@@ -14,6 +14,7 @@
 - [多租户、项目权限与设备归属](multitenancy.md)
 - [租户与项目工作台、个人设置及生命周期](workspaces.md)
 - [通知中心与外部渠道](notifications.md)
+- [项目 Webhook 构建触发](build-triggers.md)
 - [节点元数据、MCP 与 AI 选机](node-placement.md)
 - [安装并加入节点](node-installation.md)
 - [设备终端](terminals.md)

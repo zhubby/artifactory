@@ -3,7 +3,7 @@ Rust 2024 + Toasty 0.11.0 + PostgreSQL 17 + Next.js 16.4.5 + React 19.3.1 + Rech
 
 <directory>
 .github/ - 平台验证与不可变镜像交付。
-crates/ - 控制平面、规划协调、共享协议、临时源码检出、执行节点与网关。
+crates/ - 控制平面、规划协调、共享协议、临时源码检出、执行节点与网关，含项目 Webhook 构建触发链路。
 operators/ - 独立规划与镜像构建 Operator。
 packages/ - Kubernetes Pod 使用的 Node.js AI 规划 Worker。
 web/ - 多租户构建控制台。

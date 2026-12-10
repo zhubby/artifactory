@@ -29,13 +29,16 @@ signing.rs: 写入凭据版本、默认方案并投影方案当前可用性。
 signing_execution.rs: 锁定当前授权并执行材料领取及最终证据登记。
 tenancy.rs: 同次读取工作空间和项目角色。锁定写入权限并校验资源范围。
 lifecycle.rs: 围栏租户准入，排空终端租约并维护归档、删除与 Release 清单。
-lifecycle_cleanup.rs: 等待终端回收窗口，按删除清单清除业务状态及工作空间密文。
+lifecycle_cleanup.rs: 等待终端回收窗口，先清除触发结果，再清除构建和工作空间密文。
 storage_credentials.rs: 封存对象存储密钥，在租户锁内保存元数据、停用密钥和审计写入。
 builds.rs: 查询构建与制品，锁定构建后记录取消时刻并重试失败任务。
 executions.rs: 围栏节点会话，记录 ACP 健康、执行事件和不可变制品。
 scheduling.rs: 读取固定计划，汇总构建并按主体规划状态发起有限修订。
 failures.rs: 统一最新失败诊断；镜像按构建源码和目标计划排除旧执行。
-releases.rs: 创建版本元数据、更新说明，在项目锁内复核设备授权并固定构建输入、APK ABI 和 OCI 平台。
+releases.rs: 创建版本元数据和构建，向自动触发提供事务内创建边界。
+build_triggers.rs: 在项目授权锁内保存触发配置和不可变修订。
+webhook_deliveries.rs: 限制接收量，处理租约并保留历史幂等身份。
+build_trigger_execution.rs: 复核配置与权限，原子取得版本并创建构建和触发结果。
 release_publication.rs: 冻结交付清单、含 APK ABI 的正式文件名和 OCI 摘要白名单。
 artifact_verification.rs: 登记制品核验，复核项目、制品路径、配方范围和发布回执。
 artifact_verification_tests.rs: 验证制品验证排队、重试和发布事务采信的回执。

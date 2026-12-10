@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖统一设置导航、项目 API、Webhook、签名与 ACP 配置。
+ * [INPUT]: 依赖统一设置导航、项目触发、Webhook、签名与 ACP 配置。
  * [OUTPUT]: 提供工作空间与项目设置。旧令牌分区打开个人安全设置。
  * [POS]: 按分区隔离设置状态，将归档只读状态传给弹窗和 Emissary 设置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,6 +8,7 @@
 import { NotificationWebhooks } from "@/components/notification-webhooks";
 import { AccountSecurityButton } from "@/components/account";
 import { AcpPolicySettings } from "@/components/acp-policy-settings";
+import { BuildTriggers } from "@/components/build-triggers";
 import { Fragment, useState } from "react";
 import { Pencil } from "lucide-react";
 import { useUI } from "@/components/providers";
@@ -89,6 +90,8 @@ export function WorkspaceManagement({
     content = <p className="notice">{t("workspace.adminRequired")}</p>;
   else if (section === "integrations")
     content = <fieldset disabled={readOnly}><NotificationWebhooks projectId={project?.id} readOnly={readOnly} /></fieldset>;
+  else if (project && section === "triggers")
+    content = <BuildTriggers key={project.id} project={project} readOnly={readOnly} />;
   else if (section === "lifecycle")
     content = (
       <LifecycleSettings

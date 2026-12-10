@@ -26,6 +26,7 @@ mod storage_credentials;
 mod telemetry;
 mod tenants;
 mod terminals;
+mod webhooks;
 
 use crate::{auth, state::AppState};
 use axum::{
@@ -49,6 +50,23 @@ pub fn router(state: AppState) -> Router {
     health_routes()
         .merge(terminals::routes())
         .merge(node_operations::routes())
+        .route(
+            "/internal/webhook-events",
+            post(webhooks::receive).layer(DefaultBodyLimit::max(768 * 1024)),
+        )
+        .route(
+            "/api/v1/projects/{id}/build-triggers",
+            get(webhooks::settings).put(webhooks::update),
+        )
+        .route(
+            "/api/v1/projects/{id}/build-triggers/preview",
+            post(webhooks::preview),
+        )
+        .route("/api/v1/projects/{id}/events", get(webhooks::events))
+        .route(
+            "/api/v1/projects/{id}/events/{delivery}/retry",
+            post(webhooks::retry),
+        )
         .nest(
             "/api/v1",
             notifications::routes().merge(notification_channels::routes()),

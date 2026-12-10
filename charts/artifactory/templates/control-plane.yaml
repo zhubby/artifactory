@@ -1,4 +1,4 @@
-# [INPUT]: 依赖控制平面预算、Emissary 目标、通知出口和签名密钥环。
+# [INPUT]: 依赖控制平面预算、接单开关、Emissary 目标、通知出口和签名密钥环。
 # [OUTPUT]: 渲染 Control、终端私有流、通知出口和中断预算。
 # [POS]: 仅向 Control 复制私有密钥环，初始化沿用控制平面资源预算。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -100,6 +100,7 @@ spec:
             - {name: ARTIFACTORY_KUBERNETES_NAMESPACE, value: {{ .Values.planning.namespace | default .Release.Namespace | quote }}}
             - name: ARTIFACTORY_GATEWAY_TOKEN
               valueFrom: {secretKeyRef: {name: {{ include "artifactory.gatewaySecret" . }}, key: token}}
+            - {name: ARTIFACTORY_BUILD_ADMISSION_PAUSED, value: {{ .Values.gateway.buildAdmissionPaused | toString | quote }}}
             {{- if and (eq $component "control-plane") .Values.imageBuilds.enabled }}
             - {name: ARTIFACTORY_IMAGE_NAMESPACE, value: {{ .Values.imageBuilds.namespace | default .Release.Namespace | quote }}}
             - {name: ARTIFACTORY_IMAGE_POOL, value: {{ .Values.imageBuilds.pool | quote }}}

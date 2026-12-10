@@ -1,12 +1,12 @@
 //! [INPUT]: 依赖版本元数据、项目设备授权与本次构建的源码和目标输入。
-//! [OUTPUT]: 创建版本、更新说明，在项目锁内固定源码、宿主和 Android APK ABI。
+//! [OUTPUT]: 创建版本和构建，提供自动触发复用的事务内创建边界。
 //! [POS]: 版本元数据与构建创建的事务边界；正式交付由 release_publication 封存。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{ControlStore, dto};
 use crate::error::{ApiError, Result};
 use artifactory_database::{params, sql};
 use artifactory_image_protocol::SUPPORTED_PLATFORMS;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -22,7 +22,7 @@ pub struct ReleaseInput {
 pub struct ReleaseUpdate {
     pub notes: String,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReleaseBuildInput {
     #[serde(rename = "ref")]
@@ -270,6 +270,23 @@ impl ControlStore {
         actor: Uuid,
         input: &ReleaseBuildInput,
     ) -> Result<Uuid> {
+        let mut db = self.pool.clone();
+        let mut tx = db.transaction().await?;
+        let id = self
+            .create_release_build_with(&mut tx, release, Some(actor), input, None)
+            .await?;
+        tx.commit().await?;
+        Ok(id)
+    }
+
+    pub(super) async fn create_release_build_with(
+        &self,
+        tx: &mut toasty::db::Transaction<'_>,
+        release: Uuid,
+        actor: Option<Uuid>,
+        input: &ReleaseBuildInput,
+        source: Option<(&str, Option<Uuid>)>,
+    ) -> Result<Uuid> {
         if input.reference.is_empty()
             || input.reference.trim() != input.reference
             || input.reference.len() > 255
@@ -282,10 +299,8 @@ impl ControlStore {
         if !input.parameters.is_object() || input.parameters.to_string().len() > 16384 {
             return Err(bad("invalid build parameters"));
         }
-        let mut db = self.pool.clone();
-        let mut tx = db.transaction().await?;
         let (project, status, version): (Uuid, String, String) = sql::tuple(
-            &mut tx,
+            tx,
             "SELECT project_id,status,version FROM releases WHERE id=$1 AND tenant_id=$2 FOR UPDATE",
             params![release, self.tenant()?],
         )
@@ -293,14 +308,9 @@ impl ControlStore {
         if status != "draft" {
             return Err(ApiError::Conflict("release is sealed".into()));
         }
-        sql::execute(
-            &mut tx,
-            "SELECT require_active_project($1)",
-            params![project],
-        )
-        .await?;
+        sql::execute(tx, "SELECT require_active_project($1)", params![project]).await?;
         let p: Value = sql::scalar(
-            &mut tx,
+            tx,
             "SELECT to_jsonb(p) FROM projects p WHERE id=$1",
             params![project],
         )
@@ -313,7 +323,7 @@ impl ControlStore {
             let arch = target["arch"].as_str().unwrap();
             // 保留离线与忙碌设备的排队语义，锁定授权设备直到构建事务提交。
             let device: Option<Uuid> = sql::optional_scalar(
-                &mut tx,
+                tx,
                 "SELECT n.id FROM nodes n WHERE project_node_allowed($1,n.id) AND NOT n.revoked AND n.os=$2 AND n.arch=$3 ORDER BY n.id LIMIT 1 FOR SHARE OF n",
                 params![project, os, arch],
             ).await?;
@@ -329,29 +339,25 @@ impl ControlStore {
             &version,
             &input.target_requirements,
         )?;
-        let model = self
-            .model_snapshot(
-                serde_json::from_value(p["model_profile_id"].clone())
-                    .map_err(anyhow::Error::from)?,
-                self.tenant()?,
-            )
-            .await?
-            .ok_or_else(|| {
-                ApiError::BadRequest("configure an enabled model profile before building".into())
-            })?;
+        let profile: Option<Uuid> =
+            serde_json::from_value(p["model_profile_id"].clone()).map_err(anyhow::Error::from)?;
+        let model: Value = sql::optional_scalar(tx,
+            "SELECT to_jsonb(m) FROM model_profiles m WHERE tenant_id=$2 AND enabled AND (($1::uuid IS NOT NULL AND id=$1) OR ($1::uuid IS NULL AND is_default)) ORDER BY id LIMIT 1 FOR SHARE",
+            params![profile,self.tenant()?]).await?.ok_or_else(|| bad("configure an enabled model profile before building"))?;
         let context = json!({"release_id":release,"release_version":version,"image_builds_enabled":crate::images::enabled(),"image_builder_pool":crate::images::configured_pool()?,"image_pool_policy":crate::images::IMAGE_POOL_POLICY,"placement_version":if std::env::var("ARTIFACTORY_AI_PLACEMENT").is_ok_and(|v|v=="1"||v=="true"){1}else{0},"pool_ids":p["pool_ids"],"signing_profiles":p["signing_profiles"],"build_context":p["build_context"],"source_credentials":p["source_credentials"]});
         let id = Uuid::new_v4();
         let credential: Option<Uuid> =
             serde_json::from_value(p["credential_id"].clone()).map_err(anyhow::Error::from)?;
-        sql::execute(&mut tx,"INSERT INTO builds(id,project_id,release_id,release_version,requested_ref,parameters,selected_targets,requested_by,source_repository_url,source_credential_id,goal,target_requirements,planning_context,model_config_snapshot) SELECT $1,r.project_id,r.id,r.version,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12 FROM releases r WHERE r.id=$2",params![id,release,&input.reference,&input.parameters,&input.targets,actor,p["repository_url"].as_str().unwrap(),credential,&input.goal,&input.target_requirements,context,&model]).await?;
+        let repository = source.map_or_else(|| p["repository_url"].as_str().unwrap(), |s| s.0);
+        let credential = source.map_or(credential, |s| s.1);
+        sql::execute(tx,"INSERT INTO builds(id,project_id,release_id,release_version,requested_ref,parameters,selected_targets,requested_by,source_repository_url,source_credential_id,goal,target_requirements,planning_context,model_config_snapshot) SELECT $1,r.project_id,r.id,r.version,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12 FROM releases r WHERE r.id=$2",params![id,release,&input.reference,&input.parameters,&input.targets,actor,repository,credential,&input.goal,&input.target_requirements,context,&model]).await?;
         sql::execute(
-            &mut tx,
+            tx,
             "UPDATE builds SET source_preparation_version=2 WHERE id=$1",
             params![id],
         )
         .await?;
-        sql::execute(&mut tx,"INSERT INTO source_tasks(id,tenant_id,project_id,build_id,purpose,repository_url,reference,credential_id,bindings,deadline_at) SELECT b.id,b.tenant_id,b.project_id,b.id,'resolve',b.source_repository_url,b.requested_ref,b.source_credential_id,coalesce(b.planning_context->'source_credentials','[]'),now()+interval '15 minutes' FROM builds b WHERE b.id=$1",params![id]).await?;
-        tx.commit().await?;
+        sql::execute(tx,"INSERT INTO source_tasks(id,tenant_id,project_id,build_id,purpose,repository_url,reference,credential_id,bindings,deadline_at) SELECT b.id,b.tenant_id,b.project_id,b.id,'resolve',b.source_repository_url,b.requested_ref,b.source_credential_id,coalesce(b.planning_context->'source_credentials','[]'),now()+interval '15 minutes' FROM builds b WHERE b.id=$1",params![id]).await?;
         Ok(id)
     }
 }

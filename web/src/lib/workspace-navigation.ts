@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖项目权限、项目路由和 Lucide 图标。
- * [OUTPUT]: 按用途组合版本、构建、交付和设置入口。
+ * [OUTPUT]: 组合版本、构建、交付及项目触发设置入口。
  * [POS]: 侧栏、面包屑、设置正文和命令面板共用此路由目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -46,6 +46,7 @@ export function workspaceNavigation(context: NavigationContext): NavigationGroup
         setting("resources", "workspace.settingsProjectResources", Cpu),
         setting("credentials", "workspace.settingsProjectCredentials", KeyRound),
         setting("signing", "workspace.settingsSigningDefaults", ShieldCheck),
+        setting("triggers", "workspace.settingsBuildTriggers", Workflow),
         integrations,
       ] },
       lifecycle,

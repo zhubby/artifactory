@@ -25,6 +25,7 @@ images.rs: 提供 ImageBuild 目录与 Pod 详情，按项目授权管理镜像�
 
 artifact_gateway.rs: 将加密票据转换为网关内部对象 URL 与固定交付文件名。
 registry_guard.rs: 复核网关身份、仓库 JWT 与冻结租约，授权单次正式 Manifest。
+webhooks.rs: 提供网关认证接收和项目级触发配置、预览与历史。
 
 notification_channels.rs: 提供个人邮件验证、退订与管理员 Webhook 诊断接口。
 notifications.rs: 提供账户收件箱、完整筛选范围、版本安全已读和 SSE 失效信号。

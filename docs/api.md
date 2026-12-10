@@ -69,6 +69,10 @@
 | `GET, POST /projects` | 创建 `{name,repository_url,credential_id,pool_ids,signing_profiles,model_profile_id?,build_context?,source_credentials?}` |
 | `GET, PATCH /projects/{id}` | PATCH 使用完整项目设置，不是任意 JSON Patch |
 | `GET /projects/{id}/build-platforms` | 项目 read；返回获授权且未吊销的原生设备平台及设备数量 |
+| `GET, PUT /projects/{id}/build-triggers` | 项目 read/admin；保存 GitHub、GitLab 或通用 Webhook 入口、事件规则、版本策略和构建模板。PUT 使用 `revision` 做并发校验。 |
+| `POST /projects/{id}/build-triggers/preview` | 项目 admin；提交归一化事件，返回条件结果、版本、创建/复用动作和源码引用。 |
+| `GET /projects/{id}/events` | 项目 read；返回最近 100 条 Webhook 接收、处理状态和触发结果。历史保留 30 天。 |
+| `POST /projects/{id}/events/{delivery}/retry` | 项目 admin；按当前启用配置重新排队已结束事件。 |
 | `POST /projects/{id}/releases` | 项目 release；`{version,notes?}`，创建严格 SemVer 草稿 |
 | `GET, POST /releases/{id}/builds` | 读取版本构建；创建需要 build 权限，接收 `{ref,goal,target_requirements,targets,parameters?}` |
 | `PATCH /releases/{id}` | 项目 release；`{notes}`，各发布状态均可修改说明 |

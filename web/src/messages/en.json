@@ -1239,6 +1239,7 @@
     "settingsImageCredentials": "Image credentials",
     "settingsStorageCredentials": "Object storage credentials",
     "settingsSigningDefaults": "Signing",
+    "settingsBuildTriggers": "Build triggers",
     "settingsSigningManagement": "Signing management",
     "projectsDescription": "Your projects, people and delivery, in one place.",
     "search": "Search by name or slug",

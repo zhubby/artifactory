@@ -22,6 +22,8 @@ use tokio::sync::{RwLock, mpsc};
 use tower::ServiceExt;
 use uuid::Uuid;
 
+#[path = "database/build_triggers.rs"]
+mod build_triggers;
 #[path = "database/fixture.rs"]
 mod fixture;
 #[path = "database/image_pool_admission.rs"]

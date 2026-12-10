@@ -1,6 +1,6 @@
-//! [INPUT]: 依赖固定后端、接单开关、交付票据和请求预算。
-//! [OUTPUT]: 暂停新规划请求，隔离终端预算，限制仓库拉取凭据的有效期。
-//! [POS]: 不缓存认证结果，不缓冲镜像层，不重放写请求。
+//! [INPUT]: 依赖固定后端、接单开关、交付票据、事件封套和请求预算。
+//! [OUTPUT]: 暂停新规划请求，隔离终端与事件预算，授权制品交付。
+//! [POS]: 公开事件走认证封套，其余入口选择固定反向代理后端。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::config::Config;
 use crate::listener::Readiness;
@@ -51,6 +51,7 @@ pub struct Gateway {
     http: reqwest::Client,
     requests: Arc<tokio::sync::Semaphore>,
     terminals: Arc<tokio::sync::Semaphore>,
+    hooks: Arc<tokio::sync::Semaphore>,
     manifests: tokio::sync::Semaphore,
     ca: Option<Arc<pingora::protocols::tls::CaType>>,
 }
@@ -93,6 +94,7 @@ impl Gateway {
         Ok(Self {
             requests: Arc::new(tokio::sync::Semaphore::new(config.max_http)),
             terminals: Arc::new(tokio::sync::Semaphore::new(config.max_terminal)),
+            hooks: Arc::new(tokio::sync::Semaphore::new(crate::hooks::CONCURRENCY)),
             // 八个四 MiB 正文上限，避免普通 HTTP 预算放大缓冲内存。
             manifests: tokio::sync::Semaphore::new(8),
             config,
@@ -186,13 +188,16 @@ impl ProxyHttp for Gateway {
                 .await?;
             return Ok(true);
         }
-        let budget = if terminal_stream(path) {
+        let hook = path == "/hooks" || path.starts_with("/hooks/");
+        let budget = if hook {
+            &self.hooks
+        } else if terminal_stream(path) {
             &self.terminals
         } else {
             &self.requests
         };
         let Ok(permit) = budget.clone().try_acquire_owned() else {
-            session.respond_error(503).await?;
+            session.respond_error(if hook { 429 } else { 503 }).await?;
             return Ok(true);
         };
         ctx.permit = Some(permit);
@@ -213,6 +218,16 @@ impl ProxyHttp for Gateway {
             || self.config.profile == "control" && data
         {
             session.respond_error(404).await?;
+            return Ok(true);
+        }
+        if hook {
+            crate::hooks::forward(
+                session,
+                &self.http,
+                self.select(&self.config.control),
+                &self.config.token,
+            )
+            .await?;
             return Ok(true);
         }
         if self.config.build_admission_paused
@@ -496,6 +511,7 @@ mod delivery_tests {
             http: reqwest::Client::new(),
             requests: Arc::new(tokio::sync::Semaphore::new(8)),
             terminals: Arc::new(tokio::sync::Semaphore::new(8)),
+            hooks: Arc::new(tokio::sync::Semaphore::new(crate::hooks::CONCURRENCY)),
             manifests: tokio::sync::Semaphore::new(8),
             ca: None,
         }
@@ -557,6 +573,103 @@ mod delivery_tests {
                 "{method} {path}"
             );
             assert_eq!(ctx.upstream.unwrap().host_str(), Some("upstream.invalid"));
+        }
+    }
+
+    #[tokio::test]
+    async fn webhook_budget_is_independent_and_pause_preserves_receipts() {
+        let gateway = gateway(true, false);
+        let _ordinary = gateway
+            .requests
+            .clone()
+            .acquire_many_owned(8)
+            .await
+            .unwrap();
+        let (mut client, server) = tokio::io::duplex(4096);
+        client.write_all(b"GET /hooks/v1/3818ac58-3745-4381-8b1a-7f37a0ebad62 HTTP/1.1\r\nHost: local\r\nContent-Length: 0\r\n\r\n").await.unwrap();
+        let mut session = Session::new_h1(Box::new(server));
+        session.read_request().await.unwrap();
+        let mut ctx = Context::default();
+        assert!(
+            gateway
+                .request_filter(&mut session, &mut ctx)
+                .await
+                .unwrap()
+        );
+        assert!(ctx.upstream.is_none());
+        drop(session);
+        let mut response = String::new();
+        client.read_to_string(&mut response).await.unwrap();
+        assert!(response.starts_with("HTTP/1.1 405"));
+    }
+
+    #[tokio::test]
+    async fn webhook_saturation_returns_rate_limit() {
+        let gateway = gateway(false, false);
+        let _hooks = gateway
+            .hooks
+            .clone()
+            .acquire_many_owned(crate::hooks::CONCURRENCY as u32)
+            .await
+            .unwrap();
+        let (mut client, server) = tokio::io::duplex(4096);
+        client.write_all(b"POST /hooks/v1/3818ac58-3745-4381-8b1a-7f37a0ebad62 HTTP/1.1\r\nHost: local\r\nContent-Length: 0\r\n\r\n").await.unwrap();
+        let mut session = Session::new_h1(Box::new(server));
+        session.read_request().await.unwrap();
+        assert!(
+            gateway
+                .request_filter(&mut session, &mut Context::default())
+                .await
+                .unwrap()
+        );
+        drop(session);
+        let mut response = String::new();
+        client.read_to_string(&mut response).await.unwrap();
+        assert!(response.starts_with("HTTP/1.1 429"));
+    }
+
+    #[tokio::test]
+    async fn public_internal_routes_and_private_webhook_routes_are_rejected() {
+        for (internal, profile, path, status) in [
+            (false, "all", "/internal/webhook-events", 403),
+            (
+                true,
+                "internal",
+                "/hooks/v1/3818ac58-3745-4381-8b1a-7f37a0ebad62",
+                404,
+            ),
+            (
+                false,
+                "data",
+                "/hooks/v1/3818ac58-3745-4381-8b1a-7f37a0ebad62",
+                404,
+            ),
+        ] {
+            let mut gateway = gateway(false, internal);
+            gateway.config.profile = profile.into();
+            let (mut client, server) = tokio::io::duplex(4096);
+            client
+                .write_all(
+                    format!("POST {path} HTTP/1.1\r\nHost: local\r\nContent-Length: 0\r\n\r\n")
+                        .as_bytes(),
+                )
+                .await
+                .unwrap();
+            let mut session = Session::new_h1(Box::new(server));
+            session.read_request().await.unwrap();
+            assert!(
+                gateway
+                    .request_filter(&mut session, &mut Context::default())
+                    .await
+                    .unwrap()
+            );
+            drop(session);
+            let mut response = String::new();
+            client.read_to_string(&mut response).await.unwrap();
+            assert!(
+                response.starts_with(&format!("HTTP/1.1 {status}")),
+                "{profile} {path}"
+            );
         }
     }
 

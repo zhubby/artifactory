@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖工作区删除租约、终端回收窗口和资源清单。
-//! [OUTPUT]: 删除项目状态、租户终端记录、签名密文与对象存储凭据。
+//! [OUTPUT]: 删除项目及触发历史、租户终端记录和私有凭据。
 //! [POS]: 设备终端租约到期后执行持久化清理。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{ControlStore, lifecycle::Lease};
@@ -144,6 +144,8 @@ impl ControlStore {
         // Persist link tombstones before removing identities; all statements commit atomically.
         sql::execute(&mut tx,"INSERT INTO deleted_projects(id,tenant_id,slug) SELECT id,tenant_id,slug FROM projects WHERE id=ANY($1) ON CONFLICT DO NOTHING",params![&projects]).await?;
         for statement in [
+            "DELETE FROM build_trigger_runs WHERE project_id=ANY($1)",
+            "DELETE FROM webhook_deliveries WHERE project_id=ANY($1)",
             "DELETE FROM release_images WHERE release_id IN(SELECT id FROM releases WHERE project_id=ANY($1))",
             "DELETE FROM image_artifacts WHERE project_id=ANY($1)",
             "DELETE FROM image_executions WHERE project_id=ANY($1)",

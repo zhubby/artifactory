@@ -123,3 +123,8 @@ snapshot_name = "0024_snapshot.toml"
 id = 2026120903
 name = "0025_revoke_legacy_api_tokens.sql"
 snapshot_name = "0025_snapshot.toml"
+
+[[migrations]]
+id = 2026121001
+name = "0026_webhook_build_triggers.sql"
+snapshot_name = "0026_snapshot.toml"

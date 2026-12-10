@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖租户、项目 slug 和页面段。
- * [OUTPUT]: 校验业务与设置路由，支持在交付目录中切换项目。
+ * [OUTPUT]: 校验业务、项目触发设置路由和交付目录项目切换。
  * [POS]: 设置、业务页面与邮件确认的公开地址边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -85,6 +85,7 @@ export function validTenantRoute(segments: string[]) {
         "signing",
         "lifecycle",
         "integrations",
+        "triggers",
       ].includes(segments[3]);
     if (segments.length === 4 && segments[2] === "releases")
       return segments[3] === "new" || /^[0-9a-f-]{36}$/.test(segments[3]);

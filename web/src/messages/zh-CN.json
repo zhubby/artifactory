@@ -1239,6 +1239,7 @@
     "settingsImageCredentials": "镜像凭据",
     "settingsStorageCredentials": "对象存储凭据",
     "settingsSigningDefaults": "签名",
+    "settingsBuildTriggers": "构建触发",
     "settingsSigningManagement": "签名管理",
     "projectsDescription": "项目、团队与交付，在此汇聚。",
     "search": "搜索名称或标识",

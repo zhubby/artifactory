@@ -15,6 +15,7 @@ build-execution-states.spec.ts: 验证无设备尝试的镜像执行、混合目
 build-process.spec.ts: 验证本代就绪、阶段详情切换、错误弹窗、区间比例、时间条证据、比例图缩放与共享请求。
 build-guide.spec.ts: 验证三步构建、交付目标、320px 确认按钮完整显示、草稿和失败重试。
 build-device-targets.spec.ts: 验证授权平台多选、制品格式、Android APK ABI 和读取重试。
+build-triggers.spec.ts: 验证四类事件与版本策略草稿、只写密钥、修订冲突、预览、事件重试、构建导航、首读和双语窄屏。
 build-wizard.spec.ts: 验证版本状态筛选、行内构建入口、构建合同、发布重试和权限。
 console-visual.spec.ts: 验证多语言布局、响应式标题、状态与日志字号、MiSans 中英文加载和个人设置。
 dashboard.spec.ts: 验证聚合、默认 7 天及区间切换、请求隔离、空态与双语主题无障碍。用键盘检查每天的完整状态计数。

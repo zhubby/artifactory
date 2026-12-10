@@ -19,6 +19,10 @@ planning-audit-content.tsx: 渲染动作证据和所属会话的技术信息。�
 build-table.tsx: 以可键盘滚动的表格展示构建归属、源码、目标和状态。首读复用同一表头和行高。
 build-wizard.tsx: 三步选择源码与平台，确认时补充自然语言要求并创建构建。
 build-target-picker.tsx: 默认勾选可用的原生和 OCI 类型。按实际选中的平台生成目标，保留各组草稿。
+build-triggers.tsx: 在项目设置展示与保存 Webhook 入口及规则。修订冲突保留草稿。
+build-trigger-rule.tsx: 编辑事件动作、匹配条件、版本策略和完整构建模板。事件与版本策略分别保留草稿。
+build-trigger-preview.tsx: 以归一化事件预览已保存规则。显示匹配原因、创建或复用版本和源码引用。
+webhook-events.tsx: 静默轮询接收记录，展示规则原因与版本构建链接，按权限重新排队。
 common.tsx: 提供骨架、标题动作和共享状态入口。制品表分开显示验签、公证及证书信息。
 command-palette.tsx: 分组搜索授权页面、项目和设置。关闭后将焦点交给版本创建弹窗。
 projects-workspace.tsx: 对授权项目先筛选排序再分页。列表与卡片共用当前页。首读骨架复用双视图断点。
@@ -65,7 +69,7 @@ space-switcher.tsx: 提供可搜索的工作空间与项目切换菜单。工作
 tenant-chooser.tsx: 确认会话后从根路径跳转到工作空间目录。单列目录提供搜索、结果数量、整行项目入口和幂等创建。
 top-progress.tsx: 根据并发前台计数延迟显示顶部细进度条，最后请求结束后淡出。
 tenant-members.tsx: 展示成员角色与邀请历史。在弹窗修改工作空间或项目角色、添加成员和生成邀请。
-workspace-management.tsx: 按权限分派工作空间和项目设置。旧令牌分区打开个人安全设置。
+workspace-management.tsx: 按权限分派工作空间、项目触发和集成设置。旧令牌分区打开个人安全设置。
 workspace-navigation.tsx: 显示工作空间图标和名称，分组展示业务与设置入口。高亮当前页。
 workspace-skeletons.tsx: 复用标题、版本与构建详情、设备趋势的布局类，提供首读骨架。
 ui/: 提供统一基础控件。

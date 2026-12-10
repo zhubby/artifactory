@@ -21,7 +21,9 @@ build-platforms.ts: 查询项目授权原生平台，优先在线默认并隔离
 releases.ts: 校验与比较 SemVer。将发布流程状态映射到两种版本状态。
 emissary-version.ts: 规范化设备历史标签与构建元数据，比较 Emissary 目标版本。
 build-targets.ts: 校验构建目标合同，汇总宿主、Android APK ABI、制品格式与 OCI 平台。
-routes.ts: 校验业务与设置地址。交付目录切换项目时保留栏目。邮箱返回限制确认页和单个令牌。
+build-trigger-types.ts: 定义项目 Webhook 入口、四类事件规则、版本策略、预览与触发结果合同。
+build-trigger-copy.ts: 提供项目构建触发配置、规则条件和事件结果的中英文文案。
+routes.ts: 校验业务与项目触发设置地址。交付目录切换项目时保留栏目。邮箱返回限制确认页和单个令牌。
 tenant.tsx: 提供租户作用域和请求头，以 Next 导航状态连接顶部进度并保留未保存保护。
 node-operation-types.ts: 定义有限操作、白名单探测结果和清单交付分页契约。
 types.ts: 定义个人令牌、凭据、构建平台、设备虚拟化摘要和池计数、交付、审计分页和 Pod 类型。

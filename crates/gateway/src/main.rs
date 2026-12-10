@@ -1,8 +1,9 @@
-//! [INPUT]: 依赖 Pingora、必要监听监督、固定后端与对象票据。
+//! [INPUT]: 依赖 Pingora、必要监听监督、固定后端、事件封套与对象票据。
 //! [OUTPUT]: 同进程提供四监听，全部启动后才报告就绪。
 //! [POS]: 监听失败使进程退出，各入口保留独立连接预算。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 mod config;
+mod hooks;
 mod http;
 mod listener;
 mod registry;

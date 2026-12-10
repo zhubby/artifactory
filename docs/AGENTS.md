@@ -11,6 +11,7 @@ ai-builds.md: 定义模型兼容、目标准入、执行失败修订、构建发
 ai-builds-acceptance-2026-11-11.md: 记录零侵入 AI 构建验收。
 ai-workspace-build-acceptance-2026-11-16.md: 记录固定源码的双平台真实构建、故障修复与内部发布证据。
 ai-workspace-signing-acceptance-2026-11-17.md: 记录真实 Developer ID 托管签名、制品读回、材料清理及公证边界。
+build-triggers.md: 定义项目 Webhook 入口、事件规则、SemVer 映射和自动构建。
 api.md: 定义账户令牌、HTTP 输入、Git 凭据匹配、镜像与对象存储凭据、设备 ACP、构建过程和项目权限。
 artifactory-rename-2026-11-11.md: 记录产品命名迁移。
 signing.md: 定义签名凭据、任务下发、原生验签与密钥轮换。

@@ -1,6 +1,7 @@
 # plans/
 > L2 | Parent: ../AGENTS.md
 
+2026-12-10-001-feat-webhook-release-build-triggers-plan.md: 规划项目触发配置、四类事件条件、缺失版本创建与幂等构建。
 2026-12-05-001-feat-native-acp-delegation-plan.md: 定义设备 ACP 选路、随 Emissary 交付的适配器、委派授权和验收。
 2026-12-04-001-feat-emissary-acp-agents-plan.md: 规划本机 ACP Agent 注册、规划租约内诊断、结果审计和节点试点。
 2026-11-12-001-feat-kubernetes-agent-operator-plan.md: 保存最初 Operator 设计的历史决策。
