@@ -94,6 +94,7 @@
 
 # 设计与计划归档
 
+- [项目 Webhook 构建触发实施计划 · 2026-12-10](plans/2026-12-10-001-feat-webhook-release-build-triggers-plan.md)
 - [原生节点 ACP 子 Agent 委派实施计划 · 2026-12-05](plans/2026-12-05-001-feat-native-acp-delegation-plan.md)
 - [Emissary 接入本机 ACP Agent · 2026-12-04](plans/2026-12-04-001-feat-emissary-acp-agents-plan.md)
 - [Emissary 本机 ACP Agent 实施计划 · 2026-12-04](superpowers/plans/2026-12-04-emissary-acp-agents.md)
