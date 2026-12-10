@@ -47,23 +47,6 @@ pub(crate) fn same_repository(left: &str, right: &str) -> bool {
         && left_http == right_http
 }
 
-#[cfg(test)]
-mod tests {
-    use super::same_repository;
-
-    #[test]
-    fn repository_identity_rejects_http_downgrade() {
-        assert!(same_repository(
-            "https://example.com/org/repo.git",
-            "git@example.com:org/repo.git"
-        ));
-        assert!(!same_repository(
-            "https://example.com/org/repo.git",
-            "http://example.com/org/repo.git"
-        ));
-    }
-}
-
 impl ControlStore {
     /// Execute one rule with current authority and the claimed delivery generation.
     pub async fn execute_webhook_rule(&self, claimed: &Value, rule: &TriggerRule) -> Result<Value> {
@@ -259,5 +242,22 @@ impl ControlStore {
         Ok(
             json!({"id":run,"rule_id":rule.id,"rule_name":rule.name,"status":"succeeded","reason":null,"version":version,"release_id":release,"build_id":build}),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::same_repository;
+
+    #[test]
+    fn repository_identity_rejects_http_downgrade() {
+        assert!(same_repository(
+            "https://example.com/org/repo.git",
+            "git@example.com:org/repo.git"
+        ));
+        assert!(!same_repository(
+            "https://example.com/org/repo.git",
+            "http://example.com/org/repo.git"
+        ));
     }
 }
