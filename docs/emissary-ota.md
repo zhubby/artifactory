@@ -55,7 +55,6 @@ Helm 使用 `controlPlane.emissaryTargetVersion`，所有 Control 副本使用�
 发布 job 签名七个平台的大小、SHA-256、版本、Git commit 和协议范围。
 单资产上限为 128 MiB。签名覆盖清单原始字节。
 控制平面继续接受完整的旧六平台签名发行。
-只识别六平台清单的旧节点需先更新运行程序与启动器的验证器，再接收七平台 OTA。
 协议主版本仍为 1。
 
 在受保护的 GitHub `emissary-release` Environment 中设置 `EMISSARY_RELEASE_SIGNING_SEED`，值为独立 Ed25519 私钥的 32 字节 seed 的 base64。只允许发布 job 读取该 Secret。推送 `emissary-v*` Git 标签，或手动执行工作流并选择一个已存在的 Git 标签。工作流不覆盖已有 Release。
@@ -75,7 +74,7 @@ Helm 的 `controlPlane.releaseSourceConfigMap` 将同一公开信任配置挂载
 
 私有仓库可为控制平面提供 `ARTIFACTORY_EMISSARY_GITHUB_TOKEN`。`api_base` 也可指向预先配置的 GitHub Enterprise API；生产环境要求 HTTPS。浏览器提交的字段只有版本标签，不能指定任意下载 URL。下载地址由固定仓库和 GitHub asset ID 构造，重定向限制为配置的 API 主机和 GitHub HTTPS 下载主机。
 
-版本导入必须通过签名、六个平台、协议、大小、完整内容的 SHA-256 校验。全部校验成功后才建立版本目录记录。对象按 manifest 摘要存储；版本号内容不可覆盖，同内容重复导入返回原 ID。未配置验签公钥时拒绝导入。测试密钥必须独立于正式发布密钥。
+版本导入校验签名、平台集合、协议、大小及每个资产的完整 SHA-256。平台集合允许完整的旧六平台或当前七平台。全部校验成功后才建立版本目录记录。对象按 manifest 摘要存储。版本号内容不可覆盖，同内容重复导入返回原 ID。未配置验签公钥时拒绝导入。测试密钥必须独立于正式发布密钥。
 
 ## 一次性安装固定启动器
 
@@ -210,6 +209,7 @@ Windows安装脚本使用 `-MaintainLauncher` 和对应同名参数。
 新启动器与原身份健康确认失败时恢复原EXE。
 文件替换后同步失败也恢复原EXE。
 停止或恢复结果不确定时保留围栏、恢复日志和备份。
+
 中断恢复要求先停止服务，再执行：
 
 ```sh
@@ -221,6 +221,14 @@ artifactory-emissary launcher-rollback --config /path/to/emissary.json \
 备份在心跳确认后继续保留。
 管理员分别验收遥测、构建及一次显式OTA后再清理备份。
 本地事务测试不替代Windows x64、macOS arm64、Linux arm64原生服务验收。
+
+### 从六平台启动器迁移到七平台
+
+只支持六平台清单的固定启动器会在下载前拒绝七平台清单，并报告 `incompatible release manifest`。运行程序版本与固定启动器版本可在节点详情分别查看。
+
+1. 从目标签名发行获取该节点平台的二进制、原始清单和签名。用已有发行公钥验证清单签名，再核对候选文件大小与 SHA-256。
+2. 通过固定启动器维护入口运行已校验的候选程序。它使用既有公钥验证七平台清单。维护按原服务定义启动旧运行程序，并等待同一节点身份重新上线。
+3. 在节点详情确认启动器版本已更新。若节点池已自动暂停，进入工作空间「配置 → Emissary → 节点池升级策略」恢复该节点池，再对验证节点发起一次 OTA。运行程序报告目标版本且升级成功后，再处理其余节点。
 
 ## 管理接口
 

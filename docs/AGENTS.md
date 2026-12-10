@@ -18,7 +18,7 @@ configuration.md: 定义任务执行计划的结构与限制。
 design-system.md: 定义 shadcn/ui Neutral 主题、共享排版尺度、工作空间层级和真实交互合同。
 direct-pod-execution-2026-11-19.md: 记录直接 Pod 编排、执行围栏、启动等待和故障依赖隔离的验证边界。
 control-ha.md: 定义控制平面多副本和容量验证。
-emissary-ota.md: 定义签名目标、内置 Pi 交付、手动升级和启动器维护。
+emissary-ota.md: 定义签名目标、内置 Pi 交付、手动升级和六平台启动器迁移。
 emissary-native-acceptance.md: 定义专用宿主、Linux原生满盘补报、文件系统门禁及阶段读回。
 frontend-experience.md: 定义导航首读、草稿、偏好、日志与连续审计阅读体验。
 helm.md: 定义 Kubernetes 1.28 安装、接单排空、个人令牌切换、双库协议切换与持久身份保留。
