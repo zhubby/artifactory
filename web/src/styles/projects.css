@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖主题令牌、项目快照和目录筛选控件。
- * [OUTPUT]: 定义项目双视图、固定行高、单行身份和筛选断点。
+ * [OUTPUT]: 定义项目双视图、固定行高、单行身份、筛选断点和分页布局。
  * [POS]: 项目、原生节点、节点池和交付目录共用筛选栏。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,7 +16,7 @@
 .project-continue { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-top: 4px; color: var(--primary); font-size: var(--type-body); font-weight: var(--type-weight-semibold); }
 .project-continue:hover { text-decoration: underline; text-underline-offset: 3px; }
 .project-heading { margin-bottom: 10px; }
-.project-heading h2 { font-size: var(--type-section); font-weight: var(--type-weight-semibold); }
+.project-heading h2 { scroll-margin-top: calc(var(--workspace-header-height) + 1rem); font-size: var(--type-section); font-weight: var(--type-weight-semibold); }
 
 .directory-toolbar {
   --directory-control-height: 40px;
@@ -75,6 +75,8 @@
 .project-grid.is-list .project-card:not(:last-child) { border-bottom: 1px solid var(--border); }
 .project-grid.is-list .project-card:hover { background: var(--row-hover); }
 .project-grid.is-list footer { margin: 0; padding: 0; border: 0; }
+.project-pagination { @apply mt-5 flex min-w-0 flex-wrap items-center justify-end gap-3 text-muted-foreground; font-size: var(--type-caption); }
+.project-pagination > button { min-height: 44px; }
 .directory-empty-action { display: flex; justify-content: center; padding: 0 16px 20px; }
 .project-switch { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; margin-top: 10px; color: var(--primary); font-size: var(--type-body); }
 .project-switch:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -87,6 +89,7 @@
   .directory-toolbar .select-trigger { flex: 1 1 146px; }
 }
 @media (max-width: 767px) {
+  .project-heading h2 { scroll-margin-top: calc(var(--workspace-header-height) + 3.5rem); }
   .directory-toolbar { --directory-control-height: 44px; }
   .directory-toolbar .select-trigger { flex: 1 1 calc(50% - 4px); width: calc(50% - 4px); min-width: 0; }
   .directory-view { flex-basis: 100%; justify-content: flex-end; }

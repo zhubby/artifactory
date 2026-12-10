@@ -2210,6 +2210,9 @@
     "recent": "最近构建",
     "name": "名称 A–Z",
     "results": "找到 {count} 个项目",
+    "resultRange": "显示第 {from}–{to} 个项目，共 {total} 个",
+    "pagination": "项目分页",
+    "page": "第 {page} / {total} 页",
     "clear": "清除筛选",
     "enter": "进入 {name}"
   },

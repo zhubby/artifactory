@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖shadcn/ui 控件、授权项目快照与隔离 API 夹具。
- * [OUTPUT]: 验证工作台顶部分割线、项目目录对齐与响应式布局。
+ * [OUTPUT]: 验证工作台顶部分割线、项目筛选分页、目录对齐与响应式布局。
  * [POS]: 原型设计语言进入生产界面后的跨页面回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -34,6 +34,72 @@ test("project search, lifecycle, ordering and views preserve authorized snapshot
   await page.getByRole("button", { name: "清除筛选", exact: true }).click();
   await expect(cards).toHaveCount(2);
   await expect(page.getByRole("textbox", { name: "搜索项目", exact: true })).toHaveValue("");
+  expect(events.writes).toEqual([]);
+});
+
+test("project pagination applies to the full filtered directory and follows its refreshes", async ({ page }, info) => {
+  const events = await fixtureAPI(page);
+  await page.clock.install();
+  if (info.project.name === "mobile") await page.setViewportSize({ width: 320, height: 680 });
+  const projects = Array.from({ length: 26 }, (_, index) => {
+    const suffix = String(index + 1).padStart(2, "0");
+    return {
+      ...project,
+      id: `project-${suffix}`,
+      slug: `project-${suffix}`,
+      name: `项目 ${suffix}`,
+      status: index === 25 ? "archived" : "active",
+      last_build: index === 25 ? project.last_build : null,
+    };
+  });
+  let snapshot = projects;
+  await page.route("**/api/v1/projects", route => route.fulfill({ json: snapshot }));
+  await page.goto(tenantURL("/projects"));
+
+  const titles = page.locator(".project-card-title");
+  const pagination = page.getByRole("navigation", { name: "项目分页" });
+  const next = pagination.getByRole("button", { name: "下一页", exact: true });
+  const previous = pagination.getByRole("button", { name: "上一页", exact: true });
+  const results = page.locator(".directory-count");
+  await expect(titles).toHaveCount(12);
+  await expect(titles.first()).toHaveText("项目 26");
+  await expect(previous).toBeDisabled();
+  await next.press("Enter");
+  await expect(page.getByRole("heading", { name: "全部项目", exact: true })).toBeFocused();
+  await expect(results).toHaveText("显示第 13–24 个项目，共 26 个");
+
+  await page.getByRole("button", { name: "卡片视图", exact: true }).click();
+  await expect(pagination).toContainText("第 2 / 3 页");
+  await expect(titles.first()).toHaveText("项目 12");
+  await expect(next).toHaveCSS("min-height", "44px");
+  await pagination.screenshot({ path: info.outputPath("project-pagination.png"), animations: "disabled" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+
+  await next.click();
+  await expect(titles).toHaveText(["项目 24", "项目 25"]);
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await chooseOption(page.getByRole("combobox", { name: "项目排序", exact: true }), "name");
+  await expect(titles.first()).toHaveText("项目 01");
+  await expect(previous).toBeDisabled();
+
+  await next.click();
+  const search = page.getByRole("textbox", { name: "搜索项目", exact: true });
+  await search.fill("PROJECT-26");
+  await expect(titles).toHaveText(["项目 26"]);
+  await expect(pagination).toHaveCount(0);
+  await search.clear();
+  await next.click();
+  await chooseOption(page.getByRole("combobox", { name: "筛选项目状态", exact: true }), "active");
+  await expect(results).toHaveText("显示第 1–12 个项目，共 25 个");
+  await next.click();
+  await next.click();
+  await expect(titles).toHaveText(["项目 25"]);
+
+  snapshot = projects.slice(0, 13);
+  await page.clock.fastForward(10_001);
+  await expect(pagination).toContainText("第 2 / 2 页");
+  await expect(titles).toHaveText(["项目 13"]);
   expect(events.writes).toEqual([]);
 });
 

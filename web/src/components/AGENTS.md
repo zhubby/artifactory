@@ -21,7 +21,7 @@ build-wizard.tsx: 三步选择源码与平台，确认时补充自然语言要�
 build-target-picker.tsx: 默认勾选可用的原生和 OCI 类型。按实际选中的平台生成目标，保留各组草稿。
 common.tsx: 提供骨架、标题动作和共享状态入口。制品表分开显示验签、公证及证书信息。
 command-palette.tsx: 分组搜索授权页面、项目和设置。关闭后将焦点交给版本创建弹窗。
-projects-workspace.tsx: 展示可筛选的项目双视图。首读骨架复用列表与网格的断点。
+projects-workspace.tsx: 对授权项目先筛选排序再分页。列表与卡片共用当前页。首读骨架复用双视图断点。
 console.tsx: 隔离项目状态。提供原生制品、镜像和版本目录。项目设置可等待详情刷新。终端路由使用独立页面。
 dashboard.tsx: 默认读取近 7 天的完整窗口指标与近期构建活动。首读与图表分包加载复用真实布局。
 dashboard-charts.tsx: 用 Recharts 呈现构建结果堆叠柱和成功周转曲线。构建提示按日期读取完整状态计数，与图例共用顺序。

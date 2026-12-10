@@ -45,7 +45,7 @@ terminals.md: 定义设备终端权限、配置、输入背压、字节协议、
 toasty-acceptance-2026-11-13.md: 记录 Toasty 数据迁移验收。
 versioning.md: 定义平台与 Emissary 独立升版、标签与交付检查。
 release-delivery.md: 定义版本元数据、联合构建、平台与 ABI 选择、制品核验和单次不可变交付。
-workspaces.md: 定义项目接入、个人令牌设置、凭据目录、草稿保护、设备 ACP 与模型配置。
+workspaces.md: 定义项目分页、项目接入、个人令牌设置、凭据目录、草稿保护、设备 ACP 与模型配置。
 acceptance/: 保存子系统在真实环境中的验收记录。
 brand/: 保存品牌规范和视觉资源。
 fonts/: 保存文档构建生成的字体资产。

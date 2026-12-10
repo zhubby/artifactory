@@ -50,7 +50,7 @@ node-pools.spec.ts: 验证节点池双视图、名称与 ID 搜索、管理写�
 node-installation.spec.ts: 验证固定目标安装、Android ARM64 命令、过期、秘密清理和系统地址权限。
 node-installation-commands.spec.ts: 隔离执行 Shell 与 PowerShell，验证传参、摘要、进程策略与 CA 保留。
 peripheral-visual.spec.ts: 验证认证顶栏账户不遮挡说明、邀请页、项目目录空态和错误页的视觉边界。
-design-system.spec.ts: 验证工作台顶部分割线、项目双视图、目录对齐和窄屏布局。
+design-system.spec.ts: 验证工作台顶部分割线、项目双视图、分页、目录对齐和窄屏布局。
 neutral-theme.spec.ts: 验证明暗主题与实体浮层，并覆盖关闭与焦点恢复。
 preferences.spec.ts: 验证语言与主题持久化、登录草稿、笔记本控件对齐。
 readable-routes.spec.ts: 验证项目目录、概览构建深链接、slug 导航和作用域切换。

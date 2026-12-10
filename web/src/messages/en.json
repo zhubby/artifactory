@@ -2210,6 +2210,9 @@
     "recent": "Latest build",
     "name": "Name A–Z",
     "results": "{count} projects found",
+    "resultRange": "Showing {from}–{to} of {total} projects",
+    "pagination": "Project pagination",
+    "page": "Page {page} of {total}",
     "clear": "Clear filters",
     "enter": "Open {name}"
   },
