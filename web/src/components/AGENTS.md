@@ -1,7 +1,7 @@
 # web/src/components/
 > L2 | Parent: ../AGENTS.md
 
-account.tsx: 检查登录会话。管理单实例账户菜单、个人安全入口和关闭后的焦点恢复。
+account.tsx: 检查受保护路由与持会话 Cookie 的首页访问。管理单实例账户菜单和个人安全入口。
 acp-policy-settings.tsx: 展示项目智能体优先级与制品核验策略。在弹窗编辑并检测并发修改。
 audit-workspace.tsx: 展示工作空间审计操作、操作者、资源与时间。调用服务端组合筛选和分页，在弹窗保留完整标识。
 ai-settings.tsx: 模型名称前显示 API 类型对应的品牌标志。编辑弹窗复用标志，并提供连接、预算和兼容字段。
@@ -58,7 +58,7 @@ node-pools-workspace.tsx: 按名称或 ID 搜索节点池。显示可见设备�
 image-builders-workspace.tsx: 搜索当前集群的 ImageBuild，按 UID 查询资源和关联 Pod 详情。
 notifications.tsx: 顶部居中显示通知，避开手机顶栏与抽屉导航，桥接校验和弹窗焦点。
 preferences-controls.tsx: 为认证页与个人设置提供带行内图标的语言和主题下拉。
-providers.tsx: 组合账户、语言、主题、顶部进度和全局通知，动效适配系统偏好。
+providers.tsx: 组合账户、语言、主题、顶部进度和全局通知。传递首页会话检查条件。
 release-detail.tsx: 展示两种版本状态。打开三步构建向导，轮询保留草稿和发布候选。
 release-form.tsx: 在弹窗创建版本和编辑说明。共用底部操作和草稿保护。
 release-table.tsx: 版本和首读骨架共用表格列。操作列按权限与发布状态打开构建向导。说明在独立行展开。
@@ -86,7 +86,7 @@ notification-settings.tsx: 配置站内偏好、邮箱订阅及项目名称旁�
 notification-webhooks.tsx: 展示端点与投递状态。在弹窗新增、编辑和确认删除端点。
 
 terminal-workspace.tsx: 提供新标签直连、聚光终端面板、显式重开和粘贴确认。
-terminal-spotlight.tsx: 适配 React Bits 边缘聚光。按动效偏好跟随指针。
+terminal-spotlight.tsx: 提供终端和公开首页共用的 React Bits 边缘聚光。按动效偏好跟随指针。
 terminal-view.tsx: 按需加载 xterm，等待等宽字体后测量列宽。同步主题和滚动滑块，反馈字节消费，关闭时清屏。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

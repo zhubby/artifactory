@@ -2229,5 +2229,83 @@
   "deviceDirectory": {
     "deviceCount": "Devices",
     "onlineCount": "Online devices"
+  },
+  "landing": {
+    "nav": {
+      "label": "Homepage navigation",
+      "workflow": "Build workflow",
+      "delivery": "Artifact delivery",
+      "docs": "Docs",
+      "login": "Sign in",
+      "register": "Sign up"
+    },
+    "hero": {
+      "titleFirst": "From Git events",
+      "titleSecond": "to releases.",
+      "intro": "Connect your Git repositories to build native apps and OCI images using project rules, then ship them together in a release.",
+      "explore": "Explore the build workflow"
+    },
+    "topology": {
+      "title": "Build topology",
+      "example": "Example release",
+      "source": "Event sources",
+      "target": "Delivery targets",
+      "trigger": "Trigger rules",
+      "version": "Project release",
+      "build": "Build targets",
+      "publish": "Verify and publish"
+    },
+    "workflow": {
+      "titleFirst": "One workflow",
+      "titleSecond": "for every release.",
+      "intro": "Connect Git repositories, build targets, and artifacts with project rules.",
+      "draft": "Draft",
+      "nativeCount": "2",
+      "imageCount": "1",
+      "steps": {
+        "event": {
+          "label": "Receive",
+          "title": "Start builds from Git events",
+          "note": "Set project trigger conditions for pushes, pull requests, merge requests, tags, and releases.",
+          "fact1": "Source",
+          "fact2": "Event",
+          "fact3": "Tag"
+        },
+        "version": {
+          "label": "Match",
+          "title": "Match the event to a project release",
+          "note": "Reuse the matching draft release or create one according to the project rule.",
+          "fact1": "Release",
+          "fact2": "Source commit",
+          "fact3": "Release status"
+        },
+        "build": {
+          "label": "Build",
+          "title": "Build in parallel from one commit",
+          "note": "Run native builds on authorized devices and build multi-architecture OCI images with BuildKit.",
+          "fact1": "macOS",
+          "fact2": "Windows",
+          "fact3": "OCI"
+        },
+        "publish": {
+          "label": "Publish",
+          "title": "Lock the manifest for each release",
+          "note": "Verify and publish the release with its source commit, artifact checksums, and OCI image digests.",
+          "fact1": "Release",
+          "fact2": "Native artifacts",
+          "fact3": "OCI images"
+        }
+      }
+    },
+    "delivery": {
+      "titleFirst": "One release manifest,",
+      "titleSecond": "two delivery formats.",
+      "docs": "Read the delivery docs",
+      "native": "Native artifacts",
+      "oci": "OCI images"
+    },
+    "footer": {
+      "github": "GitHub"
+    }
   }
 }

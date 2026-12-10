@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖账户 API、顶栏与侧栏插槽、Radix 弹窗和未保存保护。
+ * [INPUT]: 依赖根布局的会话 Cookie 状态、账户 API、菜单插槽和未保存保护。
  * [OUTPUT]: 检查账户会话，提供个人菜单、安全设置入口和退出信号。
  * [POS]: 单实例菜单在插槽间移动；记录宿主焦点以恢复断点隐藏造成的失焦。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -74,7 +74,7 @@ export function useAccount() {
   if (!value) throw new Error("Account provider missing");
   return value;
 }
-export function AccountProvider({ children }: { children: ReactNode }) {
+export function AccountProvider({ children, hasSessionCookie }: { children: ReactNode; hasSessionCookie: boolean }) {
   const pathname = usePathname();
   const securityLauncher = useRef<OpenSecurity>(null);
   const openSecurity = useCallback<OpenSecurity>(origin => securityLauncher.current?.(origin), []);
@@ -83,7 +83,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     setSlots((current) => current[placement] === element ? current : { ...current, [placement]: element });
   }, []);
   const account = useRemote<Account>(
-    (pathname === "/" || /^\/(tenants|join|notifications)(\/|$)/.test(pathname)) &&
+    ((pathname === "/" && hasSessionCookie) || /^\/(tenants|join|notifications)(\/|$)/.test(pathname)) &&
     !/^\/notifications\/(verify|unsubscribe|email)(\/|$)/.test(pathname)
       ? "/auth/me"
       : null,

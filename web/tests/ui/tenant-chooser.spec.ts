@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 Playwright、工作空间入口和确定性 API 夹具。
- * [OUTPUT]: 验证匿名和失效会话登录跳转、单列目录、HTTP 创建与失败重试。
- * [POS]: 工作空间大厅的交互与响应式回归入口。
+ * [OUTPUT]: 验证匿名首页、构建拓扑联动、失效会话跳转与工作空间目录。
+ * [POS]: 根路径和工作空间入口的交互与响应式回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
@@ -13,14 +13,61 @@ const tenants: Tenant[] = [
   { id: "tenant-beta", slug: "beta-library", name: "Beta 团队工作空间".repeat(5), role: "member", status: "archived", archived_at: "2026-11-19T08:30:00Z", owner_id: "other", created_at: "2026-11-10T08:30:00Z" },
 ];
 
-test("the home entry redirects to login before loading account data when there is no session cookie", async ({ page }) => {
+test("the public home opens directly and links to login and registration", async ({ page }) => {
   const response = await page.request.get("/", { maxRedirects: 0 });
-  expect(response.status()).toBe(307);
-  expect(response.headers().location).toBe("/login");
-  await page.route("**/api/v1/auth/config", route => route.fulfill({ json: { registration_enabled: false } }));
+  expect(response.status()).toBe(200);
+
+  let accountRequests = 0;
+  await page.route("**/api/v1/auth/me", route => {
+    accountRequests++;
+    return route.fulfill({ status: 401, json: { error: "Unauthenticated" } });
+  });
+  await page.route("**/api/v1/auth/config", route =>
+    route.fulfill({ json: { registration_enabled: true } }),
+  );
   await page.goto("/");
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { level: 1, name: /从 Git 事件，\s*到版本交付。/ })).toBeVisible();
+  const navigation = page.getByRole("banner").getByRole("navigation");
+  await expect(page.getByRole("main").getByRole("link", { name: /^(登录|注册)$/ })).toHaveCount(0);
+
+  await navigation.getByRole("link", { name: "登录", exact: true }).click();
   await expect(page).toHaveURL("/login");
   await expect(page.locator('input[name="username"]')).toBeVisible();
+
+  await page.goto("/");
+  await navigation.getByRole("link", { name: "注册", exact: true }).click();
+  await expect(page).toHaveURL("/register");
+  await expect(page.locator('input[name="confirmPassword"]')).toBeVisible();
+  expect(accountRequests).toBe(0);
+});
+
+test("the public topology and workflow tabs share the selected step", async ({ page }) => {
+  await page.goto("/");
+  const version = page.getByRole("button", { name: /项目版本/ });
+  const match = page.getByRole("tab", { name: "匹配版本", exact: true });
+  const detail = page.getByRole("tabpanel");
+
+  await version.click();
+  await expect(version).toHaveAttribute("aria-pressed", "true");
+  await expect(match).toHaveAttribute("aria-selected", "true");
+  await expect(detail).toContainText("v2.4.0");
+
+  await match.press("ArrowRight");
+  const buildTab = page.getByRole("tab", { name: "执行构建", exact: true });
+  await expect(buildTab).toBeFocused();
+  await expect(buildTab).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "多目标构建", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(detail).toContainText("BuildKit");
+
+  await buildTab.press("End");
+  const publishTab = page.getByRole("tab", { name: "核验发布", exact: true });
+  await expect(publishTab).toBeFocused();
+  await expect(page.getByRole("button", { name: "核验发布", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+  await publishTab.press("Home");
+  await expect(page.getByRole("tab", { name: "接收事件", exact: true })).toBeFocused();
+  await expect(detail).toContainText("release.published");
 });
 
 for (const path of ["/", "/tenants"]) {

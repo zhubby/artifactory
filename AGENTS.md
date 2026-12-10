@@ -6,7 +6,7 @@ Rust 2024 + Toasty 0.11.0 + PostgreSQL 17 + Next.js 16.4.5 + React 19.3.1 + Rech
 crates/ - 控制平面、规划协调、共享协议、临时源码检出、执行节点与网关，含项目 Webhook 构建触发链路。
 operators/ - 独立规划与镜像构建 Operator。
 packages/ - Kubernetes Pod 使用的 Node.js AI 规划 Worker。
-web/ - 多租户构建控制台。
+web/ - 公开产品首页和多租户构建控制台。
 proto/ - 设备通信协议。
 schemas/ - 持久化数据与执行计划契约。
 charts/ - Artifactory Helm 部署清单。

@@ -58,7 +58,7 @@ readable-routes.spec.ts: 验证项目目录、概览构建深链接、slug 导�
 registration.spec.ts: 验证注册交互。
 signing.spec.ts: 验证新增签名弹窗导入与清空秘密、异步默认选择、不可用方案和验签状态。
 skeleton-loading.spec.ts: 比对目录骨架与真实行高、交付表格列和概览布局。验证失败退出与日志分页保留。
-tenant-chooser.spec.ts: 验证匿名和失效会话登录跳转、单列目录、整行项目入口、创建幂等、搜索和读取重试。
+tenant-chooser.spec.ts: 验证匿名首页与构建流程联动、失效会话跳转、工作空间目录、创建幂等和读取重试。
 tenancy.spec.ts: 验证租户隔离、项目权限、接入向导的默认节点池及成员和邀请弹窗。
 workspace-hierarchy.spec.ts: 验证项目导航、目录、节点标题入口、状态顺序、设置底栏及长凭据弹窗。
 

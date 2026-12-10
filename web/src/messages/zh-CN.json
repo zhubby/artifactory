@@ -2229,5 +2229,83 @@
   "deviceDirectory": {
     "deviceCount": "设备总数",
     "onlineCount": "在线设备"
+  },
+  "landing": {
+    "nav": {
+      "label": "首页导航",
+      "workflow": "构建流程",
+      "delivery": "制品交付",
+      "docs": "文档",
+      "login": "登录",
+      "register": "注册"
+    },
+    "hero": {
+      "titleFirst": "从 Git 事件，",
+      "titleSecond": "到版本交付。",
+      "intro": "连接 Git 仓库，按项目规则构建原生应用和 OCI 镜像，并按版本交付。",
+      "explore": "探索构建流程"
+    },
+    "topology": {
+      "title": "构建拓扑",
+      "example": "示例版本",
+      "source": "事件来源",
+      "target": "交付目标",
+      "trigger": "触发规则",
+      "version": "项目版本",
+      "build": "多目标构建",
+      "publish": "核验发布"
+    },
+    "workflow": {
+      "titleFirst": "一条流程，",
+      "titleSecond": "交付每个版本。",
+      "intro": "用项目级规则连接 Git 仓库、构建目标和最终制品。",
+      "draft": "草稿",
+      "nativeCount": "2 件",
+      "imageCount": "1 个",
+      "steps": {
+        "event": {
+          "label": "接收事件",
+          "title": "用 Git 事件启动构建",
+          "note": "在项目中为 Push、PR / MR、Tag 和 Release 指定触发条件。",
+          "fact1": "来源",
+          "fact2": "事件",
+          "fact3": "标签"
+        },
+        "version": {
+          "label": "匹配版本",
+          "title": "将事件关联到项目版本",
+          "note": "匹配已有草稿版本。目标版本缺失时，按规则创建草稿。",
+          "fact1": "平台版本",
+          "fact2": "源码提交",
+          "fact3": "版本状态"
+        },
+        "build": {
+          "label": "执行构建",
+          "title": "同一份源码，并行构建",
+          "note": "授权设备负责原生构建，BuildKit 构建多架构 OCI 镜像。",
+          "fact1": "macOS",
+          "fact2": "Windows",
+          "fact3": "OCI"
+        },
+        "publish": {
+          "label": "核验发布",
+          "title": "为每次发布固定交付清单",
+          "note": "核验完成后发布版本，记录源码提交、制品校验值和 OCI 镜像摘要。",
+          "fact1": "版本",
+          "fact2": "原生制品",
+          "fact3": "OCI 镜像"
+        }
+      }
+    },
+    "delivery": {
+      "titleFirst": "一份发布清单，",
+      "titleSecond": "两种交付格式。",
+      "docs": "查看交付文档",
+      "native": "原生制品",
+      "oci": "OCI 镜像"
+    },
+    "footer": {
+      "github": "GitHub"
+    }
   }
 }

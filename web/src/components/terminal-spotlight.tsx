@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 React Bits SpotlightCard 的边缘聚光实现与控制台动效偏好。
- * [OUTPUT]: 提供随指针移动的终端圆角边缘高光。
- * [POS]: 聚光层仅装饰终端外框。来源与许可见 THIRD_PARTY_NOTICES.md。
+ * [OUTPUT]: 提供随指针移动的边缘高光和终端样式入口。
+ * [POS]: 公开首页和终端共用聚光行为。许可见 THIRD_PARTY_NOTICES.md。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -10,6 +10,14 @@ import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
 import { usePreferences } from "@/components/providers";
 
 export function TerminalSpotlight({ children }: { children: ReactNode }) {
+  return <PointerSpotlight className="terminal-surface" edgeClassName="spotlight-edge">{children}</PointerSpotlight>;
+}
+
+export function PointerSpotlight({ children, className, edgeClassName }: {
+  children: ReactNode;
+  className: string;
+  edgeClassName: string;
+}) {
   const surface = useRef<HTMLDivElement>(null);
   const frame = useRef(0);
   const { motion } = usePreferences();
@@ -29,9 +37,9 @@ export function TerminalSpotlight({ children }: { children: ReactNode }) {
     });
   }
 
-  return <div ref={surface} className="terminal-surface" onPointerMove={move}
+  return <div ref={surface} className={className} onPointerMove={move}
     onPointerLeave={() => cancelAnimationFrame(frame.current)}>
     {children}
-    <span className="spotlight-edge" aria-hidden="true" />
+    <span className={edgeClassName} aria-hidden="true" />
   </div>;
 }

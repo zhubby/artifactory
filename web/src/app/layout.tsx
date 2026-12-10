@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖语言 Cookie、Providers 与全局样式。
+ * [INPUT]: 依赖语言和会话 Cookie、Providers 与全局样式。
  * [OUTPUT]: 提供 RootLayout 与本地化页面元数据。
- * [POS]: App Router 根布局，建立主题和语言上下文。
+ * [POS]: App Router 根布局，建立主题和语言上下文，传入首页会话检查条件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import type { Metadata } from "next";
@@ -26,12 +26,15 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const saved = (await cookies()).get(localeCookie)?.value;
+  const requestCookies = await cookies();
+  const saved = requestCookies.get(localeCookie)?.value;
   const locale = isLocale(saved) ? saved : "zh-CN";
   return (
     <html lang={locale} suppressHydrationWarning>
       <body>
-        <Providers initialLocale={locale}>{children}</Providers>
+        <Providers initialLocale={locale} hasSessionCookie={!!requestCookies.get("artifactory_session")?.value}>
+          {children}
+        </Providers>
       </body>
     </html>
   );

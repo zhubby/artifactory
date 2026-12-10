@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖服务端语言、系统偏好、主题、账户 和反馈。
+ * [INPUT]: 依赖服务端语言、会话 Cookie 状态、系统偏好、主题和反馈。
  * [OUTPUT]: 提供本地化、主题、顶部进度与通知出口。
  * [POS]: 根布局的客户端上下文边界，响应系统动效偏好。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -43,9 +43,11 @@ function subscribeReduced(callback: () => void) {
 
 export function Providers({
   initialLocale,
+  hasSessionCookie,
   children,
 }: {
   initialLocale: Locale;
+  hasSessionCookie: boolean;
   children: ReactNode;
 }) {
   const [locale, updateLocale] = useState(initialLocale);
@@ -98,7 +100,7 @@ export function Providers({
           messages={locale === "en" ? en : zh}
           timeZone="UTC"
         >
-          <AccountProvider>{children}</AccountProvider>
+          <AccountProvider hasSessionCookie={hasSessionCookie}>{children}</AccountProvider>
           <TopProgress />
           <Notifications />
         </NextIntlClientProvider>

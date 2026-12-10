@@ -1,0 +1,270 @@
+/**
+ * [INPUT]: 依赖全局字体、动效令牌与首页组件的拓扑和交付结构。
+ * [OUTPUT]: 提供黑白首屏、可选构建节点和响应式交付说明样式。
+ * [POS]: 供公开首页加载的 CSS Module。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+.site {
+  color-scheme: light;
+  --ink: #151515;
+  --muted: #555;
+  --paper: #fafaf9;
+  --line: #dededb;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.6 var(--font-sans);
+}
+.site :focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+.wrap { width: min(calc(100% - 84px), 1248px); margin-inline: auto; }
+
+.siteHeader { background: #111; color: #f3f3f3; border-bottom: 1px solid #323232; }
+.top { min-height: 65px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; }
+.brand { display: inline-flex; width: max-content; align-items: center; }
+.brand img { display: block; width: 160px; height: auto; }
+.navSections, .account { display: flex; align-items: center; gap: 28px; }
+.navSections { color: #c9c9c9; }
+.account { justify-content: flex-end; gap: 17px; }
+.account a { white-space: nowrap; }
+.account a svg { flex-shrink: 0; }
+.top a, .footer a { min-height: 44px; display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 580; }
+.navSections a:hover, .account a:first-child:hover { color: #fff; text-decoration: underline; text-underline-offset: 5px; }
+.account a:last-child { background: #f2f2f2; color: #111; border-radius: 5px; padding-inline: 12px; }
+.account a:last-child:hover { background: #d4d4d4; }
+.account a:focus-visible { outline-color: #fff; }
+
+.hero {
+  background: radial-gradient(ellipse at 84% 55%, #262626, #141414 49%, #111 77%);
+  color: #fafafa;
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  border-bottom: 1px solid #303030;
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(circle, #a0a0a042 1px, transparent 1px);
+  background-size: 16px 16px;
+  mask-image: radial-gradient(ellipse at 76% 48%, #000 4%, transparent 68%);
+}
+.heroWrap {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.14fr);
+  align-items: center;
+  gap: clamp(26px, 4.8vw, 76px);
+  padding-block: clamp(70px, 8.55vw, 122px);
+}
+.heroCopy { min-width: 0; }
+.hero h1 { font-size: clamp(50px, 5.25vw, 81px); font-weight: 680; line-height: 1.09; letter-spacing: -.065em; }
+.hero h1 > span { display: block; }
+.hero .titleLine { margin-top: 3px; color: #fafafa; }
+.titleLine { animation: titleAppear 440ms ease-out both; }
+@keyframes titleAppear {
+  from { opacity: .72; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.heroIntro { margin-top: 24px; max-width: 31ch; color: #c4c4c4; font-size: clamp(16px, 1.6vw, 20px); line-height: 1.68; }
+.inlineLink { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; font-size: 14px; font-weight: 590; }
+.inlineLink:hover { text-decoration: underline; text-underline-offset: 5px; }
+.inlineLink svg, .account a svg { transition: transform var(--motion-normal); }
+.inlineLink:hover svg, .account a:hover svg { transform: translate(2px, -2px); }
+.hero .inlineLink { margin-top: 15px; }
+.hero .inlineLink:hover svg { transform: translateY(3px); }
+
+.topology {
+  position: relative;
+  border-radius: 13px;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #333;
+  background: #141414;
+  color: #eaeaea;
+  box-shadow: 0 18px 48px #0006, 0 1px 0 #ffffff24;
+}
+.topologyEdge {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 1px;
+  border-radius: inherit;
+  background: radial-gradient(171px at var(--spotlight-x, 50%) var(--spotlight-y, 50%), #ffffff8a, transparent);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-normal);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :global([data-motion="on"]) .topology:hover > .topologyEdge { opacity: 1; }
+}
+.diagramTop, .diagramStatus { min-height: 49px; display: flex; align-items: center; padding: 0 18px; gap: 9px; }
+.diagramTop { justify-content: space-between; border-bottom: 1px solid #383838; }
+.diagramTitle { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 660; }
+.demoLabel { color: #bfbfbf; font-size: 12px; white-space: nowrap; }
+.demoLabel code { color: #f2f2f2; font: 11px var(--font-mono); margin-left: 2px; }
+.diagram {
+  --graph-gap: clamp(16px, 2.25vw, 30px);
+  --node-height: 49px;
+  --node-gap: 13px;
+  --graph-step: calc(var(--node-height) + var(--node-gap));
+  position: relative;
+  padding: 20px 18px 22px;
+  background: radial-gradient(circle, #9994 .75px, transparent 1px) 5px 4px / 13px 13px;
+}
+.diagramZones, .diagramNodes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.43fr) minmax(0, 1fr); gap: var(--graph-gap); }
+.diagramZones { margin-bottom: 11px; color: #b8b8b8; text-align: center; font-size: 11px; }
+.diagramCenter, .diagramEdge {
+  position: relative;
+  display: grid;
+  grid-template-rows: repeat(4, var(--node-height));
+  gap: var(--node-gap);
+  min-width: 0;
+}
+.diagramOutput .edgeNode:nth-child(1) { grid-row: 2; }
+.diagramOutput .edgeNode:nth-child(2) { grid-row: 3; }
+.diagramOutput .edgeNode:nth-child(3) { grid-row: 4; }
+.diagramCenter::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: calc(var(--node-height) / 2);
+  bottom: calc(var(--node-height) / 2);
+  width: 1px;
+  background: #828282;
+}
+.graphNode, .edgeNode { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; border-radius: 6px; border: 1px solid #4d4d4d; background: #1b1b1b; padding: 5px 9px; }
+.graphNode { justify-content: flex-start; text-align: left; cursor: pointer; color: #ddd; transition: background .22s, border-color .22s, color .22s; }
+.graphNode > span, .edgeNode > span { min-width: 0; line-height: 1.24; }
+.graphNode strong { display: block; }
+.graphNode strong, .edgeNode > span { font-size: 12px; font-weight: 640; overflow-wrap: anywhere; line-height: 1.24; }
+.graphNode small, .edgeNode small { display: block; color: #bcbcbc; font: 10px/1.32 var(--font-mono); margin-top: 3px; }
+.graphNode:hover { background: #303030; border-color: #858585; }
+.graphNode[aria-pressed="true"] { background: #e8e8e8; color: #161616; border-color: #eee; box-shadow: 0 0 21px #ffffff23; }
+.graphNode[aria-pressed="true"] small { color: #4c4c4c; }
+.graphNode:focus-visible { outline-color: #fff; outline-offset: 2px; z-index: 2; }
+.edgeNode { color: #dfdfdf; }
+.edgeNode::after, .diagramEdge::before, .diagramEdge::after { content: ""; position: absolute; pointer-events: none; background: #646464; }
+.diagramInput .edgeNode::after, .diagramOutput .edgeNode::after { top: 50%; width: calc(var(--graph-gap) / 2); height: 1px; }
+.diagramInput .edgeNode::after { left: 100%; }
+.diagramOutput .edgeNode::after { right: 100%; }
+.diagramEdge::before { top: calc(var(--node-height) / 2); height: calc(2 * var(--graph-step)); width: 1px; }
+.diagramOutput::before { top: calc(var(--node-height) / 2 + var(--graph-step)); }
+.diagramInput::before { left: calc(100% + var(--graph-gap) / 2); }
+.diagramOutput::before { right: calc(100% + var(--graph-gap) / 2); }
+.diagramEdge::after { top: calc(var(--node-height) / 2); width: calc(var(--graph-gap) / 2 + 1px); height: 1px; }
+.diagramOutput::after { top: calc(var(--node-height) / 2 + 3 * var(--graph-step)); }
+.diagram[data-stage="0"] .diagramInput::after,
+.diagram[data-stage="3"] .diagramOutput::after { background: #eee; box-shadow: 0 0 7px #fff5; }
+.diagramInput::after { left: calc(100% + var(--graph-gap) / 2); }
+.diagramOutput::after { right: calc(100% + var(--graph-gap) / 2); }
+.diagramStatus { border-top: 1px solid #383838; color: #d4d4d4; font-size: 12px; }
+.signal { width: 6px; height: 6px; background: #eee; border-radius: 50%; box-shadow: 0 0 10px #ffffff96; flex: none; }
+.mark { display: block; flex: 0 0 16px; width: 16px; height: 16px; opacity: .8; }
+
+.workflow { scroll-margin-top: 16px; background: var(--paper); padding-block: clamp(55px, 7.7vw, 105px); }
+.workflowWrap, .deliveryWrap { display: grid; grid-template-columns: minmax(0, .74fr) minmax(0, 1fr); gap: clamp(28px, 5.2vw, 80px); align-items: center; }
+.workflow h2, .delivery h2 { font-size: clamp(32px, 4.2vw, 62px); line-height: 1.17; letter-spacing: -.061em; font-weight: 690; }
+.workflowIntro p { color: var(--muted); font-size: 16px; margin-top: 17px; max-width: 26ch; }
+.workflowDemo { background: #fff; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.workflowTabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.workflowTabs button {
+  min-height: 47px;
+  padding: 0 3px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #606060;
+  font-size: 13px;
+  cursor: pointer;
+}
+.workflowTabs button:hover { background: #f3f3f2; }
+.workflowTabs button[aria-selected="true"] { color: #121212; font-weight: 680; border-bottom-color: #161616; }
+.workflowTabs :focus-visible, .workflowPanel:focus-visible { outline-offset: -4px; }
+.workflowPanel { min-height: 183px; padding: 21px clamp(14px, 2.5vw, 28px); }
+.workflowCopy { animation: appear .24s ease-out both; }
+@keyframes appear { from { opacity: .62; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.workflowCopy h3 { font-size: clamp(17px, 2vw, 23px); line-height: 1.38; letter-spacing: -.032em; }
+.workflowCopy p { color: var(--muted); font-size: 14px; margin-top: 5px; }
+.workflowCopy dl { margin-top: 17px; display: grid; grid-template-columns: 1.2fr 1.36fr 1fr; gap: 10px; }
+.workflowCopy dl div { border-top: 1px solid var(--line); padding-top: 7px; min-width: 0; }
+.workflowCopy dt { color: #626262; font-size: 11px; }
+.workflowCopy dd { font-size: 12px; font-weight: 610; overflow-wrap: anywhere; }
+.delivery { scroll-margin-top: 16px; background: #eee; border-top: 1px solid #dedede; padding-block: clamp(45px, 6.7vw, 92px); }
+.delivery .inlineLink { margin-top: 14px; }
+.formats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-block: 1px solid #c9c9c9; }
+.formats div { padding: 19px 14px; min-width: 0; }
+.formats div + div { border-left: 1px solid #c9c9c9; }
+.formats dt { margin-top: 7px; font-size: 16px; font-weight: 680; }
+.formats dd { margin-top: 2px; color: #555; font-size: 13px; }
+.footer { min-height: 74px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.footer img { width: 141px; }
+
+@media (max-width: 1010px) {
+  .wrap { width: calc(100% - 56px); }
+  .heroWrap { gap: 26px; }
+  .hero h1 { font-size: clamp(42px, 5.5vw, 60px); }
+  .diagram { --graph-gap: 17px; padding-inline: 12px; }
+  .graphNode, .edgeNode { padding-inline: 6px; gap: 5px; }
+}
+@media (max-width: 820px) {
+  .heroWrap { grid-template-columns: minmax(0, 1fr); gap: 33px; padding-block: 64px 48px; }
+  .hero h1 { font-size: clamp(48px, 8.1vw, 66px); }
+  .hero h1 > span { display: inline; }
+  .hero .titleLine { display: inline-block; }
+  .heroIntro { max-width: 39ch; margin-top: 15px; }
+  .hero .inlineLink { margin-top: 7px; }
+  .diagram { --graph-gap: 28px; padding-inline: 20px; }
+  .graphNode, .edgeNode { padding-inline: 10px; gap: 8px; }
+  .workflowWrap, .deliveryWrap { grid-template-columns: minmax(0, 1fr); gap: 25px; }
+  .workflowIntro p { max-width: none; margin-top: 12px; }
+}
+@media (max-width: 580px) {
+  .wrap { width: calc(100% - 32px); }
+  .top { min-height: 58px; grid-template-columns: 1fr auto; gap: 9px; }
+  .navSections { display: none; }
+  .account { gap: 13px; }
+  .top .brand img { width: 138px; }
+  .top a { font-size: 13px; }
+  .heroWrap { padding-block: 47px 36px; gap: 23px; }
+  .hero h1 { font-size: clamp(43px, 10.8vw, 58px); line-height: 1.12; }
+  .hero h1 > span, .hero .titleLine { display: block; }
+  .heroIntro { font-size: 15px; }
+  .diagramTop, .diagramStatus { padding-inline: 10px; min-height: 42px; }
+  .diagramTitle { font-size: 12px; }
+  .demoLabel, .diagramStatus { font-size: 11px; }
+  .diagram { --graph-gap: 12px; --node-height: 44px; --node-gap: 10px; padding: 13px 8px 15px; }
+  .diagramZones { margin-bottom: 8px; font-size: 10px; }
+  .diagramZones, .diagramNodes { grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr) minmax(0, 1fr); }
+  .graphNode, .edgeNode { padding-inline: 4px; gap: 3px; }
+  .graphNode strong, .edgeNode > span { font-size: 11px; }
+  .edgeNode small { font-size: 9px; }
+  .diagram .mark { width: 12px; height: 12px; flex-basis: 12px; }
+  .workflowTabs button { font-size: 12px; }
+  .workflowPanel { min-height: 188px; }
+  .formats div { padding: 13px 9px; }
+  .formats dd { font-size: 12px; }
+}
+@media (max-width: 360px) {
+  .top .brand img { width: 126px; }
+  .account { gap: 10px; }
+  .account a:last-child { padding-inline: 9px; }
+  .diagramNodes .edgeNode .mark { display: none; }
+  .diagram { --graph-gap: 9px; }
+  .graphNode small { font-size: 9px; }
+  .workflowTabs button { overflow-wrap: anywhere; }
+}
+@media (forced-colors: active) {
+  .account a:focus-visible, .graphNode:focus-visible { outline-color: Highlight; }
+  .graphNode[aria-pressed="true"] {
+    border-color: Highlight;
+    outline: 1px solid Highlight;
+    outline-offset: -3px;
+  }
+  .workflowTabs button[aria-selected="true"] { border-bottom-color: Highlight; }
+  .diagramCenter::before, .edgeNode::after, .diagramEdge::before, .diagramEdge::after, .signal,
+  .diagram[data-stage="0"] .diagramInput::after, .diagram[data-stage="3"] .diagramOutput::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
