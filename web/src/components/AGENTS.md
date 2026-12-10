@@ -34,8 +34,8 @@ project-general.tsx: 展示项目标识、仓库、模型和构建说明。复�
 project-resources.tsx: 显示设备和签名授权。复用项目表单在弹窗中修改授权。
 credential-dialog.tsx: 新增与编辑 HTTPS 和 SSH 凭据。编辑只回显公开元数据。
 lifecycle.tsx: 分别等待影响与当前操作，使用 HTTP 幂等键提交归档、恢复与删除。
-node-card.tsx: 展示平台图标、身份、硬件、状态和槽位。点击标题打开详情。启用委派时显示智能体角标。
-node-detail-dialog.tsx: 组合设备身份、详情标签与遥测。概览和工具链共用 ACP 元数据请求。转发吊销结果。标题同步智能体角标。
+node-card.tsx: 展示平台图标、身份、硬件、状态和槽位。标题共用智能体与虚拟化角标，点击名称打开详情。
+node-detail-dialog.tsx: 组合设备身份、详情标签与遥测。概览和工具链共用 ACP 元数据请求。标题显示智能体与虚拟化角标。
 node-acp.tsx: 展示智能委派与智能体状态。工具链提供有权限的页内开关。
 node-overview.tsx: 展示设备摘要、ACP 状态、接口与标签，按需展开硬件和连接信息。
 node-resources.tsx: 展示资源采样与接口累计流量。按需加载分钟趋势，按设备 ID 查找图形设备型号。

@@ -28,7 +28,7 @@ image-builds-kubernetes-128-acceptance-2026-11-18.md: 记录 1.28 生命周期�
 local-macmini-acceptance-2026-11-11.md: 记录本机和 Mac mini 的验收。
 module-layout.md: 定义模块命名和依赖边界。
 multitenancy.md: 定义工作空间选择、设备归属和账户当前角色授权。
-node-placement.md: 定义节点识别、网络诊断、ACP 注册、MCP 选路和 AI 选机。
+node-placement.md: 定义节点身份与虚拟化摘要、网络诊断、ACP 注册、MCP 选路和 AI 选机。
 node-installation.md: 定义设备空间归属、安装命令、签名材料和内置 Pi 交付。
 notifications.md: 定义顶栏收件箱、项目星标、事务事件、渠道订阅和通知运维。
 operations.md: 定义部署、迁移、备份恢复、内置 Pi 启用和自定义适配器配置。

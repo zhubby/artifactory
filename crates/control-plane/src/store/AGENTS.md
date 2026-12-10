@@ -21,7 +21,7 @@ dashboard.sql: 以窄投影和统一读取时刻计算自然日、状态摘要�
 dashboard_tests.rs: 验证全量构建、状态分母、归档活动、空范围与夏令时边界。
 errors.rs: 转换数据库约束为业务错误。
 models.rs: 定义 Toasty 私有 CRUD 投影。
-management.rs: 按授权聚合节点池计数。设备分页前筛选平台和吊销状态。同一事务写入凭据变更及审计。
+management.rs: 按授权聚合节点池计数和设备虚拟化摘要。设备分页前筛选平台和吊销状态。同一事务写入凭据变更及审计。
 node_operations.rs: 锁后复核管理员与设备会话，持久化有限操作和摘要结果。
 node_installation.rs: 保存系统设备地址，按真实账户角色授权，原子签发安装凭证和审计。
 projects.rs: 在租户锁内校验并写入项目配置和多选源码凭据。

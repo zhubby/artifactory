@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖节点快照、遥测与 ACP 元数据请求、委派保存状态和重命名控件。
- * [OUTPUT]: 提供带智能体角标的固定标题、标签导航、设备详情和吊销后的关闭回调。
+ * [OUTPUT]: 提供带智能体与虚拟化角标的固定标题、标签导航、设备详情和吊销回调。
  * [POS]: 组合设备档案侧面板，维持轮询生命周期和键盘焦点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Activity, Database, Info, Monitor, ShieldCheck, Terminal } from "lucide-react";
 import { Loading, SkeletonBlock, Status } from "@/components/common";
-import { NodeAgentBadge, nodePlatform, nodeStatus } from "@/components/node-card";
+import { NodeAgentBadge, NodeVirtualizationBadge, nodePlatform, nodeStatus } from "@/components/node-card";
 import { NodeAcp } from "@/components/node-acp";
 import { NodeDataError } from "@/components/node-detail-parts";
 import { NodeOverview } from "@/components/node-overview";
@@ -88,6 +88,7 @@ export function NodeDetailDialog({
           <span className="node-detail-title-row">
             <span className="node-detail-name">{node.name}</span>
             <NodeAgentBadge enabled={node.acp_enabled} />
+            <NodeVirtualizationBadge virtualization={node.identity?.virtualization} />
           </span>
           <Status small value={nodeStatus(node)} />
           {user.role === "admin" && <NodeRename node={node} reload={refresh} />}

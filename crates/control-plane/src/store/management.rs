@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖租户作用域、节点状态、数据库事务与凭据加解密。
-//! [OUTPUT]: 提供节点池设备计数、设备分页筛选和 Git 凭据审计事务。
+//! [OUTPUT]: 提供节点池计数、虚拟化摘要、设备分页和 Git 凭据审计事务。
 //! [POS]: 管理接口的持久化边界。设备摘要保留公开诊断字段。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -263,6 +263,9 @@ impl ControlStore {
             FROM nodes n JOIN node_pools p ON p.id=n.pool_id
             CROSS JOIN LATERAL (SELECT CASE WHEN $5 THEN jsonb_strip_nulls(jsonb_build_object(
                 'hostname',CASE WHEN jsonb_typeof(n.metadata->'system.hostname')='string' THEN n.metadata->'system.hostname' END,
+                'virtualization',CASE WHEN jsonb_typeof(n.metadata->'system.virtualization')='string'
+                    AND (n.metadata->>'system.virtualization') ~ '[^[:space:]]'
+                    THEN n.metadata->'system.virtualization' END,
                 'device_model',CASE WHEN jsonb_typeof(n.metadata->'hardware.device_model')='string' THEN n.metadata->'hardware.device_model' END,
                 'device_vendor',CASE WHEN jsonb_typeof(n.metadata->'hardware.device_vendor')='string' THEN n.metadata->'hardware.device_vendor' END,
                 'cpu_model',CASE WHEN jsonb_typeof(n.metadata->'hardware.cpu_model')='string' THEN n.metadata->'hardware.cpu_model' END,

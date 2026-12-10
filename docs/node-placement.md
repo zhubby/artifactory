@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 设备 ACP 开关、节点启动快照、心跳诊断和模型授权。
-[OUTPUT]: 定义节点识别、网络诊断、ACP 与 MCP 选路和选机围栏。
+[OUTPUT]: 定义节点身份与虚拟化摘要、网络诊断、ACP 选路和选机围栏。
 [POS]: 节点协议与 AI 选机之间的授权契约。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -26,7 +26,9 @@ Emissary 在进程启动时探测一次静态信息，控制平面持久化快�
 
 整个编码后的启动快照最多 64 KiB。自动探测不收集环境变量值、凭证或全主机进程清单。启动Inventory复用同一静态快照，独立持久至观察ID和摘要确认。管理员的`refresh_inventory`新增观察revision；它不改`nodes.metadata`、capabilities、metadata_digest和已固定计划。调度仍使用启动快照；采纳刷新能力需要独立设计。普通心跳保留任务、在线、OTA 和少量运行指标。
 
-`system.hostname` 复用启动时的系统主机名。`hardware.device_model` 和 `hardware.device_vendor` 使用系统产品信息；缺失时省略，不推测营销型号，不采集序列号。控制台列表只投影这三个字段与已有 CPU、物理内存字段。项目范围沿用诊断信息的可见条件。
+`system.hostname` 复用启动时的系统主机名。`hardware.device_model` 和 `hardware.device_vendor` 使用系统产品信息；缺失时省略，不推测营销型号，不采集序列号。控制台列表投影这三个字段、已有 CPU 与物理内存，以及 `system.virtualization` 的非空字符串。项目范围沿用诊断信息的可见条件。
+
+`identity.virtualization` 提供列表与详情标题的 `Virtualization` 标识，依据当前启动快照中的识别结果。悬停标识可查看上报的虚拟化环境。容器字段独立展示。
 
 ## 名称与网络诊断
 

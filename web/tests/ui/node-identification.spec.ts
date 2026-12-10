@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖 Playwright、节点夹具和工作空间路由。
- * [OUTPUT]: 验证设备身份、独立重命名、放弃草稿确认与窄屏布局。
+ * [OUTPUT]: 验证设备身份、虚拟化标题标识、独立重命名、草稿保护与窄屏布局。
  * [POS]: 节点命名的浏览器行为回归；API 拦截只替代远端服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test, type Page } from "@playwright/test";
-import { fixtureAPI, nodes, tenantURL, tenantId, tenantSlug } from "./fixtures";
+import { fixtureAPI, nodes, nodeTelemetry, tenantURL, tenantId, tenantSlug } from "./fixtures";
 import { themeStorage } from "../../src/lib/preferences";
 
 async function setup(page: Page, role: "admin" | "viewer" | "operator" = "admin") {
@@ -213,4 +213,73 @@ test("Chinese copy and offline last network snapshot remain available", async ({
   await dialog.getByRole("button", { name: "重命名节点", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "节点名称", exact: true })).toBeFocused();
   await expect(page.getByRole("button", { name: "使用当前主机名", exact: true })).toBeEnabled();
+});
+
+for (const locale of ["en", "zh-CN"]) {
+  test(`${locale}: virtualization badge appears beside list, card and detail titles`, async ({ page }, testInfo) => {
+    if (testInfo.project.name === "mobile") await page.setViewportSize({ width: 320, height: 900 });
+    await fixtureAPI(page);
+    await page.context().addCookies([{ name: "artifactory-locale", value: locale, url: "http://127.0.0.1" }]);
+    const name = "Virtual build machine with a long device name";
+    await page.route("**/api/v1/nodes?*", route => route.fulfill({ json: [{
+      ...nodes[0], name, online: false, acp_enabled: true,
+      identity: { virtualization: "QEMU Standard PC (Q35 + ICH9, 2009)" },
+    }] }));
+    const deviceRequests: string[] = [];
+    page.on("request", request => {
+      if (/\/nodes\/[^/?]+\//.test(request.url())) deviceRequests.push(request.url());
+    });
+    await page.goto(tenantURL("/nodes"));
+    const card = page.locator(".node-card");
+    const badge = card.locator(".node-title-row .node-virtualization-badge");
+    await expect(badge).toHaveText("Virtualization");
+    await expect(badge).toHaveAttribute("title", "QEMU Standard PC (Q35 + ICH9, 2009)");
+    await expect(card.locator(".node-agent-badge")).toBeVisible();
+    const titleBounds = await card.locator(".node-title > span").boundingBox();
+    const listBounds = await card.boundingBox();
+    expect(titleBounds!.width).toBeGreaterThan(80);
+    expect(titleBounds!.y).toBeGreaterThanOrEqual(listBounds!.y);
+    expect(deviceRequests).toEqual([]);
+    await page.screenshot({ path: testInfo.outputPath(`virtualization-list-${locale}.png`), fullPage: true });
+    await page.getByRole("button", { name: locale === "en" ? "Card view" : "卡片视图", exact: true }).click();
+    await expect(badge).toBeVisible();
+    const cardTitleBounds = await card.locator(".node-title > span").boundingBox();
+    expect(cardTitleBounds!.width).toBeGreaterThan(80);
+    const bounds = await badge.boundingBox();
+    const cardBounds = await card.boundingBox();
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(cardBounds!.x + cardBounds!.width);
+    await page.screenshot({ path: testInfo.outputPath(`virtualization-card-${locale}.png`), fullPage: true });
+    await card.locator(".node-title").click();
+    const dialog = page.getByRole("dialog").first();
+    await expect(dialog.locator(".node-detail-title-row .node-virtualization-badge")).toHaveText("Virtualization");
+    await expect(dialog.locator(".node-agent-badge")).toBeVisible();
+    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`virtualization-detail-${locale}.png`), fullPage: true });
+  });
+}
+
+test("device titles use startup identity when telemetry retains an older virtualization observation", async ({ page }) => {
+  await setup(page);
+  const telemetry = structuredClone(nodeTelemetry);
+  telemetry.inventory!.inventory.virtualization = "VMware Virtual Platform";
+  await page.route("**/api/v1/nodes/node-main/telemetry", route => route.fulfill({ json: telemetry }));
+  const dialog = await open(page);
+  await expect(dialog.locator(".node-detail-title-row .node-virtualization-badge")).toHaveCount(0);
+  await expect(page.locator(".node-card .node-virtualization-badge")).toHaveCount(0);
+});
+
+test("unknown, empty and container-only observations keep the device title without a virtualization badge", async ({ page }) => {
+  await setup(page);
+  const telemetry = structuredClone(nodeTelemetry);
+  telemetry.inventory!.inventory.virtualization = null;
+  telemetry.inventory!.inventory.container = "docker";
+  await page.route("**/api/v1/nodes?*", route => route.fulfill({ json: [
+    { ...nodes[0], identity: { virtualization: " " } },
+    nodes[1],
+  ] }));
+  await page.route("**/api/v1/nodes/node-main/telemetry", route => route.fulfill({ json: telemetry }));
+  const dialog = await open(page);
+  await expect(page.locator(".node-virtualization-badge")).toHaveCount(0);
+  await expect(dialog.locator(".node-detail-name")).toHaveText("Mac Studio");
 });

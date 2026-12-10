@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离数据库、租户会话与节点列表。
-//! [OUTPUT]: 验证 Android ARM64 注册、设备改名、任务租约、吊销筛选与列表预算。
+//! [OUTPUT]: 验证 Android ARM64 注册、虚拟化摘要、设备改名、任务租约与列表预算。
 //! [POS]: 复用 tenancy 夹具验证控制台设备身份边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -305,7 +305,7 @@ async fn node_identity_projects_typed_metadata_and_search_respects_visibility() 
     )
     .await
     .unwrap();
-    let metadata = json!({"system.hostname":"hidden-host","hardware.device_model":"Compute Board","hardware.device_vendor":"Example","hardware.cpu_model":"Unique CPU","hardware.physical_memory_bytes":4294967296u64,"custom.large":"x".repeat(60000)});
+    let metadata = json!({"system.hostname":"hidden-host","system.virtualization":"QEMU\nStandard PC (Q35)","hardware.device_model":"Compute Board","hardware.device_vendor":"Example","hardware.cpu_model":"Unique CPU","hardware.physical_memory_bytes":4294967296u64,"custom.large":"x".repeat(60000)});
     sql::execute(
         &mut db.pool.clone(),
         "UPDATE nodes SET metadata=$2 WHERE id=$1",
@@ -324,7 +324,7 @@ async fn node_identity_projects_typed_metadata_and_search_respects_visibility() 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         nodes[0]["identity"],
-        json!({"hostname":"hidden-host","device_model":"Compute Board","device_vendor":"Example","cpu_model":"Unique CPU","memory_total_bytes":4294967296u64})
+        json!({"hostname":"hidden-host","virtualization":"QEMU\nStandard PC (Q35)","device_model":"Compute Board","device_vendor":"Example","cpu_model":"Unique CPU","memory_total_bytes":4294967296u64})
     );
     assert!(nodes[0].get("metadata").is_none());
     assert!(nodes.to_string().len() < 4096);
@@ -359,6 +359,28 @@ async fn node_identity_projects_typed_metadata_and_search_respects_visibility() 
             "memory capacity must be an unsigned integer"
         );
     }
+    for virtualization in [
+        json!(null),
+        json!(""),
+        json!(" \t\r\n "),
+        json!(true),
+        json!(42),
+        json!({}),
+    ] {
+        sql::execute(
+            &mut db.pool.clone(),
+            "UPDATE nodes SET metadata=jsonb_build_object('system.virtualization',$2::jsonb) WHERE id=$1",
+            params![node, virtualization],
+        )
+        .await
+        .unwrap();
+        let (_, list) = request(&db, &owner, Some(a), "GET", "/nodes", json!({})).await;
+        assert_eq!(
+            list[0]["identity"],
+            json!({}),
+            "virtualization requires a nonempty string"
+        );
+    }
     sql::execute(
         &mut db.pool.clone(),
         "UPDATE nodes SET metadata=$2 WHERE id=$1",
@@ -390,7 +412,7 @@ async fn node_identity_projects_typed_metadata_and_search_respects_visibility() 
     )
     .await;
     assert_eq!(list, json!([]));
-    sql::execute(&mut db.pool.clone(), "UPDATE nodes SET metadata=$2 WHERE id=$1", params![node,json!({"system.hostname":12,"hardware.device_model":true,"hardware.device_vendor":{},"hardware.cpu_model":[],"hardware.physical_memory_bytes":"4294967296"})]).await.unwrap();
+    sql::execute(&mut db.pool.clone(), "UPDATE nodes SET metadata=$2 WHERE id=$1", params![node,json!({"system.hostname":12,"system.virtualization":true,"hardware.device_model":true,"hardware.device_vendor":{},"hardware.cpu_model":[],"hardware.physical_memory_bytes":"4294967296"})]).await.unwrap();
     let (_, list) = request(&db, &owner, Some(a), "GET", "/nodes", json!({})).await;
     assert_eq!(list[0]["identity"], json!({}));
     sql::execute(

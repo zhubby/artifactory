@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖节点快照、身份摘要、状态组件及 UI 词条。
- * [OUTPUT]: 提供节点身份、智能体角标、状态、任务槽位与标题详情入口。骨架复用节点行布局。
+ * [OUTPUT]: 提供节点身份、智能体与虚拟化角标、状态、任务槽位和标题详情入口。
  * [POS]: 设备列表与卡片共用身份、硬件和容量快照。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,7 +19,13 @@ export const nodeStatus = (node: Node) => node.revoked ? "revoked" : node.draini
 export function NodeAgentBadge({ enabled }: { enabled: boolean }) {
   const { t } = useUI();
   if (!enabled) return null;
-  return <span className="tag node-agent-badge" title={t("nodes.acpEnabled")}><Bot aria-hidden="true" />{t("nodes.agentBadge")}</span>;
+  return <span className="tag node-title-badge node-agent-badge" title={t("nodes.acpEnabled")}><Bot aria-hidden="true" />{t("nodes.agentBadge")}</span>;
+}
+
+export function NodeVirtualizationBadge({ virtualization }: { virtualization?: string | null }) {
+  const environment = virtualization?.trim();
+  if (!environment) return null;
+  return <span className="tag node-title-badge node-virtualization-badge" title={environment}><Layers3 aria-hidden="true" />Virtualization</span>;
 }
 
 export function NodeCardSkeleton() {
@@ -64,6 +70,7 @@ export function NodeCard({ node, onDetails }: {
             <ArrowUpRight className="node-title-arrow" aria-hidden="true" />
           </button>
           <NodeAgentBadge enabled={node.acp_enabled} />
+          <NodeVirtualizationBadge virtualization={node.identity?.virtualization} />
         </h2>
         <p className="node-identity-line mt-1 font-mono text-code text-muted-foreground" title={subtitle}>
           {identity}{hardware && <> · <span>{hardware}</span></>}

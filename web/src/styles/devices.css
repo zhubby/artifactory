@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖设备目录、节点池快照和控制台主题。
- * [OUTPUT]: 提供标题详情入口、共用智能体角标、固定行高、紧凑任务槽位和响应式卡片。
+ * [OUTPUT]: 提供标题详情入口、智能体与虚拟化角标、紧凑任务槽位和响应式卡片。
  * [POS]: 为原生节点和节点池定义目录布局与设备身份。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -58,7 +58,9 @@
   min-width: 0;
 }
 
-.node-agent-badge.tag {
+.node-detail-title-row { flex-wrap: wrap; }
+
+.node-title-badge.tag {
   flex-shrink: 0;
   gap: 3px;
   padding: 2px 5px;
@@ -69,7 +71,10 @@
   letter-spacing: 0;
   white-space: nowrap;
 }
-.node-agent-badge > svg { width: 12px; height: 12px; flex-shrink: 0; }
+.node-title-badge > svg { width: 12px; height: 12px; flex-shrink: 0; }
+
+.node-card:has(.node-virtualization-badge) .node-title-row { flex-wrap: wrap; }
+.node-card:has(.node-virtualization-badge) .node-title { flex: 1 1 120px; }
 
 .node-title {
   display: inline-flex;
@@ -173,6 +178,11 @@
   grid-template-rows: minmax(0, 1fr);
 }
 
+.node-grid.is-list .node-card:has(.node-virtualization-badge) {
+  block-size: auto;
+  min-block-size: 68px;
+}
+
 .node-pagination {
   min-width: 0;
   flex-wrap: wrap;
@@ -270,6 +280,24 @@
   }
 
   .node-card > .node-status { justify-self: end; }
+
+  .node-grid .node-card:has(.node-virtualization-badge) {
+    grid-template-areas:
+      "identity identity"
+      "pool status"
+      "capacity capacity";
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto;
+  }
+
+  .node-grid.is-list .node-card:has(.node-virtualization-badge) {
+    block-size: auto;
+    min-block-size: 112px;
+  }
+
+  .node-card:has(.node-virtualization-badge) .node-identity > div { flex: 1; }
+  .node-card:has(.node-virtualization-badge) .node-title { flex: 1 0 100%; }
+
   .node-pool-grid.is-list .node-pool-card {
     grid-template-columns: minmax(0, 1fr) minmax(166px, .9fr);
     grid-template-rows: 44px 44px;

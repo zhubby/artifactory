@@ -43,7 +43,7 @@ node-evolution.spec.ts: 验证控制连接的离线状态、心跳确认与零�
 node-details.spec.ts: 验证设备详情、接口流量图、工具探测和智能委派开关。覆盖保存失败、设备吊销与智能体角标。
 terminal.spec.ts: 验证新标签直连、品牌、焦点与滚动、会话重开、字节 ACK、重连、清屏及粘贴。
 node-detail-design.spec.ts: 验证设备摘要、图形设备型号、分钟趋势配色、断点、范围、重试和窄屏布局。
-node-identification.spec.ts: 验证身份、重名短 ID、重命名权限、草稿、UTF8、Unicode 空白与边框取整下的溢出。
+node-identification.spec.ts: 验证身份、虚拟化标题标识、重名短 ID、重命名权限、草稿、UTF8、Unicode 空白与窄屏溢出。
 notifications.spec.ts: 验证浮层文档布局、顶栏访问、字段校验、弹窗焦点、计时暂停及交互期间的来源隔离与轮询恢复。
 node-pagination.spec.ts: 验证列表默认值、平台与吊销筛选分页及结构化元数据。
 node-pools.spec.ts: 验证双视图、设备计数、删除保护、搜索、管理写入和双语窄屏无障碍。
