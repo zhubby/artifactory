@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """[INPUT]: 私有发行目录与当前平台真实候选程序。
-[OUTPUT]: 提供只读回环发行API，记录导入请求。
+[OUTPUT]: 提供七平台回环发行API，记录导入请求。
 [POS]: 普通进程OTA的外部发行源夹具；不模拟Control或网关。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -16,7 +16,7 @@ def routes(directory, version):
     manifest = json.loads((directory/'emissary-manifest.json').read_bytes())
     names = ['emissary-manifest.json', 'emissary-manifest.sig']
     names.extend(asset['name'] for asset in manifest['assets'])
-    if manifest['version'] != version or len(names) != 8 or len(set(names)) != 8:
+    if manifest['version'] != version or len(names) != 9 or len(set(names)) != 9:
         raise RuntimeError('fixture manifest differs from expected release')
     prefix = '/repos/acceptance/emissary/releases/'
     release = {'tag_name':'v'+version, 'draft':False,

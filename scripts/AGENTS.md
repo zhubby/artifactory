@@ -12,8 +12,8 @@ emissary_linux_filesystem.py: 创建160至1024MiB的ext4私有镜像，按loop�
 check_emissary_native_disk.py: 在自有ext4卷运行Linux系统服务，验证满盘补报与清理，保存失败时的心跳和空间证据。
 check_emissary_control_main.py: 验证注册、操作ACK、停旧切换与网关OTA，定点回收S3与数据库。
 emissary_safe_cutover.py: 验证停旧迁移、双副本读删与冻结同源码兼容副本的原件补交。
-emissary_control_ota.py: 读取独立 Emissary 版本，经签名导入和真实网关验证固定 launcher 的运行程序升级。
-emissary_ota_fixture.py: 提供只读回环发行API，记录签名清单与六平台字节夹具的真实下载。
+emissary_control_ota.py: 经七平台签名清单与真实网关验证固定 launcher 的运行程序升级。
+emissary_ota_fixture.py: 提供七平台回环发行 API，记录清单、签名和资产下载。
 emissary_ota_mailbox.py: 只读观察真实续签邮箱，核对冻结请求与回复并仅返回URL摘要。
 emissary_ota_processes.py: 在未回收leader身份下清扫自有会话，确认独立runtime组全部退出。
 emissary_s3_fault.py: 只对精确自有bucket的一次资产GET注入403，透传真实认证S3而不伪造成功。

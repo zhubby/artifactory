@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """[INPUT]: Emissary独立版本、同源码旧版本号夹具、真实Control与私有S3。
-[OUTPUT]: 验证HTTP签名导入、显式升级、固定launcher和候选健康确认。
+[OUTPUT]: 验证七平台清单导入、显式升级、固定launcher和候选健康确认。
 [POS]: 普通进程OTA组合验收；不证明历史版本或六平台服务兼容。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -90,6 +90,8 @@ def prepare(release, *, directory, binaries, supervisor, environment, run, wait)
                 shutil.copy2(release['candidate'],assets/name)
             else:
                 (assets/name).write_bytes(('NONEXECUTABLE ACCEPTANCE FIXTURE '+name).encode())
+    (assets/'artifactory-emissary-android-arm64').write_bytes(
+        b'NONEXECUTABLE ACCEPTANCE FIXTURE artifactory-emissary-android-arm64')
     seed = os.urandom(32)
     private_key = directory/'ota-test-key.der'
     private_key.write_bytes(bytes.fromhex('302e020100300506032b657004220420')+seed)
@@ -223,7 +225,7 @@ def exercise(release, *, directory, launcher, node, startup, config, api, sql, w
         renewal['exchange'] = mailboxes.receipt(update=update_id,generation=after['generation'],
             manifest=release['manifest_sha256'],asset=asset)
     requests = [json.loads(line) for line in (release['assets']/'requests.jsonl').read_text().splitlines()]
-    assert {request['path'] for request in requests}=={'/repos/acceptance/emissary/releases/tags/v'+release['version']} | {'/repos/acceptance/emissary/releases/assets/'+str(index) for index in range(1,9)}
+    assert {request['path'] for request in requests}=={'/repos/acceptance/emissary/releases/tags/v'+release['version']} | {'/repos/acceptance/emissary/releases/assets/'+str(index) for index in range(1,10)}
     private_json(directory/'ota-terminal.json',{'state':after,'update':result,'node':current})
     return current['startup'],{'signed_http_import':True,'explicit_admin_apply':True,
         'release_import_did_not_start_update':True,'current_version_reapply_denied':True,
@@ -235,7 +237,7 @@ def exercise(release, *, directory, launcher, node, startup, config, api, sql, w
         'candidate_sha256':legacy.digest(release['candidate']),'baseline_sha256':baseline_hash,
         'restored_cargo_binary_sha256':release['restored_build_sha256'],
         'controlled_baseline_version':BASELINE_VERSION,'baseline_uses_current_source':True,
-        'other_five_platform_assets':'nonexecutable test fixtures; not cross-platform acceptance',
+        'other_six_platform_assets':'nonexecutable test fixtures; not cross-platform acceptance',
         'observed_phases':sorted(phases),'previous_runtime_retained':True,
         'native_service_executed':False,'historical_release_compatibility':False,
         'frozen_asset_renewal':renewal}
