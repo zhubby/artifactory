@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖固定运行意图、数据库事务和执行身份。
-//! [OUTPUT]: 持久化生命周期与故障，查询累计用量并验证 ACP 工单授权。
+//! [OUTPUT]: 持久化生命周期与故障，按 JSON 值比较历史重试，验证 ACP 工单授权。
 //! [POS]: Coordinator 操作状态边界；审计记录不用于恢复会话。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 mod conversations;
@@ -246,8 +246,12 @@ impl PlanningStore {
                         .filter(|_| !cancel)
                         .context("intent ID/version reused with different input")?;
                     let previous = RunIntent::persisted_value(&crypto::open(&self.key, &previous)?)?;
+                    let incoming = ciphertext
+                        .as_deref()
+                        .context("intent ID/version reused with different input")?;
+                    let incoming: Value = serde_json::from_slice(&crypto::open(&self.key, incoming)?)?;
                     ensure!(
-                        crypto::hash(serde_json::to_vec(&previous)?) == hash,
+                        previous == incoming,
                         "intent ID/version reused with different input"
                     );
                 }
