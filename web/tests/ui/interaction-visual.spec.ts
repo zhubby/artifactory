@@ -70,7 +70,7 @@ test("both space menus cover underlying text in light and dark themes", async ({
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     for (const kind of ["workspace", "project"]) {
       if (kind === "project") await openNavigation(page);
-      const selector = page.locator(`.space-selector.${kind}`);
+      const selector = page.locator(`.space-selector.${kind === "workspace" ? "workspace-selector" : "project"}`);
       await selector.locator("summary").click();
       const menu = selector.locator(".space-selector-menu");
       await expect(menu).toBeVisible();
@@ -88,7 +88,7 @@ test("space switchers enter the last result on ArrowUp from search", async ({ pa
   await page.goto(workspaceURL("/projects/desktop-client"));
   for (const kind of ["workspace", "project"]) {
     if (kind === "project") await openNavigation(page);
-    const selector = page.locator(`.space-selector.${kind}`);
+    const selector = page.locator(`.space-selector.${kind === "workspace" ? "workspace-selector" : "project"}`);
     const summary = selector.locator("summary");
     await summary.click();
     const search = selector.getByRole("textbox");
