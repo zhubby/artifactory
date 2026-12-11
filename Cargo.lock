@@ -393,7 +393,7 @@ dependencies = [
 
 [[package]]
 name = "artifactory-emissary"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "agent-client-protocol",
  "anyhow",
