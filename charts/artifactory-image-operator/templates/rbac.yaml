@@ -1,5 +1,5 @@
 # [INPUT]: 独立 Image Operator 服务身份。
-# [OUTPUT]: ImageBuild finalizer、状态、Pod、Lease 与只读节点权限。
+# [OUTPUT]: ImageBuild finalizer、状态、Pod、Lease、节点和命名空间事件权限。
 # [POS]: 控制器不读取任务 Secret，不修改 Node。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 {{- $prefix := regexReplaceAll "-+$" (default "artifactory" .Values.fullnameOverride | trunc 46) "" }}
@@ -19,6 +19,9 @@ rules:
   - apiGroups: ['']
     resources: [pods]
     verbs: [get, list, watch, create, patch, delete]
+  - apiGroups: ['']
+    resources: [events]
+    verbs: [list]
   - apiGroups: [coordination.k8s.io]
     resources: [leases]
     verbs: [get, create, update]

@@ -1,9 +1,10 @@
 # image-operator/src/
 > L2 | Parent: ../AGENTS.md
 
-api.rs: 定义工作空间绑定、OCI 平台、角色预算、池代理和 Pod UID 台账。
+api.rs: 定义工作空间绑定、OCI 平台、角色预算、池代理、Pod 台账与诊断归档。
 resources.rs: 按完整平台命名 Pod，按架构和 ARM 变体选择节点，再注入角色预算与池代理。
-controller.rs: 仅将缺池 404 写为失败；预留创建意图，保存 UID 和停机证据，收尾后释放 Finalizer。
+controller.rs: 仅将缺池 404 写为失败。保存创建意图、停机证据和诊断，收尾后释放 Finalizer。
+pod_diagnostics.rs: 按 Pod UID 合并容器状态与关键事件。事件读取失败时保留已观察的诊断。
 diagnostics.rs: 复用共享脱敏器清除任务秘密、代理凭据与诊断 URL，限制日志和摘要长度。
 build_failure.rs: 转发脱敏 buildctl 标准错误，只从有界末尾求解诊断识别执行失败与外部故障。
 leadership.rs: 使用独立 Lease 保护 Image 控制器写入。

@@ -67,7 +67,7 @@ ota_import_tests.rs: 验证预授权发行导入和手动升级接受共用工�
 performance.rs: 验证存储查询预算和响应规模。
 execution_fences.rs: 以真实事件、心跳与取消事务验证节点锁等待及权限租约拒绝。
 
-images.rs: 保存镜像执行、隔离候选和结果回执。项目锁保护凭据和认证材料轮换。
+images.rs: 保存镜像执行、隔离候选和结果回执。按项目和 CR UID 读取构建标识与执行状态。项目锁保护凭据轮换。
 registry_guard.rs: 领取递增发布租约，按冻结仓库、版本和摘要图授权正式 Manifest。
 
 planning_bridge_tests.rs: 在隔离 PostgreSQL 验证 outbox、ACP 准入和证据围栏。

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖控制平面公开 JSON 契约。
- * [OUTPUT]: 提供个人令牌、构建、设备虚拟化摘要和节点池计数、交付及审计分页类型。
+ * [OUTPUT]: 提供个人令牌、构建、设备摘要、审计分页、镜像日志关联、构建池及 Pod 诊断类型。
  * [POS]: API 数据与组件的类型边界；不定义私钥响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -199,6 +199,9 @@ export interface ImageBuilder {
   name: string;
   namespace: string;
   uid: string;
+  project_name?: string | null;
+  build_number?: number | null;
+  target?: string | null;
   created_at: string | null;
   deletion_timestamp: string | null;
   generation: number | null;
@@ -245,10 +248,51 @@ export interface ImageBuilderPod {
     limits: Record<string, string>;
   }[];
 }
+interface ImageBuilderPoolResources {
+  cpu: string;
+  memory: string;
+  ephemeral_storage: string;
+}
+
+export type ImageBuilderPool = {
+  status: "available";
+  max_active: number;
+  max_per_project: number;
+  node_selector: Record<string, string>;
+  emulation_platforms: string[];
+  emulation_node_selector: Record<string, string>;
+  resources: Partial<Record<"source" | "runner" | "buildkit" | "publisher", ImageBuilderPoolResources>>;
+} | { status: "missing" | "unavailable" };
+
+export interface ImageBuilderPodDiagnostics {
+  pods: {
+    uid: string;
+    name: string;
+    platform: string;
+    node_name?: string | null;
+    phase?: string | null;
+    reason?: string | null;
+    containers: {
+      name: string;
+      init: boolean;
+      state?: string | null;
+      reason?: string | null;
+      waiting_reason?: string | null;
+      exit_code?: number | null;
+    }[];
+    events: { reason: string; count?: number | null; observed_at?: string | null }[];
+    complete: boolean;
+  }[];
+  complete: boolean;
+}
+
 export interface ImageBuilderDetail {
   resource: ImageBuilder;
+  pool?: ImageBuilderPool;
   pods: ImageBuilderPod[];
   pods_available: boolean;
+  log_execution?: Pick<ImageExecution, "id" | "status"> | null;
+  pod_diagnostics?: ImageBuilderPodDiagnostics | null;
 }
 export interface Build {
   target_requirements: BuildTarget[];

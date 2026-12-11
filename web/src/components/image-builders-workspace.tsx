@@ -1,20 +1,21 @@
 /**
- * [INPUT]: 依赖工作空间 Kubernetes ImageBuild、Pod 观测接口与共享状态。
- * [OUTPUT]: 提供等高资源摘要行、名称搜索与只读实例详情。
- * [POS]: 镜像构建器显示当前集群资源与对应 Pod。
+ * [INPUT]: 依赖镜像构建详情、持久日志阅读器、实时与留存的 Pod 诊断。
+ * [OUTPUT]: 提供构建分页、池调度配置、平台日志和 Pod 详情。
+ * [POS]: 镜像构建器合并当前集群状态与 Pod 回收后的排查记录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
 import { Empty, ErrorBox, Loading, PageTitle, SkeletonBlock, Status } from "@/components/common";
+import { ImageLogs } from "@/components/image-builds";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { ListToolbar } from "@/components/ui/list-toolbar";
 import { useRemote } from "@/lib/api";
-import type { ImageBuilder, ImageBuilderDetail, ImageBuilderPage, ImageBuilderPod } from "@/lib/types";
+import type { ImageBuilder, ImageBuilderDetail, ImageBuilderPage, ImageBuilderPod, ImageBuilderPodDiagnostics, ImageBuilderPool } from "@/lib/types";
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return <div className="min-w-0">
@@ -23,9 +24,14 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   </div>;
 }
 
-function Timestamp({ value }: { value: string | null }) {
-  const { date } = useUI();
-  return value ? <time dateTime={value} title={value}>{date(value)}</time> : "—";
+function Timestamp({ value }: { value?: string | null }) {
+  const { locale } = useUI();
+  if (!value) return "—";
+  const instant = Date.parse(value);
+  if (!Number.isFinite(instant)) return "—";
+  return <time dateTime={value} title={value}>
+    {new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(instant)}
+  </time>;
 }
 
 function ResourceQuantities({ values }: { values: Record<string, string> }) {
@@ -47,8 +53,10 @@ function Ready({ value }: { value: boolean | null }) {
 }
 
 const builderRowClass = "grid h-44 min-w-0 content-center items-center gap-3 px-4 sm:h-32 sm:px-5 lg:h-20 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]";
+const builderFactsClass = "grid min-w-0 grid-cols-2 gap-x-3 sm:grid-cols-[repeat(2,minmax(0,1fr))_repeat(2,minmax(0,1.5fr))]";
 const resourceSpecClass = "rounded-2xl border border-border bg-card p-4 sm:p-5";
 const resourceFactsClass = "grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3";
+const PAGE_SIZE = 12;
 
 export function ImageBuildersSkeleton() {
   return <Loading>
@@ -56,7 +64,7 @@ export function ImageBuildersSkeleton() {
       <ul className="divide-y divide-border">
         {[0, 1, 2].map(row => <li className={builderRowClass} key={row}>
           <div className="min-w-0"><SkeletonBlock className="mb-2 h-4 w-3/5" /><SkeletonBlock className="w-24" /></div>
-          <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
+          <div className={`${builderFactsClass} gap-y-2`}>
             {[0, 1, 2, 3].map(fact => <div className="grid gap-2 py-1" key={fact}>
               <SkeletonBlock className="w-14" /><SkeletonBlock className="w-4/5" />
             </div>)}
@@ -67,23 +75,85 @@ export function ImageBuildersSkeleton() {
   </Loading>;
 }
 
-function BuilderRow({ item, onOpen }: { item: ImageBuilder; onOpen: () => void }) {
+function useBuilderLabel(item: ImageBuilder) {
   const { t } = useUI();
+  const project = item.project_name || t("imageBuilders.projectUnavailable");
+  const build = item.build_number == null
+    ? t("imageBuilders.buildUnavailable")
+    : t("imageBuilders.buildNumber", { number: String(item.build_number) });
+  const summary = item.target ? `${build} · ${item.target}` : build;
+  return { project, summary, label: `${project} · ${summary}` };
+}
+
+function BuilderRow({ item, onOpen, onOpenPool }: { item: ImageBuilder; onOpen: () => void; onOpenPool: () => void }) {
+  const { t } = useUI();
+  const { project, summary, label } = useBuilderLabel(item);
   return <li className={builderRowClass}>
     <div className="min-w-0">
-      <Button variant="ghost" onClick={onOpen} title={item.name} className="max-w-full justify-start px-0 text-left hover:bg-transparent hover:text-primary">
-        <span className="min-w-0 truncate font-mono">{item.name}</span>
+      <Button variant="ghost" onClick={onOpen} title={label} aria-label={label} aria-haspopup="dialog" className="max-w-full justify-start px-0 text-left hover:bg-transparent hover:text-primary">
+        <span className="min-w-0 truncate">{project}</span>
         <ArrowUpRight className="shrink-0" aria-hidden="true" />
       </Button>
-      <p className="truncate text-xs text-muted-foreground">{t("imageBuilders.imageBuild")}</p>
+      <p className="truncate text-xs text-muted-foreground" title={summary}>{summary}</p>
     </div>
-    <dl className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-4 [&_dt]:truncate [&_dd]:flex [&_dd]:h-6 [&_dd]:items-center [&_dd>span]:min-w-0 [&_dd>span:not(.status)]:truncate [&_time]:truncate">
+    <dl className={`${builderFactsClass} gap-y-1 [&_dt]:truncate [&_dd]:flex [&_dd]:min-h-6 [&_dd]:items-center [&_dd>span]:min-w-0 [&_dd>span:not(.status)]:truncate [&_time]:font-sans`}>
       <Fact label={t("imageBuilders.phase")}>{item.deletion_timestamp ? <Status small value="deleting" /> : <Phase value={item.phase} />}</Fact>
-      <Fact label={t("imageBuilders.pool")}><span title={item.pool || undefined}>{item.pool || "—"}</span></Fact>
+      <Fact label={t("imageBuilders.pool")}>
+        {item.pool && <button type="button" onClick={onOpenPool} aria-haspopup="dialog"
+          aria-label={t("imageBuilders.openPool", { name: item.pool })} title={item.pool}
+          className="inline-flex min-h-6 max-w-full cursor-pointer items-center gap-1 rounded-sm text-primary underline decoration-muted-foreground underline-offset-2 hover:decoration-current">
+          <span className="truncate">{item.pool}</span><ArrowUpRight size={13} className="shrink-0" aria-hidden="true" />
+        </button>}
+      </Fact>
       <Fact label={t("imageBuilders.platforms")}><span title={item.platforms.join(" · ")}>{item.platforms.join(" · ") || "—"}</span></Fact>
       <Fact label={t("common.createdAt")}><Timestamp value={item.created_at} /></Fact>
     </dl>
   </li>;
+}
+
+function PoolDetails({ name, pool }: { name: string; pool?: ImageBuilderPool }) {
+  const { t, number } = useUI();
+  return <section className={resourceSpecClass} aria-label={t("imageBuilders.poolConfiguration")}>
+    <h3 className="wrap-anywhere font-medium">{t("imageBuilders.poolNamed", { name })}</h3>
+    {pool?.status === "available" ? <>
+      <p className="mt-1 text-sm text-muted-foreground">{t("imageBuilders.poolCurrent")}</p>
+      <dl className={`mt-4 ${resourceFactsClass}`}>
+        <Fact label={t("imageBuilders.poolMaxActive")}>{number(pool.max_active)}</Fact>
+        <Fact label={t("imageBuilders.poolMaxPerProject")}>{number(pool.max_per_project)}</Fact>
+        <Fact label={t("imageBuilders.poolNodeSelector")}>
+          {Object.keys(pool.node_selector).length ? Object.entries(pool.node_selector).map(([key, value]) => (
+            <span key={key} className="block">{key}={value}</span>
+          )) : t("imageBuilders.poolNoNodeSelector")}
+        </Fact>
+        {pool.emulation_platforms.length > 0 && <>
+          <Fact label={t("imageBuilders.poolEmulationPlatforms")}>{pool.emulation_platforms.join(" · ")}</Fact>
+          <Fact label={t("imageBuilders.poolEmulationNodeSelector")}>
+            {Object.entries(pool.emulation_node_selector).map(([key, value]) => (
+              <span key={key} className="block">{key}={value}</span>
+            ))}
+          </Fact>
+        </>}
+      </dl>
+      <h4 className="mt-4 border-t border-border pt-4 text-sm font-medium">{t("imageBuilders.poolResources")}</h4>
+      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {(["source", "runner", "buildkit", "publisher"] as const).map(role => {
+          const resources = pool.resources[role];
+          return resources && <div key={role} className="min-w-0 rounded-xl bg-secondary p-3">
+            <h5 className="text-xs font-medium">{t(`imageBuilders.poolRoles.${role}`)}</h5>
+            <div className="mt-1 wrap-anywhere font-mono text-code">
+              <ResourceQuantities values={{
+                CPU: resources.cpu,
+                [t("imageBuilders.poolMemory")]: resources.memory,
+                [t("imageBuilders.poolStorage")]: resources.ephemeral_storage,
+              }} />
+            </div>
+          </div>;
+        })}
+      </div>
+    </> : <p className="mt-2 text-sm text-muted-foreground" role="status">
+      {t(pool?.status === "missing" ? "imageBuilders.poolMissing" : "imageBuilders.poolUnavailable")}
+    </p>}
+  </section>;
 }
 
 function PodDetails({ pod }: { pod: ImageBuilderPod }) {
@@ -136,16 +206,68 @@ function PodDetails({ pod }: { pod: ImageBuilderPod }) {
   </article>;
 }
 
-function BuilderDetails({ item, onClose }: { item: ImageBuilder; onClose: () => void }) {
+function PodDiagnostics({ archive }: { archive?: ImageBuilderPodDiagnostics | null }) {
+  const { t, number } = useUI();
+  return <section className={resourceSpecClass}>
+    <h3 className="font-medium">{t("imageBuilders.podDiagnostics")}</h3>
+    {!archive ? <p className="mt-2 text-sm text-muted-foreground">{t("imageBuilders.noPodDiagnostics")}</p> : <>
+      {!archive.complete && <p className="mt-2 text-sm text-muted-foreground" role="status">{t("imageBuilders.incompletePodDiagnostics")}</p>}
+      {archive.pods.length > 0 && <div className="mt-3 divide-y divide-border">
+        {archive.pods.map(pod => <details key={pod.uid} className="min-w-0 py-2">
+          <summary className="cursor-pointer wrap-anywhere py-2 text-sm font-medium">
+            {pod.platform === "publish" ? t("images.publication") : pod.platform} · {pod.name}
+          </summary>
+          <dl className="my-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <Fact label={t("imageBuilders.phase")}><Phase value={pod.phase ?? null} /></Fact>
+            <Fact label={t("imageBuilders.node")}>{pod.node_name}</Fact>
+            <Fact label={t("imageBuilders.reason")}>{pod.reason}</Fact>
+            <Fact label="UID">{pod.uid}</Fact>
+          </dl>
+          {!pod.complete && archive.complete && <p className="mb-3 text-sm text-muted-foreground">{t("imageBuilders.incompletePodDiagnostics")}</p>}
+          {pod.containers.length > 0 && <div className="my-3">
+            <h4 className="text-sm font-medium">{t("imageBuilders.containers")}</h4>
+            <ul className="mt-2 space-y-2">
+              {pod.containers.map(container => <li key={`${container.init}/${container.name}`} className="rounded-xl bg-secondary p-3">
+                <span className="wrap-anywhere font-mono text-code font-medium">{container.name}{container.init ? ` · ${t("imageBuilders.initContainer")}` : ""}</span>
+                <dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <Fact label={t("common.status")}><Phase value={container.state ?? null} /></Fact>
+                  <Fact label={t("imageBuilders.reason")}>{container.reason}</Fact>
+                  <Fact label={t("imageBuilders.exitCode")}>{container.exit_code}</Fact>
+                  {container.waiting_reason && container.waiting_reason !== container.reason &&
+                    <Fact label={t("imageBuilders.previousWaitingReason")}>{container.waiting_reason}</Fact>}
+                </dl>
+              </li>)}
+            </ul>
+          </div>}
+          {pod.events.length > 0 && <div className="my-3">
+            <h4 className="text-sm font-medium">{t("imageBuilders.podEvents")}</h4>
+            <ul className="mt-2 divide-y divide-border">
+              {pod.events.map(event => <li key={event.reason} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                <span className="wrap-anywhere font-mono text-code">{event.reason}</span>
+                {event.count != null && <span className="text-muted-foreground">{t("imageBuilders.eventCount", { count: number(event.count) })}</span>}
+                {event.observed_at && <span className="text-muted-foreground"><Timestamp value={event.observed_at} /></span>}
+              </li>)}
+            </ul>
+          </div>}
+        </details>)}
+      </div>}
+    </>}
+  </section>;
+}
+
+function BuilderDetails({ item, poolFirst, onClose }: { item: ImageBuilder; poolFirst: boolean; onClose: () => void }) {
   const { t } = useUI();
   const remote = useRemote<ImageBuilderDetail>(`/image-builders/${encodeURIComponent(item.name)}?uid=${encodeURIComponent(item.uid)}`);
   const data = remote.error ? undefined : remote.data;
+  const { label } = useBuilderLabel(data?.resource ?? item);
+  const poolName = data?.resource.pool || item.pool;
+  const poolDetails = data && poolName && <PoolDetails pool={data.pool} name={poolName} />;
 
   return <Modal open onOpenChange={open => { if (!open) onClose(); }} size="wide"
-    title={<span className="block wrap-anywhere">{t("imageBuilders.details")}</span>}
-    description={`ImageBuild · ${item.namespace}/${item.name}`}
+    title={<span className="block wrap-anywhere">{t(poolFirst ? "imageBuilders.poolConfiguration" : "imageBuilders.details")}</span>}
+    description={label}
     footer={<Button variant="secondary" onClick={() => void remote.reload()}>
-      <RefreshCw aria-hidden="true" />{t(remote.error || data?.pods_available === false ? "common.retry" : "common.refresh")}
+      <RefreshCw aria-hidden="true" />{t(remote.error || data?.pods_available === false || data?.pool?.status === "unavailable" ? "common.retry" : "common.refresh")}
     </Button>}>
     <ErrorBox message={remote.error} />
     {!data ? !remote.error && <Loading>
@@ -157,7 +279,8 @@ function BuilderDetails({ item, onClose }: { item: ImageBuilder; onClose: () => 
         </dl>
       </div>
       <div className="mt-6"><SkeletonBlock className="h-4 w-16" /><SkeletonBlock className="mt-3 h-20 w-full" /></div>
-    </Loading> : <>
+    </Loading> : <div className="space-y-6">
+      {poolFirst && poolDetails}
       <section aria-label={t("imageBuilders.resourceSpec")} className={resourceSpecClass}>
         <dl className={resourceFactsClass}>
           <Fact label={t("imageBuilders.phase")}><Phase value={data.resource.phase} /></Fact>
@@ -171,10 +294,18 @@ function BuilderDetails({ item, onClose }: { item: ImageBuilder; onClose: () => 
           <Fact label={t("imageBuilders.cancelRequested")}><Status small value={data.resource.cancel_requested ? "canceling" : "not_requested"} /></Fact>
           <Fact label={t("common.createdAt")}><Timestamp value={data.resource.created_at} /></Fact>
           {data.resource.deletion_timestamp && <Fact label={t("imageBuilders.deletionTime")}><Timestamp value={data.resource.deletion_timestamp} /></Fact>}
+          <Fact label={t("imageBuilders.resourceName")}>{data.resource.name}</Fact>
           <Fact label="UID">{data.resource.uid}</Fact>
         </dl>
       </section>
-      <section className="mt-6">
+      <section className={resourceSpecClass} aria-label={t("imageBuilders.savedLogs")}>
+        {data.log_execution
+          ? <ImageLogs key={data.log_execution.id} execution={data.log_execution} />
+          : <><h3 className="font-medium">{t("images.logs")}</h3><p className="mt-2 text-sm text-muted-foreground">{t("images.noExecution")}</p></>}
+      </section>
+      <PodDiagnostics archive={data.pod_diagnostics} />
+      {!poolFirst && poolDetails}
+      <section>
         <h3 className="font-medium">{t("imageBuilders.pods")}</h3>
         {!data.pods_available ? <p className="mt-3 text-sm text-muted-foreground" role="status">{t("imageBuilders.podsUnavailable")}</p> : (
           data.pods.length ? <div className="mt-3 grid gap-3">
@@ -182,18 +313,38 @@ function BuilderDetails({ item, onClose }: { item: ImageBuilder; onClose: () => 
           </div> : <p className="mt-3 text-sm text-muted-foreground">{t("imageBuilders.noPods")}</p>
         )}
       </section>
-    </>}
+    </div>}
   </Modal>;
 }
 
 export function ImageBuildersWorkspace() {
-  const { t } = useUI();
-  const [selected, setSelected] = useState<ImageBuilder>();
+  const { t, number } = useUI();
+  const [selected, setSelected] = useState<{ item: ImageBuilder; poolFirst: boolean }>();
   const [query, setQuery] = useState("");
+  const [pageNumber, setPageNumber] = useState(1);
+  const list = useRef<HTMLUListElement>(null);
   const remote = useRemote<ImageBuilderPage>("/image-builders");
   const page = remote.data;
   const needle = query.trim().toLowerCase();
-  const items = page?.items.filter(item => item.name.toLowerCase().includes(needle));
+  const items = page?.items.filter(item =>
+    [item.project_name, item.build_number == null ? null : `#${item.build_number}`, item.target, item.name]
+      .some(value => value?.toLowerCase().includes(needle)),
+  );
+  const pageCount = Math.max(1, Math.ceil((items?.length ?? 0) / PAGE_SIZE));
+  const currentPage = Math.min(pageNumber, pageCount);
+  if (items && pageNumber !== currentPage) setPageNumber(currentPage);
+  const start = (currentPage - 1) * PAGE_SIZE;
+
+  function changeQuery(value: string) {
+    setQuery(value);
+    setPageNumber(1);
+  }
+
+  function goToPage(value: number) {
+    setPageNumber(value);
+    list.current?.scrollIntoView({ block: "start" });
+    list.current?.focus({ preventScroll: true });
+  }
 
   return <section>
     <PageTitle
@@ -205,23 +356,27 @@ export function ImageBuildersWorkspace() {
         <RefreshCw aria-hidden="true" />{t(remote.error ? "common.retry" : "common.refresh")}
       </Button>
     </PageTitle>
-    {page?.namespace && <p className="mb-4 text-sm text-muted-foreground">
-      {t("imageBuilders.namespace")} <code className="wrap-anywhere text-foreground">{page.namespace}</code>
-    </p>}
-    {(Boolean(page?.items.length) || Boolean(query)) && <ListToolbar query={query} onQueryChange={setQuery}
+    {(Boolean(page?.items.length) || Boolean(query)) && <ListToolbar query={query} onQueryChange={changeQuery}
       placeholder={t("imageBuilders.searchPlaceholder")} count={items?.length} />}
     <ErrorBox message={remote.error} />
     {!page ? !remote.error && <ImageBuildersSkeleton /> : (
       <div className="panel">
-        {items?.length ? <ul className="divide-y divide-border" aria-label={t("imageBuilders.title")}>
-          {items.map(item => <BuilderRow key={item.uid} item={item} onOpen={() => setSelected(item)} />)}
+        {items?.length ? <ul ref={list} tabIndex={-1} className="divide-y divide-border" aria-label={t("imageBuilders.title")}>
+          {items.slice(start, start + PAGE_SIZE).map(item => <BuilderRow key={item.uid} item={item}
+            onOpen={() => setSelected({ item, poolFirst: false })}
+            onOpenPool={() => setSelected({ item, poolFirst: true })} />)}
         </ul> : <Empty
           title={t(!page.enabled ? "imageBuilders.disabled" : needle ? "workspace.noResults" : "imageBuilders.empty")}
           detail={t(!page.enabled ? "imageBuilders.disabledDetail" : needle ? "imageBuilders.searchEmpty" : "imageBuilders.emptyDetail")}
-          action={needle && <Button variant="secondary" onClick={() => setQuery("")}>{t("workspace.clearSearch")}</Button>}
+          action={needle && <Button variant="secondary" onClick={() => changeQuery("")}>{t("workspace.clearSearch")}</Button>}
         />}
       </div>
     )}
-    {selected && <BuilderDetails key={selected.uid} item={selected} onClose={() => setSelected(undefined)} />}
+    {pageCount > 1 && <nav className="project-pagination" aria-label={t("imageBuilders.pagination")}>
+      <Button variant="secondary" disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)}>{t("common.previous")}</Button>
+      <span aria-live="polite">{t("imageBuilders.page", { page: number(currentPage), total: number(pageCount) })}</span>
+      <Button variant="secondary" disabled={currentPage === pageCount} onClick={() => goToPage(currentPage + 1)}>{t("common.next")}</Button>
+    </nav>}
+    {selected && <BuilderDetails key={selected.item.uid} {...selected} onClose={() => setSelected(undefined)} />}
   </section>;
 }

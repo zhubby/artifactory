@@ -28,7 +28,7 @@ filter-layout.spec.ts: 验证目录筛选断点、长文本下的交付表格行
 workspace-audit.spec.ts: 验证审计名称、列序、组合筛选、分页、详情及窄屏布局。
 fixtures.ts: 提供审计分页、Release、构建目标、节点池计数、镜像构建器、节点安装、设备平台与概览 HTTP 夹具。
 personal-tokens.spec.ts: 验证账户令牌创建、复制、明文清除、吊销重试与个人菜单焦点恢复。
-image-builders.spec.ts: 验证 ImageBuild 搜索、Pod 详情、错误恢复和窄屏宽度。
+image-builders.spec.ts: 验证镜像构建器分页、构建池配置、Pod 回收后的平台日志和诊断、错误恢复。
 interaction-visual.spec.ts: 验证导航焦点与短屏滚动。项目向导验证 Git 凭据和 Markdown 预览、草稿恢复及源码提交。
 lifecycle-controls.spec.ts: 验证 HTTP 操作入口、幂等键、隐藏操作历史、范围恢复与终态停止轮询。
 loading-progress.spec.ts: 验证前台并发结束、失败释放、工作空间解析取消、轮询静默与未保存导航保护。

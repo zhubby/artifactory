@@ -12,7 +12,7 @@ ai-builds-acceptance-2026-11-11.md: 记录零侵入 AI 构建验收。
 ai-workspace-build-acceptance-2026-11-16.md: 记录固定源码的双平台真实构建、故障修复与内部发布证据。
 ai-workspace-signing-acceptance-2026-11-17.md: 记录真实 Developer ID 托管签名、制品读回、材料清理及公证边界。
 build-triggers.md: 定义项目 Webhook 入口、事件规则、SemVer 映射和自动构建。
-api.md: 定义账户令牌、HTTP 输入、Git 凭据匹配、镜像与对象存储凭据、设备 ACP、构建过程和项目权限。
+api.md: 定义账户令牌、HTTP 输入、Git 凭据匹配、镜像与对象存储凭据、设备 ACP、构建过程、镜像诊断和项目权限。
 artifactory-rename-2026-11-11.md: 记录产品命名迁移。
 signing.md: 定义签名凭据、任务下发、原生验签与密钥轮换。
 configuration.md: 定义任务执行计划的结构与限制。
@@ -23,7 +23,7 @@ emissary-ota.md: 定义签名目标、内置 Pi 交付、手动升级和六平�
 emissary-native-acceptance.md: 定义专用宿主、Linux原生满盘补报、文件系统门禁及阶段读回。
 frontend-experience.md: 定义导航首读、草稿、偏好、日志与连续审计阅读体验。
 helm.md: 定义 Kubernetes 1.28 安装、接单排空、个人令牌切换、双库协议与工作空间命名切换。
-image-builds.md: 定义镜像平台与变体、池准入、工作空间实例查询、生命周期与仓库授权。
+image-builds.md: 定义镜像平台与变体、池准入、工作空间实例查询、日志与 Pod 诊断、生命周期和仓库授权。
 image-builds-kubernetes-acceptance-2026-11-17.md: 记录镜像、独立 Operator、网关迁移与空闲连接验收。
 image-builds-kubernetes-128-acceptance-2026-11-18.md: 记录 1.28 生命周期、正式部署与原生设备验收。
 local-macmini-acceptance-2026-11-11.md: 记录本机和 Mac mini 的验收。

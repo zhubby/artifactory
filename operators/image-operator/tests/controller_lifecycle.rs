@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖真实 kube 客户端与隔离 HTTP Kubernetes peer。
-//! [OUTPUT]: 验证缺池终态、创建意图、UID 围栏和五平台发布收尾。
+//! [OUTPUT]: 验证缺池终态、创建意图、UID 围栏、发布收尾和 Pod 诊断归档。
 //! [POS]: Peer 保留收到 DELETE 的活 Pod，模拟 Finalizer 与失联节点。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 #![cfg(feature = "operator")]
@@ -7,6 +7,90 @@ mod support;
 use artifactory_image_operator::resources;
 use serde_json::json;
 use support::*;
+#[tokio::test]
+async fn reclaimed_pod_retains_uid_scoped_events_and_container_diagnostics() {
+    let b = build("build", "00000000-0000-0000-0000-000000000001");
+    let mut p = pod(
+        &b,
+        Some("linux/amd64"),
+        &[],
+        Some(json!({
+            "waiting": {"reason":"ImagePullBackOff", "message":"private registry response"}
+        })),
+    );
+    p["status"]["phase"] = json!("Pending");
+    let uid = p["metadata"]["uid"].clone();
+    let name = p["metadata"]["name"].clone();
+    let peer = Peer::new(b, vec![p]).await;
+    peer.stored.lock().unwrap().events = vec![
+        json!({
+            "involvedObject":{"kind":"Pod","namespace":"test","name":name,"uid":uid},
+            "reason":"FailedScheduling","count":2,"lastTimestamp":"2026-11-19T00:00:10Z",
+            "message":"private scheduler message"
+        }),
+        json!({
+            "involvedObject":{"kind":"Pod","namespace":"test","name":name,"uid":"recreated-pod"},
+            "reason":"FailedMount","count":10
+        }),
+    ];
+    peer.reconcile().await.unwrap();
+    assert_eq!(
+        peer.current()["status"]["podDiagnostics"]["complete"],
+        false
+    );
+    {
+        let mut state = peer.stored.lock().unwrap();
+        state.pods[0]["status"]["phase"] = json!("Failed");
+        state.pods[0]["status"]["initContainerStatuses"][0]["state"] = ended(1);
+        bump(&mut state.pods[0]);
+    }
+    peer.repeat(5).await;
+    let state = peer.stored.lock().unwrap();
+    assert!(state.pods.is_empty());
+    assert!(state.event_queries.iter().any(|query| {
+        query.contains("involvedObject.uid%3D") && query.contains(&uid.as_str().unwrap())
+    }));
+    let status = &state.builds[0]["status"];
+    assert_eq!(status["podDiagnostics"]["complete"], true);
+    let archived = &status["podDiagnostics"]["pods"][0];
+    assert_eq!(archived["uid"], uid);
+    assert_eq!(archived["phase"], "Failed");
+    assert_eq!(
+        archived["containers"][0]["waitingReason"],
+        "ImagePullBackOff"
+    );
+    assert_eq!(archived["containers"][0]["state"], "terminated");
+    assert_eq!(archived["containers"][0]["exitCode"], 1);
+    assert_eq!(
+        archived["events"],
+        json!([
+            {"reason":"FailedScheduling","count":2,"observedAt":"2026-11-19T00:00:10Z"}
+        ])
+    );
+    assert!(!status["podDiagnostics"].to_string().contains("private"));
+    assert_eq!(
+        state.deletions[0].1["status"]["podDiagnostics"]["complete"],
+        true
+    );
+}
+
+#[tokio::test]
+async fn denied_event_reads_release_pod_and_retain_incomplete_archive() {
+    let mut b = build("build", "00000000-0000-0000-0000-000000000001");
+    b["spec"]["cancelRequested"] = json!(true);
+    let p = complete(&b, Some("linux/amd64"));
+    let peer = Peer::new(b, vec![p]).await;
+    peer.stored.lock().unwrap().fail_events = true;
+    peer.repeat(5).await;
+    let state = peer.stored.lock().unwrap();
+    assert!(state.pods.is_empty());
+    let current = &state.builds[0];
+    assert_eq!(current["metadata"]["finalizers"], json!([]));
+    assert_eq!(current["status"]["podDiagnostics"]["complete"], false);
+    let pod = &current["status"]["podDiagnostics"]["pods"][0];
+    assert_eq!(pod["complete"], false);
+    assert_eq!(pod["phase"], "Succeeded");
+}
 
 #[tokio::test]
 async fn missing_builder_pool_fails_without_creating_pods_and_releases_finalizer() {

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖项目权限、执行令牌和仓库内容校验。
-//! [OUTPUT]: 提供镜像构建器目录、Pod 详情、项目凭据管理、回执与外仓分发。
+//! [OUTPUT]: 提供镜像构建目录、池配置、执行日志与 Pod 诊断、凭据管理、回执和外仓分发。
 //! [POS]: 人员 API 与工作 Pod API 使用独立认证边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -135,17 +135,21 @@ pub(super) struct BuilderDetailQuery {
     uid: Uuid,
 }
 
-pub(super) async fn builders(auth: Auth) -> Result<Json<images::builders::BuilderPage>> {
-    Ok(Json(images::builders::list(&auth).await?))
+pub(super) async fn builders(
+    WorkspaceState(state): WorkspaceState,
+    auth: Auth,
+) -> Result<Json<images::builders::BuilderPage>> {
+    Ok(Json(images::builders::list(&state.store, &auth).await?))
 }
 
 pub(super) async fn builder_detail(
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(name): Path<String>,
     Query(query): Query<BuilderDetailQuery>,
 ) -> Result<Json<images::builders::BuilderDetail>> {
     Ok(Json(
-        images::builders::detail(&auth, &name, query.uid).await?,
+        images::builders::detail(&state.store, &auth, &name, query.uid).await?,
     ))
 }
 

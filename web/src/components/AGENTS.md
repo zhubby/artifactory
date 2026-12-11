@@ -55,7 +55,7 @@ node-detail-parts.tsx: 提供分区、带状态附件的折叠区、对齐字段
 node-metadata.tsx: 按需读取元数据，直接展示普通值，复杂值与快照信息折叠，保留刷新快照。智能委派元数据由专用分区呈现。
 nodes-workspace.tsx: 分页展示未吊销节点。按池与有效平台组合筛选。保存 ACP 开关并同步已确认状态。
 node-pools-workspace.tsx: 按名称或 ID 搜索节点池。显示可见设备数，按设备记录总数保护删除。
-image-builders-workspace.tsx: 搜索当前集群的 ImageBuild，按 UID 查询资源和关联 Pod 详情。
+image-builders-workspace.tsx: 按项目、构建编号和目标搜索并分页。按资源 UID 查看池配置、平台日志、实时 Pod 和留存诊断。
 notifications.tsx: 顶部居中显示通知，避开手机顶栏与抽屉导航，桥接校验和弹窗焦点。
 preferences-controls.tsx: 为认证页与个人设置提供带行内图标的语言和主题下拉。
 providers.tsx: 组合账户、语言、主题、顶部进度和全局通知。传递首页会话检查条件。
@@ -75,7 +75,7 @@ workspace-skeletons.tsx: 复用标题、版本与构建详情、设备趋势的�
 ui/: 提供统一基础控件。
 
 header-tools.tsx: 工作区、工作空间入口与通知页共用文档、通知和账户工具。
-image-builds.tsx: 执行标签显示镜像日志，制品标签显示候选引用，版本交付显示发布记录。
+image-builds.tsx: 构建执行、镜像构建器和版本交付共用镜像日志阅读器。制品标签显示候选引用。
 image-catalog.tsx: 镜像目录共用首读表格。展示所属版本、来源构建和可复制拉取引用。
 image-credentials.tsx: 工作空间按项目展示镜像凭据和 BuildKit Secret。项目共用列表与新增、编辑和停用弹窗。
 storage-credentials.tsx: 展示工作空间的 S3 兼容连接。新增、编辑、轮换与停用凭据使用弹窗。

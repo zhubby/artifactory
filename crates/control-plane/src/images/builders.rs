@@ -1,12 +1,20 @@
-//! [INPUT]: 依赖工作空间项目读权限、OCI 平台和部署命名空间内的 ImageBuild 与 Pod。
-//! [OUTPUT]: 提供实时资源列表、UID 绑定详情和 Pod 状态投影。
+//! [INPUT]: 依赖项目读权限、执行状态、ImageBuild 停机台账和部署命名空间内的 Pod。
+//! [OUTPUT]: 提供实时构建列表、当前池配置、UID 绑定的日志入口和 Pod 诊断。
 //! [POS]: 镜像构建器的只读 Kubernetes API 边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
-use super::dispatch::{current_observation, image_build_api};
+use super::{
+    dispatch::{current_observation, image_build_api},
+    pools::builder_pool_api,
+};
 use crate::{
     auth::Auth,
     error::{ApiError, Result},
+    store::{
+        ControlStore,
+        images::{ImageBuilderIdentity, ImageBuilderKey},
+    },
 };
+use artifactory_image_protocol::MAX_IMAGE_PODS;
 use k8s_openapi::{
     api::core::v1::{Container, ContainerStatus, Pod},
     apimachinery::pkg::{api::resource::Quantity, apis::meta::v1::Time},
@@ -17,12 +25,18 @@ use kube::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::BTreeMap, future::Future, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    future::Future,
+    time::Duration,
+};
 use tokio::time::{Instant, timeout_at};
 use uuid::Uuid;
 
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
 const READ_BATCH: u32 = 100;
+const MAX_ARCHIVED_CONTAINERS: usize = 3;
+const MAX_ARCHIVED_EVENTS: usize = 20;
 
 #[derive(Serialize)]
 pub(crate) struct BuilderPage {
@@ -34,8 +48,99 @@ pub(crate) struct BuilderPage {
 #[derive(Serialize)]
 pub(crate) struct BuilderDetail {
     resource: ImageBuilder,
+    pool: BuilderPoolObservation,
     pods: Vec<BuilderPod>,
     pods_available: bool,
+    log_execution: Option<LogExecution>,
+    pod_diagnostics: Option<PodDiagnostics>,
+}
+
+#[derive(Serialize)]
+struct LogExecution {
+    id: Uuid,
+    status: String,
+}
+
+#[derive(Deserialize, Serialize)]
+struct PodDiagnostics {
+    pods: Vec<ArchivedPod>,
+    complete: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all(deserialize = "camelCase"))]
+struct ArchivedPod {
+    uid: Uuid,
+    name: String,
+    platform: String,
+    node_name: Option<String>,
+    phase: Option<String>,
+    reason: Option<String>,
+    containers: Vec<ArchivedContainer>,
+    events: Vec<ArchivedEvent>,
+    complete: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all(deserialize = "camelCase"))]
+struct ArchivedContainer {
+    name: String,
+    init: bool,
+    state: Option<String>,
+    reason: Option<String>,
+    waiting_reason: Option<String>,
+    exit_code: Option<i32>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all(deserialize = "camelCase"))]
+struct ArchivedEvent {
+    reason: String,
+    count: Option<i32>,
+    observed_at: Option<Time>,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+enum BuilderPoolObservation {
+    Available(BuilderPoolSpec),
+    Missing,
+    Unavailable,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all(deserialize = "camelCase"))]
+struct BuilderPoolSpec {
+    max_active: u32,
+    max_per_project: u32,
+    #[serde(default)]
+    node_selector: BTreeMap<String, String>,
+    #[serde(default)]
+    emulation_platforms: Vec<String>,
+    #[serde(default)]
+    emulation_node_selector: BTreeMap<String, String>,
+    #[serde(default)]
+    resources: BuilderPoolResources,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct BuilderPoolResources {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<BuilderPoolBudget>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    runner: Option<BuilderPoolBudget>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    buildkit: Option<BuilderPoolBudget>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    publisher: Option<BuilderPoolBudget>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all(deserialize = "camelCase"))]
+struct BuilderPoolBudget {
+    cpu: String,
+    memory: String,
+    ephemeral_storage: String,
 }
 
 #[derive(Serialize)]
@@ -43,6 +148,8 @@ struct ImageBuilder {
     name: String,
     namespace: String,
     uid: Uuid,
+    #[serde(flatten)]
+    identity: ImageBuilderIdentity,
     created_at: Option<Time>,
     deletion_timestamp: Option<Time>,
     generation: Option<i64>,
@@ -104,7 +211,7 @@ struct BuilderContainer {
     limits: BTreeMap<String, Quantity>,
 }
 
-pub(crate) async fn list(auth: &Auth) -> Result<BuilderPage> {
+pub(crate) async fn list(store: &ControlStore, auth: &Auth) -> Result<BuilderPage> {
     let namespace = super::configured_namespace();
     let mut items = Vec::new();
     if let Some(namespace) = &namespace
@@ -117,13 +224,17 @@ pub(crate) async fn list(auth: &Auth) -> Result<BuilderPage> {
         let client = read(deadline, Client::try_default()).await?;
         let api = image_build_api(&client, namespace);
         let mut params = ListParams::default().limit(READ_BATCH);
+        let mut keys = Vec::new();
         loop {
             let page = read(deadline, api.list(&params)).await?;
-            items.extend(
-                page.items
-                    .into_iter()
-                    .filter_map(|build| project_resource(build, namespace, auth)),
-            );
+            for (item, key) in page
+                .items
+                .iter()
+                .filter_map(|build| project_resource(build, namespace, auth))
+            {
+                items.push(item);
+                keys.push(key);
+            }
             match page
                 .metadata
                 .continue_
@@ -133,6 +244,10 @@ pub(crate) async fn list(auth: &Auth) -> Result<BuilderPage> {
                 Some(token) => params = params.continue_token(token),
                 None => break,
             }
+        }
+        let mut identities = store.image_builder_identities(&keys).await?;
+        for item in &mut items {
+            item.identity = identities.remove(&item.uid).unwrap_or_default();
         }
         items.sort_unstable_by(|a, b| {
             b.created_at
@@ -147,7 +262,12 @@ pub(crate) async fn list(auth: &Auth) -> Result<BuilderPage> {
     })
 }
 
-pub(crate) async fn detail(auth: &Auth, name: &str, uid: Uuid) -> Result<BuilderDetail> {
+pub(crate) async fn detail(
+    store: &ControlStore,
+    auth: &Auth,
+    name: &str,
+    uid: Uuid,
+) -> Result<BuilderDetail> {
     if !valid_name(name) {
         return Err(ApiError::BadRequest("invalid ImageBuild name".into()));
     }
@@ -162,17 +282,56 @@ pub(crate) async fn detail(auth: &Auth, name: &str, uid: Uuid) -> Result<Builder
     let deadline = Instant::now() + READ_TIMEOUT;
     let client = read(deadline, Client::try_default()).await?;
     let api = image_build_api(&client, &namespace);
-    let resource = read(deadline, api.get_opt(name))
+    let build = read(deadline, api.get_opt(name))
         .await?
-        .and_then(|build| project_resource(build, &namespace, auth))
-        .filter(|resource| resource.name == name && resource.uid == uid)
         .ok_or(ApiError::NotFound)?;
-    let pods = list_pods(client, &resource, deadline).await;
+    let (mut resource, key) = project_resource(&build, &namespace, auth)
+        .filter(|(resource, _)| resource.name == name && resource.uid == uid)
+        .ok_or(ApiError::NotFound)?;
+    let pod_diagnostics = project_archived_pods(&build, &resource);
+    let (pods, pool, identities) = tokio::join!(
+        list_pods(client.clone(), &resource, deadline),
+        observe_pool(&client, &resource, deadline),
+        store.image_builder_identities(std::slice::from_ref(&key)),
+    );
+    resource.identity = identities?.remove(&uid).unwrap_or_default();
+    let log_execution = key
+        .execution_id
+        .zip(resource.identity.execution_status.take())
+        .map(|(id, status)| LogExecution { id, status });
     Ok(BuilderDetail {
         resource,
+        pool,
         pods_available: pods.is_ok(),
         pods: pods.unwrap_or_default(),
+        log_execution,
+        pod_diagnostics,
     })
+}
+
+async fn observe_pool(
+    client: &Client,
+    resource: &ImageBuilder,
+    deadline: Instant,
+) -> BuilderPoolObservation {
+    let name = &resource.spec.pool;
+    if !artifactory_image_protocol::dns_label(name) {
+        return BuilderPoolObservation::Unavailable;
+    }
+    let api = builder_pool_api(client, &resource.namespace);
+    match read(deadline, api.get_opt(name)).await {
+        Ok(Some(pool))
+            if pool.metadata.name.as_deref() == Some(name)
+                && pool.metadata.namespace.as_deref() == Some(&resource.namespace) =>
+        {
+            BuilderPoolSpec::deserialize(&pool.data["spec"]).map_or(
+                BuilderPoolObservation::Unavailable,
+                BuilderPoolObservation::Available,
+            )
+        }
+        Ok(None) => BuilderPoolObservation::Missing,
+        Ok(Some(_)) | Err(_) => BuilderPoolObservation::Unavailable,
+    }
 }
 
 async fn list_pods(
@@ -223,18 +382,21 @@ fn uuid_field(spec: &Value, field: &str) -> Option<Uuid> {
     Uuid::parse_str(spec.get(field)?.as_str()?).ok()
 }
 
-fn project_resource(build: DynamicObject, namespace: &str, auth: &Auth) -> Option<ImageBuilder> {
+fn project_resource(
+    build: &DynamicObject,
+    namespace: &str,
+    auth: &Auth,
+) -> Option<(ImageBuilder, ImageBuilderKey)> {
     let spec = build.data.get("spec")?;
+    let project_id = uuid_field(spec, "projectId")?;
     if build.metadata.namespace.as_deref() != Some(namespace)
         || uuid_field(spec, "workspaceId")? != auth.workspace_id
-        || auth
-            .project(uuid_field(spec, "projectId")?, "read")
-            .is_err()
+        || auth.project(project_id, "read").is_err()
     {
         return None;
     }
     let status = &build.data["status"];
-    let phase = if current_observation(&build) {
+    let phase = if current_observation(build) {
         match status["phase"].as_str() {
             Some("Succeeded" | "Failed" | "Canceled")
                 if status["message"]
@@ -251,18 +413,77 @@ fn project_resource(build: DynamicObject, namespace: &str, auth: &Auth) -> Optio
     } else {
         None
     };
-    let name = build.metadata.name.filter(|name| valid_name(name))?;
-    Some(ImageBuilder {
-        name,
+    let name = build
+        .metadata
+        .name
+        .as_ref()
+        .filter(|name| valid_name(name))?;
+    let uid = Uuid::parse_str(build.metadata.uid.as_deref()?).ok()?;
+    let key = ImageBuilderKey {
+        uid,
+        project_id,
+        execution_id: uuid_field(spec, "executionId"),
+    };
+    let resource = ImageBuilder {
+        name: name.clone(),
         namespace: namespace.into(),
-        uid: Uuid::parse_str(build.metadata.uid.as_deref()?).ok()?,
-        created_at: build.metadata.creation_timestamp,
-        deletion_timestamp: build.metadata.deletion_timestamp,
+        uid,
+        identity: ImageBuilderIdentity::default(),
+        created_at: build.metadata.creation_timestamp.clone(),
+        deletion_timestamp: build.metadata.deletion_timestamp.clone(),
         generation: build.metadata.generation,
         observed_generation: status["observedGeneration"].as_i64(),
         phase,
         spec: BuilderSpec::deserialize(spec).ok()?,
-    })
+    };
+    Some((resource, key))
+}
+
+fn project_archived_pods(build: &DynamicObject, resource: &ImageBuilder) -> Option<PodDiagnostics> {
+    let status = build.data.get("status")?;
+    let ownership = status.get("podOwnership")?;
+    if uuid_field(ownership, "imageBuildUid") != Some(resource.uid) {
+        return None;
+    }
+    let owned = ownership.get("pods")?.as_array()?;
+    let mut diagnostics = PodDiagnostics::deserialize(status.get("podDiagnostics")?).ok()?;
+    if diagnostics.pods.len() > MAX_IMAGE_PODS || owned.len() > MAX_IMAGE_PODS {
+        return None;
+    }
+    let mut seen = BTreeSet::new();
+    let reported = diagnostics.pods.len();
+    diagnostics.pods.retain(|pod| {
+        valid_name(&pod.name)
+            && (pod.platform == "publish"
+                || artifactory_image_protocol::SUPPORTED_PLATFORMS.contains(&pod.platform.as_str()))
+            && owned.iter().any(|entry| {
+                uuid_field(entry, "uid") == Some(pod.uid)
+                    && entry["name"].as_str() == Some(&pod.name)
+                    && entry["platform"].as_str() == Some(&pod.platform)
+            })
+            && seen.insert(pod.uid)
+    });
+    diagnostics.complete &=
+        diagnostics.pods.len() == reported && diagnostics.pods.len() == owned.len();
+    for pod in &mut diagnostics.pods {
+        pod.node_name = pod.node_name.take().filter(|name| valid_name(name));
+        pod.phase = status_code(pod.phase.take());
+        pod.reason = status_code(pod.reason.take());
+        let container_count = pod.containers.len();
+        let event_count = pod.events.len();
+        pod.containers.truncate(MAX_ARCHIVED_CONTAINERS);
+        pod.events.truncate(MAX_ARCHIVED_EVENTS);
+        pod.containers.retain_mut(|container| {
+            container.state = status_code(container.state.take());
+            container.reason = status_code(container.reason.take());
+            container.waiting_reason = status_code(container.waiting_reason.take());
+            artifactory_image_protocol::dns_label(&container.name)
+        });
+        pod.events.retain(|event| is_status_code(&event.reason));
+        pod.complete &= pod.containers.len() == container_count && pod.events.len() == event_count;
+        diagnostics.complete &= pod.complete;
+    }
+    Some(diagnostics)
 }
 
 fn project_pod(pod: Pod, resource: &ImageBuilder) -> Option<BuilderPod> {
@@ -345,13 +566,15 @@ fn project_pod(pod: Pod, resource: &ImageBuilder) -> Option<BuilderPod> {
 }
 
 fn status_code(value: Option<String>) -> Option<String> {
-    value.filter(|code| {
-        !code.is_empty()
-            && code.len() <= 80
-            && code
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-    })
+    value.filter(|code| is_status_code(code))
+}
+
+fn is_status_code(code: &str) -> bool {
+    !code.is_empty()
+        && code.len() <= 80
+        && code
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
 }
 
 fn project_container(

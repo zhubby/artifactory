@@ -1,11 +1,11 @@
 //! [INPUT]: 依赖 Image CRD、OCI 平台上限、Pod UID 归属链和选主租约。
-//! [OUTPUT]: 缺池时写失败；持久化创建意图，确认停机后释放 Finalizer。
+//! [OUTPUT]: 持久化 Pod 创建意图、停机证据与诊断，确认停机后释放 Finalizer。
 //! [POS]: ImageBuild 是工作 Pod 的唯一 owner；同一执行不重建丢失 Pod。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
-    api::{BuilderPool, ImageBuild, OwnedPod, PodOwnership},
+    api::{BuilderPool, ImageBuild, OwnedPod, PodDiagnostics, PodOwnership},
     leadership::Leadership,
-    resources,
+    pod_diagnostics, resources,
 };
 use anyhow::{Result, ensure};
 use futures::StreamExt;
@@ -347,6 +347,7 @@ async fn update(
     ctx: &Context,
     build: &ImageBuild,
     ledger: &PodOwnership,
+    diagnostics: Option<PodDiagnostics>,
     phase: &str,
     message: Option<String>,
 ) -> Result<Action> {
@@ -355,6 +356,9 @@ async fn update(
     desired.message = message;
     desired.observed_generation = build.metadata.generation.unwrap_or(1);
     desired.pod_ownership = Some(ledger.clone());
+    if let Some(diagnostics) = diagnostics {
+        desired.pod_diagnostics = Some(diagnostics);
+    }
     if build.status.as_ref() != Some(&desired) {
         ctx.leader.ensure().await?;
         Api::<ImageBuild>::namespaced(ctx.client.clone(), &ctx.namespace).patch_status(&build.name_any(), &PatchParams::default(), &Patch::Merge(serde_json::json!({"metadata":{"uid":build.uid(),"resourceVersion":build.resource_version()},"status":desired}))).await?;
@@ -428,6 +432,20 @@ async fn cleanup(
                 .find(|line| line.starts_with("Image failure: "))
         });
     let failure = saved.map(str::to_owned).or(failure);
+    let observed_pods = pods
+        .iter()
+        .any(|pod| resources::owned(build, pod) && recorded(pod, ledger));
+    let mut diagnostics = if !observed_pods
+        && !build.finalizers().iter().any(|f| f == CLEANUP_FINALIZER)
+        && build
+            .status
+            .as_ref()
+            .is_some_and(|status| status.pod_diagnostics.is_none())
+    {
+        None
+    } else {
+        Some(pod_diagnostics::observe(&ctx.client, &ctx.namespace, build, ledger, pods, true).await)
+    };
     // 先保存终态与 UID，随后只删除台账中的 Pod。
     if build
         .status
@@ -438,12 +456,12 @@ async fn cleanup(
             ctx,
             build,
             ledger,
+            diagnostics,
             phase,
             cleanup_message(failure.as_deref(), true),
         )
         .await;
     }
-    stop(ctx, build, pods, ledger).await?;
     // DELETE 被接受不是收尾证明；Unknown 和仍存在的删除中 Pod 保留 Finalizer。
     let pending = ledger.creating.is_some()
         || ledger.pods.iter().any(|record| !record.stopped)
@@ -451,12 +469,48 @@ async fn cleanup(
             .iter()
             .any(|pod| resources::owned(build, pod) || recorded(pod, ledger));
     let message = cleanup_message(failure.as_deref(), pending);
-    let action = update(ctx, build, ledger, phase, message.clone()).await?;
+    if observed_pods
+        && diagnostics.as_ref()
+            != build
+                .status
+                .as_ref()
+                .and_then(|status| status.pod_diagnostics.as_ref())
+    {
+        // 在删除前补写诊断。诊断写入失败时继续执行原有回收流程。
+        match update(
+            ctx,
+            build,
+            ledger,
+            diagnostics.take(),
+            phase,
+            message.clone(),
+        )
+        .await
+        {
+            Ok(action) => {
+                stop(ctx, build, pods, ledger).await?;
+                return Ok(action);
+            }
+            Err(error) => tracing::warn!(%error, "Pod diagnostic update deferred"),
+        }
+    }
+    stop(ctx, build, pods, ledger).await?;
+    let diagnostics_unchanged = diagnostics.as_ref().is_none_or(|observed| {
+        build
+            .status
+            .as_ref()
+            .and_then(|status| status.pod_diagnostics.as_ref())
+            == Some(observed)
+    });
+    let action = update(ctx, build, ledger, diagnostics, phase, message.clone()).await?;
     if pending {
         return Ok(action);
     }
     if build.finalizers().iter().any(|f| f == CLEANUP_FINALIZER)
-        && build.status.as_ref().is_some_and(|s| s.message == message)
+        && build.status.as_ref().is_some_and(|s| {
+            s.message == message && s.observed_generation == build.metadata.generation.unwrap_or(1)
+        })
+        && diagnostics_unchanged
     {
         patch_finalizers(
             ctx,
@@ -663,6 +717,9 @@ async fn reconcile_inner(build: Arc<ImageBuild>, ctx: Arc<Context>) -> Result<Ac
         )
         .await;
     };
+    let diagnostics = Some(
+        pod_diagnostics::observe(&ctx.client, &ctx.namespace, &build, &ledger, &pods, false).await,
+    );
     let nodes = Api::<Node>::all(ctx.client.clone())
         .list(&ListParams::default())
         .await?
@@ -685,7 +742,7 @@ async fn reconcile_inner(build: Arc<ImageBuild>, ctx: Arc<Context>) -> Result<Ac
                     create(&ctx, &build, &pool, Some(platform), selector, &mut ledger).await?
             {
                 record_pod(&build, &mut ledger, &pod)?;
-                return update(&ctx, &build, &ledger, "Building", None).await;
+                return update(&ctx, &build, &ledger, diagnostics, "Building", None).await;
             }
         }
     }
@@ -711,9 +768,9 @@ async fn reconcile_inner(build: Arc<ImageBuild>, ctx: Arc<Context>) -> Result<Ac
         {
             record_pod(&build, &mut ledger, &pod)?;
         }
-        update(&ctx, &build, &ledger, "Publishing", None).await
+        update(&ctx, &build, &ledger, diagnostics, "Publishing", None).await
     } else {
-        update(&ctx, &build, &ledger, "Building", None).await
+        update(&ctx, &build, &ledger, diagnostics, "Building", None).await
     }
 }
 #[derive(Debug)]

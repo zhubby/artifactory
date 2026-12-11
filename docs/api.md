@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前 HTTP 路由、账户凭据、模型能力和项目授权。
-[OUTPUT]: 定义个人令牌、节点虚拟化摘要、项目凭据、设备 ACP 与目标准入。
+[OUTPUT]: 定义个人令牌、节点摘要、项目凭据、设备 ACP、目标准入与镜像构建诊断。
 [POS]: 控制台与外部集成共用的 HTTP 契约入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -93,6 +93,7 @@
 | `GET /artifacts` | 可按项目过滤，不返回对象 key |
 | `GET /artifacts/{id}/download` | 项目 read 权限后重定向到有期限的网关票据地址；不返回 S3 地址 |
 | `GET /images` | 当前权限范围内的已验证镜像和 digest |
+| `GET /image-builders/{name}?uid={uid}` | 项目 read；返回实例、构建池、当前 Pod、UID 绑定的日志执行及留存诊断 |
 | `GET /image-executions/{id}/logs?after=0` | 项目 read；镜像日志，按返回 ID 继续读取 |
 | `POST /image-executions/{id}/publish` | 项目 release；`{credential_id,repository}`；仅分发已发布版本选中的镜像，标签自动等于 Release 版本，拒绝 tags 字段 |
 | `GET /projects/{id}/image-credentials` | 项目 read。返回凭据 ID、名称、类别、状态、仓库地址和创建时间等公开元数据。 |

@@ -15,6 +15,8 @@ mod diagnostics;
 #[cfg(feature = "operator")]
 pub mod leadership;
 #[cfg(feature = "operator")]
+mod pod_diagnostics;
+#[cfg(feature = "operator")]
 pub mod publisher;
 #[cfg(feature = "operator")]
 pub mod resources;

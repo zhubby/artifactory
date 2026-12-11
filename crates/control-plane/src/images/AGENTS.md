@@ -2,8 +2,8 @@
 > L2 | Parent: ../AGENTS.md
 
 mod.rs: 校验启动配置并导出调度与实例观察，重试调度客户端。
-builders.rs: 读取当前工作空间的 ImageBuild，按项目授权和控制器 UID 投影 Pod 与完整平台。
-pools.rs: 冻结独立默认池，事务外查池；404 可修正，其余故障重试。
+builders.rs: 按授权读取构建标识、池配置和执行日志入口。按 UID 台账校验已归档的 Pod 诊断。
+pools.rs: 提供统一池资源地址，冻结独立默认池。事务外查询，区分缺池与读取故障。
 pool_tests.rs: 验证默认与显式池、404 与故障类型、超时和原生无集群依赖。
 dispatch.rs: 定义 CR 地址与代次检查，固定 UID 和 spec 后确认结果或失败原因。
 tasks.rs: 校验固定源码与凭据快照，仅交付 ID 和摘要；通过 OCI 仓库客户端复核镜像报告。

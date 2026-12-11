@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖部署默认池、构建冻结上下文和 Kubernetes BuilderPool。
-//! [OUTPUT]: 补全缺省镜像池，区分可修正缺池与可重试查询故障。
+//! [OUTPUT]: 提供统一池资源地址，补全缺省池并区分缺池与查询故障。
 //! [POS]: 镜像计划的准入边界；原生设备池不参与镜像调度。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::execution_plan::ExecutionPlan;
@@ -100,12 +100,7 @@ pub(crate) async fn validate_plan_pools(
     validate_with(&client, &namespace, plan, deadline).await
 }
 
-async fn validate_with(
-    client: &Client,
-    namespace: &str,
-    plan: &ExecutionPlan,
-    deadline: Instant,
-) -> std::result::Result<(), PoolValidationError> {
+pub(super) fn builder_pool_api(client: &Client, namespace: &str) -> Api<DynamicObject> {
     let resource = ApiResource {
         group: "images.artifactory.dev".into(),
         version: "v1alpha1".into(),
@@ -113,7 +108,16 @@ async fn validate_with(
         kind: "BuilderPool".into(),
         plural: "builderpools".into(),
     };
-    let api = Api::<DynamicObject>::namespaced_with(client.clone(), namespace, &resource);
+    Api::namespaced_with(client.clone(), namespace, &resource)
+}
+
+async fn validate_with(
+    client: &Client,
+    namespace: &str,
+    plan: &ExecutionPlan,
+    deadline: Instant,
+) -> std::result::Result<(), PoolValidationError> {
+    let api = builder_pool_api(client, namespace);
     tokio::time::timeout_at(deadline, async {
         for name in plan_pools(plan) {
             match api.get(name).await {

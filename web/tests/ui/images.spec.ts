@@ -261,6 +261,14 @@ test("candidate build images provide logs without external distribution actions"
 for (const finishes of [false, true]) test(`slow image log ${finishes ? "completion reads" : "polling"} preserve output without foreground progress`, async ({ page }) => {
   await fixtureAPI(page);
   const publication = { ...execution, id: "publication-running", parent_id: execution.id, operation: "publish", status: "running" };
+  await page.route(`**/api/v1/releases/${release.id}`, route => route.fulfill({ json: {
+    ...release, status: "published", selected_build_id: build.id,
+    images: [{
+      id: "official-image", execution_id: execution.id, name: "application", repository: execution.destination_repository,
+      digest, version: release.version, platforms: [{ platform: "linux/amd64", digest }],
+    }],
+  } }));
+  await page.route(`**/api/v1/releases/${release.id}/builds`, route => route.fulfill({ json: [{ ...build, status: "succeeded" }] }));
   let details = 0;
   await page.route("**/api/v1/projects/by-slug/desktop-client/builds/128", route => {
     const running = !finishes || ++details === 1;
@@ -269,7 +277,6 @@ for (const finishes of [false, true]) test(`slow image log ${finishes ? "complet
       image_executions: [{ ...publication, status: running ? "running" : "succeeded" }],
     } });
   });
-  await page.route("**/api/v1/builds/build-main/logs?*", route => route.fulfill({ json: { logs: [], next_before: null } }));
   let finishInitial!: () => void;
   let finishPoll!: () => void;
   let pollStarted!: () => void;
@@ -284,8 +291,8 @@ for (const finishes of [false, true]) test(`slow image log ${finishes ? "complet
     await route.fulfill({ json: [{ id: first ? 1 : 2, platform: "linux/amd64", text: first ? "existing image output\n" : "next image output\n" }] });
   });
   try {
-    await page.goto(workspaceURL(`/projects/desktop-client/releases/${release.id}/builds/128`));
-    await page.getByRole("tab", { name: "制品", exact: true }).click();
+    await page.goto(workspaceURL(`/projects/desktop-client/releases/${release.id}`));
+    await page.getByRole("tab", { name: "交付物", exact: true }).click();
     await page.getByText("平台构建日志", { exact: true }).click();
     const progress = page.getByRole("progressbar");
     await expect(progress).toBeVisible();

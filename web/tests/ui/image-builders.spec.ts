@@ -1,17 +1,23 @@
 /**
  * [INPUT]: 依赖工作空间 HTTP 夹具和 Kubernetes 镜像构建器契约。
- * [OUTPUT]: 验证 ImageBuild 列表、Pod 详情、权限请求头、错误恢复与窄屏显示。
+ * [OUTPUT]: 验证分页搜索、构建池配置、Pod 回收后的日志和诊断及错误恢复。
  * [POS]: 通过模拟 API 验证镜像构建器交互。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 import type { ImageBuilder, ImageBuilderDetail, ImageBuilderPage } from "../../src/lib/types";
 import { fixtureAPI, openNavigation, workspaceId, workspaceURL } from "./fixtures";
+import { chooseOption } from "./select-helpers";
+
+test.use({ timezoneId: "Asia/Shanghai" });
 
 const resource: ImageBuilder = {
   name: "image-8bb011babac947a5951595c6243e6343",
   namespace: "artifactory-image-builds",
   uid: "8bb011ba-bac9-47a5-9515-95c6243e6343",
+  project_name: "Release Console",
+  build_number: 128,
+  target: "console-image",
   created_at: "2026-11-30T12:00:00Z",
   deletion_timestamp: null,
   generation: 2,
@@ -24,6 +30,7 @@ const resource: ImageBuilder = {
   cancel_requested: false,
   timeout_seconds: 900,
 };
+const resourceLabel = "Release Console · 构建 #128 · console-image";
 const response: ImageBuilderPage = {
   enabled: true, namespace: resource.namespace, items: [resource],
 };
@@ -31,6 +38,15 @@ const detailPath = `**/api/v1/image-builders/${resource.name}?*`;
 const podName = `${resource.name}-amd64`;
 const detail: ImageBuilderDetail = {
   resource,
+  pool: {
+    status: "available",
+    max_active: 12,
+    max_per_project: 3,
+    node_selector: { "workloads.example.test/image-builds": "enabled" },
+    emulation_platforms: ["linux/arm64"],
+    emulation_node_selector: { "workloads.example.test/qemu": "true" },
+    resources: { buildkit: { cpu: "2", memory: "4Gi", ephemeral_storage: "20Gi" } },
+  },
   pods_available: true,
   pods: [{
     name: podName,
@@ -81,17 +97,24 @@ test("workspace member opens a Kubernetes ImageBuild and inspects its Pod", asyn
   await page.locator(".sidebar").getByRole("link", { name: "镜像构建器", exact: true }).click();
   await expect(page).toHaveURL(workspaceURL("/image-builders"));
   const list = page.getByRole("list", { name: "镜像构建器" });
-  const trigger = list.getByRole("button", { name: resource.name });
+  const trigger = list.getByRole("button", { name: resourceLabel });
   await expect(trigger).toBeVisible();
+  const poolTrigger = list.getByRole("button", { name: "查看镜像构建池 default" });
+  await expect(poolTrigger).toBeVisible();
+  await expect(trigger).toHaveText("Release Console");
+  await expect(list.getByText("构建 #128 · console-image", { exact: true })).toBeVisible();
   const phase = list.getByRole("img", { name: "Building", exact: true });
   await expect(phase.locator(".status-label")).toHaveText("Building");
   await expect(phase.locator(".lucide-loader-circle")).toBeVisible();
   await expect(list).toContainText("linux/arm64");
-  await expect(page.getByText(resource.namespace, { exact: true })).toBeVisible();
+  await expect(page.getByText(resource.namespace)).toHaveCount(0);
+  await expect(list.getByText(resource.name)).toHaveCount(0);
+  await expect(list.locator("time")).toHaveAttribute("datetime", resource.created_at!);
+  await expect(list.locator("time")).toHaveText("2026年11月30日 20:00");
   await expect(list.getByRole("link")).toHaveCount(0);
   expect(detailReads).toBe(0);
 
-  const search = page.getByPlaceholder("搜索 ImageBuild 名称");
+  const search = page.getByPlaceholder("搜索项目、构建编号或目标");
   await search.fill("unknown");
   await expect(page.getByRole("heading", { name: "没有匹配的结果" })).toBeVisible();
   await page.getByRole("button", { name: "清除搜索" }).click();
@@ -102,7 +125,10 @@ test("workspace member opens a Kubernetes ImageBuild and inspects its Pod", asyn
   // Pointer activation leaves focus on the detail trigger on supported platforms.
   await trigger.focus();
   await trigger.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "ImageBuild 详情" });
+  const dialog = page.getByRole("dialog", { name: "镜像构建详情" });
+  await expect(dialog.getByText(resourceLabel, { exact: true })).toBeVisible();
+  await expect(dialog.getByText(resource.namespace)).toHaveCount(0);
+  await expect(dialog.getByText(resource.name, { exact: true })).toBeVisible();
   await expect(dialog.getByText(resource.uid, { exact: true })).toBeVisible();
   await expect(dialog.getByRole("heading", { name: podName })).toBeVisible();
   await expect(dialog.getByText("kube-worker-2", { exact: true })).toBeVisible();
@@ -121,10 +147,134 @@ test("workspace member opens a Kubernetes ImageBuild and inspects its Pod", asyn
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
   expect(detailReads).toBeGreaterThan(0);
+  await poolTrigger.focus();
+  await poolTrigger.press("Enter");
+  const poolDialog = page.getByRole("dialog", { name: "镜像构建池配置" });
+  const configuration = poolDialog.getByRole("region", { name: "镜像构建池配置" });
+  await expect(configuration.getByRole("heading", { name: "镜像构建池 default" })).toBeInViewport();
+  await expect(configuration.getByText("池内 Pod 并发上限")).toBeVisible();
+  await expect(configuration.getByText("12", { exact: true })).toBeVisible();
+  await expect(configuration.getByText("单项目 Pod 并发上限")).toBeVisible();
+  await expect(configuration.getByText("3", { exact: true })).toBeVisible();
+  await expect(configuration.getByText("workloads.example.test/image-builds=enabled")).toBeVisible();
+  await expect(configuration.getByText("workloads.example.test/qemu=true")).toBeVisible();
+  await expect(configuration.getByText("CPU 2", { exact: true })).toBeVisible();
+  await expect(configuration.getByText("内存 4Gi", { exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("image-builder-pool.png") });
+  await page.keyboard.press("Escape");
+  await expect(poolDialog).toHaveCount(0);
+  await expect(poolTrigger).toBeFocused();
   expect(events.writes).toEqual([]);
 });
 
-test("Kubernetes read failures allow separate list and Pod retries", async ({ page }) => {
+test("saved logs and Pod diagnostics remain accessible after Pod cleanup", async ({ page }) => {
+  await fixtureAPI(page, "viewer");
+  const executionId = "8254be20-8454-4ec9-a44e-7060a0d1a804";
+  await page.route("**/api/v1/image-builders", route => route.fulfill({ json: response }));
+  await page.route(detailPath, route => route.fulfill({ json: {
+    ...detail,
+    pods: [],
+    log_execution: { id: executionId, status: "failed" },
+    pod_diagnostics: {
+      complete: false,
+      pods: [{
+        uid: detail.pods[0].uid,
+        name: podName,
+        platform: "linux/amd64",
+        node_name: "kube-worker-2",
+        phase: "Failed",
+        complete: false,
+        containers: [{ name: "source", init: true, state: "terminated", reason: "Error", exit_code: 128 }],
+        events: [{ reason: "FailedScheduling", count: 2, observed_at: "2026-11-30T12:00:12Z" }],
+      }],
+    },
+  } }));
+  let requests = 0;
+  await page.route(`**/api/v1/image-executions/${executionId}/logs?*`, route => {
+    expect(route.request().headers()["x-artifactory-workspace"]).toBe(workspaceId);
+    expect(new URL(route.request().url()).searchParams.get("after")).toBe("0");
+    requests++;
+    return requests === 1
+      ? route.fulfill({ status: 503, json: { error: "Log storage unavailable" } })
+      : route.fulfill({ json: [
+        { id: 1, platform: "linux/amd64", text: "AMD64 build output\n" },
+        { id: 2, platform: "linux/arm64", text: "ARM64 build output\n" },
+      ] });
+  });
+  await page.goto(workspaceURL("/image-builders"));
+  await page.getByRole("button", { name: resourceLabel }).click();
+  const dialog = page.getByRole("dialog", { name: "镜像构建详情" });
+  await expect(dialog.getByText("当前没有关联 Pod。")).toBeVisible();
+  expect(requests).toBe(0);
+  await dialog.getByText("平台构建日志", { exact: true }).click();
+  const logRegion = dialog.getByRole("region", { name: "镜像执行日志" });
+  await expect(page.getByText("Log storage unavailable")).toBeVisible();
+  await logRegion.getByRole("button", { name: "重试" }).click();
+  const logs = logRegion.getByRole("log");
+  await expect(logs).toContainText("AMD64 build output");
+  await expect(logs).toContainText("ARM64 build output");
+  await chooseOption(logRegion.getByRole("combobox", { name: "平台" }), "linux/arm64");
+  await expect(logs).toContainText("ARM64 build output");
+  await expect(logs).not.toContainText("AMD64 build output");
+
+  await expect(dialog.getByText("Pod 诊断记录不完整。")).toBeVisible();
+  await dialog.getByText(`linux/amd64 · ${podName}`, { exact: true }).click();
+  await expect(dialog.getByText("kube-worker-2", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("FailedScheduling", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("2 次", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("128", { exact: true })).toBeVisible();
+});
+
+test("image builds paginate after search and keep the last available page after refresh", async ({ page }) => {
+  await fixtureAPI(page);
+  const items = Array.from({ length: 13 }, (_, index) => ({
+    ...resource,
+    uid: `build-${index + 1}`,
+    name: `image-${index + 1}`,
+    project_name: index === 12 ? "Legacy Project" : "Release Console",
+    build_number: index === 12 ? null : index + 101,
+    target: index === 12 ? null : "console-image",
+  }));
+  let listItems = items;
+  await page.route("**/api/v1/image-builders", route => route.fulfill({ json: { ...response, items: listItems } }));
+  await page.goto(workspaceURL("/image-builders"));
+
+  const list = page.getByRole("list", { name: "镜像构建器" });
+  const pagination = page.getByRole("navigation", { name: "镜像构建分页" });
+  const previous = pagination.getByRole("button", { name: "上一页" });
+  const next = pagination.getByRole("button", { name: "下一页" });
+  await expect(list.getByRole("listitem")).toHaveCount(12);
+  await expect(pagination).toContainText("第 1 / 2 页");
+  await expect(previous).toBeDisabled();
+  await next.click();
+  await expect(pagination).toContainText("第 2 / 2 页");
+  await expect(next).toBeDisabled();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list.getByRole("button", { name: "Legacy Project · 构建记录不可用" })).toBeVisible();
+
+  const search = page.getByPlaceholder("搜索项目、构建编号或目标");
+  await search.fill("#112");
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list).toContainText("构建 #112");
+  await expect(pagination).toHaveCount(0);
+  await search.fill("release console");
+  await expect(list.getByRole("listitem")).toHaveCount(12);
+  await search.fill("CONSOLE-IMAGE");
+  await expect(list.getByRole("listitem")).toHaveCount(12);
+  await search.clear();
+  await expect(pagination).toContainText("第 1 / 2 页");
+
+  await next.click();
+  await previous.click();
+  await expect(pagination).toContainText("第 1 / 2 页");
+  await next.click();
+  listItems = items.slice(0, 11);
+  await page.getByRole("button", { name: "刷新", exact: true }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(11);
+  await expect(pagination).toHaveCount(0);
+});
+
+test("Kubernetes read failures preserve available build, pool and Pod details", async ({ page }) => {
   await fixtureAPI(page);
   let listStatus = 502;
   let listResponse = response;
@@ -142,13 +292,18 @@ test("Kubernetes read failures allow separate list and Pod retries", async ({ pa
   await expect(page.getByText("Kubernetes API unavailable")).toBeVisible();
   listStatus = 200;
   await page.getByRole("button", { name: "重试", exact: true }).click();
-  await page.getByRole("button", { name: resource.name }).click();
-  const dialog = page.getByRole("dialog", { name: "ImageBuild 详情" });
+  await page.getByRole("button", { name: resourceLabel }).click();
+  const dialog = page.getByRole("dialog", { name: "镜像构建详情" });
   await expect(dialog.getByText("暂时无法读取关联 Pod。")).toBeVisible();
+  await expect(dialog.getByText("池内 Pod 并发上限")).toBeVisible();
   await expect(dialog.getByText(resource.uid, { exact: true })).toBeVisible();
-  podResponse = { ...detail, pods: [] };
+  podResponse = { ...detail, pods: [], pool: { status: "unavailable" } };
   await dialog.getByRole("button", { name: "重试", exact: true }).click();
   await expect(dialog.getByText("当前没有关联 Pod。")).toBeVisible();
+  await expect(dialog.getByText("暂时无法读取当前构建池配置。")).toBeVisible();
+  podResponse = { ...detail, pods: [], pool: { status: "missing" } };
+  await dialog.getByRole("button", { name: "重试", exact: true }).click();
+  await expect(dialog.getByText("当前集群中找不到此构建池。")).toBeVisible();
 
   detailStatus = 404;
   await dialog.getByRole("button", { name: "刷新", exact: true }).click();

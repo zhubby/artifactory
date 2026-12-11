@@ -1,9 +1,10 @@
 //! [INPUT]: 依赖 kube CRD、共享 OCI 平台、出口代理和固定执行身份。
-//! [OUTPUT]: 提供池代理、角色预算、不可变工作空间绑定和 Pod UID 台账。
+//! [OUTPUT]: 提供池代理、角色预算、工作空间绑定、Pod UID 台账与诊断归档。
 //! [POS]: Image Operator 的 Kubernetes 公开契约。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use artifactory_image_protocol::{MAX_IMAGE_PODS, SUPPORTED_PLATFORMS};
 use artifactory_service_transport::proxy::ProxyConfig;
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
 use kube::{CustomResource, CustomResourceExt};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,8 @@ pub struct Status {
     pub observed_generation: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pod_ownership: Option<PodOwnership>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pod_diagnostics: Option<PodDiagnostics>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
@@ -35,6 +38,60 @@ pub struct OwnedPod {
     pub uid: String,
     pub platform: String,
     pub stopped: bool,
+}
+
+pub(crate) const MAX_POD_DIAGNOSTIC_EVENTS: usize = 20;
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PodDiagnostics {
+    #[schemars(length(max = MAX_IMAGE_PODS))]
+    pub pods: Vec<PodDiagnostic>,
+    pub complete: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PodDiagnostic {
+    pub uid: String,
+    pub name: String,
+    pub platform: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[schemars(length(max = 3))]
+    pub containers: Vec<PodContainerDiagnostic>,
+    #[schemars(length(max = MAX_POD_DIAGNOSTIC_EVENTS))]
+    pub events: Vec<PodEventDiagnostic>,
+    pub complete: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PodContainerDiagnostic {
+    pub name: String,
+    pub init: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PodEventDiagnostic {
+    pub reason: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub count: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub observed_at: Option<Time>,
 }
 
 #[derive(CustomResource, Clone, Debug, Deserialize, Serialize, JsonSchema)]

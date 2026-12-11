@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖业务构建任务、工作空间授权和加密任务材料。
-//! [OUTPUT]: 保存隔离候选、CR UID、失败分类及项目凭据。
+//! [OUTPUT]: 保存隔离候选、CR UID、失败分类及项目凭据。按已授权项目查询构建器标识与执行状态。
 //! [POS]: Control 是成功写入者；网络校验在事务外完成。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -10,8 +10,9 @@ use crate::{
 use anyhow::ensure;
 use artifactory_database::{params, sql};
 use artifactory_image_protocol::{ImageSpec, PlatformResult, RegistryLogin, Report};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -41,6 +42,22 @@ pub struct ImageExecution {
     pub timeout_seconds: u32,
     #[serde(default)]
     pub task_timeout_seconds: u32,
+}
+
+#[derive(Serialize)]
+pub(crate) struct ImageBuilderKey {
+    pub(crate) uid: Uuid,
+    pub(crate) project_id: Uuid,
+    pub(crate) execution_id: Option<Uuid>,
+}
+
+#[derive(Default, Serialize)]
+pub(crate) struct ImageBuilderIdentity {
+    project_name: Option<String>,
+    build_number: Option<i64>,
+    target: Option<String>,
+    #[serde(skip)]
+    pub(crate) execution_status: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -591,6 +608,46 @@ impl ControlStore {
         tx.commit().await?;
         Ok(())
     }
+    pub(crate) async fn image_builder_identities(
+        &self,
+        keys: &[ImageBuilderKey],
+    ) -> Result<BTreeMap<Uuid, ImageBuilderIdentity>> {
+        if keys.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let keys = serde_json::to_value(keys).map_err(anyhow::Error::from)?;
+        let rows: Vec<(Uuid, String, Option<i64>, Option<String>, Option<String>)> = sql::tuples(
+            &mut self.pool.clone(),
+            "SELECT requested.uid, p.name, b.number, CASE WHEN b.id IS NOT NULL THEN j.target END,
+                    CASE WHEN b.id IS NOT NULL THEN e.status END
+             FROM jsonb_to_recordset($2) AS requested(uid uuid, project_id uuid, execution_id uuid)
+             JOIN projects p ON p.id=requested.project_id AND p.workspace_id=$1
+             LEFT JOIN image_executions e ON e.id=requested.execution_id
+                 AND e.workspace_id=p.workspace_id AND e.project_id=p.id
+                 AND e.image_build_uid=requested.uid::text
+             LEFT JOIN jobs j ON j.id=e.job_id AND j.workspace_id=p.workspace_id
+             LEFT JOIN builds b ON b.id=j.build_id AND b.workspace_id=p.workspace_id AND b.project_id=p.id",
+            params![self.workspace()?, keys],
+        )
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(
+                |(uid, project_name, build_number, target, execution_status)| {
+                    (
+                        uid,
+                        ImageBuilderIdentity {
+                            project_name: Some(project_name),
+                            build_number,
+                            target,
+                            execution_status,
+                        },
+                    )
+                },
+            )
+            .collect())
+    }
+
     pub async fn images(&self, visible: &[Uuid], project: Option<Uuid>) -> Result<Vec<Value>> {
         let registry = std::env::var("ARTIFACTORY_REGISTRY_URL")
             .ok()

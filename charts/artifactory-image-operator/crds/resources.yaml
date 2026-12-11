@@ -196,6 +196,90 @@ spec:
                 type: integer
               phase:
                 type: string
+              podDiagnostics:
+                nullable: true
+                properties:
+                  complete:
+                    type: boolean
+                  pods:
+                    items:
+                      properties:
+                        complete:
+                          type: boolean
+                        containers:
+                          items:
+                            properties:
+                              exitCode:
+                                format: int32
+                                nullable: true
+                                type: integer
+                              init:
+                                type: boolean
+                              name:
+                                type: string
+                              reason:
+                                nullable: true
+                                type: string
+                              state:
+                                nullable: true
+                                type: string
+                              waitingReason:
+                                nullable: true
+                                type: string
+                            required:
+                            - init
+                            - name
+                            type: object
+                          maxItems: 3
+                          type: array
+                        events:
+                          items:
+                            properties:
+                              count:
+                                format: int32
+                                nullable: true
+                                type: integer
+                              observedAt:
+                                description: Time is a wrapper around time.Time which supports correct marshaling to YAML and JSON.  Wrappers are provided for many of the factory methods that the time package offers.
+                                format: date-time
+                                nullable: true
+                                type: string
+                              reason:
+                                type: string
+                            required:
+                            - reason
+                            type: object
+                          maxItems: 20
+                          type: array
+                        name:
+                          type: string
+                        nodeName:
+                          nullable: true
+                          type: string
+                        phase:
+                          nullable: true
+                          type: string
+                        platform:
+                          type: string
+                        reason:
+                          nullable: true
+                          type: string
+                        uid:
+                          type: string
+                      required:
+                      - complete
+                      - containers
+                      - events
+                      - name
+                      - platform
+                      - uid
+                      type: object
+                    maxItems: 6
+                    type: array
+                required:
+                - complete
+                - pods
+                type: object
               podOwnership:
                 nullable: true
                 properties:
@@ -351,6 +435,90 @@ spec:
                 type: integer
               phase:
                 type: string
+              podDiagnostics:
+                nullable: true
+                properties:
+                  complete:
+                    type: boolean
+                  pods:
+                    items:
+                      properties:
+                        complete:
+                          type: boolean
+                        containers:
+                          items:
+                            properties:
+                              exitCode:
+                                format: int32
+                                nullable: true
+                                type: integer
+                              init:
+                                type: boolean
+                              name:
+                                type: string
+                              reason:
+                                nullable: true
+                                type: string
+                              state:
+                                nullable: true
+                                type: string
+                              waitingReason:
+                                nullable: true
+                                type: string
+                            required:
+                            - init
+                            - name
+                            type: object
+                          maxItems: 3
+                          type: array
+                        events:
+                          items:
+                            properties:
+                              count:
+                                format: int32
+                                nullable: true
+                                type: integer
+                              observedAt:
+                                description: Time is a wrapper around time.Time which supports correct marshaling to YAML and JSON.  Wrappers are provided for many of the factory methods that the time package offers.
+                                format: date-time
+                                nullable: true
+                                type: string
+                              reason:
+                                type: string
+                            required:
+                            - reason
+                            type: object
+                          maxItems: 20
+                          type: array
+                        name:
+                          type: string
+                        nodeName:
+                          nullable: true
+                          type: string
+                        phase:
+                          nullable: true
+                          type: string
+                        platform:
+                          type: string
+                        reason:
+                          nullable: true
+                          type: string
+                        uid:
+                          type: string
+                      required:
+                      - complete
+                      - containers
+                      - events
+                      - name
+                      - platform
+                      - uid
+                      type: object
+                    maxItems: 6
+                    type: array
+                required:
+                - complete
+                - pods
+                type: object
               podOwnership:
                 nullable: true
                 properties:

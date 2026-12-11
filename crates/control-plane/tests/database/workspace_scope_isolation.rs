@@ -1,11 +1,13 @@
 //! [INPUT]: 依赖隔离 PostgreSQL、工作空间会话和本地 Kubernetes API 夹具。
-//! [OUTPUT]: 验证 ImageBuild 及 Pod 归属、制品和源码计划引用的工作空间隔离。
+//! [OUTPUT]: 验证池配置、日志入口和 Pod 诊断归属，以及制品和源码计划引用的工作空间隔离。
 //! [POS]: 工作空间验收中的对象访问隔离回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
 use std::{path::PathBuf, time::Duration};
 
 const IMAGE_BUILD_API: &str = "/apis/images.artifactory.dev/v1alpha1/namespaces/images/imagebuilds";
+const BUILDER_POOL_API: &str =
+    "/apis/images.artifactory.dev/v1alpha1/namespaces/images/builderpools";
 
 fn fixture_image_build(name: &str, workspace: Uuid, project: Uuid) -> Value {
     json!({
@@ -81,14 +83,42 @@ async fn image_builders_scope_live_resources_and_verify_pod_ownership() {
                     && let Some(item) = items.iter().find(|item| item["metadata"]["name"] == name)
                 {
                     (StatusCode::OK, item.clone())
+                } else if let Some(name) = uri.path().strip_prefix(&format!("{BUILDER_POOL_API}/")) {
+                    match name {
+                        "image-pool" => (StatusCode::OK, json!({
+                            "apiVersion":"images.artifactory.dev/v1alpha1","kind":"BuilderPool",
+                            "metadata":{"name":name,"namespace":"images"},
+                            "spec":{
+                                "maxActive":8,"maxPerProject":4,
+                                "nodeSelector":{"pool":"images"},
+                                "emulationPlatforms":["linux/arm64"],
+                                "emulationNodeSelector":{"binfmt":"enabled"},
+                                "resources":{"buildkit":{"cpu":"1","memory":"2Gi","ephemeralStorage":"20Gi"}},
+                                "controlUrl":"https://private-control.example",
+                                "proxy":{"httpsProxy":"https://private-proxy.example"},
+                                "caSecret":"private-ca"
+                            }
+                        })),
+                        "unavailable-pool" => (StatusCode::SERVICE_UNAVAILABLE, json!({
+                            "apiVersion":"v1","kind":"Status","status":"Failure","reason":"ServiceUnavailable","code":503
+                        })),
+                        _ => (StatusCode::NOT_FOUND, json!({
+                            "apiVersion":"v1","kind":"Status","status":"Failure","reason":"NotFound","code":404
+                        })),
+                    }
                 } else if uri.path() == "/api/v1/namespaces/images/pods" {
                     let image = &items[1];
+                    let pods = if image["status"]["phase"] == "Succeeded" {
+                        Vec::new()
+                    } else {
+                        vec![
+                            fixture_image_pod("forged-worker", image, json!(Uuid::new_v4())),
+                            fixture_image_pod("owned-worker", image, image["metadata"]["uid"].clone()),
+                        ]
+                    };
                     (StatusCode::OK, json!({
                         "apiVersion":"v1","kind":"PodList","metadata":{},
-                        "items":[
-                            fixture_image_pod("forged-worker", image, json!(Uuid::new_v4())),
-                            fixture_image_pod("owned-worker", image, image["metadata"]["uid"].clone())
-                        ]
+                        "items":pods
                     }))
                 } else {
                     (StatusCode::NOT_FOUND, json!({
@@ -163,12 +193,59 @@ async fn assert_image_builder_authorization(fixture_path: PathBuf) {
     )
     .await
     .unwrap();
-    let images = [
+    let mut images = [
         fixture_image_build("hidden-image", a, hidden),
         fixture_image_build("visible-image", a, visible),
         fixture_image_build("foreign-image", b, foreign),
+        fixture_image_build("recreated-image", a, visible),
+        fixture_image_build("historical-image", a, visible),
     ];
-    std::fs::write(fixture_path, serde_json::to_vec(&images).unwrap()).unwrap();
+    let execution: Uuid = serde_json::from_value(images[1]["spec"]["executionId"].clone()).unwrap();
+    let uid = images[1]["metadata"]["uid"].as_str().unwrap();
+    let build = Uuid::new_v4();
+    let job = Uuid::new_v4();
+    let source = Uuid::new_v4();
+    sql::execute(
+        &mut db.pool.clone(),
+        "WITH release AS (
+             INSERT INTO releases(id,project_id,version) VALUES(gen_random_uuid(),$2,'1.0.0')
+             RETURNING id,version
+         )
+         INSERT INTO builds(id,project_id,requested_ref,source_repository_url,release_id,release_version)
+         SELECT $1,$2,'main','https://example.com/app.git',id,version FROM release",
+        params![build,visible],
+    )
+    .await
+    .unwrap();
+    sql::execute(
+        &mut db.pool.clone(),
+        "INSERT INTO jobs(id,build_id,target,target_config) VALUES($1,$2,'app-image','{}')",
+        params![job, build],
+    )
+    .await
+    .unwrap();
+    sql::execute(
+        &mut db.pool.clone(),
+        "INSERT INTO source_manifests(id,project_id,commit_sha,manifest,digest) VALUES($1,$2,$3,'{}',$4)",
+        params![source,visible,"0".repeat(40),"a".repeat(64)],
+    )
+    .await
+    .unwrap();
+    sql::execute(
+        &mut db.pool.clone(),
+        "INSERT INTO image_executions(id,workspace_id,project_id,job_id,source_manifest_id,
+             build_token_hash,publish_token_hash,spec,candidate_repository,destination_repository,
+             tags,deadline_at,image_build_uid)
+         VALUES($1,$2,$3,$4,$5,'private-build-token','private-publish-token','{}',
+             'candidate','destination','{}',now()+interval '1 hour',$6)",
+        params![execution, a, visible, job, source, uid],
+    )
+    .await
+    .unwrap();
+    images[3]["spec"]["executionId"] = json!(execution);
+    images[3]["spec"]["pool"] = json!("missing-pool");
+    images[4]["spec"]["pool"] = json!("unavailable-pool");
+    std::fs::write(&fixture_path, serde_json::to_vec(&images).unwrap()).unwrap();
 
     let list_path = "/image-builders";
     let (status, list) = request(&db, &member, Some(a), "GET", list_path, json!({})).await;
@@ -176,13 +253,25 @@ async fn assert_image_builder_authorization(fixture_path: PathBuf) {
     assert_eq!(list["enabled"], true);
     assert_eq!(list["namespace"], "images");
     let items = list["items"].as_array().unwrap();
-    assert_eq!(items.len(), 1, "{list}");
-    let image = &items[0];
+    assert_eq!(items.len(), 3, "{list}");
+    let image = items
+        .iter()
+        .find(|item| item["name"] == "visible-image")
+        .unwrap();
     assert_eq!(image["name"], "visible-image");
     assert_eq!(image["uid"], images[1]["metadata"]["uid"]);
     assert_eq!(image["phase"], "Building");
     assert_eq!(image["platforms"], json!(["linux/arm64"]));
-    assert!(image.get("build_number").is_none());
+    assert_eq!(image["project_name"], "Visible images");
+    assert_eq!(image["build_number"], 1);
+    assert_eq!(image["target"], "app-image");
+    assert!(image.get("log_execution").is_none());
+    for name in ["recreated-image", "historical-image"] {
+        let item = items.iter().find(|item| item["name"] == name).unwrap();
+        assert_eq!(item["project_name"], "Visible images");
+        assert!(item["build_number"].is_null());
+        assert!(item["target"].is_null());
+    }
     assert!(!list.to_string().contains("private-"));
 
     let path_for = |image: &Value| {
@@ -196,6 +285,22 @@ async fn assert_image_builder_authorization(fixture_path: PathBuf) {
     let (status, detail) = request(&db, &member, Some(a), "GET", &detail_path, json!({})).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(&detail["resource"], image);
+    assert_eq!(
+        detail["log_execution"],
+        json!({"id":execution,"status":"preparing"})
+    );
+    assert!(detail["pod_diagnostics"].is_null());
+    assert_eq!(
+        detail["pool"],
+        json!({
+            "status":"available",
+            "max_active":8,"max_per_project":4,
+            "node_selector":{"pool":"images"},
+            "emulation_platforms":["linux/arm64"],
+            "emulation_node_selector":{"binfmt":"enabled"},
+            "resources":{"buildkit":{"cpu":"1","memory":"2Gi","ephemeral_storage":"20Gi"}}
+        })
+    );
     assert_eq!(detail["pods_available"], true);
     let pods = detail["pods"].as_array().unwrap();
     assert_eq!(pods.len(), 1, "{detail}");
@@ -205,6 +310,79 @@ async fn assert_image_builder_authorization(fixture_path: PathBuf) {
     assert_eq!(pods[0]["containers"][0]["state"], "Running");
     assert_eq!(pods[0]["containers"][0]["requests"]["cpu"], "250m");
     assert!(!detail.to_string().contains("private-"));
+
+    for (image, pool_status) in [(&images[3], "missing"), (&images[4], "unavailable")] {
+        let (status, detail) =
+            request(&db, &member, Some(a), "GET", &path_for(image), json!({})).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(detail["pool"], json!({"status":pool_status}));
+        assert_eq!(detail["pods_available"], true);
+        assert!(detail["log_execution"].is_null());
+        assert!(detail["pod_diagnostics"].is_null());
+    }
+
+    let owned_pod_uid = Uuid::new_v4();
+    let outside_pod_uid = Uuid::new_v4();
+    images[1]["status"]["phase"] = json!("Succeeded");
+    images[1]["status"]["podOwnership"] = json!({
+        "imageBuildUid":images[1]["metadata"]["uid"],
+        "pods":[{"uid":owned_pod_uid,"name":"owned-worker","platform":"linux/arm64","stopped":true}]
+    });
+    let archived = json!({
+        "uid":owned_pod_uid,"name":"owned-worker","platform":"linux/arm64","complete":true,
+        "nodeName":"worker-node","phase":"Succeeded",
+        "containers":[{
+            "name":"worker","init":false,"state":"Terminated","exitCode":0,
+            "waitingReason":"ImagePullBackOff","message":"private-archive-container-message"
+        }],
+        "events":[{
+            "reason":"FailedScheduling","count":2,"observedAt":"2026-12-10T08:00:00Z",
+            "message":"private-archive-event-message"
+        }],
+        "message":"private-archive-pod-message"
+    });
+    let mut outside_pod = archived.clone();
+    outside_pod["uid"] = json!(outside_pod_uid);
+    outside_pod["name"] = json!("forged-worker");
+    images[1]["status"]["podDiagnostics"] = json!({"pods":[archived,outside_pod],"complete":true});
+    std::fs::write(&fixture_path, serde_json::to_vec(&images).unwrap()).unwrap();
+    sql::execute(
+        &mut db.pool.clone(),
+        "UPDATE image_executions SET status='succeeded' WHERE id=$1",
+        params![execution],
+    )
+    .await
+    .unwrap();
+    let (status, detail) = request(&db, &member, Some(a), "GET", &detail_path, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["pods_available"], true);
+    assert_eq!(detail["pods"], json!([]));
+    assert_eq!(
+        detail["log_execution"],
+        json!({"id":execution,"status":"succeeded"})
+    );
+    let diagnostics = &detail["pod_diagnostics"];
+    assert_eq!(diagnostics["complete"], false);
+    let archived_pods = diagnostics["pods"].as_array().unwrap();
+    assert_eq!(archived_pods.len(), 1);
+    assert_eq!(archived_pods[0]["uid"], json!(owned_pod_uid));
+    assert_eq!(archived_pods[0]["node_name"], "worker-node");
+    assert_eq!(archived_pods[0]["containers"][0]["exit_code"], 0);
+    assert_eq!(
+        archived_pods[0]["containers"][0]["waiting_reason"],
+        "ImagePullBackOff"
+    );
+    assert_eq!(
+        archived_pods[0]["events"][0],
+        json!({"reason":"FailedScheduling","count":2,"observed_at":"2026-12-10T08:00:00Z"})
+    );
+    assert!(!detail.to_string().contains("private-"));
+
+    images[1]["status"]["podDiagnostics"]["pods"][0]["containers"] = json!("malformed");
+    std::fs::write(&fixture_path, serde_json::to_vec(&images).unwrap()).unwrap();
+    let (status, detail) = request(&db, &member, Some(a), "GET", &detail_path, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert!(detail["pod_diagnostics"].is_null());
 
     for path in [
         path_for(&images[0]),

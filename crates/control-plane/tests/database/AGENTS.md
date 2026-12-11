@@ -38,7 +38,7 @@ terminal_routing.rs: 以真实 TLS 验证三副本、丢 ACK 与内部断流恢�
 terminal_recovery.rs: 为三副本测试重取附着票据，断言内部短断不产生终态。
 terminal_load.rs: 四线程量化十会话credit、RTT、心跳与资源；超限保留实际采样。
 transport_certificates.rs: 为设备和终端传输验收签发独立 CA、服务与客户端证书。
-workspace_scope_isolation.rs: 验证 ImageBuild 列表与 Pod 归属、跨工作空间历史、制品流及源码引用隔离。
+workspace_scope_isolation.rs: 验证构建标识、池配置、日志归属、已回收 Pod 诊断及工作空间隔离。
 workspace_scope_locks.rs: 验证权限撤销复验与设备授权外键锁顺序。
 workspace_scope_regressions.rs: 验证工作空间隔离、Git 与镜像凭据编辑、引用保护及事务连接预算。
 transport.rs: 组合真实 Tonic/mTLS、设备负载与制品传输回归。
