@@ -1,10 +1,11 @@
 /**
- * [INPUT]: 依赖当前 OTA 状态、启动器能力与共享状态图标。
- * [OUTPUT]: 展示真实资产字节、阶段、重试和排空计数。
+ * [INPUT]: 依赖当前 OTA 状态、启动器能力、共享状态图标和设备详情样式。
+ * [OUTPUT]: 用环状进度展示资产下载比例，旁列阶段和字节数。展示重试与排空计数。
  * [POS]: 节点OTA旁路观测；不从阶段推算百分比。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
+import type { CSSProperties } from "react";
 import { Status } from "@/components/common";
 import { NodeFacts, NodeTimestamp } from "@/components/node-detail-parts";
 import { useUI } from "@/components/providers";
@@ -36,14 +37,26 @@ export function EmissaryUpdateProgress({ node }: { node: Node }) {
   const drain = record(observation?.drain);
   return <div className="space-y-3" data-testid="emissary-update-progress">
     {!supported ? <p className="text-muted-foreground">{t("otaProgress.unsupported")}</p> : <>
-      <div role="status" className="flex items-center gap-2">
-        <Status small value={phase} label={t(`otaProgress.phases.${phase}`)} />
-        {stalled && <Status small value="stalled" label={t("otaProgress.stalled")} />}
+      <div className="flex items-center gap-3">
+        {percentage !== undefined && <div
+          className="node-ota-progress-ring"
+          role="progressbar"
+          aria-label={t("otaProgress.download")}
+          aria-valuenow={percentage}
+          style={{ "--node-ota-progress": `${percentage}%` } as CSSProperties}
+        >
+          <span aria-hidden="true">{percentage}%</span>
+        </div>}
+        <div className="min-w-0 space-y-1">
+          <div role="status" className="flex flex-wrap items-center gap-2">
+            <Status small value={phase} label={t(`otaProgress.phases.${phase}`)} />
+            {stalled && <Status small value="stalled" label={t("otaProgress.stalled")} />}
+          </div>
+          <p className="break-words text-muted-foreground">
+            {percentage !== undefined ? `${bytes(done)} / ${bytes(total)}` : t("otaProgress.unknownBytes")}
+          </p>
+        </div>
       </div>
-      {percentage !== undefined ? <div className="space-y-1">
-        <progress className="w-full accent-current" max={100} value={percentage} aria-label={t("otaProgress.download")} />
-        <p className="text-muted-foreground">{bytes(done)} / {bytes(total)} · {percentage}%</p>
-      </div> : <p className="text-muted-foreground">{t("otaProgress.unknownBytes")}</p>}
       {typeof progress?.error_code === "string" && <p role="status" className="text-destructive">{t(`otaProgress.errors.${errors.has(progress.error_code) ? progress.error_code : "unknown"}`)}</p>}
       <NodeFacts entries={[
         [t("otaProgress.attempt"), count(progress?.download_attempt)],

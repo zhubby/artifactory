@@ -48,7 +48,7 @@ node-tools.tsx: 组合智能委派分区、工具能力、工具探测表格和�
 node-operations.tsx: 展示连接、遥测、升级和调度配置。在弹窗修改设备配置或确认吊销。吊销成功通知目录。终端入口打开新标签。
 finite-node-operations.tsx: 按当前管理员权限发起有限探测，保留幂等请求、取消和分页结果。
 node-telemetry-status.tsx: 从心跳缓存解释队列进展、持久清单冲突、永久拒收、采样裁剪、磁盘占用与未知值。
-emissary-update-progress.tsx: 按实际启动器能力显示真实字节、阶段和排空计数。
+emissary-update-progress.tsx: 用环状进度显示实际下载比例，旁列阶段和字节数。展示排空计数。
 node-network-addresses.tsx: 在设备摘要后按接口对齐 IPv4/IPv6、采样时间和截断状态。
 node-rename.tsx: 提供具名图标入口，只提交名称，按 Unicode White_Space 裁剪后校验 UTF8 与控制字符，保护草稿和焦点。
 node-detail-parts.tsx: 提供分区、带状态附件的折叠区、对齐字段、时间与重试。

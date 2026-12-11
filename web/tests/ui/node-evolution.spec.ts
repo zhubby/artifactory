@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖节点HTTP夹具、真实组件和浏览器交互。
- * [OUTPUT]: 验证连接状态、队列进展、清单冲突、采样裁剪、未知与零值、OTA身份和请求恢复。
+ * [OUTPUT]: 验证连接状态、队列进展、清单冲突、采样裁剪、未知与零值、OTA 环状进度和请求恢复。
  * [POS]: Emissary演进的Web回归；不代替设备和服务验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -81,8 +81,16 @@ test("reports backlog and actual OTA bytes only for the current frozen update", 
   const dialog=await operations(page);
   await expect(dialog.getByTestId("node-telemetry-status").getByRole("status").getByRole("img", { name: "Waiting for a compatible data schema", exact: true })).toBeVisible();
   await expect(dialog.getByTestId("node-telemetry-status").locator(".node-facts > div").filter({has:page.locator("dt",{hasText:/^Inventory delivery$/})}).getByRole("img", { name: "Waiting for a receiver that supports independent inventory", exact: true })).toBeVisible();
-  await expect(dialog.getByRole("progressbar")).toHaveAttribute("value","50");
-  await expect(dialog.getByTestId("emissary-update-progress")).toContainText("512 B / 1.0 KiB · 50%");
+  const ota = dialog.getByTestId("emissary-update-progress");
+  const ring = ota.getByRole("progressbar", { name: "Asset download progress" });
+  const phase = ota.getByRole("img", { name: "Downloading", exact: true });
+  await expect(ring).toHaveAttribute("aria-valuenow", "50");
+  await expect(ring).toHaveText("50%");
+  await expect(ring).toHaveCSS("border-radius", "50%");
+  await expect(ota.getByText("512 B / 1.0 KiB", { exact: true })).toBeVisible();
+  const [ringBox, phaseBox] = await Promise.all([ring.boundingBox(), phase.boundingBox()]);
+  expect(ringBox && phaseBox && phaseBox.x >= ringBox.x + ringBox.width).toBe(true);
+  expect(ringBox && phaseBox && phaseBox.y < ringBox.y + ringBox.height && phaseBox.y + phaseBox.height > ringBox.y).toBe(true);
   await expect(dialog.getByTestId("emissary-update-progress").locator(".node-facts > div").filter({hasText:"Active workers"}).locator("dd")).toHaveText("0");
   await page.route("**/api/v1/nodes?*",route=>route.fulfill({json:[{...node,emissary_ota_status:{...node.emissary_ota_status,observability:{schema_version:1,launcher_capabilities:["ota-progress-v1"],progress:{update_id:"old-update",generation:2,bytes_done:1024,bytes_total:1024}}}}]}));
   await page.reload();
