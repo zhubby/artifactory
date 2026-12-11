@@ -103,7 +103,7 @@ struct ArchivedEvent {
 #[derive(Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 enum BuilderPoolObservation {
-    Available(BuilderPoolSpec),
+    Available(Box<BuilderPoolSpec>),
     Missing,
     Unavailable,
 }
@@ -324,10 +324,10 @@ async fn observe_pool(
             if pool.metadata.name.as_deref() == Some(name)
                 && pool.metadata.namespace.as_deref() == Some(&resource.namespace) =>
         {
-            BuilderPoolSpec::deserialize(&pool.data["spec"]).map_or(
-                BuilderPoolObservation::Unavailable,
-                BuilderPoolObservation::Available,
-            )
+            BuilderPoolSpec::deserialize(&pool.data["spec"])
+                .map_or(BuilderPoolObservation::Unavailable, |spec| {
+                    BuilderPoolObservation::Available(Box::new(spec))
+                })
         }
         Ok(None) => BuilderPoolObservation::Missing,
         Ok(Some(_)) | Err(_) => BuilderPoolObservation::Unavailable,

@@ -60,6 +60,8 @@ pub(crate) struct ImageBuilderIdentity {
     pub(crate) execution_status: Option<String>,
 }
 
+type ImageBuilderIdentityRow = (Uuid, String, Option<i64>, Option<String>, Option<String>);
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct UpdateImageCredential {
@@ -616,7 +618,7 @@ impl ControlStore {
             return Ok(BTreeMap::new());
         }
         let keys = serde_json::to_value(keys).map_err(anyhow::Error::from)?;
-        let rows: Vec<(Uuid, String, Option<i64>, Option<String>, Option<String>)> = sql::tuples(
+        let rows: Vec<ImageBuilderIdentityRow> = sql::tuples(
             &mut self.pool.clone(),
             "SELECT requested.uid, p.name, b.number, CASE WHEN b.id IS NOT NULL THEN j.target END,
                     CASE WHEN b.id IS NOT NULL THEN e.status END

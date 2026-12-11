@@ -48,7 +48,7 @@ async fn reclaimed_pod_retains_uid_scoped_events_and_container_diagnostics() {
     let state = peer.stored.lock().unwrap();
     assert!(state.pods.is_empty());
     assert!(state.event_queries.iter().any(|query| {
-        query.contains("involvedObject.uid%3D") && query.contains(&uid.as_str().unwrap())
+        query.contains("involvedObject.uid%3D") && query.contains(uid.as_str().unwrap())
     }));
     let status = &state.builds[0]["status"];
     assert_eq!(status["podDiagnostics"]["complete"], true);
