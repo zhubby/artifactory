@@ -55,9 +55,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-## React Bits SpotlightCard
+## React Bits
 
 The device terminal adapts the pointer-tracking edge of [SpotlightCard](https://github.com/DavidHDev/react-bits/blob/9d9c687dc4f55b23539aa5417b703078047efa74/src/ts-tailwind/Components/SpotlightCard/SpotlightCard.tsx) by David Haz. The adaptation uses local pointer events, theme colors and the system motion preference.
+
+The public homepage uses [Neon Glyphs](https://github.com/DavidHDev/react-bits/blob/c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3/src/ts-default/Backgrounds/NeonGlyphs/NeonGlyphs.tsx) by David Haz. It uses a grayscale palette and scopes the canvas styles to the homepage.
 
 MIT + Commons Clause License Condition v1.0
 

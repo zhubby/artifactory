@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖首页文案、品牌资源和共享指针聚光。
- * [OUTPUT]: 提供匿名首页、构建拓扑演示和登录注册入口。
+ * [INPUT]: 依赖首页文案、品牌资源、Neon Glyphs 和共享指针聚光。
+ * [OUTPUT]: 提供带字形背景的匿名首页、构建拓扑和账户入口。
  * [POS]: 根路径的访客视图。演示节点和流程标签共用所选阶段。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,9 +11,11 @@ import { ArrowDown, ArrowUpRight, Box, GitBranch, Monitor, Network, Tag, Termina
 import { useUI } from "@/components/providers";
 import { PointerSpotlight } from "@/components/terminal-spotlight";
 import { Link } from "@/lib/tenant";
+import NeonGlyphs from "./public-home-neon-glyphs";
 import styles from "./public-home.module.css";
 
 const exampleVersion = "v2.4.0";
+const glyphColors = ["#f5f5f5", "#bcbcbc", "#999999"];
 const sources = ["GitHub", "GitLab", "Webhook"];
 const targets = [
   { name: "macOS", architecture: "arm64", icon: Monitor },
@@ -236,6 +238,26 @@ export function PublicHome() {
       </header>
       <main>
         <section className={styles.hero} aria-labelledby="hero-title">
+          <NeonGlyphs
+            className={styles.heroGlyphs}
+            aria-hidden="true"
+            colors={glyphColors}
+            cellSize={26}
+            depth={6}
+            tilt={30}
+            density={0.16}
+            speed={0.23}
+            sway={0.28}
+            glow={0.38}
+            opacity={0.72}
+            flicker={0}
+            aberration={0}
+            scramble={0.24}
+            intro={false}
+            mouseInteraction={false}
+            burstOnClick={false}
+            dpr={1}
+          />
           <div className={`${styles.wrap} ${styles.heroWrap}`}>
             <div className={styles.heroCopy}>
               <h1 id="hero-title">

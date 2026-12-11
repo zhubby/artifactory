@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖全局字体、动效令牌与首页组件的拓扑和交付结构。
- * [OUTPUT]: 提供黑白首屏、可选构建节点和响应式交付说明样式。
+ * [OUTPUT]: 提供字形背景、构建节点和响应式交付样式。
  * [POS]: 供公开首页加载的 CSS Module。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -45,9 +45,21 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background-image: radial-gradient(circle, #a0a0a042 1px, transparent 1px);
+  background-image: radial-gradient(circle, #a0a0a02b 1px, transparent 1px);
   background-size: 16px 16px;
   mask-image: radial-gradient(ellipse at 76% 48%, #000 4%, transparent 68%);
+}
+.heroGlyphs {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, #0004, #000b 44%, #000 72%);
+}
+.glyphCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .heroWrap {
   display: grid;
@@ -208,6 +220,7 @@
   .graphNode, .edgeNode { padding-inline: 6px; gap: 5px; }
 }
 @media (max-width: 820px) {
+  .heroGlyphs { mask-image: linear-gradient(155deg, #0006, #000 62%); }
   .heroWrap { grid-template-columns: minmax(0, 1fr); gap: 33px; padding-block: 64px 48px; }
   .hero h1 { font-size: clamp(48px, 8.1vw, 66px); }
   .hero h1 > span { display: inline; }
@@ -255,6 +268,7 @@
   .workflowTabs button { overflow-wrap: anywhere; }
 }
 @media (forced-colors: active) {
+  .heroGlyphs { display: none; }
   .account a:focus-visible, .graphNode:focus-visible { outline-color: Highlight; }
   .graphNode[aria-pressed="true"] {
     border-color: Highlight;

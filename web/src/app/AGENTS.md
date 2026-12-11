@@ -12,8 +12,10 @@ layout.tsx: 建立主题与语言上下文。向账户 Provider 传入首页会�
 manifest.webmanifest: WEBMANIFEST；manifest配置或静态资源。
 not-found.tsx: 将未知地址引回已有控制台入口。
 page.tsx: 为访客显示公开首页。有会话 Cookie 时复用工作空间入口的会话检查。
-public-home.tsx: 展示平台能力、登录注册入口和联动的构建流程演示。演示使用示例数据。
-public-home.module.css: 定义公开首页的黑白排版、响应式拓扑和指针聚光。
+public-home.tsx: 组合首屏背景、构建拓扑、流程演示和账户入口。演示使用示例数据。
+public-home.module.css: 定义黑白首屏的字形画布、响应式拓扑和指针聚光。
+public-home-neon-glyphs.tsx: 在首屏绘制 Neon Glyphs。随可见性与动态效果偏好暂停。
+public-home-neon-shaders.ts: 为 Neon Glyphs 编译场景、泛光和合成着色程序。
 
 子目录
 docs/: 独立路由或子模块。
