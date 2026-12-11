@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖租户设备夹具、构建源码任务和 UUID 鉴权。
+//! [INPUT]: 依赖工作空间设备夹具、构建源码任务和 UUID 鉴权。
 //! [OUTPUT]: 验证 slug 格式、随机撞号恢复、构建序号与项目权限。
 //! [POS]: 可读地址的数据库与 HTTP 回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,7 +7,7 @@ use super::*;
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn fresh_resources_receive_stable_routes_without_identity_changes() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, build, _) = db.fixture().await;
     let second = Uuid::new_v4();
     sql::execute(
@@ -20,14 +20,14 @@ async fn fresh_resources_receive_stable_routes_without_identity_changes() {
     artifactory_database::migrate(&db.pool, &artifactory_control_plane::store::MIGRATIONS)
         .await
         .unwrap();
-    let before: Vec<Value> = sql::scalars(&mut db.pool.clone(),"SELECT jsonb_build_object('id',b.id,'number',b.number,'project_slug',p.slug,'tenant_slug',t.slug) FROM builds b JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=p.tenant_id ORDER BY b.created_at,b.id",params![]).await.unwrap();
+    let before: Vec<Value> = sql::scalars(&mut db.pool.clone(),"SELECT jsonb_build_object('id',b.id,'number',b.number,'project_slug',p.slug,'workspace_slug',t.slug) FROM builds b JOIN projects p ON p.id=b.project_id JOIN workspaces t ON t.id=p.workspace_id ORDER BY b.created_at,b.id",params![]).await.unwrap();
     assert_eq!(before.len(), 2);
     assert_eq!(before[0]["id"], build.to_string());
     assert_eq!(before[0]["number"], 1);
     assert_eq!(before[1]["id"], second.to_string());
     assert_eq!(before[1]["number"], 2);
     assert_eq!(before[0]["project_slug"], "test");
-    assert_eq!(before[0]["tenant_slug"], "default");
+    assert_eq!(before[0]["workspace_slug"], "default");
     artifactory_database::migrate(&db.pool, &artifactory_control_plane::store::MIGRATIONS)
         .await
         .unwrap();
@@ -48,23 +48,23 @@ async fn slugs_are_unique_scoped_and_stable_after_renaming() {
     let db = Database::new().await;
     let (_, cookie) = account(&db, "owner", "viewer").await;
     let input = json!({"name":"Desktop Team!","idempotency_key":Uuid::new_v4()});
-    let (status, first) = request(&db, &cookie, None, "POST", "/tenants", input.clone()).await;
+    let (status, first) = request(&db, &cookie, None, "POST", "/workspaces", input.clone()).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(first["slug"], "desktop-team");
     assert_eq!(
-        request(&db, &cookie, None, "POST", "/tenants", input)
+        request(&db, &cookie, None, "POST", "/workspaces", input)
             .await
             .1,
         first
     );
     let a = Uuid::parse_str(first["id"].as_str().unwrap()).unwrap();
-    let b = tenant(&db, &cookie, "Desktop Team!").await;
+    let b = create_workspace(&db, &cookie, "Desktop Team!").await;
     let (_, second) = request(
         &db,
         &cookie,
         None,
         "GET",
-        "/tenants/desktop-team-2",
+        "/workspaces/desktop-team-2",
         json!({}),
     )
     .await;
@@ -72,11 +72,11 @@ async fn slugs_are_unique_scoped_and_stable_after_renaming() {
     let p = project(&db, &cookie, a, "Desktop App").await;
     project(&db, &cookie, a, "Desktop App").await;
     let other = project(&db, &cookie, b, "Desktop App").await;
-    for (tenant, slug, expected) in [(a, "desktop-app", p), (b, "desktop-app", other)] {
+    for (workspace, slug, expected) in [(a, "desktop-app", p), (b, "desktop-app", other)] {
         let (status, value) = request(
             &db,
             &cookie,
-            Some(tenant),
+            Some(workspace),
             "GET",
             &format!("/projects/by-slug/{slug}"),
             json!({}),
@@ -105,7 +105,7 @@ async fn slugs_are_unique_scoped_and_stable_after_renaming() {
     assert_eq!(status, StatusCode::OK, "{renamed}");
     sql::execute(
         &mut db.pool.clone(),
-        "UPDATE tenants SET name='Renamed team' WHERE id=$1",
+        "UPDATE workspaces SET name='Renamed team' WHERE id=$1",
         params![a],
     )
     .await
@@ -125,7 +125,7 @@ async fn slugs_are_unique_scoped_and_stable_after_renaming() {
         &cookie,
         None,
         "GET",
-        "/tenants/desktop-team",
+        "/workspaces/desktop-team",
         json!({}),
     )
     .await;
@@ -133,15 +133,15 @@ async fn slugs_are_unique_scoped_and_stable_after_renaming() {
     let chinese = json!({"name":"开发团队","idempotency_key":Uuid::new_v4()});
     let mixed = json!({"name":"AI 工作空间","idempotency_key":Uuid::new_v4()});
     let ((status, first), (mixed_status, second)) = tokio::join!(
-        request(&db, &cookie, None, "POST", "/tenants", chinese.clone()),
-        request(&db, &cookie, None, "POST", "/tenants", mixed)
+        request(&db, &cookie, None, "POST", "/workspaces", chinese.clone()),
+        request(&db, &cookie, None, "POST", "/workspaces", mixed)
     );
     assert_eq!(status, StatusCode::OK, "{first}");
     assert_eq!(mixed_status, StatusCode::OK, "{second}");
     assert_ne!(first["slug"], second["slug"]);
-    for tenant in [&first, &second] {
-        let slug = tenant["slug"].as_str().unwrap();
-        let suffix = slug.strip_prefix("tenant-").unwrap();
+    for workspace in [&first, &second] {
+        let slug = workspace["slug"].as_str().unwrap();
+        let suffix = slug.strip_prefix("workspace-").unwrap();
         assert_eq!(suffix.len(), 5, "{slug}");
         assert!(suffix.as_bytes()[0].is_ascii_lowercase(), "{slug}");
         assert!(
@@ -150,13 +150,13 @@ async fn slugs_are_unique_scoped_and_stable_after_renaming() {
                 .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit()),
             "{slug}"
         );
-        let path = format!("/tenants/{slug}");
+        let path = format!("/workspaces/{slug}");
         let (status, value) = request(&db, &cookie, None, "GET", &path, json!({})).await;
         assert_eq!(status, StatusCode::OK, "{value}");
-        assert_eq!(value["id"], tenant["id"]);
+        assert_eq!(value["id"], workspace["id"]);
     }
     assert_eq!(
-        request(&db, &cookie, None, "POST", "/tenants", chinese).await,
+        request(&db, &cookie, None, "POST", "/workspaces", chinese).await,
         (StatusCode::OK, first.clone())
     );
     let c = Uuid::parse_str(first["id"].as_str().unwrap()).unwrap();
@@ -185,7 +185,7 @@ async fn slugs_are_unique_scoped_and_stable_after_renaming() {
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn random_tenant_slugs_skip_live_and_retired_slugs() {
+async fn random_workspace_slugs_skip_live_and_retired_slugs() {
     let db = Database::new().await;
     let (owner, _) = account(&db, "owner", "viewer").await;
     let mut connection = db.pool.clone();
@@ -197,7 +197,7 @@ async fn random_tenant_slugs_skip_live_and_retired_slugs() {
     for _ in 0..3 {
         let candidate: String = sql::scalar(
             &mut tx,
-            "SELECT 'tenant-' || substr(alphabet, random(1, 26), 1)
+            "SELECT 'workspace-' || substr(alphabet, random(1, 26), 1)
                 || string_agg(substr(alphabet, random(1, char_length(alphabet)), 1), '' ORDER BY position)
              FROM generate_series(1, 4) AS characters(position)
              CROSS JOIN (VALUES ('abcdefghijklmnopqrstuvwxyz0123456789')) AS source(alphabet)
@@ -210,7 +210,7 @@ async fn random_tenant_slugs_skip_live_and_retired_slugs() {
     }
     sql::execute(
         &mut tx,
-        "INSERT INTO tenants(id,name,owner_id,created_by,creation_key,slug)
+        "INSERT INTO workspaces(id,name,owner_id,created_by,creation_key,slug)
          VALUES($1,'Existing team',$2,$2,$3,$4)",
         params![Uuid::new_v4(), owner, Uuid::new_v4(), &candidates[0]],
     )
@@ -218,7 +218,7 @@ async fn random_tenant_slugs_skip_live_and_retired_slugs() {
     .unwrap();
     sql::execute(
         &mut tx,
-        "INSERT INTO deleted_tenants(id,slug) VALUES($1,$2)",
+        "INSERT INTO deleted_workspaces(id,slug) VALUES($1,$2)",
         params![Uuid::new_v4(), &candidates[1]],
     )
     .await
@@ -228,7 +228,7 @@ async fn random_tenant_slugs_skip_live_and_retired_slugs() {
         .unwrap();
     let assigned: String = sql::scalar(
         &mut tx,
-        "INSERT INTO tenants(id,name,owner_id,created_by,creation_key)
+        "INSERT INTO workspaces(id,name,owner_id,created_by,creation_key)
          VALUES($1,'构建团队',$2,$2,$3) RETURNING slug",
         params![Uuid::new_v4(), owner, Uuid::new_v4()],
     )
@@ -237,8 +237,8 @@ async fn random_tenant_slugs_skip_live_and_retired_slugs() {
     assert_eq!(assigned, candidates[2]);
     sql::execute(
         &mut tx,
-        "INSERT INTO tenant_members(tenant_id,user_id,role)
-         SELECT id,owner_id,'owner' FROM tenants WHERE slug IN ($1,$2)",
+        "INSERT INTO workspace_members(workspace_id,user_id,role)
+         SELECT id,owner_id,'owner' FROM workspaces WHERE slug IN ($1,$2)",
         params![&candidates[0], &assigned],
     )
     .await
@@ -254,8 +254,8 @@ async fn readable_lookup_checks_membership_and_current_project_grants() {
     let (_, alice) = account(&db, "alice", "viewer").await;
     let (_, bob) = account(&db, "bob", "admin").await;
     let (reader_id, reader) = account(&db, "reader", "admin").await;
-    let a = tenant(&db, &alice, "Alice").await;
-    let b = tenant(&db, &bob, "Bob").await;
+    let a = create_workspace(&db, &alice, "Alice").await;
+    let b = create_workspace(&db, &bob, "Bob").await;
     let p = project(&db, &alice, a, "Visible").await;
     project(&db, &alice, a, "Hidden").await;
     project(&db, &bob, b, "Visible").await;
@@ -276,7 +276,7 @@ async fn readable_lookup_checks_membership_and_current_project_grants() {
         &alice,
         Some(a),
         "POST",
-        "/tenant/members",
+        "/workspace/members",
         json!({"username":"reader","role":"member"}),
     )
     .await;
@@ -296,7 +296,7 @@ async fn readable_lookup_checks_membership_and_current_project_grants() {
                 &bob,
                 None,
                 "GET",
-                &format!("/tenants/{slug}"),
+                &format!("/workspaces/{slug}"),
                 json!({})
             )
             .await
@@ -334,7 +334,7 @@ async fn readable_lookup_checks_membership_and_current_project_grants() {
     let token = "readable-personal-token";
     db.personal_token(reader_id, token).await;
     for (path, expected) in [
-        ("/tenants/alice", StatusCode::FORBIDDEN),
+        ("/workspaces/alice", StatusCode::FORBIDDEN),
         ("/projects/by-slug/visible", StatusCode::OK),
         ("/projects/by-slug/visible/builds/1", StatusCode::OK),
         ("/projects/by-slug/hidden", StatusCode::FORBIDDEN),
@@ -344,7 +344,7 @@ async fn readable_lookup_checks_membership_and_current_project_grants() {
                 Request::builder()
                     .uri(format!("/api/v1{path}"))
                     .header("authorization", format!("Bearer {token}"))
-                    .header("X-Artifactory-Tenant", a.to_string())
+                    .header("X-Artifactory-Workspace", a.to_string())
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -357,12 +357,12 @@ async fn readable_lookup_checks_membership_and_current_project_grants() {
         &alice,
         Some(a),
         "DELETE",
-        &format!("/tenant/members/{reader_id}"),
+        &format!("/workspace/members/{reader_id}"),
         json!({}),
     )
     .await;
     assert_eq!(
-        request(&db, &reader, None, "GET", "/tenants/alice", json!({}))
+        request(&db, &reader, None, "GET", "/workspaces/alice", json!({}))
             .await
             .0,
         StatusCode::NOT_FOUND
@@ -388,7 +388,7 @@ async fn readable_lookup_checks_membership_and_current_project_grants() {
 async fn concurrent_build_numbers_are_project_local_and_not_reused() {
     let db = Database::new().await;
     let (_, cookie) = account(&db, "owner", "viewer").await;
-    let t = tenant(&db, &cookie, "Team").await;
+    let t = create_workspace(&db, &cookie, "Team").await;
     let p = project(&db, &cookie, t, "Desktop App").await;
     let other = project(&db, &cookie, t, "Other").await;
     device(&db, t).await;

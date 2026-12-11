@@ -25,7 +25,7 @@
 | `crates/oci-registry-client` | `artifactory-oci-registry-client` | 共享 OCI 仓库客户端，提供认证、内容校验与镜像图复制 |
 | `crates/gateway` | `artifactory-gateway` | 统一反向代理和设备 TLS 透传 |
 | `crates/emissary` | `artifactory-emissary` | 原生设备任务、临时 checkout 与制品上传 |
-| `web` | `artifactory-console` | Next.js 多租户控制台 |
+| `web` | `artifactory-console` | Next.js 工作空间隔离控制台 |
 
 两个 Operator 是独立 crate 和 Deployment，均位于 `operators/`。共享服务与库位于 `crates/`。`oci-registry-client` 编译进 Control、Runner 与 Publisher，由调用方访问仓库。Registry Chart 单独部署 Distribution 仓库服务。Node.js 规划主容器通过规划协调器领取任务，每次 Pod 的 init container 提供本次源码。
 
@@ -35,4 +35,4 @@ Control 只保存仓库身份、commit、子模块、tag 和 LFS 摘要。制品
 
 主 Chart 部署内嵌规划协调器的 Control、Web、统一双副本网关、遥测和私有存储。Planning Operator Chart 部署 Planning Operator 与 PlanningPool。Image Operator Chart 部署 Image Operator 与 BuilderPool。Registry Chart 部署 Distribution。
 
-本版只支持全新实例。规划 API、CRD、配置与数据库基线使用统一规划名称，不提供旧架构原地升级或协议兼容层。业务基线为 `2026112101`，规划基线为 `2026111901`。程序拒绝旧数据库基线，不自动重置数据库、删除旧实例或清理持久资源。旧实例由管理员另行退役。
+业务基线为 `2026112101`，规划基线为 `2026111901`。程序校验迁移历史，并在已识别基线上应用追加迁移。工作空间命名切换同时更新规划 API 和 CRD。 [工作空间命名切换](helm.md#工作空间命名切换)

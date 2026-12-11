@@ -28,7 +28,7 @@ impl ControlStore {
         ensure!(token_hash.len() == 64, "invalid publisher token hash");
         Ok(sql::optional_scalar(
             &mut self.pool.clone(),
-            "INSERT INTO release_publication_leases(release_id,generation,token_hash,expires_at) SELECT r.id,1,$2,clock_timestamp()+$3*interval '1 second' FROM releases r JOIN release_deliveries d ON d.release_id=r.id JOIN projects p ON p.id=r.project_id JOIN tenants t ON t.id=r.tenant_id WHERE r.id=$1 AND r.status='publishing' AND p.status='active' AND t.status='active' ON CONFLICT(release_id) DO UPDATE SET generation=release_publication_leases.generation+1,token_hash=excluded.token_hash,expires_at=excluded.expires_at WHERE release_publication_leases.expires_at<=clock_timestamp() RETURNING generation",
+            "INSERT INTO release_publication_leases(release_id,generation,token_hash,expires_at) SELECT r.id,1,$2,clock_timestamp()+$3*interval '1 second' FROM releases r JOIN release_deliveries d ON d.release_id=r.id JOIN projects p ON p.id=r.project_id JOIN workspaces t ON t.id=r.workspace_id WHERE r.id=$1 AND r.status='publishing' AND p.status='active' AND t.status='active' ON CONFLICT(release_id) DO UPDATE SET generation=release_publication_leases.generation+1,token_hash=excluded.token_hash,expires_at=excluded.expires_at WHERE release_publication_leases.expires_at<=clock_timestamp() RETURNING generation",
             params![release, token_hash, LEASE_SECONDS],
         )
         .await?)
@@ -41,7 +41,7 @@ impl ControlStore {
     ) -> Result<bool> {
         Ok(sql::execute(
             &mut self.pool.clone(),
-            "UPDATE release_publication_leases l SET expires_at=clock_timestamp()+$3*interval '1 second' FROM releases r JOIN projects p ON p.id=r.project_id JOIN tenants t ON t.id=r.tenant_id WHERE l.release_id=$1 AND l.generation=$2 AND l.expires_at>clock_timestamp() AND r.id=l.release_id AND r.status='publishing' AND p.status='active' AND t.status='active'",
+            "UPDATE release_publication_leases l SET expires_at=clock_timestamp()+$3*interval '1 second' FROM releases r JOIN projects p ON p.id=r.project_id JOIN workspaces t ON t.id=r.workspace_id WHERE l.release_id=$1 AND l.generation=$2 AND l.expires_at>clock_timestamp() AND r.id=l.release_id AND r.status='publishing' AND p.status='active' AND t.status='active'",
             params![release, generation, LEASE_SECONDS],
         )
         .await? == 1)
@@ -68,7 +68,7 @@ impl ControlStore {
     ) -> Result<Option<ReleasePublisherScope>> {
         let value: Option<Value> = sql::optional_scalar(
             &mut self.pool.clone(),
-            "SELECT jsonb_build_object('generation',l.generation,'ttl_seconds',least(60,greatest(1,floor(extract(epoch FROM l.expires_at-clock_timestamp()))))::int,'source_repositories',coalesce((SELECT jsonb_agg(DISTINCT a.repository) FROM release_images i JOIN image_artifacts a ON a.id=i.image_id WHERE i.release_id=r.id),'[]'::jsonb),'destination_repositories',coalesce((SELECT jsonb_agg(DISTINCT i.repository) FROM release_images i WHERE i.release_id=r.id),'[]'::jsonb)) FROM release_publication_leases l JOIN releases r ON r.id=l.release_id JOIN release_deliveries d ON d.release_id=r.id JOIN projects p ON p.id=r.project_id JOIN tenants t ON t.id=r.tenant_id WHERE l.release_id=$1 AND l.token_hash=$2 AND l.expires_at>clock_timestamp() AND r.status='publishing' AND p.status='active' AND t.status='active'",
+            "SELECT jsonb_build_object('generation',l.generation,'ttl_seconds',least(60,greatest(1,floor(extract(epoch FROM l.expires_at-clock_timestamp()))))::int,'source_repositories',coalesce((SELECT jsonb_agg(DISTINCT a.repository) FROM release_images i JOIN image_artifacts a ON a.id=i.image_id WHERE i.release_id=r.id),'[]'::jsonb),'destination_repositories',coalesce((SELECT jsonb_agg(DISTINCT i.repository) FROM release_images i WHERE i.release_id=r.id),'[]'::jsonb)) FROM release_publication_leases l JOIN releases r ON r.id=l.release_id JOIN release_deliveries d ON d.release_id=r.id JOIN projects p ON p.id=r.project_id JOIN workspaces t ON t.id=r.workspace_id WHERE l.release_id=$1 AND l.token_hash=$2 AND l.expires_at>clock_timestamp() AND r.status='publishing' AND p.status='active' AND t.status='active'",
             params![release, crate::crypto::hash(token)],
         )
         .await?;
@@ -93,7 +93,7 @@ impl ControlStore {
         }
         let binding: Option<Value> = sql::optional_scalar(
             &mut self.pool.clone(),
-            "SELECT jsonb_build_object('version',i.version,'root_digest',i.root_digest,'manifest_digests',i.manifest_digests) FROM release_images i JOIN releases r ON r.id=i.release_id JOIN release_deliveries d ON d.release_id=r.id JOIN release_publication_leases l ON l.release_id=r.id JOIN projects p ON p.id=r.project_id JOIN tenants t ON t.id=r.tenant_id WHERE r.id=$1 AND l.generation=$2 AND i.repository=$3 AND l.expires_at>clock_timestamp() AND r.status='publishing' AND p.status='active' AND t.status='active'",
+            "SELECT jsonb_build_object('version',i.version,'root_digest',i.root_digest,'manifest_digests',i.manifest_digests) FROM release_images i JOIN releases r ON r.id=i.release_id JOIN release_deliveries d ON d.release_id=r.id JOIN release_publication_leases l ON l.release_id=r.id JOIN projects p ON p.id=r.project_id JOIN workspaces t ON t.id=r.workspace_id WHERE r.id=$1 AND l.generation=$2 AND i.repository=$3 AND l.expires_at>clock_timestamp() AND r.status='publishing' AND p.status='active' AND t.status='active'",
             params![release, generation, repository],
         )
         .await?;

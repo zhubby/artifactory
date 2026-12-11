@@ -295,14 +295,14 @@ spec:
                 type: string
               taskSecret:
                 type: string
-              tenantId:
-                format: uuid
-                type: string
               timeoutSeconds:
                 format: uint32
                 maximum: 87000.0
                 minimum: 1.0
                 type: integer
+              workspaceId:
+                format: uuid
+                type: string
             required:
             - allowEmulation
             - executionId
@@ -312,14 +312,14 @@ spec:
             - sourceDigest
             - sourceManifestId
             - taskSecret
-            - tenantId
             - timeoutSeconds
+            - workspaceId
             type: object
             x-kubernetes-validations:
             - message: execution context is immutable
               rule: self.executionId == oldSelf.executionId
             - message: execution context is immutable
-              rule: self.tenantId == oldSelf.tenantId
+              rule: self.workspaceId == oldSelf.workspaceId
             - message: execution context is immutable
               rule: self.projectId == oldSelf.projectId
             - message: execution context is immutable

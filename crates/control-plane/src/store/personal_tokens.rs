@@ -1,6 +1,6 @@
 //! [INPUT]: 依赖账户、个人令牌表和安全通知。
 //! [OUTPUT]: 查询令牌摘要和身份，同步 Registry 签发与吊销，原子写入令牌、审计和通知。
-//! [POS]: 账户存储边界，业务请求通过租户鉴权单独解析角色。
+//! [POS]: 账户存储边界，业务请求通过工作空间鉴权单独解析角色。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{ControlStore, dto::PersonalTokenSummary};
 use crate::error::{ApiError, Result};

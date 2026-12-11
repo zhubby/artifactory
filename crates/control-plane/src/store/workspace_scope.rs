@@ -1,8 +1,8 @@
-//! [INPUT]: 依赖租户成员、项目角色和行锁。
+//! [INPUT]: 依赖工作空间成员、项目角色和行锁。
 //! [OUTPUT]: 提供当前成员角色、授权锁、资源范围及工作区读取。
-//! [POS]: 签名和其他管理写入共用的租户边界。
+//! [POS]: 签名和其他管理写入共用的工作空间边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
-//! Tenant authority and membership. No request may choose a default tenant implicitly.
+//! Workspace authority and membership. No request may choose a default workspace implicitly.
 use super::ControlStore;
 use crate::{
     auth::Auth,
@@ -35,11 +35,11 @@ impl ControlStore {
         store
     }
 
-    pub(crate) fn tenant(&self) -> Result<Uuid> {
+    pub(crate) fn workspace(&self) -> Result<Uuid> {
         self.scope
             .as_ref()
-            .map(|s| s.tenant_id)
-            .ok_or(ApiError::TenantRequired)
+            .map(|s| s.workspace_id)
+            .ok_or(ApiError::WorkspaceRequired)
     }
 
     pub(crate) fn scoped_projects(&self) -> Option<Vec<Uuid>> {
@@ -47,28 +47,28 @@ impl ControlStore {
     }
 
     pub(crate) fn scoped_admin(&self) -> bool {
-        self.scope.as_ref().is_some_and(Auth::tenant_admin)
+        self.scope.as_ref().is_some_and(Auth::workspace_admin)
     }
 
-    pub async fn authorize_tenant(&self, auth: &mut Auth, tenant: Uuid) -> Result<()> {
+    pub async fn authorize_workspace(&self, auth: &mut Auth, workspace: Uuid) -> Result<()> {
         let roles: Vec<(String, Option<Uuid>, Option<String>)> = sql::tuples(
             &mut self.pool.clone(),
             "SELECT member.role, project.id,
                     CASE WHEN member.role IN ('owner','admin') THEN 'admin' ELSE project.role END
-             FROM tenant_members member
+             FROM workspace_members member
              LEFT JOIN LATERAL (
                  SELECT p.id, g.role
                  FROM projects p
                  LEFT JOIN project_members g ON g.project_id=p.id AND g.user_id=member.user_id
-                 WHERE p.tenant_id=member.tenant_id
+                 WHERE p.workspace_id=member.workspace_id
                    AND (member.role IN ('owner','admin') OR g.user_id IS NOT NULL)
              ) project ON true
-             WHERE member.tenant_id=$1 AND member.user_id=$2",
-            params![tenant, auth.user_id],
+             WHERE member.workspace_id=$1 AND member.user_id=$2",
+            params![workspace, auth.user_id],
         )
         .await?;
         let (role, _, _) = roles.first().ok_or(ApiError::Forbidden)?;
-        auth.tenant_id = tenant;
+        auth.workspace_id = workspace;
         auth.role = role.clone();
         auth.project_roles = roles
             .into_iter()
@@ -121,19 +121,19 @@ impl ControlStore {
         };
         let owned: bool = sql::scalar(
             &mut self.pool.clone(),
-            &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id=$1 AND tenant_id=$2)"),
-            params![id, auth.tenant_id],
+            &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id=$1 AND workspace_id=$2)"),
+            params![id, auth.workspace_id],
         )
         .await?;
         if !owned {
             return Err(ApiError::NotFound);
         }
-        if kind == "nodes" && !auth.tenant_admin() {
+        if kind == "nodes" && !auth.workspace_admin() {
             let visible:bool=sql::scalar(&mut self.pool.clone(),"SELECT EXISTS(SELECT 1 FROM projects p WHERE p.id=ANY($2) AND project_node_allowed(p.id,$1))",params![id,auth.visible_projects().unwrap_or_default()]).await?;
             if !visible {
                 return Err(ApiError::Forbidden);
             }
-        } else if kind != "nodes" && !auth.tenant_admin() {
+        } else if kind != "nodes" && !auth.workspace_admin() {
             return Err(ApiError::Forbidden);
         }
         Ok(())
@@ -153,37 +153,37 @@ impl ControlStore {
         // Table is selected by store code, never an HTTP field.
         let owned: bool = sql::scalar(
             executor,
-            &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id=$1 AND tenant_id=$2)"),
-            params![id, self.tenant()?],
+            &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id=$1 AND workspace_id=$2)"),
+            params![id, self.workspace()?],
         )
         .await?;
         if !owned {
             return Err(ApiError::BadRequest(
-                "resource must belong to current tenant".into(),
+                "resource must belong to current workspace".into(),
             ));
         }
         Ok(())
     }
 
-    pub async fn tenants(&self, user: Uuid) -> Result<Vec<Value>> {
-        Ok(sql::scalars(&mut self.pool.clone(),"SELECT jsonb_build_object('id',t.id,'slug',t.slug,'name',t.name,'role',m.role,'owner_id',t.owner_id,'status',t.status,'archived_at',t.archived_at,'created_at',t.created_at) FROM tenants t JOIN tenant_members m ON m.tenant_id=t.id WHERE m.user_id=$1 ORDER BY t.created_at,t.id",params![user]).await?)
+    pub async fn workspaces(&self, user: Uuid) -> Result<Vec<Value>> {
+        Ok(sql::scalars(&mut self.pool.clone(),"SELECT jsonb_build_object('id',t.id,'slug',t.slug,'name',t.name,'role',m.role,'owner_id',t.owner_id,'status',t.status,'archived_at',t.archived_at,'created_at',t.created_at) FROM workspaces t JOIN workspace_members m ON m.workspace_id=t.id WHERE m.user_id=$1 ORDER BY t.created_at,t.id",params![user]).await?)
     }
 
-    /// Resolve only a current member's tenant. Unknown and inaccessible slugs are indistinguishable.
-    pub async fn tenant_by_slug(&self, user: Uuid, slug: &str) -> Result<Value> {
-        sql::optional_scalar(&mut self.pool.clone(), "SELECT jsonb_build_object('id',t.id,'slug',t.slug,'name',t.name,'role',m.role,'owner_id',t.owner_id,'status',t.status,'archived_at',t.archived_at,'created_at',t.created_at) FROM tenants t JOIN tenant_members m ON m.tenant_id=t.id WHERE m.user_id=$1 AND t.slug=$2", params![user,slug]).await?.ok_or(ApiError::NotFound)
+    /// Resolve only a current member's workspace. Unknown and inaccessible slugs are indistinguishable.
+    pub async fn workspace_by_slug(&self, user: Uuid, slug: &str) -> Result<Value> {
+        sql::optional_scalar(&mut self.pool.clone(), "SELECT jsonb_build_object('id',t.id,'slug',t.slug,'name',t.name,'role',m.role,'owner_id',t.owner_id,'status',t.status,'archived_at',t.archived_at,'created_at',t.created_at) FROM workspaces t JOIN workspace_members m ON m.workspace_id=t.id WHERE m.user_id=$1 AND t.slug=$2", params![user,slug]).await?.ok_or(ApiError::NotFound)
     }
 
-    pub async fn tenant_slug(&self, id: Uuid) -> Result<String> {
+    pub async fn workspace_slug(&self, id: Uuid) -> Result<String> {
         Ok(sql::scalar(
             &mut self.pool.clone(),
-            "SELECT slug FROM tenants WHERE id=$1",
+            "SELECT slug FROM workspaces WHERE id=$1",
             params![id],
         )
         .await?)
     }
 
-    pub async fn create_tenant(&self, user: Uuid, name: &str, key: Uuid) -> Result<Uuid> {
+    pub async fn create_workspace(&self, user: Uuid, name: &str, key: Uuid) -> Result<Uuid> {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         // Serialize retries before creating the default pool, including simultaneous requests.
@@ -195,7 +195,7 @@ impl ControlStore {
         .await?;
         if let Some(id) = sql::optional_scalar::<Uuid>(
             &mut tx,
-            "SELECT id FROM tenants WHERE created_by=$1 AND creation_key=$2",
+            "SELECT id FROM workspaces WHERE created_by=$1 AND creation_key=$2",
             params![user, key],
         )
         .await?
@@ -206,19 +206,19 @@ impl ControlStore {
         let id = Uuid::new_v4();
         sql::execute(
             &mut tx,
-            "INSERT INTO tenants(id,name,owner_id,created_by,creation_key) VALUES($1,$2,$3,$3,$4)",
+            "INSERT INTO workspaces(id,name,owner_id,created_by,creation_key) VALUES($1,$2,$3,$3,$4)",
             params![id, name, user, key],
         )
         .await?;
         sql::execute(
             &mut tx,
-            "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'owner')",
+            "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,'owner')",
             params![id, user],
         )
         .await?;
         sql::execute(
             &mut tx,
-            "INSERT INTO node_pools(id,tenant_id,name,is_default) VALUES($1,$2,'Default',true)",
+            "INSERT INTO node_pools(id,workspace_id,name,is_default) VALUES($1,$2,'Default',true)",
             params![Uuid::new_v4(), id],
         )
         .await?;
@@ -226,7 +226,7 @@ impl ControlStore {
         Ok(id)
     }
 
-    pub(crate) async fn bootstrap_tenant(&self, username: String) -> Result<()> {
+    pub(crate) async fn bootstrap_workspace(&self, username: String) -> Result<()> {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         sql::execute(
@@ -235,7 +235,7 @@ impl ControlStore {
             params![],
         )
         .await?;
-        let retired: bool = sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM deleted_tenants WHERE id='00000000-0000-0000-0000-000000000001')",params![]).await?;
+        let retired: bool = sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM deleted_workspaces WHERE id='00000000-0000-0000-0000-000000000001')",params![]).await?;
         if retired {
             tx.commit().await?;
             return Ok(());
@@ -246,22 +246,22 @@ impl ControlStore {
             params![username],
         )
         .await?;
-        sql::execute(&mut tx,"INSERT INTO tenants(id,name,owner_id,created_by,creation_key) VALUES('00000000-0000-0000-0000-000000000001','Default',$1,$1,'00000000-0000-0000-0000-000000000001') ON CONFLICT(id) DO NOTHING",params![user]).await?;
+        sql::execute(&mut tx,"INSERT INTO workspaces(id,name,owner_id,created_by,creation_key) VALUES('00000000-0000-0000-0000-000000000001','Default',$1,$1,'00000000-0000-0000-0000-000000000001') ON CONFLICT(id) DO NOTHING",params![user]).await?;
         // Only the initial bootstrap account is added. Subsequent startup cannot restore revoked authority.
-        sql::execute(&mut tx,"INSERT INTO tenant_members(tenant_id,user_id,role) SELECT id,owner_id,'owner' FROM tenants t WHERE t.id='00000000-0000-0000-0000-000000000001' AND t.owner_id=$1 AND t.status='active' AND NOT EXISTS(SELECT 1 FROM tenant_members m WHERE m.tenant_id=t.id) ON CONFLICT DO NOTHING",params![user]).await?;
-        sql::execute(&mut tx,"INSERT INTO node_pools(id,tenant_id,name,is_default) SELECT '00000000-0000-0000-0000-000000000001',id,'Default',true FROM tenants t WHERE t.id='00000000-0000-0000-0000-000000000001' AND t.status='active' AND NOT EXISTS(SELECT 1 FROM node_pools p WHERE p.id='00000000-0000-0000-0000-000000000001') ON CONFLICT(id) DO NOTHING",params![]).await?;
+        sql::execute(&mut tx,"INSERT INTO workspace_members(workspace_id,user_id,role) SELECT id,owner_id,'owner' FROM workspaces t WHERE t.id='00000000-0000-0000-0000-000000000001' AND t.owner_id=$1 AND t.status='active' AND NOT EXISTS(SELECT 1 FROM workspace_members m WHERE m.workspace_id=t.id) ON CONFLICT DO NOTHING",params![user]).await?;
+        sql::execute(&mut tx,"INSERT INTO node_pools(id,workspace_id,name,is_default) SELECT '00000000-0000-0000-0000-000000000001',id,'Default',true FROM workspaces t WHERE t.id='00000000-0000-0000-0000-000000000001' AND t.status='active' AND NOT EXISTS(SELECT 1 FROM node_pools p WHERE p.id='00000000-0000-0000-0000-000000000001') ON CONFLICT(id) DO NOTHING",params![]).await?;
         tx.commit().await?;
         Ok(())
     }
 
-    pub async fn tenant_members(&self) -> Result<Vec<Value>> {
-        Ok(sql::scalars(&mut self.pool.clone(),"SELECT jsonb_build_object('id',u.id,'user_id',u.id,'username',u.username,'role',m.role,'created_at',m.created_at) FROM tenant_members m JOIN users u ON u.id=m.user_id WHERE m.tenant_id=$1 ORDER BY m.created_at,u.id",params![self.tenant()?]).await?)
+    pub async fn workspace_members(&self) -> Result<Vec<Value>> {
+        Ok(sql::scalars(&mut self.pool.clone(),"SELECT jsonb_build_object('id',u.id,'user_id',u.id,'username',u.username,'role',m.role,'created_at',m.created_at) FROM workspace_members m JOIN users u ON u.id=m.user_id WHERE m.workspace_id=$1 ORDER BY m.created_at,u.id",params![self.workspace()?]).await?)
     }
 
     pub async fn add_member(&self, username: &str, role: &str) -> Result<Uuid> {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
-        let tenant = self.tenant()?;
+        let workspace = self.workspace()?;
         self.lock_admin(&mut tx).await?;
         let user: Uuid = sql::optional_scalar(
             &mut tx,
@@ -270,52 +270,56 @@ impl ControlStore {
         )
         .await?
         .ok_or(ApiError::NotFound)?;
-        sql::execute(&mut tx,"INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",params![tenant,user,role]).await?;
+        sql::execute(&mut tx,"INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",params![workspace,user,role]).await?;
         tx.commit().await?;
         Ok(user)
     }
 
     pub(super) async fn lock_admin(&self, tx: &mut toasty::db::Transaction<'_>) -> Result<()> {
-        let user = self.scope.as_ref().ok_or(ApiError::TenantRequired)?.user_id;
+        let user = self
+            .scope
+            .as_ref()
+            .ok_or(ApiError::WorkspaceRequired)?
+            .user_id;
         sql::execute(
             tx,
             // Serialize membership changes without blocking task inserts' foreign-key locks.
-            "SELECT id FROM tenants WHERE id=$1 FOR NO KEY UPDATE",
-            params![self.tenant()?],
+            "SELECT id FROM workspaces WHERE id=$1 FOR NO KEY UPDATE",
+            params![self.workspace()?],
         )
         .await?;
         sql::execute(
             tx,
-            "SELECT require_active_tenant($1)",
-            params![self.tenant()?],
+            "SELECT require_active_workspace($1)",
+            params![self.workspace()?],
         )
         .await?;
-        let allowed:bool=sql::scalar(tx,"SELECT EXISTS(SELECT 1 FROM tenant_members WHERE tenant_id=$1 AND user_id=$2 AND role IN ('owner','admin'))",params![self.tenant()?,user]).await?;
+        let allowed:bool=sql::scalar(tx,"SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$2 AND role IN ('owner','admin'))",params![self.workspace()?,user]).await?;
         if !allowed {
             return Err(ApiError::Forbidden);
         }
         Ok(())
     }
 
-    /// Serialize project administration with tenant revocation and other member changes.
-    /// Lock the tenant first to keep the same ordering as tenant administration.
+    /// Serialize project administration with workspace revocation and other member changes.
+    /// Lock the workspace first to keep the same ordering as workspace administration.
     pub(super) async fn lock_project_admin(
         &self,
         tx: &mut toasty::db::Transaction<'_>,
         project: Uuid,
     ) -> Result<bool> {
-        let actor = self.scope.as_ref().ok_or(ApiError::TenantRequired)?;
+        let actor = self.scope.as_ref().ok_or(ApiError::WorkspaceRequired)?;
         actor.project(project, "admin")?;
         sql::execute(
             tx,
-            "SELECT id FROM tenants WHERE id=$1 FOR SHARE",
-            params![self.tenant()?],
+            "SELECT id FROM workspaces WHERE id=$1 FOR SHARE",
+            params![self.workspace()?],
         )
         .await?;
         let found: Option<Uuid> = sql::optional_scalar(
             tx,
-            "SELECT id FROM projects WHERE id=$1 AND tenant_id=$2 FOR UPDATE",
-            params![project, self.tenant()?],
+            "SELECT id FROM projects WHERE id=$1 AND workspace_id=$2 FOR UPDATE",
+            params![project, self.workspace()?],
         )
         .await?;
         if found.is_none() {
@@ -324,12 +328,12 @@ impl ControlStore {
         sql::execute(tx, "SELECT require_active_project($1)", params![project]).await?;
         let role: Option<String> = sql::optional_scalar(
             tx,
-            "SELECT CASE WHEN t.role IN ('owner','admin') THEN 'tenant_admin' ELSE m.role END FROM tenant_members t LEFT JOIN project_members m ON m.tenant_id=t.tenant_id AND m.user_id=t.user_id AND m.project_id=$3 WHERE t.tenant_id=$1 AND t.user_id=$2 AND (t.role IN ('owner','admin') OR m.role='admin')",
-            params![self.tenant()?, actor.user_id, project],
+            "SELECT CASE WHEN t.role IN ('owner','admin') THEN 'workspace_admin' ELSE m.role END FROM workspace_members t LEFT JOIN project_members m ON m.workspace_id=t.workspace_id AND m.user_id=t.user_id AND m.project_id=$3 WHERE t.workspace_id=$1 AND t.user_id=$2 AND (t.role IN ('owner','admin') OR m.role='admin')",
+            params![self.workspace()?, actor.user_id, project],
         )
         .await?;
         match role.as_deref() {
-            Some("tenant_admin") => Ok(true),
+            Some("workspace_admin") => Ok(true),
             Some("admin") => Ok(false),
             _ => Err(ApiError::Forbidden),
         }
@@ -341,8 +345,8 @@ impl ControlStore {
         self.lock_admin(&mut tx).await?;
         let owner: Uuid = sql::scalar(
             &mut tx,
-            "SELECT owner_id FROM tenants WHERE id=$1",
-            params![self.tenant()?],
+            "SELECT owner_id FROM workspaces WHERE id=$1",
+            params![self.workspace()?],
         )
         .await?;
         if owner == user {
@@ -353,15 +357,15 @@ impl ControlStore {
         if let Some(role) = role {
             sql::execute(
                 &mut tx,
-                "UPDATE tenant_members SET role=$3 WHERE tenant_id=$1 AND user_id=$2",
-                params![self.tenant()?, user, role],
+                "UPDATE workspace_members SET role=$3 WHERE workspace_id=$1 AND user_id=$2",
+                params![self.workspace()?, user, role],
             )
             .await?;
         } else {
             sql::execute(
                 &mut tx,
-                "DELETE FROM tenant_members WHERE tenant_id=$1 AND user_id=$2",
-                params![self.tenant()?, user],
+                "DELETE FROM workspace_members WHERE workspace_id=$1 AND user_id=$2",
+                params![self.workspace()?, user],
             )
             .await?;
         }
@@ -373,11 +377,15 @@ impl ControlStore {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         self.lock_admin(&mut tx).await?;
-        let actor = self.scope.as_ref().ok_or(ApiError::TenantRequired)?.user_id;
+        let actor = self
+            .scope
+            .as_ref()
+            .ok_or(ApiError::WorkspaceRequired)?
+            .user_id;
         let owner: Uuid = sql::scalar(
             &mut tx,
-            "SELECT owner_id FROM tenants WHERE id=$1",
-            params![self.tenant()?],
+            "SELECT owner_id FROM workspaces WHERE id=$1",
+            params![self.workspace()?],
         )
         .await?;
         if owner != actor {
@@ -385,31 +393,31 @@ impl ControlStore {
         }
         let exists: bool = sql::scalar(
             &mut tx,
-            "SELECT EXISTS(SELECT 1 FROM tenant_members WHERE tenant_id=$1 AND user_id=$2)",
-            params![self.tenant()?, user],
+            "SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$2)",
+            params![self.workspace()?, user],
         )
         .await?;
         if !exists {
             return Err(ApiError::BadRequest(
-                "new owner must be a tenant member".into(),
+                "new owner must be a workspace member".into(),
             ));
         }
         sql::execute(
             &mut tx,
-            "UPDATE tenant_members SET role='admin' WHERE tenant_id=$1 AND role='owner'",
-            params![self.tenant()?],
+            "UPDATE workspace_members SET role='admin' WHERE workspace_id=$1 AND role='owner'",
+            params![self.workspace()?],
         )
         .await?;
         sql::execute(
             &mut tx,
-            "UPDATE tenant_members SET role='owner' WHERE tenant_id=$1 AND user_id=$2",
-            params![self.tenant()?, user],
+            "UPDATE workspace_members SET role='owner' WHERE workspace_id=$1 AND user_id=$2",
+            params![self.workspace()?, user],
         )
         .await?;
         sql::execute(
             &mut tx,
-            "UPDATE tenants SET owner_id=$2 WHERE id=$1",
-            params![self.tenant()?, user],
+            "UPDATE workspaces SET owner_id=$2 WHERE id=$1",
+            params![self.workspace()?, user],
         )
         .await?;
         tx.commit().await?;
@@ -417,7 +425,7 @@ impl ControlStore {
     }
 
     pub async fn invitations(&self) -> Result<Vec<Value>> {
-        Ok(sql::scalars(&mut self.pool.clone(),"SELECT to_jsonb(i)-'token_hash' FROM tenant_invitations i WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 100",params![self.tenant()?]).await?)
+        Ok(sql::scalars(&mut self.pool.clone(),"SELECT to_jsonb(i)-'token_hash' FROM workspace_invitations i WHERE workspace_id=$1 ORDER BY created_at DESC LIMIT 100",params![self.workspace()?]).await?)
     }
 
     pub async fn invite(&self, role: &str) -> Result<Value> {
@@ -426,7 +434,7 @@ impl ControlStore {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         self.lock_admin(&mut tx).await?;
-        sql::execute(&mut tx,"INSERT INTO tenant_invitations(id,tenant_id,token_hash,role,created_by) VALUES($1,$2,$3,$4,$5)",params![id,self.tenant()?,crypto::hash(&token),role,self.scope.as_ref().ok_or(ApiError::TenantRequired)?.user_id]).await?;
+        sql::execute(&mut tx,"INSERT INTO workspace_invitations(id,workspace_id,token_hash,role,created_by) VALUES($1,$2,$3,$4,$5)",params![id,self.workspace()?,crypto::hash(&token),role,self.scope.as_ref().ok_or(ApiError::WorkspaceRequired)?.user_id]).await?;
         tx.commit().await?;
         Ok(json!({"id":id,"token":token,"expires_seconds":259200}))
     }
@@ -435,34 +443,34 @@ impl ControlStore {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         self.lock_admin(&mut tx).await?;
-        sql::execute(&mut tx,"UPDATE tenant_invitations SET revoked_at=coalesce(revoked_at,now()) WHERE id=$1 AND tenant_id=$2",params![id,self.tenant()?]).await?;
+        sql::execute(&mut tx,"UPDATE workspace_invitations SET revoked_at=coalesce(revoked_at,now()) WHERE id=$1 AND workspace_id=$2",params![id,self.workspace()?]).await?;
         tx.commit().await?;
         Ok(())
     }
 
     pub async fn invitation_preview(&self, token: &str) -> Result<Value> {
-        sql::optional_scalar(&mut self.pool.clone(),"SELECT jsonb_build_object('tenant_id',t.id,'tenant_name',t.name,'role',i.role,'expires_at',i.expires_at,'available',i.revoked_at IS NULL AND i.accepted_at IS NULL AND i.expires_at>now()) FROM tenant_invitations i JOIN tenants t ON t.id=i.tenant_id WHERE i.token_hash=$1",params![crypto::hash(token)]).await?.ok_or(ApiError::NotFound)
+        sql::optional_scalar(&mut self.pool.clone(),"SELECT jsonb_build_object('workspace_id',t.id,'workspace_name',t.name,'role',i.role,'expires_at',i.expires_at,'available',i.revoked_at IS NULL AND i.accepted_at IS NULL AND i.expires_at>now()) FROM workspace_invitations i JOIN workspaces t ON t.id=i.workspace_id WHERE i.token_hash=$1",params![crypto::hash(token)]).await?.ok_or(ApiError::NotFound)
     }
 
     pub async fn accept_invitation(&self, token: &str, user: Uuid) -> Result<Uuid> {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
-        let row:Value=sql::optional_scalar(&mut tx,"SELECT to_jsonb(i) FROM tenant_invitations i WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>now() AND accepted_at IS NULL FOR UPDATE",params![crypto::hash(token)]).await?.ok_or(ApiError::Conflict("invitation expired, revoked or already used".into()))?;
-        let tenant = Uuid::parse_str(row["tenant_id"].as_str().ok_or(ApiError::NotFound)?)
+        let row:Value=sql::optional_scalar(&mut tx,"SELECT to_jsonb(i) FROM workspace_invitations i WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>now() AND accepted_at IS NULL FOR UPDATE",params![crypto::hash(token)]).await?.ok_or(ApiError::Conflict("invitation expired, revoked or already used".into()))?;
+        let workspace = Uuid::parse_str(row["workspace_id"].as_str().ok_or(ApiError::NotFound)?)
             .map_err(anyhow::Error::from)?;
-        sql::execute(&mut tx,"INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",params![tenant,user,row["role"].as_str().ok_or(ApiError::NotFound)?]).await?;
+        sql::execute(&mut tx,"INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",params![workspace,user,row["role"].as_str().ok_or(ApiError::NotFound)?]).await?;
         sql::execute(
             &mut tx,
-            "UPDATE tenant_invitations SET accepted_at=now(),accepted_by=$2 WHERE token_hash=$1",
+            "UPDATE workspace_invitations SET accepted_at=now(),accepted_by=$2 WHERE token_hash=$1",
             params![crypto::hash(token), user],
         )
         .await?;
         tx.commit().await?;
-        Ok(tenant)
+        Ok(workspace)
     }
 
     pub async fn project_members(&self, project: Uuid) -> Result<Vec<Value>> {
-        Ok(sql::scalars(&mut self.pool.clone(),"SELECT jsonb_build_object('user_id',u.id,'username',u.username,'role',m.role,'created_at',m.created_at) FROM project_members m JOIN users u ON u.id=m.user_id WHERE m.project_id=$1 AND m.tenant_id=$2 ORDER BY m.created_at",params![project,self.tenant()?]).await?)
+        Ok(sql::scalars(&mut self.pool.clone(),"SELECT jsonb_build_object('user_id',u.id,'username',u.username,'role',m.role,'created_at',m.created_at) FROM project_members m JOIN users u ON u.id=m.user_id WHERE m.project_id=$1 AND m.workspace_id=$2 ORDER BY m.created_at",params![project,self.workspace()?]).await?)
     }
 
     pub async fn set_project_member(
@@ -477,21 +485,21 @@ impl ControlStore {
         if let Some(role) = role {
             let member: bool = sql::scalar(
                 &mut tx,
-                "SELECT EXISTS(SELECT 1 FROM tenant_members WHERE tenant_id=$1 AND user_id=$2)",
-                params![self.tenant()?, user],
+                "SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$2)",
+                params![self.workspace()?, user],
             )
             .await?;
             if !member {
                 return Err(ApiError::BadRequest(
-                    "account must already belong to this tenant".into(),
+                    "account must already belong to this workspace".into(),
                 ));
             }
-            sql::execute(&mut tx,"INSERT INTO project_members(tenant_id,project_id,user_id,role) VALUES($1,$2,$3,$4) ON CONFLICT(project_id,user_id) DO UPDATE SET role=excluded.role",params![self.tenant()?,project,user,role]).await?;
+            sql::execute(&mut tx,"INSERT INTO project_members(workspace_id,project_id,user_id,role) VALUES($1,$2,$3,$4) ON CONFLICT(project_id,user_id) DO UPDATE SET role=excluded.role",params![self.workspace()?,project,user,role]).await?;
         } else {
             sql::execute(
                 &mut tx,
-                "DELETE FROM project_members WHERE project_id=$1 AND user_id=$2 AND tenant_id=$3",
-                params![project, user, self.tenant()?],
+                "DELETE FROM project_members WHERE project_id=$1 AND user_id=$2 AND workspace_id=$3",
+                params![project, user, self.workspace()?],
             )
             .await?;
         }
@@ -521,21 +529,21 @@ impl ControlStore {
         };
         let count: i64 = sql::scalar(
             &mut tx,
-            &format!("SELECT count(*) FROM {table} WHERE tenant_id=$1 AND id=ANY($2)"),
-            params![self.tenant()?, &access.ids],
+            &format!("SELECT count(*) FROM {table} WHERE workspace_id=$1 AND id=ANY($2)"),
+            params![self.workspace()?, &access.ids],
         )
         .await?;
         if count as usize != access.ids.len() {
             return Err(ApiError::BadRequest(
-                "device grants must belong to this tenant".into(),
+                "device grants must belong to this workspace".into(),
             ));
         }
         sql::execute(
             &mut tx,
             &format!(
-                "UPDATE projects SET node_access_mode=$3,{column}=$4 WHERE id=$1 AND tenant_id=$2"
+                "UPDATE projects SET node_access_mode=$3,{column}=$4 WHERE id=$1 AND workspace_id=$2"
             ),
-            params![project, self.tenant()?, mode, &access.ids],
+            params![project, self.workspace()?, mode, &access.ids],
         )
         .await?;
         tx.commit().await?;

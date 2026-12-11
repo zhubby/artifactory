@@ -63,7 +63,7 @@ impl ControlStore {
                         JOIN acp_diagnostic_tasks d ON d.id=request.task_id
                         JOIN nodes n ON n.id=d.node_id AND n.startup_id=d.startup_id
                         WHERE r.versions ? request.target
-                          AND d.tenant_id=t.id AND p.status='active' AND t.status='active'
+                          AND d.workspace_id=t.id AND p.status='active' AND t.status='active'
                           AND n.acp_enabled
                           AND build_node_allowed(b.id,n.id) AND NOT n.revoked
                           AND n.metadata->'emissary.acp.maintenance.v1' @> jsonb_build_array(d.maintenance)
@@ -71,7 +71,7 @@ impl ControlStore {
                     ) history
                 )
              ) FROM placement_rounds r JOIN builds b ON b.id=r.build_id
-             JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id
+             JOIN projects p ON p.id=b.project_id JOIN workspaces t ON t.id=b.workspace_id
              WHERE r.run_id=$1",
             params![run],
         ).await?)

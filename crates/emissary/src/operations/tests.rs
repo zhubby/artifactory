@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖真实私有目录、身份信封和 Runtime 日志。
-//! [OUTPUT]: 验证接受落盘、重启不重跑与摘要回执。
+//! [OUTPUT]: 验证接受落盘、旧日志迁移、重启不重跑与摘要回执。
 //! [POS]: 有限操作设备边界回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -7,7 +7,7 @@ use serde_json::json;
 
 fn fixture() -> (Identity, OperationEnvelope, ServerClock) {
     let identity = Identity {
-        tenant_id: Uuid::new_v4(),
+        workspace_id: Uuid::new_v4(),
         node_id: Uuid::new_v4(),
         startup_id: Uuid::new_v4(),
         control_session: Uuid::new_v4(),
@@ -21,7 +21,7 @@ fn fixture() -> (Identity, OperationEnvelope, ServerClock) {
     let now = chrono::Utc::now().timestamp_millis();
     let envelope = OperationEnvelope {
         operation_id: Uuid::new_v4(),
-        tenant_id: identity.tenant_id,
+        workspace_id: identity.workspace_id,
         node_id: identity.node_id,
         startup_id: identity.startup_id,
         control_session: identity.control_session,
@@ -77,6 +77,42 @@ async fn acceptance_is_durable_and_restart_never_reexecutes() {
     assert!(reopened.ack(&good).await.unwrap());
     assert!(reopened.updates().await.is_empty());
 }
+
+#[tokio::test]
+async fn prior_workspace_identity_is_migrated_only_on_journal_reopen() {
+    let directory = tempfile::tempdir().unwrap();
+    let journal = directory.path().join("journal.json");
+    let (identity, envelope, clock) = fixture();
+    let runtime = Runtime::open(directory.path().to_owned(), identity.startup_id).unwrap();
+    runtime
+        .accept(envelope.clone(), &identity, Some(&clock))
+        .await
+        .unwrap();
+    drop(runtime);
+
+    let current = std::fs::read_to_string(&journal).unwrap();
+    let previous = current.replace("\"workspace_id\"", "\"tenant_id\"");
+    assert_ne!(current, previous);
+    let previous_fields: serde_json::Value = serde_json::from_str(&previous).unwrap();
+    assert!(
+        serde_json::from_value::<OperationEnvelope>(
+            previous_fields["entries"][0]["envelope"].clone()
+        )
+        .is_err()
+    );
+    std::fs::write(&journal, previous).unwrap();
+
+    let reopened = Runtime::open(directory.path().to_owned(), Uuid::new_v4()).unwrap();
+    let update = reopened.updates().await.pop().unwrap();
+    assert_eq!(update.operation_id, envelope.operation_id);
+    assert_eq!(update.state, OperationState::Interrupted);
+    let restored: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&journal).unwrap()).unwrap();
+    let persisted = &restored["entries"][0]["envelope"];
+    assert_eq!(persisted["workspace_id"], json!(identity.workspace_id));
+    assert!(persisted.get("tenant_id").is_none());
+}
+
 #[tokio::test]
 async fn unsynchronized_or_expired_operation_is_never_accepted() {
     let directory = tempfile::tempdir().unwrap();
@@ -307,7 +343,7 @@ async fn restart_result_requires_resume_bound_to_current_startup_and_digest() {
     let runtime = Runtime::open(directory.path().to_owned(), current.startup_id).unwrap();
     let mut resume = OperationResume {
         operation_id: envelope.operation_id,
-        tenant_id: identity.tenant_id,
+        workspace_id: identity.workspace_id,
         node_id: identity.node_id,
         original_startup_id: identity.startup_id,
         current_startup_id: current.startup_id,

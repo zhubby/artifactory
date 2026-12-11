@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖账户存储、Argon2、会话、个人令牌和租户权限。
+//! [INPUT]: 依赖账户存储、Argon2、会话、个人令牌和工作空间权限。
 //! [OUTPUT]: 校验凭据并按当前工作空间解析角色。区分会话与个人令牌。
 //! [POS]: HTTP 认证边界；初始密码例外不扩展到注册或改密。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -22,7 +22,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-/// Global account identity. Business roles are resolved from tenant membership.
+/// Global account identity. Business roles are resolved from workspace membership.
 #[derive(Clone, Debug)]
 pub struct AccountAuth {
     pub user_id: Uuid,
@@ -39,8 +39,8 @@ pub enum CredentialKind {
 pub struct Auth {
     pub user_id: Uuid,
     pub username: String,
-    pub tenant_id: Uuid,
-    /// Effective tenant role, never users.role.
+    pub workspace_id: Uuid,
+    /// Effective workspace role, never users.role.
     pub role: String,
     pub project_roles: std::collections::BTreeMap<Uuid, String>,
     credential_kind: CredentialKind,
@@ -57,7 +57,7 @@ impl Auth {
         Self {
             user_id,
             username: String::new(),
-            tenant_id: Uuid::nil(),
+            workspace_id: Uuid::nil(),
             role: "member".into(),
             project_roles: projects.into_iter().map(|p| (p, role.into())).collect(),
             credential_kind,
@@ -68,12 +68,12 @@ impl Auth {
     pub(crate) fn for_personal_token(
         identity: &PersonalTokenIdentity,
         hash: &str,
-        tenant: Uuid,
+        workspace: Uuid,
     ) -> Self {
         Self {
             user_id: identity.user_id,
             username: identity.username.clone(),
-            tenant_id: tenant,
+            workspace_id: workspace,
             role: String::new(),
             project_roles: Default::default(),
             credential_kind: CredentialKind::PersonalToken,
@@ -85,12 +85,12 @@ impl Auth {
         self.credential_kind == CredentialKind::Session
     }
 
-    pub fn tenant_admin(&self) -> bool {
+    pub fn workspace_admin(&self) -> bool {
         matches!(self.role.as_str(), "owner" | "admin")
     }
 
     pub fn session_role(&self, role: &str) -> Result<()> {
-        if !self.is_session() || (role != "viewer" && !self.tenant_admin()) {
+        if !self.is_session() || (role != "viewer" && !self.workspace_admin()) {
             return Err(ApiError::Forbidden);
         }
         Ok(())
@@ -125,7 +125,7 @@ impl Auth {
                     .authenticate_personal_token(&self.credential_hash)
                     .await?
                     .ok_or(ApiError::Unauthorized)?;
-                Self::for_personal_token(&identity, &self.credential_hash, self.tenant_id)
+                Self::for_personal_token(&identity, &self.credential_hash, self.workspace_id)
             }
             CredentialKind::Session => {
                 let account = state
@@ -145,7 +145,7 @@ impl Auth {
         }
         state
             .store
-            .authorize_tenant(&mut current, self.tenant_id)
+            .authorize_workspace(&mut current, self.workspace_id)
             .await?;
         Ok(current)
     }
@@ -186,12 +186,12 @@ impl FromRequestParts<AppState> for Auth {
         }
         let requested = parts
             .headers
-            .get("x-artifactory-tenant")
+            .get("x-artifactory-workspace")
             .map(|h| {
                 h.to_str()
                     .ok()
                     .and_then(|s| Uuid::parse_str(s).ok())
-                    .ok_or_else(|| ApiError::BadRequest("invalid tenant context".into()))
+                    .ok_or_else(|| ApiError::BadRequest("invalid workspace context".into()))
             })
             .transpose()?;
         let mut auth = if let Some(value) = parts.headers.get(header::AUTHORIZATION) {
@@ -205,13 +205,17 @@ impl FromRequestParts<AppState> for Auth {
                 .authenticate_personal_token(&hash)
                 .await?
                 .ok_or(ApiError::Unauthorized)?;
-            Auth::for_personal_token(&identity, &hash, requested.ok_or(ApiError::TenantRequired)?)
+            Auth::for_personal_token(
+                &identity,
+                &hash,
+                requested.ok_or(ApiError::WorkspaceRequired)?,
+            )
         } else {
             let account = AccountAuth::from_request_parts(parts, state).await?;
             Auth {
                 user_id: account.user_id,
                 username: account.username,
-                tenant_id: requested.ok_or(ApiError::TenantRequired)?,
+                workspace_id: requested.ok_or(ApiError::WorkspaceRequired)?,
                 role: String::new(),
                 project_roles: Default::default(),
                 credential_kind: CredentialKind::Session,
@@ -220,16 +224,19 @@ impl FromRequestParts<AppState> for Auth {
                 ),
             }
         };
-        let tenant = auth.tenant_id;
-        state.store.authorize_tenant(&mut auth, tenant).await?;
+        let workspace = auth.workspace_id;
+        state
+            .store
+            .authorize_workspace(&mut auth, workspace)
+            .await?;
         parts.extensions.insert(auth.clone());
         Ok(auth)
     }
 }
 
-/// Request-local state with an explicit, validated tenant and project scope.
-pub struct TenantState(pub AppState);
-impl FromRequestParts<AppState> for TenantState {
+/// Request-local state with an explicit, validated workspace and project scope.
+pub struct WorkspaceState(pub AppState);
+impl FromRequestParts<AppState> for WorkspaceState {
     type Rejection = ApiError;
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self> {
         let auth = Auth::from_request_parts(parts, state).await?;
@@ -239,7 +246,7 @@ impl FromRequestParts<AppState> for TenantState {
         let route = matched
             .as_str()
             .strip_prefix("/api/v1/")
-            .ok_or_else(|| ApiError::Internal(anyhow::anyhow!("unexpected tenant route")))?;
+            .ok_or_else(|| ApiError::Internal(anyhow::anyhow!("unexpected workspace route")))?;
         let mut segments = route.split('/');
         let mut resource = None;
         if let (Some(kind), Some("{id}")) = (segments.next(), segments.next()) {
@@ -262,7 +269,11 @@ impl FromRequestParts<AppState> for TenantState {
         {
             state
                 .store
-                .ensure_writable(auth.tenant_id, resource.map(|r| r.0), resource.map(|r| r.1))
+                .ensure_writable(
+                    auth.workspace_id,
+                    resource.map(|r| r.0),
+                    resource.map(|r| r.1),
+                )
                 .await?;
         }
         let mut scoped = state.clone();

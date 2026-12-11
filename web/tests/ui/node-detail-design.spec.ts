@@ -7,7 +7,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Node, NodeTelemetry } from "../../src/lib/types";
 import { themeStorage } from "../../src/lib/preferences";
-import { fixtureAPI, nodes, nodeTelemetry, tenantURL } from "./fixtures";
+import { fixtureAPI, nodes, nodeTelemetry, workspaceURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
 
 const ipv6 = "2001:0db8:1234:5678:9abc:def0:1234:5678";
@@ -53,7 +53,7 @@ async function setup(page: Page, theme = "light", name = "Mac Studio") {
 }
 
 async function open(page: Page) {
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.locator(".node-card").first().getByRole("button").click();
   const dialog = page.getByRole("dialog").first();
   await expect(dialog.locator(".node-summary-grid")).toContainText("Apple M4 Max");

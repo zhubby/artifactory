@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖工作区删除租约、终端回收窗口和资源清单。
-//! [OUTPUT]: 删除项目及触发历史、租户终端记录和私有凭据。
+//! [OUTPUT]: 删除项目及触发历史、工作空间终端记录和私有凭据。
 //! [POS]: 设备终端租约到期后执行持久化清理。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{ControlStore, lifecycle::Lease};
@@ -14,15 +14,15 @@ impl ControlStore {
         let mut tx = db.transaction().await?;
         sql::execute(
             &mut tx,
-            "SELECT require_active_tenant($1)",
-            params![self.tenant()?],
+            "SELECT require_active_workspace($1)",
+            params![self.workspace()?],
         )
         .await?;
         if let Some(p) = project {
             sql::execute(&mut tx, "SELECT require_active_project($1)", params![p]).await?;
         }
         let id = Uuid::new_v4();
-        sql::execute(&mut tx,"INSERT INTO workspace_tasks(id,tenant_id,project_id,kind,expires_at) VALUES($1,$2,$3,$4,clock_timestamp()+interval '15 minutes')",params![id,self.tenant()?,project,kind]).await?;
+        sql::execute(&mut tx,"INSERT INTO workspace_tasks(id,workspace_id,project_id,kind,expires_at) VALUES($1,$2,$3,$4,clock_timestamp()+interval '15 minutes')",params![id,self.workspace()?,project,kind]).await?;
         tx.commit().await?;
         Ok(id)
     }
@@ -72,14 +72,14 @@ impl ControlStore {
         if !valid {
             return Err(ApiError::Conflict("operation lease expired".into()));
         }
-        sql::execute(&mut tx,"UPDATE nodes SET revoked=true,active_session=NULL,connection_owner=NULL WHERE tenant_id=$1",params![lease.tenant_id]).await?;
+        sql::execute(&mut tx,"UPDATE nodes SET revoked=true,active_session=NULL,connection_owner=NULL WHERE workspace_id=$1",params![lease.workspace_id]).await?;
         sql::execute(
             &mut tx,
-            "UPDATE api_tokens SET revoked=true WHERE tenant_id=$1",
-            params![lease.tenant_id],
+            "UPDATE api_tokens SET revoked=true WHERE workspace_id=$1",
+            params![lease.workspace_id],
         )
         .await?;
-        sql::execute(&mut tx,"UPDATE tenant_invitations SET revoked_at=coalesce(revoked_at,clock_timestamp()) WHERE tenant_id=$1",params![lease.tenant_id]).await?;
+        sql::execute(&mut tx,"UPDATE workspace_invitations SET revoked_at=coalesce(revoked_at,clock_timestamp()) WHERE workspace_id=$1",params![lease.workspace_id]).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -100,7 +100,7 @@ impl ControlStore {
             params![hash],
         )
         .await?;
-        let shared:bool=sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM emissary_releases r JOIN tenants t ON t.id=r.tenant_id WHERE r.manifest_hash=$1 AND r.tenant_id<>$2 AND t.status<>'deleting')",params![hash,lease.tenant_id]).await?;
+        let shared:bool=sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM emissary_releases r JOIN workspaces t ON t.id=r.workspace_id WHERE r.manifest_hash=$1 AND r.workspace_id<>$2 AND t.status<>'deleting')",params![hash,lease.workspace_id]).await?;
         if shared {
             return Ok(Some(false));
         }
@@ -117,8 +117,8 @@ impl ControlStore {
         let mut tx = db.transaction().await?;
         sql::execute(
             &mut tx,
-            "SELECT id FROM tenants WHERE id=$1 FOR UPDATE",
-            params![lease.tenant_id],
+            "SELECT id FROM workspaces WHERE id=$1 FOR UPDATE",
+            params![lease.workspace_id],
         )
         .await?;
         let valid:bool=sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM lifecycle_operations WHERE id=$1 AND generation=$2 AND state='running' AND lease_until>clock_timestamp() FOR UPDATE)",params![lease.id,lease.generation]).await?;
@@ -128,7 +128,7 @@ impl ControlStore {
         if lease.project_id.is_none() {
             let waiting: bool = sql::scalar(&mut tx,r#"
                 SELECT EXISTS(SELECT 1 FROM terminal_sessions s JOIN lifecycle_operations o ON o.id=$1
-                    WHERE s.tenant_id=o.tenant_id AND (s.generation>0 OR s.attached_at IS NOT NULL)
+                    WHERE s.workspace_id=o.workspace_id AND (s.generation>0 OR s.attached_at IS NOT NULL)
                         AND (s.finished_at IS NULL OR s.finished_at>=o.created_at-$2::bigint*interval '1 second')
                         AND (o.manifest->>'terminal_drain_until' IS NULL
                             OR (o.manifest->>'terminal_drain_until')::timestamptz>clock_timestamp()))
@@ -142,7 +142,7 @@ impl ControlStore {
         let projects: Vec<Uuid> = serde_json::from_value(lease.manifest["projects"].clone())
             .map_err(anyhow::Error::from)?;
         // Persist link tombstones before removing identities; all statements commit atomically.
-        sql::execute(&mut tx,"INSERT INTO deleted_projects(id,tenant_id,slug) SELECT id,tenant_id,slug FROM projects WHERE id=ANY($1) ON CONFLICT DO NOTHING",params![&projects]).await?;
+        sql::execute(&mut tx,"INSERT INTO deleted_projects(id,workspace_id,slug) SELECT id,workspace_id,slug FROM projects WHERE id=ANY($1) ON CONFLICT DO NOTHING",params![&projects]).await?;
         for statement in [
             "DELETE FROM build_trigger_runs WHERE project_id=ANY($1)",
             "DELETE FROM webhook_deliveries WHERE project_id=ANY($1)",
@@ -171,7 +171,7 @@ impl ControlStore {
             "DELETE FROM builds WHERE project_id=ANY($1)",
             "DELETE FROM releases WHERE project_id=ANY($1)",
             "DELETE FROM source_manifests WHERE project_id=ANY($1)",
-            "DELETE FROM audit_events WHERE tenant_id=(SELECT tenant_id FROM projects WHERE id=ANY($1) LIMIT 1) AND resource_id IN(SELECT jsonb_array_elements_text($2::jsonb->'audit_ids'))",
+            "DELETE FROM audit_events WHERE workspace_id=(SELECT workspace_id FROM projects WHERE id=ANY($1) LIMIT 1) AND resource_id IN(SELECT jsonb_array_elements_text($2::jsonb->'audit_ids'))",
             "DELETE FROM projects WHERE id=ANY($1)",
         ] {
             let values = if statement.contains("$2") {
@@ -181,8 +181,8 @@ impl ControlStore {
             };
             sql::execute(&mut tx, statement, values).await?;
         }
-        // Remove project permissions from surviving tenant tokens without revoking other projects.
-        sql::execute(&mut tx,"UPDATE api_tokens SET project_ids=ARRAY(SELECT p FROM unnest(project_ids) p WHERE NOT p=ANY($1)) WHERE tenant_id=$2 AND project_ids && $1",params![&projects,lease.tenant_id]).await?;
+        // Remove project permissions from surviving workspace tokens without revoking other projects.
+        sql::execute(&mut tx,"UPDATE api_tokens SET project_ids=ARRAY(SELECT p FROM unnest(project_ids) p WHERE NOT p=ANY($1)) WHERE workspace_id=$2 AND project_ids && $1",params![&projects,lease.workspace_id]).await?;
         if lease.project_id.is_none() {
             for table in [
                 "terminal_sessions",
@@ -197,22 +197,22 @@ impl ControlStore {
                 "credentials",
                 "storage_credentials",
                 "api_tokens",
-                "tenant_invitations",
-                "tenant_members",
+                "workspace_invitations",
+                "workspace_members",
                 "audit_events",
             ] {
                 sql::execute(
                     &mut tx,
-                    &format!("DELETE FROM {table} WHERE tenant_id=$1"),
-                    params![lease.tenant_id],
+                    &format!("DELETE FROM {table} WHERE workspace_id=$1"),
+                    params![lease.workspace_id],
                 )
                 .await?;
             }
-            sql::execute(&mut tx,"INSERT INTO deleted_tenants(id,slug) SELECT id,slug FROM tenants WHERE id=$1 ON CONFLICT DO NOTHING",params![lease.tenant_id]).await?;
+            sql::execute(&mut tx,"INSERT INTO deleted_workspaces(id,slug) SELECT id,slug FROM workspaces WHERE id=$1 ON CONFLICT DO NOTHING",params![lease.workspace_id]).await?;
             sql::execute(
                 &mut tx,
-                "DELETE FROM tenants WHERE id=$1",
-                params![lease.tenant_id],
+                "DELETE FROM workspaces WHERE id=$1",
+                params![lease.workspace_id],
             )
             .await?;
         }
@@ -223,8 +223,8 @@ impl ControlStore {
             params![lease.id],
         )
         .await?;
-        sql::execute(&mut tx,"DELETE FROM workspace_tasks WHERE tenant_id=$1 AND ($2::uuid IS NULL OR project_id=$2)",params![lease.tenant_id,lease.project_id]).await?;
-        sql::execute(&mut tx,"INSERT INTO audit_events(actor,action,resource_id,details) SELECT actor_id::text,'workspace_deleted',id::text,$2 FROM lifecycle_operations WHERE id=$1",params![lease.id,json!({"tenant_id":lease.tenant_id,"project_id":lease.project_id})]).await?;
+        sql::execute(&mut tx,"DELETE FROM workspace_tasks WHERE workspace_id=$1 AND ($2::uuid IS NULL OR project_id=$2)",params![lease.workspace_id,lease.project_id]).await?;
+        sql::execute(&mut tx,"INSERT INTO audit_events(actor,action,resource_id,details) SELECT actor_id::text,'workspace_deleted',id::text,$2 FROM lifecycle_operations WHERE id=$1",params![lease.id,json!({"workspace_id":lease.workspace_id,"project_id":lease.project_id})]).await?;
         tx.commit().await?;
         Ok(())
     }

@@ -29,7 +29,7 @@ import { asError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
 import type { EmissaryVersion, EmissaryUpdate, Node, Pool, User } from "@/lib/types";
 import { bytes } from "@/lib/utils";
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 
 export function NodeOperations({
   node,

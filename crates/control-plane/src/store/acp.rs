@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖固定源码、失败尝试、租户策略及当前设备会话。
+//! [INPUT]: 依赖固定源码、失败尝试、工作空间策略及当前设备会话。
 //! [OUTPUT]: 查询原生任务资格，持久化单槽工单和测量回执。
 //! [POS]: 锁定当前授权范围，再提交 ACP 工单变更。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -38,7 +38,7 @@ impl TaskKind<'_> {
 
 #[derive(Deserialize)]
 pub(crate) struct Candidate {
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     pub build_id: Uuid,
     pub attempt_id: Option<Uuid>,
     pub target: String,
@@ -158,7 +158,7 @@ impl Candidate {
     }
 
     pub fn same_task(&self, task: &Task) -> bool {
-        self.tenant_id == task.tenant_id
+        self.workspace_id == task.workspace_id
             && self.build_id == task.build_id
             && self.node_id == task.node_id
             && self.startup_id == task.startup_id
@@ -171,7 +171,7 @@ impl Candidate {
 #[derive(Deserialize)]
 pub(crate) struct Task {
     pub id: Uuid,
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     pub build_id: Uuid,
     pub run_id: Uuid,
     pub generation: i64,
@@ -314,10 +314,10 @@ impl ControlStore {
         Ok(sql::scalars(
             &mut self.pool.clone(),
             "SELECT l.object_key FROM log_chunks l JOIN attempts a ON a.id=l.attempt_id
-             JOIN jobs j ON j.id=a.job_id WHERE l.tenant_id=$1 AND j.build_id=$2 AND a.id=$3
+             JOIN jobs j ON j.id=a.job_id WHERE l.workspace_id=$1 AND j.build_id=$2 AND a.id=$3
              ORDER BY l.id DESC LIMIT 8",
             params![
-                candidate.tenant_id,
+                candidate.workspace_id,
                 candidate.build_id,
                 candidate.attempt_id
             ],
@@ -334,7 +334,7 @@ impl ControlStore {
         if matches!(input.kind, TaskKind::Maintenance(_)) {
             acp_maintenance::serialize(&mut tx, c.build_id).await?;
         }
-        if !lock_acp_scope(&mut tx, c.tenant_id, c.build_id, run, true).await? {
+        if !lock_acp_scope(&mut tx, c.workspace_id, c.build_id, run, true).await? {
             return Ok(unavailable("attempt_not_eligible"));
         }
         if !input.kind.diagnostic()
@@ -434,14 +434,14 @@ impl ControlStore {
         let inserted = sql::execute(
             &mut tx,
             "INSERT INTO acp_diagnostic_tasks (
-                id,tenant_id,run_id,build_id,attempt_id,node_id,startup_id,control_session,
+                id,workspace_id,run_id,build_id,attempt_id,node_id,startup_id,control_session,
                 grant_id,generation,execution_uid,request_id,request_digest,adapter_id,
                 source_digest,input_digest,input_ciphertext,deadline_ms,preflight_target,source_trial,maintenance)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
              ON CONFLICT DO NOTHING",
             params![
                 id,
-                c.tenant_id,
+                c.workspace_id,
                 run,
                 c.build_id,
                 c.attempt_id,
@@ -720,15 +720,15 @@ impl ControlStore {
 
 pub(super) async fn lock_acp_scope(
     tx: &mut toasty::db::Transaction<'_>,
-    tenant: Uuid,
+    workspace: Uuid,
     build: Uuid,
     run: Uuid,
     admitting: bool,
 ) -> Result<bool> {
     let project: Option<Uuid> = sql::optional_scalar(
         tx,
-        "SELECT project_id FROM builds WHERE id=$1 AND tenant_id=$2",
-        params![build, tenant],
+        "SELECT project_id FROM builds WHERE id=$1 AND workspace_id=$2",
+        params![build, workspace],
     )
     .await?;
     let Some(project) = project else {
@@ -741,7 +741,7 @@ pub(super) async fn lock_acp_scope(
         "SELECT id FROM builds WHERE id=$1 FOR SHARE"
     };
     for (query, id) in [
-        ("SELECT id FROM tenants WHERE id=$1 FOR SHARE", tenant),
+        ("SELECT id FROM workspaces WHERE id=$1 FOR SHARE", workspace),
         ("SELECT id FROM projects WHERE id=$1 FOR SHARE", project),
         (build_lock, build),
         ("SELECT id FROM planning_runs WHERE id=$1 FOR SHARE", run),
@@ -791,7 +791,7 @@ pub(super) async fn lock_task_scope(
     if task.maintenance.is_some() {
         acp_maintenance::serialize(tx, task.build_id).await?;
     }
-    let locked = lock_acp_scope(tx, task.tenant_id, task.build_id, task.run_id, false).await?;
+    let locked = lock_acp_scope(tx, task.workspace_id, task.build_id, task.run_id, false).await?;
     if locked {
         acp_maintenance::lock_waiting_builds(tx, task).await?;
     }

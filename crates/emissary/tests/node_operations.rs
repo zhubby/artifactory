@@ -85,7 +85,7 @@ async fn real_runner_only_executes_once_and_replays_terminal_after_duplicate_com
     let now = chrono::Utc::now().timestamp_millis();
     let envelope = OperationEnvelope {
         operation_id: Uuid::new_v4(),
-        tenant_id: Uuid::new_v4(),
+        workspace_id: Uuid::new_v4(),
         node_id: fixture.cfg.emissary_id.parse().unwrap(),
         startup_id: startup,
         control_session: session,

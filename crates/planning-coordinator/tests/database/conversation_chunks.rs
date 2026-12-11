@@ -48,7 +48,7 @@ async fn oversized_proposals_and_results_keep_complete_paginated_audit() {
     server::report_event(&s, event).await.unwrap();
     let tail = json!({"role":"assistant","content":"audit tail after oversized proposal"});
     server::report_event(&s,json!({"lease":lease,"event_id":Uuid::new_v4(),"sequence":2,"kind":"conversation","payload":{"kind":"message","content":tail}})).await.unwrap();
-    let scope = json!({"run_id":run,"tenant_id":input.tenant_id,"project_id":input.project_id,"generation":1,"limit":100});
+    let scope = json!({"run_id":run,"workspace_id":input.workspace_id,"project_id":input.project_id,"generation":1,"limit":100});
     let mut after = 0;
     let mut rows = Vec::new();
     let mut pages = 0;

@@ -1,7 +1,7 @@
 //! ```text
 //! [INPUT]: 依赖受信设备 Shell 配置、原生 PTY 和调用方运行时。
 //! [OUTPUT]: 提供终端字节、窗口、真实 Shell、父注册握手、退出状态及进程回收。
-//! [POS]: 可选设备终端原语；不读取租户、设备凭据或网络协议。
+//! [POS]: 可选设备终端原语；不读取工作空间、设备凭据或网络协议。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! ```
 use serde::{Deserialize, Serialize};

@@ -4,8 +4,8 @@
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
 
-async fn ready_device(db: &Database, tenant: Uuid) -> Uuid {
-    let node = device(db, tenant).await;
+async fn ready_device(db: &Database, workspace: Uuid) -> Uuid {
+    let node = device(db, workspace).await;
     sql::execute(&mut db.pool.clone(),"UPDATE nodes SET startup_id=$2,capabilities='[\"terminal-v1\"]',metadata=$3 WHERE id=$1",params![node,Uuid::new_v4(),json!({"emissary.terminal":{"enabled":true,"profiles":[{"id":"default","label":"Shell"}],"account":"emissary"}})]).await.unwrap();
     node
 }
@@ -19,13 +19,14 @@ fn create_input() -> Value {
 async fn terminals_are_device_scoped_idempotent_and_tickets_are_single_use() {
     let db = Database::new().await;
     let (owner, cookie) = account(&db, "terminal-owner", "viewer").await;
-    let tenant = tenant(&db, &cookie, "Terminals").await;
-    let node = ready_device(&db, tenant).await;
+    let workspace = create_workspace(&db, &cookie, "Terminals").await;
+    let node = ready_device(&db, workspace).await;
     let input = create_input();
     let path = format!("/nodes/{node}/terminal-sessions");
-    let (status, first) = request(&db, &cookie, Some(tenant), "POST", &path, input.clone()).await;
+    let (status, first) =
+        request(&db, &cookie, Some(workspace), "POST", &path, input.clone()).await;
     assert_eq!(status, StatusCode::OK, "{first}");
-    let (_, again) = request(&db, &cookie, Some(tenant), "POST", &path, input.clone()).await;
+    let (_, again) = request(&db, &cookie, Some(workspace), "POST", &path, input.clone()).await;
     assert_eq!(first["id"], again["id"]);
     assert!(first.get("credential_hash").is_none());
     let id = Uuid::parse_str(first["id"].as_str().unwrap()).unwrap();
@@ -33,7 +34,7 @@ async fn terminals_are_device_scoped_idempotent_and_tickets_are_single_use() {
     let (status, attach) = request(
         &db,
         &cookie,
-        Some(tenant),
+        Some(workspace),
         "POST",
         &format!("/terminal-sessions/{id}/attach"),
         json!({"renderer_id":renderer,"offset":0}),
@@ -45,7 +46,7 @@ async fn terminals_are_device_scoped_idempotent_and_tickets_are_single_use() {
         request(
             &db,
             &cookie,
-            Some(tenant),
+            Some(workspace),
             "POST",
             &format!("/terminal-sessions/{id}/attach"),
             json!({"renderer_id":Uuid::new_v4(),"offset":0})
@@ -69,10 +70,10 @@ async fn terminals_are_device_scoped_idempotent_and_tickets_are_single_use() {
             .await
             .is_err()
     );
-    let (status, _) = request(&db, &cookie, Some(tenant), "POST", &path, create_input()).await;
+    let (status, _) = request(&db, &cookie, Some(workspace), "POST", &path, create_input()).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
-        request(&db, &cookie, Some(tenant), "POST", &path, create_input())
+        request(&db, &cookie, Some(workspace), "POST", &path, create_input())
             .await
             .0,
         StatusCode::TOO_MANY_REQUESTS
@@ -93,13 +94,13 @@ async fn terminals_are_device_scoped_idempotent_and_tickets_are_single_use() {
 async fn terminal_concurrent_admission_enforces_the_persisted_limit() {
     let db = Database::new().await;
     let (_, cookie) = account(&db, "terminal-concurrency", "viewer").await;
-    let tenant = tenant(&db, &cookie, "Terminal concurrency").await;
-    let node = ready_device(&db, tenant).await;
+    let workspace = create_workspace(&db, &cookie, "Terminal concurrency").await;
+    let node = ready_device(&db, workspace).await;
     let path = format!("/nodes/{node}/terminal-sessions");
     let (a, b, c) = tokio::join!(
-        request(&db, &cookie, Some(tenant), "POST", &path, create_input()),
-        request(&db, &cookie, Some(tenant), "POST", &path, create_input()),
-        request(&db, &cookie, Some(tenant), "POST", &path, create_input()),
+        request(&db, &cookie, Some(workspace), "POST", &path, create_input()),
+        request(&db, &cookie, Some(workspace), "POST", &path, create_input()),
+        request(&db, &cookie, Some(workspace), "POST", &path, create_input()),
     );
     let statuses = [a.0, b.0, c.0];
     assert_eq!(
@@ -125,22 +126,22 @@ async fn device_authority_does_not_allow_stealing_another_session() {
     let db = Database::new().await;
     let (_, alice) = account(&db, "terminal-alice", "viewer").await;
     let (bob_id, bob) = account(&db, "terminal-bob", "admin").await;
-    let tenant = tenant(&db, &alice, "Terminal authority").await;
+    let workspace = create_workspace(&db, &alice, "Terminal authority").await;
     request(
         &db,
         &alice,
-        Some(tenant),
+        Some(workspace),
         "POST",
-        "/tenant/members",
+        "/workspace/members",
         json!({"username":"terminal-bob","role":"admin"}),
     )
     .await;
-    let node = ready_device(&db, tenant).await;
+    let node = ready_device(&db, workspace).await;
     let input = create_input();
     let (_, created) = request(
         &db,
         &alice,
-        Some(tenant),
+        Some(workspace),
         "POST",
         &format!("/nodes/{node}/terminal-sessions"),
         input.clone(),
@@ -157,7 +158,7 @@ async fn device_authority_does_not_allow_stealing_another_session() {
         ("POST", format!("/terminal-sessions/{id}/close"), json!({})),
     ] {
         assert_eq!(
-            request(&db, &bob, Some(tenant), method, &path, body)
+            request(&db, &bob, Some(workspace), method, &path, body)
                 .await
                 .0,
             StatusCode::FORBIDDEN
@@ -165,8 +166,8 @@ async fn device_authority_does_not_allow_stealing_another_session() {
     }
     sql::execute(
         &mut db.pool.clone(),
-        "UPDATE tenant_members SET role='member' WHERE tenant_id=$1 AND user_id=$2",
-        params![tenant, bob_id],
+        "UPDATE workspace_members SET role='member' WHERE workspace_id=$1 AND user_id=$2",
+        params![workspace, bob_id],
     )
     .await
     .unwrap();
@@ -174,7 +175,7 @@ async fn device_authority_does_not_allow_stealing_another_session() {
         request(
             &db,
             &bob,
-            Some(tenant),
+            Some(workspace),
             "POST",
             &format!("/nodes/{node}/terminal-sessions"),
             create_input()
@@ -203,7 +204,7 @@ async fn device_authority_does_not_allow_stealing_another_session() {
         request(
             &db,
             &new_session,
-            Some(tenant),
+            Some(workspace),
             "GET",
             &format!("/terminal-sessions/{id}"),
             json!({})
@@ -217,15 +218,15 @@ async fn device_authority_does_not_allow_stealing_another_session() {
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn terminal_revalidation_fences_revocation_restart_and_closed_tenants() {
+async fn terminal_revalidation_fences_revocation_restart_and_closed_workspaces() {
     let db = Database::new().await;
     let (_, cookie) = account(&db, "terminal-fences", "viewer").await;
-    let tenant = tenant(&db, &cookie, "Terminal fences").await;
-    let node = ready_device(&db, tenant).await;
+    let workspace = create_workspace(&db, &cookie, "Terminal fences").await;
+    let node = ready_device(&db, workspace).await;
     let (_, created) = request(
         &db,
         &cookie,
-        Some(tenant),
+        Some(workspace),
         "POST",
         &format!("/nodes/{node}/terminal-sessions"),
         create_input(),
@@ -257,13 +258,13 @@ async fn terminal_revalidation_fences_revocation_restart_and_closed_tenants() {
 async fn terminal_tail_drain_requires_normal_exit_and_current_authority() {
     let db = Database::new().await;
     let (_, cookie) = account(&db, "terminal-tail-permission", "viewer").await;
-    let tenant = tenant(&db, &cookie, "Terminal tail permission").await;
-    let node = ready_device(&db, tenant).await;
+    let workspace = create_workspace(&db, &cookie, "Terminal tail permission").await;
+    let node = ready_device(&db, workspace).await;
     for (reason, allowed) in [("user_closed", false), ("shell_exited", true)] {
         let (status, created) = request(
             &db,
             &cookie,
-            Some(tenant),
+            Some(workspace),
             "POST",
             &format!("/nodes/{node}/terminal-sessions"),
             create_input(),

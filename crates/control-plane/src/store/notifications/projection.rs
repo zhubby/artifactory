@@ -46,7 +46,7 @@ impl ControlStore {
                 ) candidate
                 JOIN users u ON u.id=candidate.id
                 LEFT JOIN notification_preferences np ON np.user_id=u.id
-                WHERE e.id=$1 AND notification_user_can_read(u.id,e.tenant_id,e.project_id,e.resource_type,e.resource_id)
+                WHERE e.id=$1 AND notification_user_can_read(u.id,e.workspace_id,e.project_id,e.resource_type,e.resource_id)
                     AND (e.resource_type='account_safe' OR COALESCE(np.preferences->'in_app'->>e.category,'true')<>'false'
                         OR EXISTS(SELECT 1 FROM notification_inbox i WHERE i.user_id=u.id AND i.aggregate_key=e.aggregate_key))
                 ORDER BY u.id
@@ -60,14 +60,14 @@ impl ControlStore {
                 .await?;
                 let watermark:i64=sql::scalar(&mut tx,"UPDATE notification_accounts SET watermark=watermark+1 WHERE user_id=$1 RETURNING watermark",params![user]).await?;
                 sql::execute(&mut tx,r#"
-      INSERT INTO notification_inbox(user_id,aggregate_key,event_id,category,event_type,severity,tenant_id,project_id,resource_type,resource_id,payload,occurred_at,updated_at,content_revision,first_received_revision,attention_revision,attention_watermark,needs_action)
-      SELECT $2,e.aggregate_key,e.id,e.category,e.event_type,e.severity,e.tenant_id,e.project_id,e.resource_type,e.resource_id,e.payload,e.occurred_at,e.occurred_at,e.aggregate_version,e.aggregate_version,CASE WHEN attention AND $4 THEN aggregate_version ELSE 0 END,CASE WHEN attention AND $4 THEN $3 ELSE 0 END,e.needs_action FROM notification_events e WHERE e.id=$1
+      INSERT INTO notification_inbox(user_id,aggregate_key,event_id,category,event_type,severity,workspace_id,project_id,resource_type,resource_id,payload,occurred_at,updated_at,content_revision,first_received_revision,attention_revision,attention_watermark,needs_action)
+      SELECT $2,e.aggregate_key,e.id,e.category,e.event_type,e.severity,e.workspace_id,e.project_id,e.resource_type,e.resource_id,e.payload,e.occurred_at,e.occurred_at,e.aggregate_version,e.aggregate_version,CASE WHEN attention AND $4 THEN aggregate_version ELSE 0 END,CASE WHEN attention AND $4 THEN $3 ELSE 0 END,e.needs_action FROM notification_events e WHERE e.id=$1
       ON CONFLICT(user_id,aggregate_key) DO UPDATE SET
       event_id=CASE WHEN excluded.content_revision>notification_inbox.content_revision THEN excluded.event_id ELSE notification_inbox.event_id END,
       category=CASE WHEN excluded.content_revision>notification_inbox.content_revision THEN excluded.category ELSE notification_inbox.category END,
       event_type=CASE WHEN excluded.content_revision>notification_inbox.content_revision THEN excluded.event_type ELSE notification_inbox.event_type END,
       severity=CASE WHEN excluded.content_revision>notification_inbox.content_revision THEN excluded.severity ELSE notification_inbox.severity END,
-      tenant_id=CASE WHEN excluded.content_revision>notification_inbox.content_revision THEN excluded.tenant_id ELSE notification_inbox.tenant_id END,
+      workspace_id=CASE WHEN excluded.content_revision>notification_inbox.content_revision THEN excluded.workspace_id ELSE notification_inbox.workspace_id END,
       project_id=CASE WHEN excluded.content_revision>notification_inbox.content_revision THEN excluded.project_id ELSE notification_inbox.project_id END,
       resource_type=CASE WHEN excluded.content_revision>notification_inbox.content_revision THEN excluded.resource_type ELSE notification_inbox.resource_type END,
       resource_id=CASE WHEN excluded.content_revision>notification_inbox.content_revision THEN excluded.resource_id ELSE notification_inbox.resource_id END,

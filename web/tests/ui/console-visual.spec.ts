@@ -12,7 +12,7 @@ import {
   fixtureAPI,
   openPreferences,
   closePreferences,
-  tenantURL,
+  workspaceURL,
 } from "./fixtures";
 
 for (const locale of ["zh-CN", "en"] as const)
@@ -45,51 +45,51 @@ for (const locale of ["zh-CN", "en"] as const)
       mkdirSync(directory, { recursive: true });
       const en = locale === "en";
       const routes = [
-        ["hall", "/tenants", en ? "Workspaces" : "工作空间"],
-        ["tenant", tenantURL("/"), "Build Team"],
-        ["projects", tenantURL("/projects"), en ? "Projects" : "项目"],
-        ["project", tenantURL("/projects/desktop-client"), "Desktop Client"],
+        ["hall", "/workspaces", en ? "Workspaces" : "工作空间"],
+        ["workspace", workspaceURL("/"), "Build Team"],
+        ["projects", workspaceURL("/projects"), en ? "Projects" : "项目"],
+        ["project", workspaceURL("/projects/desktop-client"), "Desktop Client"],
         [
           "builds",
-          tenantURL("/projects/desktop-client/builds"),
+          workspaceURL("/projects/desktop-client/builds"),
           en ? "Builds" : "构建",
         ],
         [
           "build-detail",
-          tenantURL("/projects/desktop-client/builds/128"),
+          workspaceURL("/projects/desktop-client/builds/128"),
           en ? "Build #128" : "构建 #128",
         ],
         [
           "artifacts",
-          tenantURL("/projects/desktop-client/artifacts"),
+          workspaceURL("/projects/desktop-client/artifacts"),
           en ? "Native artifacts" : "原生制品",
         ],
         [
           "images",
-          tenantURL("/projects/desktop-client/images"),
+          workspaceURL("/projects/desktop-client/images"),
           en ? "Images" : "镜像",
         ],
         [
           "releases",
-          tenantURL("/projects/desktop-client/releases"),
+          workspaceURL("/projects/desktop-client/releases"),
           en ? "Releases" : "版本",
         ],
         [
           "release-detail",
-          tenantURL(
+          workspaceURL(
             "/projects/desktop-client/releases/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
           ),
           "1.2.0-internal",
         ],
-        ["devices", tenantURL("/nodes"), en ? "Native nodes" : "原生节点"],
+        ["devices", workspaceURL("/nodes"), en ? "Native nodes" : "原生节点"],
         [
-          "tenant-management",
-          tenantURL("/settings"),
+          "workspace-management",
+          workspaceURL("/settings"),
           en ? "General" : "基本信息",
         ],
         [
           "project-management",
-          tenantURL("/projects/desktop-client/settings"),
+          workspaceURL("/projects/desktop-client/settings"),
           en ? "General" : "基本信息",
         ],
       ];
@@ -162,7 +162,7 @@ test("personal preferences preserve list filters and the SSE subscription", asyn
   page,
 }) => {
   const events = await fixtureAPI(page);
-  await page.goto(tenantURL("/projects/desktop-client/builds"));
+  await page.goto(workspaceURL("/projects/desktop-client/builds"));
   await page
     .getByRole("textbox", { name: "筛选当前列表", exact: true })
     .fill("main");
@@ -172,7 +172,7 @@ test("personal preferences preserve list filters and the SSE subscription", asyn
   await expect(
     page.getByRole("textbox", { name: "Filter current list", exact: true }),
   ).toHaveValue("main");
-  await page.goto(tenantURL("/projects/desktop-client/builds/128"));
+  await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
   await page.getByRole("tab", { name: "Execution", exact: true }).click();
   await expect(page.getByRole("log")).toContainText(
     "native compilation complete",

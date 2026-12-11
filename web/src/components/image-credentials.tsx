@@ -24,7 +24,7 @@ export function WorkspaceImageCredentials({ projects, readOnly }: { projects: Pr
   const project = projects.find(item => item.id === selectedId) ?? projects[0];
 
   if (!project) return <section className="panel settings-image-directory">
-    <Empty title={t("tenants.noProjects")} detail={t("security.noProjects")} />
+    <Empty title={t("workspaces.noProjects")} detail={t("security.noProjects")} />
   </section>;
 
   return <div className="grid min-w-0 gap-4">

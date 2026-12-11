@@ -1,9 +1,9 @@
-//! [INPUT]: 依赖账户会话、租户项目授权和完整窗口构建聚合。
-//! [OUTPUT]: 提供租户与单项目概览的只读统计接口。
+//! [INPUT]: 依赖账户会话、工作空间项目授权和完整窗口构建聚合。
+//! [OUTPUT]: 提供工作空间与单项目概览的只读统计接口。
 //! [POS]: 查询参数先校验，再由受权存储计算自然日统计。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
-    auth::{Auth, TenantState},
+    auth::{Auth, WorkspaceState},
     error::Result,
     store::dto,
 };
@@ -30,7 +30,7 @@ fn default_timezone() -> String {
 }
 
 pub async fn dashboard(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Query(query): Query<DashboardQuery>,
 ) -> Result<Json<dto::Dashboard>> {

@@ -42,7 +42,7 @@ impl Drop for Peer {
     }
 }
 pub fn build(name: &str, id: &str) -> Value {
-    json!({"apiVersion":"images.artifactory.dev/v1alpha1","kind":"ImageBuild","metadata":{"name":name,"namespace":"test","uid":format!("{name}-uid"),"resourceVersion":"1","generation":1,"finalizers":["images.artifactory.dev/cleanup"]},"spec":{"executionId":id,"tenantId":"tenant","projectId":"project","pool":"pool","sourceManifestId":"manifest","sourceDigest":"a".repeat(64),"taskSecret":"task","platforms":["linux/amd64"],"allowEmulation":false,"publishOnly":false,"timeoutSeconds":600,"cancelRequested":false}})
+    json!({"apiVersion":"images.artifactory.dev/v1alpha1","kind":"ImageBuild","metadata":{"name":name,"namespace":"test","uid":format!("{name}-uid"),"resourceVersion":"1","generation":1,"finalizers":["images.artifactory.dev/cleanup"]},"spec":{"executionId":id,"workspaceId":"workspace","projectId":"project","pool":"pool","sourceManifestId":"manifest","sourceDigest":"a".repeat(64),"taskSecret":"task","platforms":["linux/amd64"],"allowEmulation":false,"publishOnly":false,"timeoutSeconds":600,"cancelRequested":false}})
 }
 pub fn pool() -> BuilderPool {
     serde_json::from_value(json!({"metadata":{"name":"pool"},"spec":{"workerImage":"worker:1","buildkitImage":"buildkit:1","sourcePreparerImage":"source:1","controlUrl":"http://control","maxActive":2,"maxPerProject":2}})).unwrap()

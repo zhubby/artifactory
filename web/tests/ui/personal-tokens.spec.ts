@@ -1,23 +1,23 @@
 /**
  * [INPUT]: 依赖账户会话和可控的令牌管理响应。
- * [OUTPUT]: 验证个人令牌的创建、复制、清除、吊销、迟到响应和旧入口。
+ * [OUTPUT]: 验证个人令牌的创建、复制、清除、吊销、迟到响应和菜单焦点。
  * [POS]: 账户安全设置的浏览器验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 import type { PersonalToken } from "../../src/lib/types";
-import { fixtureAPI, tenantId, tenantSlug, tenantURL } from "./fixtures";
+import { fixtureAPI, workspaceId, workspaceSlug, workspaceURL } from "./fixtures";
 
 test("the account security section creates and revokes a personal token", async ({ page }) => {
   await fixtureAPI(page);
-  await page.route("**/api/v1/tenants", route => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/workspaces", route => route.fulfill({ json: [] }));
   const plaintext = "artifactory_pat_ui_fixture";
   let token: PersonalToken | undefined;
   let failReads = true;
   let revocations = 0;
   await page.route("**/api/v1/auth/tokens", route => {
     const request = route.request();
-    expect(request.headers()["x-artifactory-tenant"]).toBeUndefined();
+    expect(request.headers()["x-artifactory-workspace"]).toBeUndefined();
     if (request.method() === "POST") {
       expect(request.postDataJSON()).toEqual({ name: "CI", days: 30 });
       token = {
@@ -34,7 +34,7 @@ test("the account security section creates and revokes a personal token", async 
   });
   await page.route("**/api/v1/auth/tokens/token-1", route => {
     expect(route.request().method()).toBe("DELETE");
-    expect(route.request().headers()["x-artifactory-tenant"]).toBeUndefined();
+    expect(route.request().headers()["x-artifactory-workspace"]).toBeUndefined();
     if (++revocations === 1) return route.fulfill({ status: 503, json: { error: "暂时无法吊销令牌" } });
     token = { ...token!, revoked_at: new Date().toISOString() };
     return route.fulfill({ json: { ok: true } });
@@ -47,7 +47,7 @@ test("the account security section creates and revokes a personal token", async 
       },
     });
   });
-  await page.goto("/tenants");
+  await page.goto("/workspaces");
   const account = page.getByRole("dialog", { name: "个人设置", exact: true });
   const openSecurity = async () => {
     await page.getByRole("button", { name: "个人菜单", exact: true }).click();
@@ -88,33 +88,29 @@ test("the account security section creates and revokes a personal token", async 
   await expect(revokeButton).toHaveCount(0);
 });
 
-test("an archived workspace still opens account security from its legacy route", async ({ page }) => {
+test("an archived workspace member manages personal tokens from the account menu", async ({ page }) => {
   await fixtureAPI(page, "viewer");
-  await page.route("**/api/v1/tenant", route => route.fulfill({ json: {
-    tenant: { id: tenantId, slug: tenantSlug, name: "Build Team", role: "member", status: "archived" },
+  await page.route("**/api/v1/workspace", route => route.fulfill({ json: {
+    workspace: { id: workspaceId, slug: workspaceSlug, name: "Build Team", role: "member", status: "archived" },
     project_roles: {},
   } }));
-  let oldRequests = 0;
-  await page.route("**/api/v1/tokens", route => {
-    oldRequests++;
-    return route.fulfill({ status: 404, json: {} });
-  });
-  await page.goto(tenantURL("/settings/security"));
-  const trigger = page.getByRole("button", { name: "打开个人安全设置", exact: true });
-  await expect(trigger).toBeEnabled();
+  await page.goto(workspaceURL("/"));
+  const trigger = page.getByRole("button", { name: "个人菜单", exact: true });
   await trigger.click();
+  await page.getByRole("menuitem", { name: "个人设置", exact: true }).click();
   const account = page.getByRole("dialog", { name: "个人设置", exact: true });
-  await expect(account.getByRole("button", { name: "安全", exact: true })).toHaveAttribute("aria-current", "page");
+  const security = account.getByRole("button", { name: "安全", exact: true });
+  await security.click();
+  await expect(security).toHaveAttribute("aria-current", "page");
   await expect(account.getByRole("button", { name: "创建令牌", exact: true })).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(account).toBeHidden();
   await expect(trigger).toBeFocused();
-  expect(oldRequests).toBe(0);
 });
 
 test("a late token list cannot restore a revoked token", async ({ page }) => {
   await fixtureAPI(page);
-  await page.route("**/api/v1/tenants", route => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/workspaces", route => route.fulfill({ json: [] }));
   const original: PersonalToken = {
     id: "original",
     name: "Original",
@@ -123,21 +119,21 @@ test("a late token list cannot restore a revoked token", async ({ page }) => {
     revoked_at: null,
   };
   const created = { ...original, id: "created", name: "Created" };
+  let posted = false;
   let revoked = false;
-  let reads = 0;
   const staleRequested = Promise.withResolvers<void>();
   const releaseStale = Promise.withResolvers<void>();
   await page.route("**/api/v1/auth/tokens", async route => {
     if (route.request().method() === "POST") {
+      posted = true;
       return route.fulfill({ status: 201, json: { id: created.id, token: "fixture_token" } });
     }
-    if (++reads === 1) return route.fulfill({ json: [original] });
-    if (reads === 2) {
+    if (!posted) return route.fulfill({ json: [original] });
+    if (!revoked) {
       staleRequested.resolve();
       await releaseStale.promise;
       return route.fulfill({ json: [created, original] });
     }
-    expect(revoked).toBe(true);
     return route.fulfill({ json: [created, { ...original, revoked_at: new Date().toISOString() }] });
   });
   await page.route("**/api/v1/auth/tokens/original", route => {
@@ -146,7 +142,7 @@ test("a late token list cannot restore a revoked token", async ({ page }) => {
     return route.fulfill({ json: { ok: true } });
   });
   try {
-    await page.goto("/tenants");
+    await page.goto("/workspaces");
     await page.getByRole("button", { name: "个人菜单", exact: true }).click();
     await page.getByRole("menuitem", { name: "个人设置", exact: true }).click();
     const account = page.getByRole("dialog", { name: "个人设置", exact: true });

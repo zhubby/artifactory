@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖 Toasty 连接、租户作用域和业务存储。
+//! [INPUT]: 依赖 Toasty 连接、工作空间作用域和业务存储。
 //! [OUTPUT]: 组合持久化接口、ACP 策略、设备地址、安装凭证、对象存储凭据及迁移。
 //! [POS]: 业务服务与数据库的统一入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -15,9 +15,9 @@ pub(crate) mod audit;
 mod auth;
 pub mod lifecycle;
 mod lifecycle_cleanup;
-mod tenancy;
 pub mod terminals;
-pub use tenancy::{NodeAccess, NodeAccessMode};
+mod workspace_scope;
+pub use workspace_scope::{NodeAccess, NodeAccessMode};
 mod build_activity;
 mod dashboard;
 pub mod dto;
@@ -70,7 +70,7 @@ impl ControlStore {
         details: serde_json::Value,
     ) -> anyhow::Result<()> {
         models::AuditEvent::create()
-            .tenant_id(self.scope.as_ref().map(|s| s.tenant_id))
+            .workspace_id(self.scope.as_ref().map(|s| s.workspace_id))
             .actor(actor)
             .action(action)
             .resource_id(resource)
@@ -160,7 +160,7 @@ impl ControlStore {
             .or_ignore()
             .exec(&mut self.pool.clone())
             .await?;
-        self.bootstrap_tenant(username).await?;
+        self.bootstrap_workspace(username).await?;
         Ok(())
     }
 }

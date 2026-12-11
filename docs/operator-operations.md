@@ -64,7 +64,7 @@ Operator 在创建 Pod 前校验 Control、规划协调器、`kubernetes.default
 
 ## 源码任务
 
-Control 创建 `SourceTask`，固定 `taskId`、`tenantId`、`projectId`、`purpose`、`pool` 与 `timeoutSeconds`。Control 在数据库中固定 CR UID，并单调绑定 attempt、Pod 名和 UID。旧 attempt 不能再次领取材料、固定引用或提交结果。`purpose=resolve` 只解析并固定根 commit，默认总期限 900 秒，不检出仓库。`purpose=refs` 查询分支与 tag，由 Control 设置 30 秒总期限。任务取消只能从 false 改为 true。
+Control 创建 `SourceTask`，固定 `taskId`、`workspaceId`、`projectId`、`purpose`、`pool` 与 `timeoutSeconds`。Control 在数据库中固定 CR UID，并单调绑定 attempt、Pod 名和 UID。旧 attempt 不能再次领取材料、固定引用或提交结果。`purpose=resolve` 只解析并固定根 commit，默认总期限 900 秒，不检出仓库。`purpose=refs` 查询分支与 tag，由 Control 设置 30 秒总期限。任务取消只能从 false 改为 true。
 
 Operator 在创建 Pod 前，持久化 attempt、唯一 Pod 名和总 deadline。Pod 名包含任务 ID、attempt 与 CR UID 摘要，直接归属 SourceTask，使用 `restartPolicy: Never`。`status.execution` 保存 Pod UID、节点和停止证据。Pod 使用 `artifactory-source-preparer` ServiceAccount，投影 audience 为 `artifactory-source-prepare` 的短期 token。源码准备进程向 `/internal/source/prepare` 领取材料。Control 使用 TokenReview 验证 token，再核对 Pod→SourceTask 的 owner UID、执行台账和业务任务状态。仓库凭据只进入任务进程与内存卷。
 

@@ -6,7 +6,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { dashboardFixture, fixtureAPI, openNavigation, project, release, tenantId, tenantSlug, tenantURL } from "./fixtures";
+import { dashboardFixture, fixtureAPI, openNavigation, project, release, workspaceId, workspaceSlug, workspaceURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
 
 test.use({ timezoneId: "Asia/Shanghai" });
@@ -26,7 +26,7 @@ test("overview uses complete server aggregates and leaves all projects in their 
     buildListReads++;
     return route.fulfill({ json: [] });
   });
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   await expect(page.getByRole("region", { name: "工作空间概览", exact: true })).toBeVisible();
   await expect(metric(page, "构建次数")).toContainText(numberPattern(1248));
   await expect(metric(page, "当前进行中")).toHaveText("14");
@@ -35,12 +35,12 @@ test("overview uses complete server aggregates and leaves all projects in their 
   await expect(page.locator(".dashboard-charts .recharts-wrapper")).toHaveCount(2);
   const legend = page.locator(".dashboard-chart-legend");
   await expect(legend.getByRole("listitem")).toHaveText(["成功", "失败", "已取消", "进行中"]);
-  await expect(page.locator(".project-card,.tenant-activity")).toHaveCount(0);
+  await expect(page.locator(".project-card,.workspace-activity")).toHaveCount(0);
   expect(buildListReads).toBe(0);
   const recent = page.locator(".dashboard-activity");
   await expect(recent.getByRole("link", { name: project.name, exact: true })).toHaveCount(1);
   await recent.getByRole("link", { name: "全部项目", exact: true }).click();
-  await expect(page).toHaveURL(tenantURL("/projects"));
+  await expect(page).toHaveURL(workspaceURL("/projects"));
   await expect(page.getByRole("heading", { name: "项目", level: 1, exact: true })).toBeVisible();
   await expect(page.locator(".dashboard")).toHaveCount(0);
   await expect(page.locator(".project-card-title")).toHaveText(project.name);
@@ -56,7 +56,7 @@ test("daily result tooltip identifies every count, including zero", async ({ pag
   Object.assign(response.daily[0], { total: 0, succeeded: 0, failed: 0, canceled: 0, ongoing: 0 });
   Object.assign(response.daily[1], { total: 10, succeeded: 4, failed: 3, canceled: 2, ongoing: 1 });
   await page.route("**/api/v1/dashboard?**", route => route.fulfill({ json: response }));
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   const results = page.getByRole("region", { name: "每日构建结果", exact: true });
   const chart = results.getByRole("application");
   const tooltip = results.getByRole("status");
@@ -84,7 +84,7 @@ test("reporting period sends browser timezone and discards a late earlier range"
     await route.fulfill({ json: response }).catch(() => undefined);
   });
   try {
-    await page.goto(tenantURL("/"));
+    await page.goto(workspaceURL("/"));
     await expect(metric(page, "构建次数")).toHaveText(numberPattern(700));
     const period = page.getByRole("combobox", { name: "统计时间范围", exact: true });
     await expect(period).toHaveAttribute("data-value", "7");
@@ -121,7 +121,7 @@ test("initial failure retries and background failures retain metrics without for
     return route.fulfill({ json: dashboardFixture() });
   });
   try {
-    await page.goto(tenantURL("/"));
+    await page.goto(workspaceURL("/"));
     await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("Dashboard is temporarily unavailable");
     await expect(page.locator(".dashboard-metrics dd")).toHaveCount(0);
     await page.locator(".dashboard").getByRole("button", { name: "重试", exact: true }).click();
@@ -150,7 +150,7 @@ test("project overview requests its own aggregate and links recent activity to t
     queries.push(query);
     return route.fulfill({ json: dashboardFixture({ days: Number(query.get("days")), projectId: query.get("project_id") }) });
   });
-  await page.goto(tenantURL(`/projects/${project.slug}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}`));
   await expect(page.getByRole("region", { name: "项目构建概览", exact: true })).toBeVisible();
   await expect(metric(page, "构建次数")).toContainText(numberPattern(1248));
   await expect(metric(page, "当前进行中")).toHaveText("14");
@@ -158,7 +158,7 @@ test("project overview requests its own aggregate and links recent activity to t
   await expect(page.locator(".main table,.project-focus,.project-shortcuts")).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "统计时间范围", exact: true })).toHaveAttribute("data-value", "7");
   expect(queries.map(query => [query.get("project_id"), query.get("days")])).toEqual([[project.id, "7"]]);
-  const url = tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/128`);
+  const url = workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/128`);
   await page.locator(`.dashboard-activity a[href="${url}"]`).first().click();
   await expect(page).toHaveURL(url);
   await expect(page.getByRole("heading", { name: "构建 #128", exact: true })).toBeVisible();
@@ -181,7 +181,7 @@ test("switching projects prevents the previous aggregate from replacing the new 
     await route.fulfill({ json: response }).catch(() => undefined);
   });
   try {
-    await page.goto(tenantURL(`/projects/${project.slug}`));
+    await page.goto(workspaceURL(`/projects/${project.slug}`));
     await previousStarted;
     await openNavigation(page);
     await page.locator(".space-selector.project summary").click();
@@ -189,7 +189,7 @@ test("switching projects prevents the previous aggregate from replacing the new 
     const otherOption = page.locator(".space-selector.project .space-option").filter({ hasText: other.name });
     await expect(otherOption).toHaveCount(1);
     await otherOption.click();
-    await expect(page).toHaveURL(tenantURL(`/projects/${other.slug}`));
+    await expect(page).toHaveURL(workspaceURL(`/projects/${other.slug}`));
     await expect(metric(page, "构建次数")).toContainText(numberPattern(2222));
     releasePrevious();
     await page.waitForTimeout(150);
@@ -197,14 +197,14 @@ test("switching projects prevents the previous aggregate from replacing the new 
   } finally { releasePrevious(); }
 });
 
-test("switching tenants isolates a late dashboard response and sends the new tenant header", async ({ page }) => {
+test("switching workspaces isolates a late dashboard response and sends the new workspace header", async ({ page }) => {
   await fixtureAPI(page);
-  const current = { id: tenantId, slug: tenantSlug, name: "Build Team", role: "owner", owner_id: "user-main", status: "active", archived_at: null, created_at: "2026-11-10T00:00:00Z" };
+  const current = { id: workspaceId, slug: workspaceSlug, name: "Build Team", role: "owner", owner_id: "user-main", status: "active", archived_at: null, created_at: "2026-11-10T00:00:00Z" };
   const other = { ...current, id: "22222222-2222-4222-8222-222222222222", slug: "beta-team", name: "Beta Team" };
-  await page.route("**/api/v1/tenants", route => route.fulfill({ json: [current, other] }));
-  await page.route("**/api/v1/tenants/beta-team", route => route.fulfill({ json: other }));
-  await page.route("**/api/v1/tenant", route => route.fulfill({ json: {
-    tenant: route.request().headers()["x-artifactory-tenant"] === other.id ? other : current,
+  await page.route("**/api/v1/workspaces", route => route.fulfill({ json: [current, other] }));
+  await page.route("**/api/v1/workspaces/beta-team", route => route.fulfill({ json: other }));
+  await page.route("**/api/v1/workspace", route => route.fulfill({ json: {
+    workspace: route.request().headers()["x-artifactory-workspace"] === other.id ? other : current,
     project_roles: { [project.id]: "admin" },
   } }));
   let started!: () => void;
@@ -213,27 +213,27 @@ test("switching tenants isolates a late dashboard response and sends the new ten
   const previous = new Promise<void>(resolve => { releasePrevious = resolve; });
   const headers: string[] = [];
   await page.route("**/api/v1/dashboard?**", async route => {
-    const id = route.request().headers()["x-artifactory-tenant"];
+    const id = route.request().headers()["x-artifactory-workspace"];
     headers.push(id);
     const response = dashboardFixture();
-    response.summary.builds_created = id === tenantId ? 1111 : 2222;
-    if (id === tenantId) { started(); await previous; }
+    response.summary.builds_created = id === workspaceId ? 1111 : 2222;
+    if (id === workspaceId) { started(); await previous; }
     await route.fulfill({ json: response }).catch(() => undefined);
   });
   try {
-    await page.goto(tenantURL("/"));
+    await page.goto(workspaceURL("/"));
     await previousStarted;
-    await page.locator(".space-selector.tenant summary").click();
-    await page.locator(".space-selector.tenant .space-option").filter({ hasText: "Beta Team" }).click();
-    await expect(page).toHaveURL(tenantURL("/projects", other.slug));
+    await page.locator(".space-selector.workspace-selector summary").click();
+    await page.locator(".space-selector.workspace-selector .space-option").filter({ hasText: "Beta Team" }).click();
+    await expect(page).toHaveURL(workspaceURL("/projects", other.slug));
     await openNavigation(page);
     await page.locator(".sidebar").getByRole("link", { name: "概览", exact: true }).click();
-    await expect(page).toHaveURL(tenantURL("/", other.slug));
+    await expect(page).toHaveURL(workspaceURL("/", other.slug));
     await expect(metric(page, "构建次数")).toContainText(numberPattern(2222));
     releasePrevious();
     await page.waitForTimeout(150);
     await expect(metric(page, "构建次数")).toContainText(numberPattern(2222));
-    expect(headers).toEqual([tenantId, other.id]);
+    expect(headers).toEqual([workspaceId, other.id]);
   } finally { releasePrevious(); }
 });
 
@@ -242,7 +242,7 @@ test("empty periods preserve zero counts and unknown success rate without render
   page.on("pageerror", error => failures.push(error.message));
   await fixtureAPI(page);
   await page.route("**/api/v1/dashboard?**", route => route.fulfill({ json: dashboardFixture({ projectId: "not-visible" }) }));
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   await expect(metric(page, "构建次数")).toHaveText("0");
   await expect(metric(page, "成功率")).toHaveText("—");
   await expect(metric(page, "当前进行中")).toHaveText("0");
@@ -250,7 +250,7 @@ test("empty periods preserve zero counts and unknown success rate without render
   await expect(page.getByText("此时间范围内还没有新建构建", { exact: true })).toBeVisible();
   await expect(page.getByText("此时间范围内还没有成功构建", { exact: true })).toBeVisible();
   await expect(page.locator(".dashboard-charts .recharts-wrapper")).toHaveCount(0);
-  await expect(page.locator(".dashboard").getByRole("link", { name: /项目/ }).first()).toHaveAttribute("href", tenantURL("/projects"));
+  await expect(page.locator(".dashboard").getByRole("link", { name: /项目/ }).first()).toHaveAttribute("href", workspaceURL("/projects"));
   await page.locator(".dashboard-charts").screenshot({ path: info.outputPath("empty-charts.png") });
   expect(failures).toEqual([]);
 });
@@ -267,7 +267,7 @@ test("turnaround distinguishes missing days from isolated samples", async ({ pag
     }
     return route.fulfill({ json: response });
   });
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   const charts = page.locator(".dashboard-charts");
   await expect(charts.getByText("此时间范围内还没有成功构建", { exact: true })).toBeVisible();
   await expect(charts.locator(".recharts-wrapper")).toHaveCount(1);
@@ -290,8 +290,8 @@ for (const locale of ["zh-CN", "en"] as const) for (const theme of ["light", "da
     if (info.project.name === "mobile" && locale === "zh-CN" && theme === "light") {
       await page.setViewportSize({ width: 320, height: 844 });
     }
-    for (const [name, route] of [["tenant", "/"], ["project", `/projects/${project.slug}`]]) {
-      await page.goto(tenantURL(route));
+    for (const [name, route] of [["workspace", "/"], ["project", `/projects/${project.slug}`]]) {
+      await page.goto(workspaceURL(route));
       await expect(page.locator(".dashboard-metrics dd")).toHaveCount(4);
       await expect(page.locator(".dashboard-charts .recharts-wrapper")).toHaveCount(2);
       await page.evaluate(() => document.fonts.ready);
@@ -329,7 +329,7 @@ test("constant turnaround samples retain a visible horizontal trend", async ({ p
     data.daily.forEach(day => { day.median_turnaround_seconds=120; });
     return route.fulfill({json:data});
   });
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   const curve=page.locator(".dashboard-turnaround-line .recharts-line-curve");
   await expect(curve).toHaveCount(1);
   await expect(curve).toHaveCSS("visibility", "visible");

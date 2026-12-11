@@ -6,7 +6,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { build, fixtureAPI, project, release, tenantURL } from "./fixtures";
+import { build, fixtureAPI, project, release, workspaceURL } from "./fixtures";
 
 test("three guided steps preserve answers and create a build only after confirmation", async ({page}) => {
   await fixtureAPI(page);
@@ -15,7 +15,7 @@ test("three guided steps preserve answers and create a build only after confirma
     if(route.request().method()==="POST") { writes.push(route.request().postDataJSON());return route.fulfill({json:build}); }
     return route.fulfill({json:[]});
   });
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}`));
   await page.getByRole("button",{name:"发起构建",exact:true}).click();
   const dialog=page.getByRole("dialog");
   await expect(dialog.getByRole("heading",{name:"要构建哪份源码？",exact:true})).toBeFocused();
@@ -46,13 +46,13 @@ test("three guided steps preserve answers and create a build only after confirma
   await dialog.getByRole("button",{name:"保存并返回确认",exact:true}).click();
   await expect(dialog.getByText("refs/heads/release/v1",{exact:true})).toBeVisible();
   await dialog.getByRole("button",{name:"确认发起构建",exact:true}).click();
-  await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await expect(page).toHaveURL(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ref:"refs/heads/release/v1",goal:"构建本项目，并收集所选平台的可分发产物。",targets:["darwin-arm64"],target_requirements:[{kind:"native",key:"darwin-arm64",os:"darwin",arch:"arm64",application_platform:"macos"}],parameters:{}});
 });
 
 async function openGuide(page:Page){
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}`));
   await page.getByRole("button",{name:"发起构建",exact:true}).click();
   return page.getByRole("dialog");
 }
@@ -120,7 +120,7 @@ test("native and OCI targets can be selected together and submit with the final 
   await dialog.getByRole("button",{name:"保存并返回确认",exact:true}).click();
   await expect(input).toHaveValue(instructions);
   await dialog.getByRole("button",{name:"确认发起构建",exact:true}).click();
-  await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await expect(page).toHaveURL(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({
     goal: `构建本项目，并收集所选平台的可分发产物。\n\n补充要求\n${instructions}`,
@@ -173,7 +173,7 @@ test("pending confirmation blocks dismissal and failed requests preserve the dra
   await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("Build temporarily unavailable");
   await expect(dialog.getByRole("textbox", { name: "补充构建要求", exact: true })).toHaveValue(instructions);
   await dialog.getByRole("button",{name:"确认发起构建",exact:true}).click();
-  await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await expect(page).toHaveURL(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   expect(writes).toHaveLength(2);expect(writes[1]).toEqual(writes[0]);
   expect(writes[0]).toMatchObject({
     goal: "构建本项目，并收集所选平台的可分发产物。\n\n补充要求\n" + instructions,
@@ -241,7 +241,7 @@ for(const theme of ["light","dark"]){
     const events=await fixtureAPI(page);
     await page.context().addCookies([{name:"artifactory-locale",value:"en",url:"http://127.0.0.1"}]);
     await page.addInitScript(value=>localStorage.setItem("artifactory-theme",value),theme);
-    await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}`));
+    await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}`));
     await page.getByRole("button",{name:"Start build",exact:true}).click();
     const dialog=page.getByRole("dialog");
     await dialog.locator('input[name="ref"]').click();

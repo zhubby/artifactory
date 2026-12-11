@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { fixtureAPI, project, tenantURL } from "./fixtures";
+import { fixtureAPI, project, workspaceURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
 
 test("project search, lifecycle, ordering and views preserve authorized snapshots", async ({ page }) => {
@@ -15,7 +15,7 @@ test("project search, lifecycle, ordering and views preserve authorized snapshot
     { ...project, id: "latest", slug: "zeta", name: "Zeta Service", status: "archived", build_count: 17, effective_role: "viewer" },
   ];
   await page.route("**/api/v1/projects", route => route.fulfill({ json: projects }));
-  await page.goto(tenantURL("/projects"));
+  await page.goto(workspaceURL("/projects"));
   const cards = page.locator(".project-card");
   await expect(cards).toHaveCount(2);
   await expect(cards.first()).toContainText("Zeta Service");
@@ -54,7 +54,7 @@ test("project pagination applies to the full filtered directory and follows its 
   });
   let snapshot = projects;
   await page.route("**/api/v1/projects", route => route.fulfill({ json: snapshot }));
-  await page.goto(tenantURL("/projects"));
+  await page.goto(workspaceURL("/projects"));
 
   const titles = page.locator(".project-card-title");
   const pagination = page.getByRole("navigation", { name: "项目分页" });
@@ -108,7 +108,7 @@ test("project directory keeps a shared content edge and room beside the sidebar"
   await fixtureAPI(page);
   for (const width of [1024, 1280, 1440, 1600]) {
     await page.setViewportSize({ width, height: 768 });
-    await page.goto(tenantURL("/projects"));
+    await page.goto(workspaceURL("/projects"));
     const title = page.getByRole("heading", { name: "项目", exact: true, level: 1 });
     const activity = page.getByRole("region", { name: "最近构建活动", exact: true });
     await expect(title).toBeVisible();
@@ -144,7 +144,7 @@ test("entry, projects and devices remain readable on a small phone and in landsc
   await fixtureAPI(page);
   for (const viewport of [{ width: 375, height: 812 }, { width: 812, height: 375 }, { width: 1440, height: 1000 }]) {
     await page.setViewportSize(viewport);
-    for (const path of ["/login", "/tenants", tenantURL("/projects"), tenantURL("/nodes")]) {
+    for (const path of ["/login", "/workspaces", workspaceURL("/projects"), workspaceURL("/nodes")]) {
       await page.goto(path);
       await expect(page.locator("h1")).toBeVisible();
       await expect(page.locator(".loading-state")).toHaveCount(0);

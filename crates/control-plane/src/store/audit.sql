@@ -1,9 +1,9 @@
--- [INPUT]: 依赖租户审计记录、账户和租户资源目录。
+-- [INPUT]: 依赖工作空间审计记录、账户和工作空间资源目录。
 -- [OUTPUT]: 返回真实总数、按审计编号倒序的分页及完整筛选选项。
--- [POS]: 统一查询时刻与名称投影，隔离跨租户资源。
+-- [POS]: 统一查询时刻与名称投影，隔离跨工作空间资源。
 -- [PROTOCOL]: Update this header on change, then check AGENTS.md
 WITH events AS (
-    SELECT a.id,a.actor,a.action,a.resource_id,a.details,a.created_at,a.tenant_id,
+    SELECT a.id,a.actor,a.action,a.resource_id,a.details,a.created_at,a.workspace_id,
         CASE
             WHEN normalized.action LIKE 'api_token_%' THEN 'api_token'
             WHEN normalized.action='emissary_pool_policy_changed' OR normalized.action LIKE 'pool_%' THEN 'pool'
@@ -13,7 +13,7 @@ WITH events AS (
             WHEN normalized.action LIKE 'credential_%' THEN 'credential'
             WHEN normalized.action LIKE 'storage_credential_%' THEN 'storage_credential'
             WHEN normalized.action LIKE 'project_%' THEN 'project'
-            WHEN normalized.action LIKE 'tenant_member_%' OR normalized.action='tenant_owner_transferred' THEN 'member'
+            WHEN normalized.action LIKE 'workspace_member_%' OR normalized.action='workspace_owner_transferred' THEN 'member'
             WHEN normalized.action LIKE 'release_%' THEN 'release'
             WHEN normalized.action LIKE 'build_%' THEN 'build'
             WHEN normalized.action LIKE 'job_%' THEN 'job'
@@ -44,7 +44,7 @@ WITH events AS (
             THEN a.resource_id::uuid END AS resource_uuid
     FROM audit_events a
     CROSS JOIN LATERAL (SELECT replace(a.action,'.','_') AS action) normalized
-    WHERE a.tenant_id=$1
+    WHERE a.workspace_id=$1
 ), operators AS (
     SELECT e.*,
         COALESCE(NULLIF(u.display_name,''),u.username,n.name) AS actor_name,
@@ -58,7 +58,7 @@ WITH events AS (
     FROM events e
     LEFT JOIN users u ON u.id=e.actor_uuid
         AND e.action NOT IN ('signing_material_acquired','signing_output_verified')
-    LEFT JOIN nodes n ON n.id=e.actor_uuid AND n.tenant_id=e.tenant_id AND u.id IS NULL
+    LEFT JOIN nodes n ON n.id=e.actor_uuid AND n.workspace_id=e.workspace_id AND u.id IS NULL
 ), resolved AS (
     SELECT e.id,e.actor,e.action,e.resource_id,e.details,e.created_at,
         e.actor_name,e.actor_type,e.resource_type,
@@ -104,38 +104,38 @@ WITH events AS (
             END
         ) AS resource_name
     FROM operators e
-    LEFT JOIN api_tokens tok ON e.resource_type='api_token' AND tok.id=e.resource_uuid AND tok.tenant_id=e.tenant_id
-    LEFT JOIN node_pools pool ON e.resource_type='pool' AND pool.id=e.resource_uuid AND pool.tenant_id=e.tenant_id
-    LEFT JOIN enrollment_tokens enroll ON e.resource_type='enrollment_token' AND enroll.id=e.resource_uuid AND enroll.tenant_id=e.tenant_id
-    LEFT JOIN node_pools enroll_pool ON enroll_pool.id=enroll.pool_id AND enroll_pool.tenant_id=e.tenant_id
-    LEFT JOIN nodes node ON e.resource_type='node' AND node.id=e.resource_uuid AND node.tenant_id=e.tenant_id
-    LEFT JOIN node_operations operation ON e.resource_type='node_operation' AND operation.id=e.resource_uuid AND operation.tenant_id=e.tenant_id
-    LEFT JOIN nodes op_node ON op_node.id=operation.node_id AND op_node.tenant_id=e.tenant_id
-    LEFT JOIN credentials cred ON e.resource_type='credential' AND cred.id=e.resource_uuid AND cred.tenant_id=e.tenant_id
-    LEFT JOIN storage_credentials storage ON e.resource_type='storage_credential' AND storage.id=e.resource_uuid AND storage.tenant_id=e.tenant_id
-    LEFT JOIN projects project ON e.resource_type='project' AND project.id=e.resource_uuid AND project.tenant_id=e.tenant_id
+    LEFT JOIN api_tokens tok ON e.resource_type='api_token' AND tok.id=e.resource_uuid AND tok.workspace_id=e.workspace_id
+    LEFT JOIN node_pools pool ON e.resource_type='pool' AND pool.id=e.resource_uuid AND pool.workspace_id=e.workspace_id
+    LEFT JOIN enrollment_tokens enroll ON e.resource_type='enrollment_token' AND enroll.id=e.resource_uuid AND enroll.workspace_id=e.workspace_id
+    LEFT JOIN node_pools enroll_pool ON enroll_pool.id=enroll.pool_id AND enroll_pool.workspace_id=e.workspace_id
+    LEFT JOIN nodes node ON e.resource_type='node' AND node.id=e.resource_uuid AND node.workspace_id=e.workspace_id
+    LEFT JOIN node_operations operation ON e.resource_type='node_operation' AND operation.id=e.resource_uuid AND operation.workspace_id=e.workspace_id
+    LEFT JOIN nodes op_node ON op_node.id=operation.node_id AND op_node.workspace_id=e.workspace_id
+    LEFT JOIN credentials cred ON e.resource_type='credential' AND cred.id=e.resource_uuid AND cred.workspace_id=e.workspace_id
+    LEFT JOIN storage_credentials storage ON e.resource_type='storage_credential' AND storage.id=e.resource_uuid AND storage.workspace_id=e.workspace_id
+    LEFT JOIN projects project ON e.resource_type='project' AND project.id=e.resource_uuid AND project.workspace_id=e.workspace_id
     LEFT JOIN users member ON e.resource_type='member' AND member.id=e.resource_uuid
-    LEFT JOIN releases release ON e.resource_type='release' AND release.id=e.resource_uuid AND release.tenant_id=e.tenant_id
-    LEFT JOIN projects release_project ON release_project.id=release.project_id AND release_project.tenant_id=e.tenant_id
-    LEFT JOIN builds build ON e.resource_type='build' AND build.id=e.resource_uuid AND build.tenant_id=e.tenant_id
-    LEFT JOIN projects build_project ON build_project.id=build.project_id AND build_project.tenant_id=e.tenant_id
-    LEFT JOIN jobs job ON e.resource_type='job' AND job.id=e.resource_uuid AND job.tenant_id=e.tenant_id
-    LEFT JOIN artifacts artifact ON e.resource_type='artifact' AND artifact.id=e.resource_uuid AND artifact.tenant_id=e.tenant_id
-    LEFT JOIN model_profiles model ON e.resource_type='model_profile' AND model.id=e.resource_uuid AND model.tenant_id=e.tenant_id
-    LEFT JOIN image_credentials image ON e.resource_type='image_credential' AND image.id=e.resource_uuid AND image.tenant_id=e.tenant_id
-    LEFT JOIN emissary_releases emissary ON e.resource_type='emissary_release' AND emissary.id=e.resource_uuid AND emissary.tenant_id=e.tenant_id
-    LEFT JOIN emissary_updates update_record ON e.resource_type='emissary_update' AND update_record.id=e.resource_uuid AND update_record.tenant_id=e.tenant_id
-    LEFT JOIN nodes update_node ON update_node.id=update_record.node_id AND update_node.tenant_id=e.tenant_id
-    LEFT JOIN emissary_releases update_release ON update_release.id=update_record.release_id AND update_release.tenant_id=e.tenant_id
-    LEFT JOIN terminal_sessions terminal ON e.resource_type='terminal' AND terminal.id=e.resource_uuid AND terminal.tenant_id=e.tenant_id
-    LEFT JOIN nodes terminal_node ON terminal_node.id=terminal.node_id AND terminal_node.tenant_id=e.tenant_id
-    LEFT JOIN signing_credentials signing ON e.resource_type='signing_credential' AND signing.id=e.resource_uuid AND signing.tenant_id=e.tenant_id
-    LEFT JOIN signing_versions version ON e.resource_type='signing_version' AND version.id=e.resource_uuid AND version.tenant_id=e.tenant_id
-    LEFT JOIN signing_credentials version_credential ON version_credential.id=version.credential_id AND version_credential.tenant_id=e.tenant_id
-    LEFT JOIN signing_profiles profile ON e.resource_type='signing_profile' AND profile.name=e.resource_id AND profile.tenant_id=e.tenant_id
-    LEFT JOIN attempts attempt ON e.resource_type='attempt' AND attempt.id=e.resource_uuid AND attempt.tenant_id=e.tenant_id
-    LEFT JOIN jobs attempt_job ON attempt_job.id=attempt.job_id AND attempt_job.tenant_id=e.tenant_id
-    LEFT JOIN tenants workspace ON e.resource_type='workspace' AND workspace.id=e.resource_uuid AND workspace.id=e.tenant_id
+    LEFT JOIN releases release ON e.resource_type='release' AND release.id=e.resource_uuid AND release.workspace_id=e.workspace_id
+    LEFT JOIN projects release_project ON release_project.id=release.project_id AND release_project.workspace_id=e.workspace_id
+    LEFT JOIN builds build ON e.resource_type='build' AND build.id=e.resource_uuid AND build.workspace_id=e.workspace_id
+    LEFT JOIN projects build_project ON build_project.id=build.project_id AND build_project.workspace_id=e.workspace_id
+    LEFT JOIN jobs job ON e.resource_type='job' AND job.id=e.resource_uuid AND job.workspace_id=e.workspace_id
+    LEFT JOIN artifacts artifact ON e.resource_type='artifact' AND artifact.id=e.resource_uuid AND artifact.workspace_id=e.workspace_id
+    LEFT JOIN model_profiles model ON e.resource_type='model_profile' AND model.id=e.resource_uuid AND model.workspace_id=e.workspace_id
+    LEFT JOIN image_credentials image ON e.resource_type='image_credential' AND image.id=e.resource_uuid AND image.workspace_id=e.workspace_id
+    LEFT JOIN emissary_releases emissary ON e.resource_type='emissary_release' AND emissary.id=e.resource_uuid AND emissary.workspace_id=e.workspace_id
+    LEFT JOIN emissary_updates update_record ON e.resource_type='emissary_update' AND update_record.id=e.resource_uuid AND update_record.workspace_id=e.workspace_id
+    LEFT JOIN nodes update_node ON update_node.id=update_record.node_id AND update_node.workspace_id=e.workspace_id
+    LEFT JOIN emissary_releases update_release ON update_release.id=update_record.release_id AND update_release.workspace_id=e.workspace_id
+    LEFT JOIN terminal_sessions terminal ON e.resource_type='terminal' AND terminal.id=e.resource_uuid AND terminal.workspace_id=e.workspace_id
+    LEFT JOIN nodes terminal_node ON terminal_node.id=terminal.node_id AND terminal_node.workspace_id=e.workspace_id
+    LEFT JOIN signing_credentials signing ON e.resource_type='signing_credential' AND signing.id=e.resource_uuid AND signing.workspace_id=e.workspace_id
+    LEFT JOIN signing_versions version ON e.resource_type='signing_version' AND version.id=e.resource_uuid AND version.workspace_id=e.workspace_id
+    LEFT JOIN signing_credentials version_credential ON version_credential.id=version.credential_id AND version_credential.workspace_id=e.workspace_id
+    LEFT JOIN signing_profiles profile ON e.resource_type='signing_profile' AND profile.name=e.resource_id AND profile.workspace_id=e.workspace_id
+    LEFT JOIN attempts attempt ON e.resource_type='attempt' AND attempt.id=e.resource_uuid AND attempt.workspace_id=e.workspace_id
+    LEFT JOIN jobs attempt_job ON attempt_job.id=attempt.job_id AND attempt_job.workspace_id=e.workspace_id
+    LEFT JOIN workspaces workspace ON e.resource_type='workspace' AND workspace.id=e.resource_uuid AND workspace.id=e.workspace_id
     WHERE ($3::text IS NULL OR e.action=$3)
         AND ($4::text IS NULL OR e.actor=$4)
         AND ($5::text IS NULL OR e.resource_type=$5)

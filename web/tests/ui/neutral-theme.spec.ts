@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test, type Locator } from "@playwright/test";
-import { fixtureAPI, tenantURL } from "./fixtures";
+import { fixtureAPI, workspaceURL } from "./fixtures";
 
 async function expectNeutralSurface(locator: Locator, expected: string) {
   await expect.poll(() => locator.evaluate((element, expectedColor) => {
@@ -24,7 +24,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`${theme}: neutral surfaces and portaled controls preserve keyboard navigation`, async ({ page }, info) => {
     await fixtureAPI(page);
     await page.addInitScript(value => localStorage.setItem("artifactory-theme", value), theme);
-    await page.goto(tenantURL("/projects"));
+    await page.goto(workspaceURL("/projects"));
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await expect(page.locator(".workspace-topbar")).toHaveCSS("background-image", "none");
 

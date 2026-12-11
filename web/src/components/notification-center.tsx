@@ -27,7 +27,7 @@ import { confirmLeave } from "@/lib/unsaved";
 import { Select } from "@/components/ui/select";
 import { api, mutation, useRemote } from "@/lib/api";
 import { asError } from "@/lib/errors";
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import {
   notificationCategories,
   type NotificationItem,
@@ -117,7 +117,7 @@ export function NotificationInbox({ full = false }: { full?: boolean }) {
   const { version, refresh } = useNotificationCenter();
   const [mode, setMode] = useState("all");
   const [category, setCategory] = useState("");
-  const [tenant, setTenant] = useState("");
+  const [workspace, setWorkspace] = useState("");
   const [project, setProject] = useState("");
   const [result, setResult] = useState<NotificationList>();
   const [error, setError] = useState<Error>();
@@ -132,7 +132,7 @@ export function NotificationInbox({ full = false }: { full?: boolean }) {
   const currentQuery = useRef("");
   const query = new URLSearchParams({ limit: full ? "30" : "15" });
   if (category) query.set("category", category);
-  if (tenant) query.set("tenant_id", tenant);
+  if (workspace) query.set("workspace_id", workspace);
   if (project) query.set("project_id", project);
   if (mode === "unread") query.set("unread", "true");
   if (mode === "action") query.set("needs_action", "true");
@@ -206,18 +206,18 @@ export function NotificationInbox({ full = false }: { full?: boolean }) {
   }, [version, load]);
   useEffect(() => {
     if (!scopes.data) return;
-    if (tenant && !scopes.data.tenants.some((value) => value.id === tenant)) {
-      setTenant("");
+    if (workspace && !scopes.data.workspaces.some((value) => value.id === workspace)) {
+      setWorkspace("");
       setProject("");
     } else if (
       project &&
       !scopes.data.projects.some(
         (value) =>
-          value.id === project && (!tenant || value.tenant_id === tenant),
+          value.id === project && (!workspace || value.workspace_id === workspace),
       )
     )
       setProject("");
-  }, [scopes.data, tenant, project]);
+  }, [scopes.data, workspace, project]);
   async function mark(item?: NotificationItem) {
     setError(undefined);
     try {
@@ -229,7 +229,7 @@ export function NotificationInbox({ full = false }: { full?: boolean }) {
         await mutation("/notifications/read-all", {
           watermark: result.watermark,
           ...(category ? { category } : {}),
-          ...(tenant ? { tenant_id: tenant } : {}),
+          ...(workspace ? { workspace_id: workspace } : {}),
           ...(project ? { project_id: project } : {}),
         });
       await refresh();
@@ -241,11 +241,11 @@ export function NotificationInbox({ full = false }: { full?: boolean }) {
     return (
       <NotificationTimeline id={detail} back={() => setDetail(undefined)} />
     );
-  const tenants = (scopes.data?.tenants || []).map(
+  const workspaces = (scopes.data?.workspaces || []).map(
     (value) => [value.id, value.name] as const,
   );
   const projects = (scopes.data?.projects || [])
-    .filter((value) => !tenant || value.tenant_id === tenant)
+    .filter((value) => !workspace || value.workspace_id === workspace)
     .map((value) => [value.id, value.name] as const);
   return (
     <section className="inbox-content" aria-label={c("title")}>
@@ -272,15 +272,15 @@ export function NotificationInbox({ full = false }: { full?: boolean }) {
         {full && (
           <>
             <Select
-              aria-label={c("tenant")}
-              value={tenant}
+              aria-label={c("workspace")}
+              value={workspace}
               onChange={(e) => {
-                setTenant(e.target.value);
+                setWorkspace(e.target.value);
                 setProject("");
               }}
             >
-              <option value="">{c("allTenants")}</option>
-              {tenants.map(([id, name]) => (
+              <option value="">{c("allWorkspaces")}</option>
+              {workspaces.map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
@@ -367,8 +367,8 @@ export function NotificationInbox({ full = false }: { full?: boolean }) {
                   <strong title={item.title[locale === "en" ? "en" : "zh"]}>{item.title[locale === "en" ? "en" : "zh"]}</strong>
                   <span className="inbox-item-summary" title={item.summary[locale === "en" ? "en" : "zh"]}>{item.summary[locale === "en" ? "en" : "zh"]}</span>
                   <small>
-                    <span title={[item.tenant_name, item.project_name].filter(Boolean).join(" / ")}>
-                      {[item.tenant_name, item.project_name].filter(Boolean).join(" / ")} · {date(item.updated_at)}
+                    <span title={[item.workspace_name, item.project_name].filter(Boolean).join(" / ")}>
+                      {[item.workspace_name, item.project_name].filter(Boolean).join(" / ")} · {date(item.updated_at)}
                     </span>
                     {item.needs_action && <Status value="needs_input" label={c("action")} small />}
                   </small>
@@ -564,7 +564,7 @@ export function NotificationPage() {
   return (
     <div className="notification-page">
       <header className="notification-page-header">
-        <Link href="/tenants">Artifactory</Link>
+        <Link href="/workspaces">Artifactory</Link>
         <HeaderTools notification={account.data && <NotificationBell />} />
       </header>
       <main ref={content}>

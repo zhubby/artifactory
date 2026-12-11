@@ -1,7 +1,7 @@
 # crates/
 > L2 | Parent: ../AGENTS.md
 
-control-plane/: 提供租户授权、任务状态与镜像发布协调。
+control-plane/: 提供工作空间授权、任务状态与镜像发布协调。
 database/: 提供共享数据库连接、迁移与 SQL 边界。
 emissary/: 提供原生构建节点、mTLS 会话与源码校验。
 emissary-protocol/: 定义节点通信、签名、资源与遥测契约。

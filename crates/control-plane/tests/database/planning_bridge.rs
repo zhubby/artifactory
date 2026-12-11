@@ -7,7 +7,7 @@ use super::*;
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL"]
 async fn planning_outbox_is_atomic_and_cancel_is_a_new_version() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (_, build, _) = db.fixture().await;
     let run = Uuid::new_v4();
     let mut pool = db.pool.clone();

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖序列化、规划身份与源码提交身份。
-//! [OUTPUT]: 提供源码身份、规划意图、执行围栏与诊断授权。
+//! [OUTPUT]: 提供工作空间规划意图、源码身份、执行围栏和诊断授权，规范化历史意图。
 //! [POS]: 控制平面、规划协调器与 Operator 的纯数据边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use serde::{Deserialize, Serialize};
@@ -33,7 +33,7 @@ pub fn default_timeout() -> u32 {
 pub struct RunIntent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_resolution: Option<SourceResolution>,
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     pub run_id: Uuid,
     pub build_id: Uuid,
     pub project_id: Uuid,
@@ -44,6 +44,31 @@ pub struct RunIntent {
     pub model: ModelConfiguration,
     #[serde(default = "default_pool")]
     pub pool: String,
+}
+
+impl RunIntent {
+    /// 读取已解密的历史意图，HTTP 请求仍按当前协议校验。
+    pub fn persisted_value(bytes: &[u8]) -> serde_json::Result<Value> {
+        let mut value: Value = serde_json::from_slice(bytes)?;
+        if let Some(fields) = value.as_object_mut() {
+            rename_workspace_field(fields)?;
+            if let Some(context) = fields.get_mut("context").and_then(Value::as_object_mut) {
+                rename_workspace_field(context)?;
+            }
+        }
+        Ok(value)
+    }
+}
+
+fn rename_workspace_field(fields: &mut serde_json::Map<String, Value>) -> serde_json::Result<()> {
+    use serde::de::Error;
+
+    if let Some(previous) = fields.remove("tenant_id")
+        && fields.insert("workspace_id".into(), previous).is_some()
+    {
+        return Err(serde_json::Error::custom("duplicate workspace identity"));
+    }
+    Ok(())
 }
 fn default_pool() -> String {
     "default".into()

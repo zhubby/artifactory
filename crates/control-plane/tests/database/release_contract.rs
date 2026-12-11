@@ -29,7 +29,7 @@ async fn call(db: &Database, method: &str, path: String, body: Value) -> (Status
         .uri(format!("/api/v1{path}"))
         .header("content-type", "application/json")
         .header("authorization", "Bearer release-api")
-        .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string())
+        .header("X-Artifactory-Workspace", Uuid::from_u128(1).to_string())
         .body(Body::from(body.to_string()))
         .unwrap();
     let response = api::router(db.state.clone())
@@ -49,7 +49,7 @@ async fn call(db: &Database, method: &str, path: String, body: Value) -> (Status
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn duplicate_release_version_returns_conflict_and_preserves_original() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, _) = db.fixture().await;
     grant_release_token(&db, project).await;
     let path = format!("/projects/{project}/releases");
@@ -89,7 +89,7 @@ async fn duplicate_release_version_returns_conflict_and_preserves_original() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn concurrent_duplicate_release_versions_return_one_success_and_one_conflict() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, _) = db.fixture().await;
     grant_release_token(&db, project).await;
     let path = format!("/projects/{project}/releases");
@@ -129,7 +129,7 @@ async fn concurrent_duplicate_release_versions_return_one_success_and_one_confli
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn release_http_contract_owns_builds_and_rejects_mutable_identity() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, old_build, _) = db.fixture().await;
     db.node().await;
     let mac = db.node().await;
@@ -323,7 +323,7 @@ async fn release_http_contract_owns_builds_and_rejects_mutable_identity() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn project_build_platforms_enforce_scope_and_native_build_admission() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, _) = db.fixture().await;
     let (hidden, _, _) = db.fixture().await;
     grant_release_token(&db, project).await;

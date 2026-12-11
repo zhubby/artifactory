@@ -6,7 +6,7 @@
  */
 import { chooseOption } from "./select-helpers";
 import { expect, test } from "@playwright/test";
-import { artifact, fixtureAPI, project, tenantURL, openNavigation } from "./fixtures";
+import { artifact, fixtureAPI, project, workspaceURL, openNavigation } from "./fixtures";
 const metadata = {
   identity: "Android Release",
   subject: "CN=Release",
@@ -73,11 +73,11 @@ test("credential import retains a failed draft and clears it after success", asy
       },
     });
   });
-  await page.goto(tenantURL("/settings/general"));
+  await page.goto(workspaceURL("/settings/general"));
   await openNavigation(page);
   await page.locator(".sidebar")
     .getByRole("link", { name: "签名管理", exact: true }).click();
-  await expect(page).toHaveURL(tenantURL("/settings/signing"));
+  await expect(page).toHaveURL(workspaceURL("/settings/signing"));
   await expect(page.locator('.sidebar a[href$="/settings/signing"]'))
     .toHaveAttribute("aria-current", "page");
   const add = page.getByRole("button", { name: "新增签名", exact: true });
@@ -142,11 +142,11 @@ test("project defaults save profile names and display the fixed identity preview
       return route.fulfill({ json: { ok: true } });
     },
   );
-  await page.goto(tenantURL(`/projects/${project.slug}/settings/general`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/settings/general`));
   await openNavigation(page);
   await page.locator(".sidebar")
     .getByRole("link", { name: "签名", exact: true }).click();
-  await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}/settings/signing`));
+  await expect(page).toHaveURL(workspaceURL(`/projects/${project.slug}/settings/signing`));
   await expect(page.locator('.sidebar a[href$="/settings/signing"]'))
     .toHaveAttribute("aria-current", "page");
   await expect(
@@ -184,7 +184,7 @@ test("artifact evidence separates certificate verification and notarization", as
       ],
     }),
   );
-  await page.goto(tenantURL(`/projects/${project.slug}/artifacts`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/artifacts`));
   await expect(page.getByRole("img", { name: "签名已验证", exact: true })).toHaveText("签名已验证");
   await expect(page.getByRole("img", { name: "未要求公证", exact: true })).toHaveText("未要求公证");
 });
@@ -218,7 +218,7 @@ test("existing defaults survive an asynchronously loaded profile list", async ({
       return route.fulfill({ json: { ok: true } });
     },
   );
-  await page.goto(tenantURL(`/projects/${project.slug}/settings/signing`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/settings/signing`));
   await expect(
     page.getByRole("heading", { name: "默认签名方案", exact: true }),
   ).toBeVisible();
@@ -260,7 +260,7 @@ test("an unavailable current default stays explicit until the user clears it", a
       return route.fulfill({ json: { ok: true } });
     },
   );
-  await page.goto(tenantURL(`/projects/${project.slug}/settings/signing`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/settings/signing`));
   await expect(
     page.getByRole("img", {
       name: "当前方案不可用，请检查凭据、版本及证书有效期。",

@@ -7,7 +7,7 @@ use super::*;
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn business_status_changes_enqueue_once_and_rollback_with_business() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (_, build, _) = db.fixture().await;
     sql::execute(
         &mut db.pool.clone(),
@@ -57,7 +57,7 @@ async fn business_status_changes_enqueue_once_and_rollback_with_business() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn removed_member_gets_only_a_personal_safe_notice() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let user = Uuid::new_v4();
     sql::execute(
         &mut db.pool.clone(),
@@ -68,7 +68,7 @@ async fn removed_member_gets_only_a_personal_safe_notice() {
     .unwrap();
     sql::execute(
         &mut db.pool.clone(),
-        "DELETE FROM tenant_members WHERE user_id=$1",
+        "DELETE FROM workspace_members WHERE user_id=$1",
         params![user],
     )
     .await
@@ -87,7 +87,7 @@ async fn removed_member_gets_only_a_personal_safe_notice() {
         .iter()
         .find(|i| i.resource_type == "account_safe")
         .unwrap();
-    assert!(notice.tenant_name.is_none());
+    assert!(notice.workspace_name.is_none());
     assert!(notice.project_name.is_none());
     assert!(notice.url.is_none());
     db.close().await;
@@ -96,7 +96,7 @@ async fn removed_member_gets_only_a_personal_safe_notice() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn device_offline_is_debounced_and_recovery_updates_same_incident() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let node = db.node().await;
     sql::execute(
         &mut db.pool.clone(),
@@ -173,13 +173,13 @@ async fn device_offline_is_debounced_and_recovery_updates_same_incident() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn signing_parent_cascade_produces_one_logical_credential_notice() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let credential = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO signing_credentials(id,tenant_id,name,platform) VALUES($1,'00000000-0000-0000-0000-000000000001','certificate','macos')",params![credential]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO signing_credentials(id,workspace_id,name,platform) VALUES($1,'00000000-0000-0000-0000-000000000001','certificate','macos')",params![credential]).await.unwrap();
     for _ in 0..2 {
-        sql::execute(&mut db.pool.clone(),"INSERT INTO signing_versions(id,tenant_id,credential_id,metadata,envelope) VALUES($1,'00000000-0000-0000-0000-000000000001',$2,'{}','{}')",params![Uuid::new_v4(),credential]).await.unwrap();
+        sql::execute(&mut db.pool.clone(),"INSERT INTO signing_versions(id,workspace_id,credential_id,metadata,envelope) VALUES($1,'00000000-0000-0000-0000-000000000001',$2,'{}','{}')",params![Uuid::new_v4(),credential]).await.unwrap();
     }
-    sql::execute(&mut db.pool.clone(),"INSERT INTO signing_profiles(tenant_id,name,credential_id) VALUES('00000000-0000-0000-0000-000000000001','profile',$1)",params![credential]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO signing_profiles(workspace_id,name,credential_id) VALUES('00000000-0000-0000-0000-000000000001','profile',$1)",params![credential]).await.unwrap();
     sql::execute(
         &mut db.pool.clone(),
         "DELETE FROM signing_credentials WHERE id=$1",
@@ -195,13 +195,13 @@ async fn signing_parent_cascade_produces_one_logical_credential_notice() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn signing_expiry_reopens_after_reenable_and_resolves_after_deletion() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, _) = db.fixture().await;
     let credential = Uuid::new_v4();
     let version = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(), "INSERT INTO signing_credentials(id,tenant_id,name,platform) VALUES($1,'00000000-0000-0000-0000-000000000001','certificate','macos')", params![credential]).await.unwrap();
-    sql::execute(&mut db.pool.clone(), "INSERT INTO signing_versions(id,tenant_id,credential_id,metadata,envelope) VALUES($1,'00000000-0000-0000-0000-000000000001',$2,jsonb_build_object('not_after',extract(epoch FROM now()+interval '12 hours')::bigint),'{}')", params![version,credential]).await.unwrap();
-    sql::execute(&mut db.pool.clone(), "INSERT INTO signing_profiles(tenant_id,name,credential_id) VALUES('00000000-0000-0000-0000-000000000001','expiry-profile',$1)", params![credential]).await.unwrap();
+    sql::execute(&mut db.pool.clone(), "INSERT INTO signing_credentials(id,workspace_id,name,platform) VALUES($1,'00000000-0000-0000-0000-000000000001','certificate','macos')", params![credential]).await.unwrap();
+    sql::execute(&mut db.pool.clone(), "INSERT INTO signing_versions(id,workspace_id,credential_id,metadata,envelope) VALUES($1,'00000000-0000-0000-0000-000000000001',$2,jsonb_build_object('not_after',extract(epoch FROM now()+interval '12 hours')::bigint),'{}')", params![version,credential]).await.unwrap();
+    sql::execute(&mut db.pool.clone(), "INSERT INTO signing_profiles(workspace_id,name,credential_id) VALUES('00000000-0000-0000-0000-000000000001','expiry-profile',$1)", params![credential]).await.unwrap();
     sql::execute(
         &mut db.pool.clone(),
         "UPDATE projects SET signing_defaults='{\"macos\":\"expiry-profile\"}' WHERE id=$1",
@@ -320,7 +320,7 @@ async fn signing_expiry_reopens_after_reenable_and_resolves_after_deletion() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn never_connected_device_still_reports_expired_certificate_without_offline_alert() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let node = db.node().await;
     sql::execute(&mut db.pool.clone(), "UPDATE nodes SET last_seen=NULL,active_session=NULL,connection_owner=NULL,certificate_expires_at=now()-interval '1 second' WHERE id=$1", params![node]).await.unwrap();
     let _: i32 = sql::scalar(
@@ -338,7 +338,7 @@ async fn never_connected_device_still_reports_expired_certificate_without_offlin
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn channel_failure_is_actionable_and_health_includes_explicit_test_jobs() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let user: Uuid = sql::scalar(
         &mut db.pool.clone(),
         "SELECT id FROM users WHERE username='fixture-owner'",
@@ -348,8 +348,8 @@ async fn channel_failure_is_actionable_and_health_includes_explicit_test_jobs() 
     .unwrap();
     let endpoint = Uuid::new_v4();
     let delivery = Uuid::new_v4();
-    let tenant = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
-    sql::execute(&mut db.pool.clone(), "INSERT INTO notification_webhooks(id,tenant_id,created_by,name,url,secret_encrypted,last_status) VALUES($1,$2,$3,'Endpoint','https://example.com/private-path','unused','failed')", params![endpoint,tenant,user]).await.unwrap();
+    let workspace = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
+    sql::execute(&mut db.pool.clone(), "INSERT INTO notification_webhooks(id,workspace_id,created_by,name,url,secret_encrypted,last_status) VALUES($1,$2,$3,'Endpoint','https://example.com/private-path','unused','failed')", params![endpoint,workspace,user]).await.unwrap();
     sql::execute(&mut db.pool.clone(), "INSERT INTO notification_deliveries(id,channel,endpoint_id,generation,event_type,status,completed_at) VALUES($1,'webhook',$2,1,'notification.test','failed',now())", params![delivery,endpoint]).await.unwrap();
     sql::execute(
         &mut db.pool.clone(),
@@ -371,9 +371,9 @@ async fn channel_failure_is_actionable_and_health_includes_explicit_test_jobs() 
     let response = api::router(db.state.clone())
         .oneshot(
             Request::builder()
-                .uri("/api/v1/tenant/notification-health")
+                .uri("/api/v1/workspace/notification-health")
                 .header("cookie", "artifactory_session=health-fixture")
-                .header("x-artifactory-tenant", tenant.to_string())
+                .header("x-artifactory-workspace", workspace.to_string())
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -386,14 +386,14 @@ async fn channel_failure_is_actionable_and_health_includes_explicit_test_jobs() 
     let health: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(
         health["failed_deliveries"], 1,
-        "test jobs have no event_id but belong to their endpoint tenant"
+        "test jobs have no event_id but belong to their endpoint workspace"
     );
     let response = api::router(db.state.clone())
         .oneshot(
             Request::builder()
-                .uri("/api/v1/tenant/notification-metrics")
+                .uri("/api/v1/workspace/notification-metrics")
                 .header("cookie", "artifactory_session=health-fixture")
-                .header("x-artifactory-tenant", tenant.to_string())
+                .header("x-artifactory-workspace", workspace.to_string())
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -442,9 +442,9 @@ async fn channel_failure_is_actionable_and_health_includes_explicit_test_jobs() 
         let response = api::router(db.state.clone())
             .oneshot(
                 Request::builder()
-                    .uri("/api/v1/tenant/notification-health")
+                    .uri("/api/v1/workspace/notification-health")
                     .header("cookie", cookie)
-                    .header("x-artifactory-tenant", tenant.to_string())
+                    .header("x-artifactory-workspace", workspace.to_string())
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -458,7 +458,7 @@ async fn channel_failure_is_actionable_and_health_includes_explicit_test_jobs() 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn resource_cleanup_waits_for_events_before_locking_projected_inbox() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let user: Uuid = sql::scalar(
         &mut db.pool.clone(),
         "SELECT id FROM users WHERE username='fixture-owner'",
@@ -467,7 +467,7 @@ async fn resource_cleanup_waits_for_events_before_locking_projected_inbox() {
     .await
     .unwrap();
     let project = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(), "INSERT INTO projects(id,tenant_id,name,slug,repository_url) VALUES($1,'00000000-0000-0000-0000-000000000001','cleanup','cleanup','https://example.com/source.git')", params![project]).await.unwrap();
+    sql::execute(&mut db.pool.clone(), "INSERT INTO projects(id,workspace_id,name,slug,repository_url) VALUES($1,'00000000-0000-0000-0000-000000000001','cleanup','cleanup','https://example.com/source.git')", params![project]).await.unwrap();
     sql::execute(&mut db.pool.clone(), "SELECT notification_emit('build.status.changed','build','info','00000000-0000-0000-0000-000000000001',$1,'project',$1,$2,'{}',ARRAY[$3],true,false)", params![project,format!("cleanup:{project}"),user]).await.unwrap();
     db.state.store.project_notifications(128).await.unwrap();
     let event: Uuid = sql::scalar(
@@ -541,10 +541,10 @@ async fn resource_cleanup_waits_for_events_before_locking_projected_inbox() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_recovery_resolves_the_device_aggregate_without_new_attention() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let node = db.node().await;
     let release = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_releases(id,tenant_id,version,manifest,signature,manifest_hash) VALUES($1,$2,'1.2.3','{}','unused',$3)",params![release,Uuid::from_u128(1),"a".repeat(64)]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_releases(id,workspace_id,version,manifest,signature,manifest_hash) VALUES($1,$2,'1.2.3','{}','unused',$3)",params![release,Uuid::from_u128(1),"a".repeat(64)]).await.unwrap();
     for (status, expected) in [
         ("succeeded", 0_i64),
         ("failed", 1),
@@ -595,11 +595,11 @@ async fn ota_recovery_resolves_the_device_aggregate_without_new_attention() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn credential_reenable_and_delete_clear_the_same_actionable_aggregate() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let credential = Uuid::new_v4();
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO signing_credentials(id,tenant_id,name,platform) VALUES($1,$2,'test','macos')",
+        "INSERT INTO signing_credentials(id,workspace_id,name,platform) VALUES($1,$2,'test','macos')",
         params![credential, Uuid::from_u128(1)],
     )
     .await
@@ -646,16 +646,16 @@ async fn credential_reenable_and_delete_clear_the_same_actionable_aggregate() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn deleting_failed_webhook_resolves_its_station_alert() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let owner: Uuid = sql::scalar(
         &mut db.pool.clone(),
-        "SELECT owner_id FROM tenants WHERE id=$1",
+        "SELECT owner_id FROM workspaces WHERE id=$1",
         params![Uuid::from_u128(1)],
     )
     .await
     .unwrap();
     let endpoint = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO notification_webhooks(id,tenant_id,created_by,name,url,secret_encrypted,last_status) VALUES($1,$2,$3,'test','https://example.org/','unused','failed')",params![endpoint,Uuid::from_u128(1),owner]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO notification_webhooks(id,workspace_id,created_by,name,url,secret_encrypted,last_status) VALUES($1,$2,$3,'test','https://example.org/','unused','failed')",params![endpoint,Uuid::from_u128(1),owner]).await.unwrap();
     let _: i32 = sql::scalar(
         &mut db.pool.clone(),
         "SELECT notification_scan_anomalies()",

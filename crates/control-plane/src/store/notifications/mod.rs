@@ -1,6 +1,6 @@
 //! [INPUT]: 依赖持久通知事件、当前项目授权和安全文案目录。
 //! [OUTPUT]: 提供个人收件箱、渠道配置、投递租约与维护查询。
-//! [POS]: 账户级通知边界，不继承请求的租户作用域。
+//! [POS]: 账户级通知边界，不继承请求的工作空间作用域。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 pub(crate) mod channel_delivery;
 pub(crate) mod channel_email;
@@ -28,9 +28,9 @@ pub struct NotificationItem {
     pub severity: String,
     pub title: LocalizedText,
     pub summary: LocalizedText,
-    pub tenant_id: Option<Uuid>,
-    pub tenant_name: Option<String>,
-    pub tenant_slug: Option<String>,
+    pub workspace_id: Option<Uuid>,
+    pub workspace_name: Option<String>,
+    pub workspace_slug: Option<String>,
     pub project_id: Option<Uuid>,
     pub project_name: Option<String>,
     pub project_slug: Option<String>,
@@ -60,11 +60,11 @@ pub struct NotificationPage {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct NotificationScopes {
-    pub tenants: Vec<NotificationTenantScope>,
+    pub workspaces: Vec<NotificationWorkspaceScope>,
     pub projects: Vec<NotificationProjectScope>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct NotificationTenantScope {
+pub struct NotificationWorkspaceScope {
     pub id: Uuid,
     pub name: String,
     pub slug: String,
@@ -74,13 +74,13 @@ pub struct NotificationProjectScope {
     pub id: Uuid,
     pub name: String,
     pub slug: String,
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
 }
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NotificationFilter {
     pub category: Option<String>,
-    pub tenant_id: Option<Uuid>,
+    pub workspace_id: Option<Uuid>,
     pub project_id: Option<Uuid>,
     pub unread: Option<bool>,
     pub needs_action: Option<bool>,
@@ -92,7 +92,7 @@ pub struct NotificationFilter {
 pub struct ReadAllInput {
     pub watermark: i64,
     pub category: Option<String>,
-    pub tenant_id: Option<Uuid>,
+    pub workspace_id: Option<Uuid>,
     pub project_id: Option<Uuid>,
 }
 #[derive(Debug, Serialize)]

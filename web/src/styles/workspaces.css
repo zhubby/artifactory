@@ -7,7 +7,7 @@
 .hall-main { @apply mx-auto px-4 pb-12 md:px-6; max-width: 888px; padding-top: clamp(28px, 6vw, 62px); }
 .hall-title { @apply mb-6 flex flex-wrap items-center justify-between gap-3 md:mb-8; }
 .hall-title h1 { font-size: var(--type-display); font-weight: var(--type-weight-title); line-height: var(--type-leading-tight); letter-spacing: -.052em; }
-.tenant-hall .hall-search { @apply h-11 max-w-none rounded-lg py-0 shadow-none; }
+.workspace-hall .hall-search { @apply h-11 max-w-none rounded-lg py-0 shadow-none; }
 .hall-search input::-webkit-search-cancel-button { display: none; }
 .hall-search input:focus { outline: none; }
 .hall-clear { @apply grid size-8 shrink-0 place-items-center rounded-md hover:bg-accent hover:text-accent-foreground; }

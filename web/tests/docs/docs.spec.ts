@@ -8,7 +8,7 @@ import { chooseOption } from "../ui/select-helpers";
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
 import { mkdirSync } from "node:fs";
-import { fixtureAPI, tenantURL, openPreferences, closePreferences } from "../ui/fixtures";
+import { fixtureAPI, workspaceURL, openPreferences, closePreferences } from "../ui/fixtures";
 
 test("source edit links point to the actual root and nested documentation files", async ({ page }) => {
   for (const [chapter, source] of [
@@ -37,7 +37,7 @@ test("anonymous docs routes, nested chapters, assets and 404", async ({
   expect(await chapter.text()).toContain("Rust Artifactory Emissary 验收记录");
   const workspaces = await request.get("/docs/workspaces.html");
   expect(workspaces.status()).toBe(200);
-  expect(await workspaces.text()).toContain("租户与项目工作台");
+  expect(await workspaces.text()).toContain("工作空间与项目工作台");
   for (const [path, type] of [
     ["/docs/brand/artifactory-assembly-a.png", "image/png"],
     ["/docs/brand/artifactory-logo-kit.zip", "application/zip"],
@@ -145,7 +145,7 @@ test("docs and console share explicit, system and cross-tab theme preferences", 
     return [latin, chinese, mono].every((faces) => faces.some((face) => face.status === "loaded"));
   })).toBe(true);
   await expect(page.locator("html")).toHaveCSS("font-family", /^"?MiSans"?,/);
-  await page.goto(tenantURL("/projects/desktop-client/builds"));
+  await page.goto(workspaceURL("/projects/desktop-client/builds"));
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await openPreferences(page);
   await chooseOption(page.getByRole("combobox", { name: "主题", exact: true }), "light");
@@ -179,7 +179,7 @@ test("docs and console share explicit, system and cross-tab theme preferences", 
   } finally {
     await other.close();
   }
-  await page.goto(tenantURL("/projects/desktop-client/builds"));
+  await page.goto(workspaceURL("/projects/desktop-client/builds"));
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   expect(errors).toEqual([]);
 });
@@ -188,7 +188,7 @@ for (const [locale, label] of [["zh-CN", "文档"], ["en", "Documentation"]]) {
   test(`${locale}: console link opens the static book`, async ({ page, baseURL }) => {
     await fixtureAPI(page);
     await page.context().addCookies([{ name: "artifactory-locale", value: locale, url: baseURL! }]);
-    await page.goto(tenantURL("/"));
+    await page.goto(workspaceURL("/"));
     await page.getByRole("link", { name: label, exact: true }).click();
     await expect(page).toHaveURL(/\/docs\/index\.html$/);
     await expect(page.locator("main").getByRole("heading", { name: "Artifactory 文档", exact: true })).toBeVisible();

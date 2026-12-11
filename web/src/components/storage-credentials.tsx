@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖租户对象存储凭据 API、共享表单与权限状态。
+ * [INPUT]: 依赖工作空间对象存储凭据 API、共享表单与权限状态。
  * [OUTPUT]: 展示连接摘要，通过弹窗新增、编辑与停用 S3 凭据。
  * [POS]: 工作空间访问与安全分区。编辑仅回显连接元数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md

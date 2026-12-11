@@ -66,7 +66,7 @@ async fn prepare(
     let client = reqwest::Client::new();
     let renderer = Uuid::new_v4();
     let created:Value=client.post(format!("http://{address}/api/v1/nodes/{}/terminal-sessions",device.id))
-        .header("cookie",&cookie).header("x-artifactory-tenant","00000000-0000-0000-0000-000000000001").header("x-artifactory-csrf","1")
+        .header("cookie",&cookie).header("x-artifactory-workspace","00000000-0000-0000-0000-000000000001").header("x-artifactory-csrf","1")
         .json(&json!({"idempotency_key":Uuid::new_v4(),"renderer_id":renderer,"profile":"default","columns":80,"rows":24,"term":"xterm-256color"}))
         .send().await.unwrap().error_for_status().unwrap().json().await.unwrap();
     let id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
@@ -76,7 +76,7 @@ async fn prepare(
         ))
         .header("cookie", &cookie)
         .header(
-            "x-artifactory-tenant",
+            "x-artifactory-workspace",
             "00000000-0000-0000-0000-000000000001",
         )
         .header("x-artifactory-csrf", "1")
@@ -370,7 +370,7 @@ fn rss() -> Option<u64> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn terminal_ten_sessions_bound_credit_and_keep_control_responsive() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let owner_state = db.state.clone();
     let browser_state = replica(&owner_state);
     let device_state = replica(&owner_state);

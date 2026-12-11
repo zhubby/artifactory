@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离 PostgreSQL、Coordinator HTTP 和模型桩。
-//! [OUTPUT]: 验证预算、审计、故障终态与租户边界。
+//! [OUTPUT]: 验证预算、审计、故障终态与工作空间边界。
 //! [POS]: 新初始化基线的持久状态回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use artifactory_database::{PoolSettings, connect, with_options};
@@ -91,7 +91,7 @@ fn intent(run: Uuid) -> RunIntent {
     .unwrap();
     RunIntent {
         source_resolution: None,
-        tenant_id: Uuid::from_u128(1),
+        workspace_id: Uuid::from_u128(1),
         run_id: run,
         build_id: Uuid::new_v4(),
         project_id: Uuid::new_v4(),
@@ -207,6 +207,27 @@ async fn intents_are_idempotent_conflicting_payloads_fail_and_cancel_before_crea
     .await
     .unwrap();
     assert!(!ciphertext.contains("private-provider-key"));
+    let mut legacy = value.clone();
+    let fields = legacy.as_object_mut().unwrap();
+    let workspace = fields.remove("workspace_id").unwrap();
+    fields.insert("tenant_id".into(), workspace);
+    let bytes = serde_json::to_vec(&legacy).unwrap();
+    sql::execute(
+        &mut s.pool.clone(),
+        "UPDATE planning_runs SET intent_hash=$2,intent_ciphertext=$3 WHERE id=$1",
+        params![
+            run,
+            crypto::hash(&bytes),
+            crypto::seal(&s.key, &bytes).unwrap()
+        ],
+    )
+    .await
+    .unwrap();
+    assert!(server::put_intent(&s, legacy).await.is_err());
+    server::put_intent(&s, value.clone()).await.unwrap();
+    let mut other = value;
+    other["pool"] = json!("other");
+    assert!(server::put_intent(&s, other).await.is_err());
     let canceled = Uuid::new_v4();
     server::put_intent(&s, json!({"run_id":canceled,"version":2,"canceled":true}))
         .await
@@ -222,7 +243,7 @@ async fn intents_are_idempotent_conflicting_payloads_fail_and_cancel_before_crea
 
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL"]
-async fn tenants_cannot_rebind_projects() {
+async fn workspaces_cannot_rebind_projects() {
     let s = state().await;
     let first = intent(Uuid::new_v4());
     server::put_intent(&s, serde_json::to_value(&first).unwrap())
@@ -230,7 +251,7 @@ async fn tenants_cannot_rebind_projects() {
         .unwrap();
     let mut other = intent(Uuid::new_v4());
     other.project_id = first.project_id;
-    other.tenant_id = Uuid::new_v4();
+    other.workspace_id = Uuid::new_v4();
     assert!(
         server::put_intent(&s, serde_json::to_value(&other).unwrap())
             .await
@@ -312,7 +333,7 @@ async fn conversations_preserve_generation_messages_without_replaying_them() {
     let event = json!({"lease":lease,"event_id":Uuid::new_v4(),"sequence":1,"kind":"conversation","payload":{"kind":"message","content":{"role":"toolResult","content":"repository-source-excerpt"}}});
     server::report_event(&s, event.clone()).await.unwrap();
     server::report_event(&s, event).await.unwrap();
-    let scope = json!({"run_id":run,"tenant_id":input.tenant_id,"project_id":input.project_id,"generation":1,"limit":1});
+    let scope = json!({"run_id":run,"workspace_id":input.workspace_id,"project_id":input.project_id,"generation":1,"limit":1});
     let messages = s.store.conversation_messages(scope.clone()).await.unwrap();
     assert_eq!(messages["messages"].as_array().unwrap().len(), 1);
     assert_eq!(
@@ -329,7 +350,7 @@ async fn conversations_preserve_generation_messages_without_replaying_them() {
     assert_eq!(page["messages"][0]["sequence"], 2);
     assert!(page["next_cursor"].is_null());
     let mut denied = scope.clone();
-    denied["tenant_id"] = json!(Uuid::new_v4());
+    denied["workspace_id"] = json!(Uuid::new_v4());
     assert!(s.store.conversation_messages(denied).await.is_err());
     sql::execute(&mut s.pool.clone(),"UPDATE planning_runs SET lifecycle=jsonb_set(lifecycle,'{lease_until_ms}','0'::jsonb) WHERE id=$1",params![run]).await.unwrap();
     s.store.maintain().await.unwrap();
@@ -602,9 +623,9 @@ async fn ten_thousand_queued_runs_admit_only_pool_capacity_even_with_concurrent_
         project_ids.push(input.project_id);
         encrypted.push(crypto::seal(&s.key, &serde_json::to_vec(&input).unwrap()).unwrap());
     }
-    let tenant = Uuid::from_u128(1);
-    sql::execute(&mut s.pool.clone(), "INSERT INTO planning_project_tenants(project_id,tenant_id) SELECT project,$2 FROM unnest($1::uuid[]) project", params![&projects, tenant]).await.unwrap();
-    sql::execute(&mut s.pool.clone(), "INSERT INTO planning_runs(id,version,intent_hash,intent_ciphertext,project_id,pool,source_manifest_id,source_digest,lifecycle,status,tenant_id) SELECT id,1,'fixture',ciphertext,project,'default',$4,$5,$6,'queued',$7 FROM unnest($1::uuid[],$2::text[],$3::uuid[]) AS t(id,ciphertext,project)", params![&ids, &encrypted, &project_ids, model.unwrap(), "a".repeat(64), serde_json::to_value(Lifecycle::new(2)).unwrap(),tenant]).await.unwrap();
+    let workspace = Uuid::from_u128(1);
+    sql::execute(&mut s.pool.clone(), "INSERT INTO planning_project_workspaces(project_id,workspace_id) SELECT project,$2 FROM unnest($1::uuid[]) project", params![&projects, workspace]).await.unwrap();
+    sql::execute(&mut s.pool.clone(), "INSERT INTO planning_runs(id,version,intent_hash,intent_ciphertext,project_id,pool,source_manifest_id,source_digest,lifecycle,status,workspace_id) SELECT id,1,'fixture',ciphertext,project,'default',$4,$5,$6,'queued',$7 FROM unnest($1::uuid[],$2::text[],$3::uuid[]) AS t(id,ciphertext,project)", params![&ids, &encrypted, &project_ids, model.unwrap(), "a".repeat(64), serde_json::to_value(Lifecycle::new(2)).unwrap(),workspace]).await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/v1/queue", listener.local_addr().unwrap());
     let app = server::router(s.clone(), "x".repeat(64));

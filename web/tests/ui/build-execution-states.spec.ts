@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test, type Page } from "@playwright/test";
-import { build, fixtureAPI, project, release, tenantURL } from "./fixtures";
+import { build, fixtureAPI, project, release, workspaceURL } from "./fixtures";
 
 const matching = "等待匹配具备能力的授权节点。";
 const planningHint = "正在等待源码解析或 AI 规划，生成有效计划后自动执行。";
@@ -16,7 +16,7 @@ async function snapshot(page: Page, value: unknown, tab = "执行") {
   await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: value }));
   await page.route(`**/api/v1/builds/${build.id}/events`, route => route.fulfill({ contentType: "text/event-stream", body: `retry: 600000\nevent: snapshot\ndata: ${JSON.stringify(value)}\n\n` }));
   await page.route(`**/api/v1/builds/${build.id}/plans`, route => route.fulfill({ json: { plans: [], runs: [], events: [] } }));
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   await expect(page.getByRole("heading",{name:"构建 #128",exact:true})).toBeVisible();
   if (tab !== "过程") await page.getByRole("tab",{name:tab,exact:true}).click();
 }

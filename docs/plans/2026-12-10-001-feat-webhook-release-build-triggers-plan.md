@@ -439,7 +439,7 @@ Gateway 新增有界缓冲路径，Control 新增项目规则消费与版本构�
 - 版本、构建、固定源码与交付合同。 [项目版本交付](../release-delivery.md)
 - 持久命令、租约、事务与定时补偿。 [Control 多副本](../control-ha.md)
 - 管理员授权、密钥轮换与现有集成入口。 [通知集成](../notifications.md)
-- 项目权限与工作空间生命周期。 [多租户](../multitenancy.md) [工作空间](../workspaces.md)
+- 项目权限与工作空间生命周期。 [多租户](../workspace-access.md) [工作空间](../workspaces.md)
 - GitHub 原文 HMAC、push、PR、tag 和 release 正文。 [验签](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries) [事件目录](https://docs.github.com/en/webhooks/webhook-events-and-payloads)
 - GitHub 接收失败与发送方补投。 [失败递送](https://docs.github.com/en/webhooks/using-webhooks/handling-failed-webhook-deliveries)
 - GitLab Push、Merge Request、Tag Push、Release Hook 与认证模式。 [事件](https://docs.gitlab.com/user/project/integrations/webhook_events/) [请求与签名](https://docs.gitlab.com/user/project/integrations/webhooks/)

@@ -71,15 +71,15 @@ pub enum ModelReservation {
 }
 
 fn config(s: &PlanningStore, row: &sql::Record) -> Result<RunIntent> {
-    let value: Value = serde_json::from_slice(&crypto::open(
+    let value = RunIntent::persisted_value(&crypto::open(
         &s.key,
         &row.decode::<String>("intent_ciphertext")?,
     )?)?;
-    let tenant: Uuid = row.decode("tenant_id")?;
+    let workspace: Uuid = row.decode("workspace_id")?;
     let intent: RunIntent = serde_json::from_value(value)?;
     ensure!(
-        intent.tenant_id == tenant && Some(intent.project_id) == row.decode("project_id")?,
-        "coordinator tenant mismatch"
+        intent.workspace_id == workspace && Some(intent.project_id) == row.decode("project_id")?,
+        "coordinator workspace mismatch"
     );
     Ok(intent)
 }
@@ -169,7 +169,7 @@ impl PlanningStore {
         .await?;
         sql::execute(
             &mut tx,
-            "DELETE FROM planning_project_tenants WHERE project_id=$1",
+            "DELETE FROM planning_project_workspaces WHERE project_id=$1",
             params![project],
         )
         .await?;
@@ -225,12 +225,12 @@ impl PlanningStore {
         .await?;
         if let Some(row) = sql::optional_record(
             &mut tx,
-            "SELECT version,intent_hash,status FROM planning_runs WHERE id=$1 FOR UPDATE",
+            "SELECT version,intent_hash,intent_ciphertext FROM planning_runs WHERE id=$1 FOR UPDATE",
             params![run],
             &[
                 ("version", Type::I64),
                 ("intent_hash", Type::String),
-                ("status", Type::String),
+                ("intent_ciphertext", Type::String),
             ],
         )
         .await?
@@ -239,10 +239,18 @@ impl PlanningStore {
                 return Ok(json!({"ok":true,"stale":true}));
             }
             if row.decode::<i64>("version")? == version {
-                ensure!(
-                    row.decode::<Option<String>>("intent_hash")?.as_deref() == Some(&hash),
-                    "intent ID/version reused with different input"
-                );
+                let stored_hash = row.decode::<Option<String>>("intent_hash")?;
+                if stored_hash.as_deref() != Some(&hash) {
+                    let previous = row
+                        .decode::<Option<String>>("intent_ciphertext")?
+                        .filter(|_| !cancel)
+                        .context("intent ID/version reused with different input")?;
+                    let previous = RunIntent::persisted_value(&crypto::open(&self.key, &previous)?)?;
+                    ensure!(
+                        crypto::hash(serde_json::to_vec(&previous)?) == hash,
+                        "intent ID/version reused with different input"
+                    );
+                }
                 return Ok(json!({"ok":true}));
             }
             ensure!(cancel, "running intent is immutable");
@@ -252,18 +260,18 @@ impl PlanningStore {
             let mut life = Lifecycle::new(intent.as_ref().map_or(20, |i| i.model.max_calls));
             life.canceled = cancel;
             if let Some(i) = &intent {
-                ensure!(!i.tenant_id.is_nil(), "tenant identity is required");
-                sql::execute(&mut tx,"INSERT INTO planning_project_tenants(project_id,tenant_id) VALUES($1,$2) ON CONFLICT(project_id) DO NOTHING",params![i.project_id,i.tenant_id]).await?;
+                ensure!(!i.workspace_id.is_nil(), "workspace identity is required");
+                sql::execute(&mut tx,"INSERT INTO planning_project_workspaces(project_id,workspace_id) VALUES($1,$2) ON CONFLICT(project_id) DO NOTHING",params![i.project_id,i.workspace_id]).await?;
                 let same: bool = sql::scalar(
                     &mut tx,
-                    "SELECT tenant_id=$2 FROM planning_project_tenants WHERE project_id=$1",
-                    params![i.project_id, i.tenant_id],
+                    "SELECT workspace_id=$2 FROM planning_project_workspaces WHERE project_id=$1",
+                    params![i.project_id, i.workspace_id],
                 )
                 .await?;
-                ensure!(same, "project belongs to a different tenant");
+                ensure!(same, "project belongs to a different workspace");
             }
             models::Run::create()
-                .tenant_id(intent.as_ref().map(|i| i.tenant_id))
+                .workspace_id(intent.as_ref().map(|i| i.workspace_id))
                 .id(run)
                 .version(version)
                 .intent_hash(hash)
@@ -441,13 +449,13 @@ impl PlanningStore {
             crypto::token()
         };
         sql::execute(&mut tx, "UPDATE planning_runs SET status='running',lifecycle=$2,grant_hash=$3,grant_ciphertext=$4 WHERE id=$1", params![execution.run_id, serde_json::to_value(&life)?, crypto::hash(&token), crypto::seal(&self.key,token.as_bytes())?]).await?;
-        let tenant = intent.tenant_id;
+        let workspace = intent.workspace_id;
         let mut context = intent.context;
         if let Some(source) = source {
             context["commit"] = source["repositories"][0]["commit_sha"].clone();
             context["source_manifest"] = source;
         }
-        context["tenant_id"] = json!(tenant);
+        context["workspace_id"] = json!(workspace);
         context["usage"] = row.decode::<Value>("usage")?;
         conversations::open(
             &mut tx,

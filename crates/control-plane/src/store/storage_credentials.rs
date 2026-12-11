@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖租户事务锁、对象存储连接元数据和带上下文的凭据加密。
+//! [INPUT]: 依赖工作空间事务锁、对象存储连接元数据和带上下文的凭据加密。
 //! [OUTPUT]: 保存凭据元数据、写入加密材料、停用材料并记录同事务审计。
 //! [POS]: 工作空间对象存储凭据目录与密文的持久化边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -39,7 +39,7 @@ struct Credential {
 }
 
 impl Input {
-    fn prepare(self, master: &[u8; 32], tenant: Uuid, id: Uuid) -> Result<Credential> {
+    fn prepare(self, master: &[u8; 32], workspace: Uuid, id: Uuid) -> Result<Credential> {
         let access_key_id = self.access_key_id.map(Zeroizing::new);
         let secret_access_key = self.secret_access_key.map(Zeroizing::new);
         let endpoint = normalize_endpoint(&self.endpoint)?;
@@ -70,7 +70,7 @@ impl Input {
                 };
                 let bytes =
                     Zeroizing::new(serde_json::to_vec(&material).map_err(anyhow::Error::from)?);
-                let context = format!("storage-credential/{tenant}/{id}/{endpoint}");
+                let context = format!("storage-credential/{workspace}/{id}/{endpoint}");
                 Some(crypto::seal_context(master, &bytes, context.as_bytes())?)
             }
             _ => return Err(invalid_material()),
@@ -119,8 +119,8 @@ impl ControlStore {
             &mut self.pool.clone(),
             "SELECT jsonb_build_object('id',id,'name',name,'endpoint',endpoint,'region',region,
                  'bucket',bucket,'enabled',enabled,'created_at',created_at)
-             FROM storage_credentials WHERE tenant_id=$1 ORDER BY created_at,id",
-            params![self.tenant()?],
+             FROM storage_credentials WHERE workspace_id=$1 ORDER BY created_at,id",
+            params![self.workspace()?],
         )
         .await?)
     }
@@ -131,20 +131,20 @@ impl ControlStore {
         master: &[u8; 32],
         input: Input,
     ) -> Result<Uuid> {
-        let tenant = self.tenant()?;
+        let workspace = self.workspace()?;
         let id = Uuid::new_v4();
-        let credential = input.prepare(master, tenant, id)?;
+        let credential = input.prepare(master, workspace, id)?;
         let ciphertext = credential.ciphertext.ok_or_else(invalid_material)?;
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         self.lock_admin(&mut tx).await?;
         sql::execute(
             &mut tx,
-            "INSERT INTO storage_credentials(id,tenant_id,name,endpoint,region,bucket,ciphertext)
+            "INSERT INTO storage_credentials(id,workspace_id,name,endpoint,region,bucket,ciphertext)
              VALUES($1,$2,$3,$4,$5,$6,$7)",
             params![
                 id,
-                tenant,
+                workspace,
                 &credential.name,
                 credential.endpoint,
                 credential.region,
@@ -155,10 +155,10 @@ impl ControlStore {
         .await?;
         sql::execute(
             &mut tx,
-            "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details)
+            "INSERT INTO audit_events(workspace_id,actor,action,resource_id,details)
              VALUES($1,$2,'storage_credential_created',$3,$4)",
             params![
-                tenant,
+                workspace,
                 actor.to_string(),
                 id.to_string(),
                 json!({"name":credential.name})
@@ -176,15 +176,15 @@ impl ControlStore {
         master: &[u8; 32],
         input: Input,
     ) -> Result<()> {
-        let tenant = self.tenant()?;
-        let credential = input.prepare(master, tenant, id)?;
+        let workspace = self.workspace()?;
+        let credential = input.prepare(master, workspace, id)?;
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         self.lock_admin(&mut tx).await?;
         let (current_endpoint, enabled): (String, bool) = sql::tuple(
             &mut tx,
-            "SELECT endpoint,enabled FROM storage_credentials WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
-            params![tenant,id],
+            "SELECT endpoint,enabled FROM storage_credentials WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
+            params![workspace,id],
         )
         .await?;
         if !enabled {
@@ -199,9 +199,9 @@ impl ControlStore {
         sql::execute(
             &mut tx,
             "UPDATE storage_credentials SET name=$3,endpoint=$4,region=$5,bucket=$6,
-                 ciphertext=coalesce($7,ciphertext) WHERE tenant_id=$1 AND id=$2",
+                 ciphertext=coalesce($7,ciphertext) WHERE workspace_id=$1 AND id=$2",
             params![
-                tenant,
+                workspace,
                 id,
                 credential.name,
                 credential.endpoint,
@@ -213,10 +213,10 @@ impl ControlStore {
         .await?;
         sql::execute(
             &mut tx,
-            "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details)
+            "INSERT INTO audit_events(workspace_id,actor,action,resource_id,details)
              VALUES($1,$2,'storage_credential_updated',$3,$4)",
             params![
-                tenant,
+                workspace,
                 actor.to_string(),
                 id.to_string(),
                 json!({"material_replaced":material_replaced})
@@ -228,7 +228,7 @@ impl ControlStore {
     }
 
     pub(crate) async fn disable_storage_credential(&self, id: Uuid, actor: Uuid) -> Result<()> {
-        let tenant = self.tenant()?;
+        let workspace = self.workspace()?;
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         self.lock_admin(&mut tx).await?;
@@ -236,11 +236,11 @@ impl ControlStore {
             &mut tx,
             "WITH disabled AS (
                  UPDATE storage_credentials SET enabled=false,ciphertext=NULL
-                 WHERE tenant_id=$1 AND id=$2 AND enabled RETURNING name
+                 WHERE workspace_id=$1 AND id=$2 AND enabled RETURNING name
              )
-             INSERT INTO audit_events(tenant_id,actor,action,resource_id,details)
+             INSERT INTO audit_events(workspace_id,actor,action,resource_id,details)
              SELECT $1,$3,'storage_credential_disabled',$4,jsonb_build_object('name',name) FROM disabled",
-            params![tenant,id,actor.to_string(),id.to_string()],
+            params![workspace,id,actor.to_string(),id.to_string()],
         )
         .await?;
         tx.commit().await?;

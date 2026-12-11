@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 主 Chart、独立 Operator Chart 与持久身份。
-[OUTPUT]: 定义 Kubernetes 1.28 安装、入口排空、统一网关与个人令牌切换。
+[OUTPUT]: 定义 Kubernetes 1.28 安装、入口排空、统一网关、个人令牌与工作空间命名切换。
 [POS]: Kubernetes 部署操作入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -20,9 +20,9 @@ Control 使用 `emptyDir`。源码解析任务和每个执行 Pod 直接向上�
 
 镜像失败分类升级顺序为 Control、Telemetry、BuilderPool 的 `workerImage`。Control 先写入迁移身份。Telemetry 必须使用包含同一迁移集合的镜像。Worker 再发送新的结构化失败字段。
 
-`auth.registrationEnabled` 默认 `true`，访客注册后没有租户或项目权限，需要创建租户或接受邀请。关闭公开注册时设置 `--set auth.registrationEnabled=false`；该开关映射到 control-plane 的 `ARTIFACTORY_REGISTRATION_ENABLED`，不会停用已有账号或会话。
+`auth.registrationEnabled` 默认 `true`，访客注册后没有工作空间或项目权限，需要创建工作空间或接受邀请。关闭公开注册时设置 `--set auth.registrationEnabled=false`；该开关映射到 control-plane 的 `ARTIFACTORY_REGISTRATION_ENABLED`，不会停用已有账号或会话。
 
-Emissary 首次安装与升级使用 `controlPlane.emissaryTargetVersion`。留空时使用 Control 内置目标 `0.2.5`。改变目标前，在各租户导入对应的签名发行。见[Emissary OTA](emissary-ota.md)。
+Emissary 首次安装与升级使用 `controlPlane.emissaryTargetVersion`。留空时使用 Control 内置目标 `0.2.5`。改变目标前，在各工作空间导入对应的签名发行。见[Emissary OTA](emissary-ota.md)。
 
 ## Release 镜像
 
@@ -232,6 +232,17 @@ kubectl --context YOUR_KIND_CONTEXT -n artifactory port-forward \
 排空后，确认没有活跃源码、规划、原生和镜像任务，并备份业务库、规划库、当前 Helm values 与固定镜像摘要。协调升级 Control、Telemetry、Planning Operator、Source Preparer、Planning Worker 和 Web。迁移完成后，用真实构建验证新协议、后续执行和临时卷回收。最后将 `gateway.buildAdmissionPaused=false`，等待全部 Gateway 副本完成滚动，再验证公开入口接单。
 
 迁移后的恢复必须同时考虑两库和运行协议。不要只回滚旧 Control 或旧 Source Preparer 镜像。需要恢复旧版本时，先停止接单并排空新任务，再使用已验证的两库备份与对应的组件版本恢复。
+
+### 工作空间命名切换
+
+业务库和规划库各追加迁移 `2026121101`。工作空间 UUID、slug、项目归属和成员权限沿用原值。更新页面链接与 API 调用为 `/workspaces`、`/api/v1/workspaces` 和 `X-Artifactory-Workspace`。
+
+1. 暂停新构建和相关业务写入。检查源码、规划、镜像和设备任务已结束，并确认集群中无存量 `ImageBuild` 或 `SourceTask` 实例。备份两库和当前部署配置，保留原镜像摘要及 PKI。
+2. 停止旧 Control、Telemetry、Operator 和 Emissary。先显式应用 Operator Chart 中的新 CRD。运行新版 Control 的 `migrate` 迁移业务库，再启动新版 Control，由内嵌的 Planning Coordinator 迁移规划库。确认两库迁移成功后启动新版 Telemetry、Operator 和 Web。更新 Operator 使用的 Source Preparer 与 Planning Worker 镜像，再恢复接单。
+3. 使用签名的新版本升级 Emissary，再启动原服务。证书仍有效时，以原 UUID 和证书重连，并核对节点池和项目授权。升级离线设备需要在设备本机进行。
+4. 验证工作空间入口、跨工作空间拒绝和原设备重连。恢复接单后用一条项目 Webhook 验证版本与构建各创建一次。
+
+如需恢复旧版本，停止写入并使用两库备份恢复到切换前，再启动对应的旧镜像和 CRD。
 
 ### 整合已有 Service
 

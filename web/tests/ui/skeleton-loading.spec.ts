@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { build, fixtureAPI, project, release, tenantURL } from "./fixtures";
+import { build, fixtureAPI, project, release, workspaceURL } from "./fixtures";
 
 for (const entry of [
   { path: "/projects", request: "/projects", layout: ".project-grid", row: ".project-card" },
@@ -24,7 +24,7 @@ for (const entry of [
     const first = loading.locator(entry.row).first();
     let height = 0;
     try {
-      await page.goto(tenantURL(entry.path));
+      await page.goto(workspaceURL(entry.path));
       await expect(loading).toHaveClass(/\bis-list\b/);
       await expect(first).toBeVisible();
       if (entry.path !== "/projects") {
@@ -68,7 +68,7 @@ for (const entry of [
     const table = page.locator(entry.table);
     let heading: string[] = [];
     try {
-      await page.goto(tenantURL(`/projects/desktop-client/${entry.section}`));
+      await page.goto(workspaceURL(`/projects/desktop-client/${entry.section}`));
       await expect(table.locator("tbody.loading-state tr").first().locator("td")).toHaveCount(entry.columns);
       heading = await table.locator("th").allTextContents();
       expect(heading).toHaveLength(entry.columns);
@@ -90,7 +90,7 @@ test("overview uses the metric, chart and activity layout during first read", as
   const overview = page.locator(".dashboard");
   const shell = overview.locator('[data-skeleton="dashboard"]');
   try {
-    await page.goto(tenantURL("/"));
+    await page.goto(workspaceURL("/"));
     await expect(shell.locator(".dashboard-metric")).toHaveCount(4);
     await expect(shell.locator(".dashboard-chart-panel")).toHaveCount(2);
     await expect(shell.locator(".dashboard-activity-list > li")).toHaveCount(3);
@@ -112,7 +112,7 @@ test("node reads show a skeleton without visible reading text and settle on fail
     await pending;
     await route.fulfill({ status: 503, json: { error: "Node query unavailable" } });
   });
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   const content = page.locator("#workspace-content");
   const skeleton = content.locator(".loading-state");
   try {
@@ -148,7 +148,7 @@ test("history starts with a log skeleton and keeps existing output while paging"
       next_before: paging ? null : 20,
     } });
   });
-  await page.goto(tenantURL("/projects/desktop-client/builds/128"));
+  await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
   await page.getByRole("tab", { name: "执行", exact: true }).click();
   const log = page.getByRole("log");
   try {

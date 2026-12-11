@@ -1,6 +1,6 @@
-//! [INPUT]: 依赖隔离 PostgreSQL、租户会话与设备夹具。
+//! [INPUT]: 依赖隔离 PostgreSQL、工作空间会话与设备夹具。
 //! [OUTPUT]: 验证节点池权限、引用保护、注册锁序、审计和可见设备数。
-//! [POS]: 租户管理验收；使用真实 HTTP 与数据库约束。
+//! [POS]: 工作空间管理验收；使用真实 HTTP 与数据库约束。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
 
@@ -9,11 +9,11 @@ use super::*;
 async fn deleting_a_pool_does_not_deadlock_an_active_enrollment() {
     let db = Database::new().await;
     let (_, owner) = account(&db, "owner", "viewer").await;
-    let tenant = tenant(&db, &owner, "A").await;
+    let workspace = create_workspace(&db, &owner, "A").await;
     let (_, value) = request(
         &db,
         &owner,
-        Some(tenant),
+        Some(workspace),
         "POST",
         "/pools",
         json!({"name":"Builders"}),
@@ -34,7 +34,7 @@ async fn deleting_a_pool_does_not_deadlock_an_active_enrollment() {
     let path = format!("/pools/{pool}");
     let result = tokio::time::timeout(
         std::time::Duration::from_secs(2),
-        request(&db, &owner, Some(tenant), "DELETE", &path, json!({})),
+        request(&db, &owner, Some(workspace), "DELETE", &path, json!({})),
     )
     .await;
     enrollment.rollback().await.unwrap();
@@ -45,7 +45,7 @@ async fn deleting_a_pool_does_not_deadlock_an_active_enrollment() {
         StatusCode::CONFLICT
     );
     assert_eq!(
-        request(&db, &owner, Some(tenant), "DELETE", &path, json!({}))
+        request(&db, &owner, Some(workspace), "DELETE", &path, json!({}))
             .await
             .0,
         StatusCode::OK
@@ -55,15 +55,15 @@ async fn deleting_a_pool_does_not_deadlock_an_active_enrollment() {
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn node_pool_management_enforces_tenant_permissions_and_safe_deletion() {
+async fn node_pool_management_enforces_workspace_permissions_and_safe_deletion() {
     let db = Database::new().await;
     let (_, owner) = account(&db, "owner", "viewer").await;
     let (member_id, member) = account(&db, "member", "admin").await;
-    let a = tenant(&db, &owner, "A").await;
-    let b = tenant(&db, &owner, "B").await;
+    let a = create_workspace(&db, &owner, "A").await;
+    let b = create_workspace(&db, &owner, "B").await;
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'member')",
+        "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,'member')",
         params![a, member_id],
     )
     .await
@@ -80,7 +80,7 @@ async fn node_pool_management_enforces_tenant_permissions_and_safe_deletion() {
     assert_eq!(status, StatusCode::OK, "{value}");
     let id = Uuid::parse_str(value["id"].as_str().unwrap()).unwrap();
     let path = format!("/pools/{id}");
-    for (cookie, tenant, expected) in [
+    for (cookie, workspace, expected) in [
         (&member, a, StatusCode::FORBIDDEN),
         (&owner, b, StatusCode::NOT_FOUND),
     ] {
@@ -88,7 +88,7 @@ async fn node_pool_management_enforces_tenant_permissions_and_safe_deletion() {
             let (status, body) = request(
                 &db,
                 cookie,
-                Some(tenant),
+                Some(workspace),
                 method,
                 &path,
                 json!({"name":"Changed"}),
@@ -143,7 +143,7 @@ async fn node_pool_management_enforces_tenant_permissions_and_safe_deletion() {
     );
     let default: Uuid = sql::scalar(
         &mut db.pool.clone(),
-        "SELECT id FROM node_pools WHERE tenant_id=$1 AND is_default",
+        "SELECT id FROM node_pools WHERE workspace_id=$1 AND is_default",
         params![a],
     )
     .await
@@ -205,7 +205,7 @@ async fn node_pool_management_enforces_tenant_permissions_and_safe_deletion() {
     .unwrap();
     let release = Uuid::new_v4();
     let update = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(), "INSERT INTO emissary_releases(tenant_id,id,version,manifest,signature,manifest_hash) VALUES($1,$2,'0.2.0','{}','test','hash')", params![a,release]).await.unwrap();
+    sql::execute(&mut db.pool.clone(), "INSERT INTO emissary_releases(workspace_id,id,version,manifest,signature,manifest_hash) VALUES($1,$2,'0.2.0','{}','test','hash')", params![a,release]).await.unwrap();
     sql::execute(&mut db.pool.clone(), "INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status,finished_at) VALUES($1,$2,$3,$4,'succeeded',now())", params![update,node,id,release]).await.unwrap();
     assert_eq!(
         request(&db, &owner, Some(a), "DELETE", &path, json!({}))
@@ -250,8 +250,8 @@ async fn node_pool_counts_and_device_filters_respect_project_visibility() {
     let db = Database::new().await;
     let (_, owner) = account(&db, "owner", "viewer").await;
     let (member_id, member) = account(&db, "member", "admin").await;
-    let a = tenant(&db, &owner, "A").await;
-    let b = tenant(&db, &owner, "B").await;
+    let a = create_workspace(&db, &owner, "A").await;
+    let b = create_workspace(&db, &owner, "B").await;
     let project = project(&db, &owner, a, "Project").await;
     let allowed = device(&db, a).await;
     let offline = device(&db, a).await;
@@ -260,14 +260,14 @@ async fn node_pool_counts_and_device_filters_respect_project_visibility() {
     let foreign = device(&db, b).await;
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'member')",
+        "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,'member')",
         params![a, member_id],
     )
     .await
     .unwrap();
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO project_members(tenant_id,project_id,user_id,role) VALUES($1,$2,$3,'viewer')",
+        "INSERT INTO project_members(workspace_id,project_id,user_id,role) VALUES($1,$2,$3,'viewer')",
         params![a, project, member_id],
     )
     .await

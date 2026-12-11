@@ -90,10 +90,10 @@ impl Database {
             params![],
         )
         .await?;
-        let tenant = Uuid::from_u128(1);
+        let workspace = Uuid::from_u128(1);
         let project = Uuid::new_v4();
-        sql::execute(&mut pool.clone(),"INSERT INTO projects(id,tenant_id,name,repository_url,pool_ids) VALUES($1,$2,'release-test','https://example.com/repo.git','{00000000-0000-0000-0000-000000000001}')",params![project,tenant]).await?;
-        sql::execute(&mut pool.clone(),"INSERT INTO model_profiles(id,tenant_id,name,api,base_url,model,key_ciphertext,is_default) VALUES($1,$2,'test','openai-responses','https://example.com','test','unused',true)",params![Uuid::new_v4(),tenant]).await?;
+        sql::execute(&mut pool.clone(),"INSERT INTO projects(id,workspace_id,name,repository_url,pool_ids) VALUES($1,$2,'release-test','https://example.com/repo.git','{00000000-0000-0000-0000-000000000001}')",params![project,workspace]).await?;
+        sql::execute(&mut pool.clone(),"INSERT INTO model_profiles(id,workspace_id,name,api,base_url,model,key_ciphertext,is_default) VALUES($1,$2,'test','openai-responses','https://example.com','test','unused',true)",params![Uuid::new_v4(),workspace]).await?;
         for os in ["linux", "darwin"] {
             let node = Uuid::new_v4();
             sql::execute(&mut pool.clone(),"INSERT INTO nodes(id,name,os,arch,pool_id,certificate_hash,certificate_expires_at) VALUES($1,'authorized-test',$2,'amd64','00000000-0000-0000-0000-000000000001',$3,now()+interval '1 day')",params![node,os,node.to_string()]).await?;
@@ -104,7 +104,7 @@ impl Database {
             vec![project],
             crate::auth::CredentialKind::PersonalToken,
         );
-        auth.tenant_id = tenant;
+        auth.workspace_id = workspace;
         let store = unscoped.for_auth(&auth);
         Ok(Self {
             admin,

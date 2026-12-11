@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖设备 mTLS 会话、租户模型配置和 ACP 工单授权。
+//! [INPUT]: 依赖设备 mTLS 会话、工作空间模型配置和 ACP 工单授权。
 //! [OUTPUT]: 提供有界的模型元数据和推理流，供应商密钥仅用于服务端请求。
 //! [POS]: 受管 Pi 与模型供应商之间的代理边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md

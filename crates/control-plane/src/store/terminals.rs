@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖当前账户 Session、租户设备授权与终端实例租约。
+//! [INPUT]: 依赖当前账户 Session、工作空间设备授权与终端实例租约。
 //! [OUTPUT]: 提供终端原子准入、一次性附着、授权复核和终态审计。
 //! [POS]: 终端服务唯一持久化边界；不存储字节流。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -17,7 +17,7 @@ use uuid::Uuid;
 #[derive(Clone, Serialize, Deserialize)]
 pub struct TerminalSession {
     pub id: Uuid,
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     pub node_id: Uuid,
     pub user_id: Uuid,
     #[serde(skip_serializing)]
@@ -68,7 +68,7 @@ pub struct TerminalInstance {
 }
 
 fn permission(auth: &Auth) -> Result<()> {
-    if !auth.is_session() || !auth.tenant_admin() {
+    if !auth.is_session() || !auth.workspace_admin() {
         return Err(ApiError::Forbidden);
     }
     Ok(())
@@ -78,8 +78,8 @@ impl ControlStore {
     pub async fn terminal_capabilities(&self, auth: &Auth, node: Uuid) -> Result<Value> {
         permission(auth)?;
         let value: Value = sql::optional_scalar(&mut self.pool.clone(),
-            "SELECT jsonb_build_object('online',NOT revoked AND NOT draining AND NOT ota_draining AND certificate_expires_at>clock_timestamp() AND last_seen>clock_timestamp()-interval '30 seconds' AND connection_owner IS NOT NULL,'configuration',metadata->'emissary.terminal','capable',capabilities @> '[\"terminal-v1\"]'::jsonb) FROM nodes WHERE id=$1 AND tenant_id=$2",
-            params![node,auth.tenant_id]).await?.ok_or(ApiError::NotFound)?;
+            "SELECT jsonb_build_object('online',NOT revoked AND NOT draining AND NOT ota_draining AND certificate_expires_at>clock_timestamp() AND last_seen>clock_timestamp()-interval '30 seconds' AND connection_owner IS NOT NULL,'configuration',metadata->'emissary.terminal','capable',capabilities @> '[\"terminal-v1\"]'::jsonb) FROM nodes WHERE id=$1 AND workspace_id=$2",
+            params![node,auth.workspace_id]).await?.ok_or(ApiError::NotFound)?;
         let config = &value["configuration"];
         let enabled = value["capable"] == true && config["enabled"] == true;
         Ok(json!({"enabled":enabled,"online":value["online"],
@@ -118,16 +118,16 @@ impl ControlStore {
             params![auth.user_id.to_string()],
         )
         .await?;
-        let tenant_active: Option<String> = sql::optional_scalar(
+        let workspace_active: Option<String> = sql::optional_scalar(
             &mut tx,
-            "SELECT status FROM tenants WHERE id=$1 FOR SHARE",
-            params![auth.tenant_id],
+            "SELECT status FROM workspaces WHERE id=$1 FOR SHARE",
+            params![auth.workspace_id],
         )
         .await?;
-        if tenant_active.as_deref() != Some("active") {
+        if workspace_active.as_deref() != Some("active") {
             return Err(ApiError::Forbidden);
         }
-        let authorized:bool=sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM sessions s JOIN tenant_members m ON m.user_id=s.user_id JOIN tenants t ON t.id=m.tenant_id WHERE s.token_hash=$1 AND s.user_id=$2 AND s.expires_at>clock_timestamp() AND m.tenant_id=$3 AND m.role IN ('owner','admin') AND t.status='active')",params![&auth.credential_hash,auth.user_id,auth.tenant_id]).await?;
+        let authorized:bool=sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM sessions s JOIN workspace_members m ON m.user_id=s.user_id JOIN workspaces t ON t.id=m.workspace_id WHERE s.token_hash=$1 AND s.user_id=$2 AND s.expires_at>clock_timestamp() AND m.workspace_id=$3 AND m.role IN ('owner','admin') AND t.status='active')",params![&auth.credential_hash,auth.user_id,auth.workspace_id]).await?;
         if !authorized {
             return Err(ApiError::Forbidden);
         }
@@ -146,7 +146,7 @@ impl ControlStore {
             tx.commit().await?;
             return Ok(previous);
         }
-        let node_value:Value=sql::optional_scalar(&mut tx,"SELECT to_jsonb(n) || jsonb_build_object('terminal_online',n.certificate_expires_at>clock_timestamp() AND n.last_seen>clock_timestamp()-interval '30 seconds' AND n.connection_owner IS NOT NULL) FROM nodes n JOIN tenants t ON t.id=n.tenant_id WHERE n.id=$1 AND n.tenant_id=$2 AND t.status='active' FOR UPDATE OF n",params![node,auth.tenant_id]).await?.ok_or(ApiError::NotFound)?;
+        let node_value:Value=sql::optional_scalar(&mut tx,"SELECT to_jsonb(n) || jsonb_build_object('terminal_online',n.certificate_expires_at>clock_timestamp() AND n.last_seen>clock_timestamp()-interval '30 seconds' AND n.connection_owner IS NOT NULL) FROM nodes n JOIN workspaces t ON t.id=n.workspace_id WHERE n.id=$1 AND n.workspace_id=$2 AND t.status='active' FOR UPDATE OF n",params![node,auth.workspace_id]).await?.ok_or(ApiError::NotFound)?;
         if node_value["revoked"] == true
             || node_value["draining"] == true
             || node_value["ota_draining"] == true
@@ -188,8 +188,8 @@ impl ControlStore {
             .map_err(|_| ApiError::Conflict("device offline".into()))?;
         let startup: Uuid = serde_json::from_value(node_value["startup_id"].clone())
             .map_err(|_| ApiError::Conflict("device startup unavailable".into()))?;
-        sql::execute(&mut tx,"INSERT INTO terminal_sessions(id,tenant_id,node_id,user_id,credential_hash,idempotency_key,renderer_id,owner,node_session,startup_id,profile,term,columns,rows) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)",params![id,auth.tenant_id,node,auth.user_id,&auth.credential_hash,input.idempotency_key,input.renderer_id,owner,node_session,startup,&input.profile,&input.term,i32::from(input.columns),i32::from(input.rows)]).await?;
-        sql::execute(&mut tx,"INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,'terminal_created',$3,$4)",params![auth.tenant_id,auth.user_id.to_string(),id.to_string(),json!({"node_id":node})]).await?;
+        sql::execute(&mut tx,"INSERT INTO terminal_sessions(id,workspace_id,node_id,user_id,credential_hash,idempotency_key,renderer_id,owner,node_session,startup_id,profile,term,columns,rows) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)",params![id,auth.workspace_id,node,auth.user_id,&auth.credential_hash,input.idempotency_key,input.renderer_id,owner,node_session,startup,&input.profile,&input.term,i32::from(input.columns),i32::from(input.rows)]).await?;
+        sql::execute(&mut tx,"INSERT INTO audit_events(workspace_id,actor,action,resource_id,details) VALUES($1,$2,'terminal_created',$3,$4)",params![auth.workspace_id,auth.user_id.to_string(),id.to_string(),json!({"node_id":node})]).await?;
         let value: Value = sql::scalar(
             &mut tx,
             "SELECT to_jsonb(s) FROM terminal_sessions s WHERE id=$1",
@@ -221,14 +221,14 @@ impl ControlStore {
     }
 
     async fn terminal_access(&self, id: Uuid, active: bool) -> Result<bool> {
-        Ok(sql::scalar(&mut self.pool.clone(),"SELECT EXISTS(SELECT 1 FROM terminal_sessions x JOIN sessions s ON s.token_hash=x.credential_hash AND s.user_id=x.user_id JOIN tenant_members m ON m.tenant_id=x.tenant_id AND m.user_id=x.user_id JOIN tenants t ON t.id=x.tenant_id JOIN nodes n ON n.id=x.node_id JOIN terminal_instances i ON i.id=x.owner WHERE x.id=$1 AND ((x.finished_at IS NULL AND x.state IN ('pending','opening','active')) OR (NOT $2 AND x.state='closed' AND x.reason IN ('shell_exited','process_exited') AND x.finished_at>clock_timestamp()-interval '30 seconds')) AND x.expires_at>clock_timestamp() AND x.last_input_at>clock_timestamp()-interval '15 minutes' AND s.expires_at>clock_timestamp() AND m.role IN ('owner','admin') AND t.status='active' AND n.tenant_id=x.tenant_id AND n.active_session=x.node_session AND n.startup_id=x.startup_id AND n.connection_owner=x.owner AND NOT n.revoked AND NOT n.draining AND NOT n.ota_draining AND n.certificate_expires_at>clock_timestamp() AND n.last_seen>clock_timestamp()-interval '30 seconds' AND i.expires_at>clock_timestamp())",params![id,active]).await?)
+        Ok(sql::scalar(&mut self.pool.clone(),"SELECT EXISTS(SELECT 1 FROM terminal_sessions x JOIN sessions s ON s.token_hash=x.credential_hash AND s.user_id=x.user_id JOIN workspace_members m ON m.workspace_id=x.workspace_id AND m.user_id=x.user_id JOIN workspaces t ON t.id=x.workspace_id JOIN nodes n ON n.id=x.node_id JOIN terminal_instances i ON i.id=x.owner WHERE x.id=$1 AND ((x.finished_at IS NULL AND x.state IN ('pending','opening','active')) OR (NOT $2 AND x.state='closed' AND x.reason IN ('shell_exited','process_exited') AND x.finished_at>clock_timestamp()-interval '30 seconds')) AND x.expires_at>clock_timestamp() AND x.last_input_at>clock_timestamp()-interval '15 minutes' AND s.expires_at>clock_timestamp() AND m.role IN ('owner','admin') AND t.status='active' AND n.workspace_id=x.workspace_id AND n.active_session=x.node_session AND n.startup_id=x.startup_id AND n.connection_owner=x.owner AND NOT n.revoked AND NOT n.draining AND NOT n.ota_draining AND n.certificate_expires_at>clock_timestamp() AND n.last_seen>clock_timestamp()-interval '30 seconds' AND i.expires_at>clock_timestamp())",params![id,active]).await?)
     }
 
     pub async fn terminal_ticket(&self, auth: &Auth, id: Uuid, renderer: Uuid) -> Result<String> {
         permission(auth)?;
         let terminal = self.terminal_session(id).await?;
         if terminal.user_id != auth.user_id
-            || terminal.tenant_id != auth.tenant_id
+            || terminal.workspace_id != auth.workspace_id
             || terminal.credential_hash != auth.credential_hash
             || terminal.renderer_id != renderer
         {
@@ -279,9 +279,9 @@ impl ControlStore {
         let mut tx = db.transaction().await?;
         let item:Option<Value>=sql::optional_scalar(&mut tx,"UPDATE terminal_sessions x SET state='closed',finished_at=clock_timestamp(),updated_at=clock_timestamp(),reason=$2,exit_code=$3,exit_signal=$4,ticket_hash=NULL,ticket_expires_at=NULL WHERE id=$1 AND finished_at IS NULL RETURNING to_jsonb(x)",params![id,reason,code,signal]).await?;
         if let Some(item) = item {
-            let tenant: Uuid =
-                serde_json::from_value(item["tenant_id"].clone()).map_err(anyhow::Error::from)?;
-            sql::execute(&mut tx,"INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,'terminal-runtime','terminal_closed',$2,$3)",params![tenant,id.to_string(),json!({"reason":reason,"code":code,"signal":signal})]).await?;
+            let workspace: Uuid = serde_json::from_value(item["workspace_id"].clone())
+                .map_err(anyhow::Error::from)?;
+            sql::execute(&mut tx,"INSERT INTO audit_events(workspace_id,actor,action,resource_id,details) VALUES($1,'terminal-runtime','terminal_closed',$2,$3)",params![workspace,id.to_string(),json!({"reason":reason,"code":code,"signal":signal})]).await?;
         }
         tx.commit().await?;
         Ok(())

@@ -17,12 +17,12 @@ import type {
 } from "../../src/lib/types";
 
 const created = "2026-11-10T08:30:00Z";
-export const tenantId = "11111111-1111-4111-8111-111111111111";
-export const tenantSlug = "build-team";
-export const tenantURL = (path: string, tenant = tenantSlug) =>
-  /^\/(?:login|register|tenants|join|docs|notifications)(?:\/|\?|$)/.test(path)
+export const workspaceId = "11111111-1111-4111-8111-111111111111";
+export const workspaceSlug = "build-team";
+export const workspaceURL = (path: string, workspace = workspaceSlug) =>
+  /^\/(?:login|register|workspaces|join|docs|notifications)(?:\/|\?|$)/.test(path)
     ? path
-    : `/tenants/${tenant}${path === "/" ? "" : path}`;
+    : `/workspaces/${workspace}${path === "/" ? "" : path}`;
 export const artifact: Artifact = {
   id: "artifact-main",
   path: "dist/DesktopClient.zip",
@@ -42,7 +42,7 @@ export const project: Project = {
   repository_url: "https://git.example.com/team/desktop-client.git",
   credential_id: "credential-main",
   pool_ids: ["pool-main"],
-  tenant_id: tenantId,
+  workspace_id: workspaceId,
   effective_role: "admin",
   node_access: { mode: "pools", ids: ["pool-main"] },
   signing_profiles: ["apple-internal"],
@@ -357,12 +357,12 @@ export async function fixtureAPI(page: Page | BrowserContext, role: User["role"]
     const url = new URL(request.url());
     const path = url.pathname.slice("/api/v1".length);
     if (
-      !/^\/(auth|tenants|invitations|operations|notifications)(\/|$)/.test(path) &&
-      !request.headers()["x-artifactory-tenant"]
+      !/^\/(auth|workspaces|invitations|operations|notifications)(\/|$)/.test(path) &&
+      !request.headers()["x-artifactory-workspace"]
     )
       return route.fulfill({
         status: 400,
-        json: { error: "tenant context required", code: "tenant_required" },
+        json: { error: "workspace context required", code: "workspace_required" },
       });
     if (request.method() !== "GET") {
       events.writes.push(`${request.method()} ${path}`);
@@ -403,14 +403,14 @@ export async function fixtureAPI(page: Page | BrowserContext, role: User["role"]
         },
       ],
       "/notifications": {items:[],next_cursor:null,watermark:0,unread_count:0,needs_action_count:0},
-      "/notifications/scopes": {tenants:[{id:tenantId,name:"Build Team",slug:tenantSlug}],projects:[{id:project.id,name:project.name,slug:project.slug,tenant_id:tenantId}]},
+      "/notifications/scopes": {workspaces:[{id:workspaceId,name:"Build Team",slug:workspaceSlug}],projects:[{id:project.id,name:project.name,slug:project.slug,workspace_id:workspaceId}]},
       "/notifications/summary": {watermark:0,unread_count:0,needs_action_count:0},
       "/notifications/preferences": {in_app:{},email:{},locale:"zh-CN",email_address:null,email_verified:false,email_available:true},
-      "/tenant/notification-webhooks": [],
+      "/workspace/notification-webhooks": [],
       [`/projects/${project.id}/notification-webhooks`]: [],
       [`/projects/${project.id}/notification-subscription`]: {following:false},
       "/operations": [],
-      "/tenant/lifecycle": {
+      "/workspace/lifecycle": {
         projects: 1,
         builds: 1234,
         artifacts: 5,
@@ -422,10 +422,10 @@ export async function fixtureAPI(page: Page | BrowserContext, role: User["role"]
         artifacts: 5,
         devices: 0,
       },
-      "/tenants": [
+      "/workspaces": [
         {
-          id: tenantId,
-          slug: tenantSlug,
+          id: workspaceId,
+          slug: workspaceSlug,
           name: "Build Team",
           role: role === "admin" ? "owner" : "member",
           owner_id: "user-main",
@@ -434,9 +434,9 @@ export async function fixtureAPI(page: Page | BrowserContext, role: User["role"]
           archived_at: null,
         },
       ],
-      [`/tenants/${tenantSlug}`]: {
-        id: tenantId,
-        slug: tenantSlug,
+      [`/workspaces/${workspaceSlug}`]: {
+        id: workspaceId,
+        slug: workspaceSlug,
         name: "Build Team",
         role: role === "admin" ? "owner" : "member",
         owner_id: "user-main",
@@ -444,10 +444,10 @@ export async function fixtureAPI(page: Page | BrowserContext, role: User["role"]
         status: "active",
         archived_at: null,
       },
-      "/tenant": {
-        tenant: {
-          id: tenantId,
-          slug: tenantSlug,
+      "/workspace": {
+        workspace: {
+          id: workspaceId,
+          slug: workspaceSlug,
           name: "Build Team",
           role: role === "admin" ? "owner" : "member",
           owner_id: "user-main",
@@ -457,7 +457,7 @@ export async function fixtureAPI(page: Page | BrowserContext, role: User["role"]
         },
         project_roles: { [project.id]: role },
       },
-      "/tenant/members": [
+      "/workspace/members": [
         {
           id: "user-main",
           user_id: "user-main",
@@ -466,7 +466,7 @@ export async function fixtureAPI(page: Page | BrowserContext, role: User["role"]
           created_at: created,
         },
       ],
-      "/tenant/invitations": [],
+      "/workspace/invitations": [],
       [`/projects/${project.id}/members`]: [],
       [`/projects/${project.id}/member-options`]: [],
       "/projects": [{ ...project, effective_role: role }],
@@ -581,7 +581,7 @@ export async function fixtureAPI(page: Page | BrowserContext, role: User["role"]
 
 export async function openPreferences(page: Page) {
   const personal = page.locator(".account-trigger");
-  if (new URL(page.url()).pathname.startsWith("/tenants"))
+  if (new URL(page.url()).pathname.startsWith("/workspaces"))
     await personal.waitFor({state: "visible"});
   if (await personal.isVisible()) {
     await personal.click();

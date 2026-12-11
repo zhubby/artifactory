@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖租户范围、PostgreSQL 自然日和构建完整窗口。
+//! [INPUT]: 依赖工作空间范围、PostgreSQL 自然日和构建完整窗口。
 //! [OUTPUT]: 提供受权概览统计、状态日期桶与近期项目活动。
 //! [POS]: 聚合直接读取数据库，独立于截断的构建列表投影。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -41,12 +41,12 @@ impl ControlStore {
         if !known {
             return Err(ApiError::BadRequest("invalid dashboard timezone".into()));
         }
-        let tenant = self.tenant()?;
+        let workspace = self.workspace()?;
         let visible = self.scoped_projects();
         Ok(sql::scalar(
             &mut self.pool.clone(),
             DASHBOARD_SQL,
-            params![tenant, visible, project, days as i32, timezone, at],
+            params![workspace, visible, project, days as i32, timezone, at],
         )
         .await?)
     }

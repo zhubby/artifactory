@@ -1,4 +1,4 @@
-//! [INPUT]: 隔离 Control、租户会话、PostgreSQL 和私有对象存储。
+//! [INPUT]: 隔离 Control、工作空间会话、PostgreSQL 和私有对象存储。
 //! [OUTPUT]: 验证平台会话、租约、事件和制品协议。
 //! [POS]: 真实协议验收场景只写入专用验收服务。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md

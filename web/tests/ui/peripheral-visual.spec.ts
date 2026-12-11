@@ -7,7 +7,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { fixtureAPI, project, tenantId, tenantURL } from "./fixtures";
+import { fixtureAPI, project, workspaceId, workspaceURL } from "./fixtures";
 
 for (const locale of ["zh-CN", "en"] as const)
   for (const theme of ["light", "dark"] as const) {
@@ -43,7 +43,7 @@ for (const locale of ["zh-CN", "en"] as const)
         await capture(path);
       }
       await page.route("**/api/v1/invitations/preview", route => route.fulfill({ json: {
-        tenant_id: tenantId, tenant_name: "Build Team", role: "member",
+        workspace_id: workspaceId, workspace_name: "Build Team", role: "member",
         expires_at: "2027-01-01T00:00:00Z", available: true,
       } }));
       await page.goto("/join/preview");
@@ -54,7 +54,7 @@ for (const locale of ["zh-CN", "en"] as const)
       await capture("not-found");
 
       await page.route("**/api/v1/projects", route => route.fulfill({ json: [] }));
-      await page.goto(tenantURL("/projects"));
+      await page.goto(workspaceURL("/projects"));
       await expect(page.locator(".empty-state")).toBeVisible();
       await capture("empty-projects");
       await page.unroute("**/api/v1/projects");
@@ -65,7 +65,7 @@ for (const locale of ["zh-CN", "en"] as const)
         await loading;
         await route.fulfill({ json: [project] });
       });
-      await page.goto(tenantURL("/"));
+      await page.goto(workspaceURL("/"));
       try {
         await expect(page.locator(".loading-state").first()).toBeVisible();
         await capture("loading");
@@ -85,13 +85,13 @@ for (const locale of ["zh-CN", "en"] as const)
         name: "DesktopClientEnterpriseEdition".repeat(6),
         repository_url: "https://git.example.com/" + "a-long-repository-path/".repeat(8) + "desktop-client.git",
       } }));
-      await page.goto(tenantURL("/projects/desktop-client"));
+      await page.goto(workspaceURL("/projects/desktop-client"));
       await expect(page.getByRole("heading", { level: 1 })).toContainText("DesktopClientEnterpriseEdition");
       await capture("long-project");
       await page.unroute("**/api/v1/projects/by-slug/desktop-client");
 
       await fixtureAPI(page, "viewer");
-      const releases = tenantURL("/projects/desktop-client/releases");
+      const releases = workspaceURL("/projects/desktop-client/releases");
       const createName = locale === "en" ? "Create Release" : "新建版本";
       await page.goto(releases);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

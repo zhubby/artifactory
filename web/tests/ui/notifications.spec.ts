@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { dashboardFixture, fixtureAPI, tenantURL } from "./fixtures";
+import { dashboardFixture, fixtureAPI, workspaceURL } from "./fixtures";
 
 const errors = (page: Page) => page.locator('[data-notify][data-kind="error"]');
 const successes = (page: Page) => page.locator('[data-notify][data-kind="success"]');
@@ -80,7 +80,7 @@ test("modal feedback preserves geometry and allows pointer and keyboard dismissa
     }
     return route.fulfill({ json: account });
   });
-  await page.goto(tenantURL("/projects/desktop-client"));
+  await page.goto(workspaceURL("/projects/desktop-client"));
   await page.locator(".account-trigger").click();
   await page.getByRole("menuitem", { name: "个人设置", exact: true }).click();
   const dialog = page.getByRole("dialog");
@@ -123,7 +123,7 @@ test("unchanged polling failures do not reopen dismissed notifications, manual r
     calls++;
     return route.fulfill({ status: 503, json: { error: "项目查询暂不可用" } });
   });
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   await expect(errors(page)).toHaveText(/项目查询暂不可用/);
   const firstCalls = calls;
   await errors(page).getByRole("button", { name: "关闭通知" }).click();
@@ -142,7 +142,7 @@ test("login success survives the full navigation exactly once", async ({ page })
   await page.locator('input[name="username"]').fill("alex");
   await page.locator('input[name="password"]').fill("retained-password");
   await page.getByRole("button", { name: "进入工作空间", exact: true }).click();
-  await expect(page).toHaveURL(/\/tenants$/);
+  await expect(page).toHaveURL(/\/workspaces$/);
   await expect(successes(page)).toContainText("操作成功");
   await expectCentered(page, successes(page));
   await page.reload();
@@ -162,7 +162,7 @@ test("independent failures keep their ownership through recovery and recurrence"
       : route.fulfill({ json: dashboardFixture({ projectId: "project-main" }) });
   });
   await page.route("**/api/v1/projects/*/notification-subscription", route => route.fulfill({ status: 503, json: { error: "查询服务暂不可用" } }));
-  await page.goto(tenantURL("/projects/desktop-client"));
+  await page.goto(workspaceURL("/projects/desktop-client"));
   await expect(errors(page)).toHaveCount(2);
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   // 悬停和键盘焦点分别暂停两个来源，避免轮询等待触发通知超时。
@@ -214,7 +214,7 @@ test("notification timers pause during interaction and expire after the remainin
   await expect(errors(page)).toHaveCount(0);
   failure = false;
   await submit.click();
-  await expect(page).toHaveURL(/\/tenants$/);
+  await expect(page).toHaveURL(/\/workspaces$/);
   await expect(successes(page)).toBeVisible();
   await page.clock.fastForward(4000);
   await expect(successes(page)).toBeVisible();

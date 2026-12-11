@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖租户、项目和业务状态。
+//! [INPUT]: 依赖工作空间、项目和业务状态。
 //! [OUTPUT]: 读取固定计划、汇总构建并按主体规划状态修订执行失败。
 //! [POS]: 控制平面的业务边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md

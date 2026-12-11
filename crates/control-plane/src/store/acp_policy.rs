@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖已认证的管理员会话、租户作用域与 ACP 策略。
+//! [INPUT]: 依赖已认证的管理员会话、工作空间作用域与 ACP 策略。
 //! [OUTPUT]: 保存设备 ACP 开关及范围策略，审计修改并取消已关闭设备的工单。
 //! [POS]: ACP 调度策略的管理存储边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -16,16 +16,16 @@ pub(crate) enum AcpPolicyScope {
 
 impl ControlStore {
     pub(crate) async fn update_device_acp(&self, node: Uuid, enabled: bool) -> Result<()> {
-        let tenant = self.tenant()?;
-        let auth = self.scope.as_ref().ok_or(ApiError::TenantRequired)?;
+        let workspace = self.workspace()?;
+        let auth = self.scope.as_ref().ok_or(ApiError::WorkspaceRequired)?;
         auth.session_role("admin")?;
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         self.lock_admin(&mut tx).await?;
         let current: Option<bool> = sql::optional_scalar(
             &mut tx,
-            "SELECT acp_enabled FROM nodes WHERE id=$1 AND tenant_id=$2 AND NOT revoked FOR UPDATE",
-            params![node, tenant],
+            "SELECT acp_enabled FROM nodes WHERE id=$1 AND workspace_id=$2 AND NOT revoked FOR UPDATE",
+            params![node, workspace],
         )
         .await?;
         if current.ok_or(ApiError::NotFound)? == enabled {
@@ -50,10 +50,10 @@ impl ControlStore {
         }
         sql::execute(
             &mut tx,
-            "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details)
+            "INSERT INTO audit_events(workspace_id,actor,action,resource_id,details)
              VALUES($1,$2,'node_acp_policy_updated',$3,$4)",
             params![
-                tenant,
+                workspace,
                 auth.user_id.to_string(),
                 node.to_string(),
                 json!({"enabled":enabled})
@@ -69,22 +69,22 @@ impl ControlStore {
         scope: AcpPolicyScope,
         defaults: &Value,
     ) -> Result<Value> {
-        let tenant = self.tenant()?;
+        let workspace = self.workspace()?;
         let mut db = self.pool.clone();
         let policy = match scope {
             AcpPolicyScope::Workspace => {
                 sql::optional_scalar(
                     &mut db,
-                    "SELECT $2::jsonb || (acp_policy-'enabled') FROM tenants WHERE id=$1",
-                    params![tenant, defaults.clone()],
+                    "SELECT $2::jsonb || (acp_policy-'enabled') FROM workspaces WHERE id=$1",
+                    params![workspace, defaults.clone()],
                 )
                 .await?
             }
             AcpPolicyScope::Project(project) => {
                 sql::optional_scalar(
                     &mut db,
-                    "SELECT $3::jsonb || (acp_policy-'enabled') FROM projects WHERE id=$1 AND tenant_id=$2",
-                    params![project, tenant, defaults.clone()],
+                    "SELECT $3::jsonb || (acp_policy-'enabled') FROM projects WHERE id=$1 AND workspace_id=$2",
+                    params![project, workspace, defaults.clone()],
                 )
                 .await?
             }
@@ -99,8 +99,12 @@ impl ControlStore {
         expected: Value,
         policy: Value,
     ) -> Result<Value> {
-        let tenant = self.tenant()?;
-        let actor = self.scope.as_ref().ok_or(ApiError::TenantRequired)?.user_id;
+        let workspace = self.workspace()?;
+        let actor = self
+            .scope
+            .as_ref()
+            .ok_or(ApiError::WorkspaceRequired)?
+            .user_id;
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         let (resource, current): (Uuid, Value) = match scope {
@@ -108,11 +112,11 @@ impl ControlStore {
                 self.lock_admin(&mut tx).await?;
                 let current = sql::scalar(
                     &mut tx,
-                    "SELECT $2::jsonb || (acp_policy-'enabled') FROM tenants WHERE id=$1",
-                    params![tenant, defaults.clone()],
+                    "SELECT $2::jsonb || (acp_policy-'enabled') FROM workspaces WHERE id=$1",
+                    params![workspace, defaults.clone()],
                 )
                 .await?;
-                (tenant, current)
+                (workspace, current)
             }
             AcpPolicyScope::Project(project) => {
                 self.lock_project_admin(&mut tx, project).await?;
@@ -138,8 +142,8 @@ impl ControlStore {
             AcpPolicyScope::Workspace => {
                 sql::execute(
                     &mut tx,
-                    "UPDATE tenants SET acp_policy=$2 WHERE id=$1",
-                    params![tenant, policy.clone()],
+                    "UPDATE workspaces SET acp_policy=$2 WHERE id=$1",
+                    params![workspace, policy.clone()],
                 )
                 .await?;
                 "workspace_acp_policy_updated"
@@ -147,8 +151,8 @@ impl ControlStore {
             AcpPolicyScope::Project(project) => {
                 sql::execute(
                     &mut tx,
-                    "UPDATE projects SET acp_policy=$2 WHERE id=$1 AND tenant_id=$3",
-                    params![project, policy.clone(), tenant],
+                    "UPDATE projects SET acp_policy=$2 WHERE id=$1 AND workspace_id=$3",
+                    params![project, policy.clone(), workspace],
                 )
                 .await?;
                 "project_acp_policy_updated"
@@ -156,8 +160,8 @@ impl ControlStore {
         };
         sql::execute(
             &mut tx,
-            "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,$3,$4,$5)",
-            params![tenant, actor.to_string(), action, resource.to_string(), json!({
+            "INSERT INTO audit_events(workspace_id,actor,action,resource_id,details) VALUES($1,$2,$3,$4,$5)",
+            params![workspace, actor.to_string(), action, resource.to_string(), json!({
                 "model_origin_count": policy["model_origins"].as_array().map(Vec::len),
                 "adapter_priority": policy["adapter_priority"],
                 "artifact_verification_rule": policy["artifact_verification_rule"],

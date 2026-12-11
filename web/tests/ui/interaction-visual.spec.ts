@@ -5,13 +5,13 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { fixtureAPI, project, tenantId, tenantSlug, tenantURL, openPreferences, openNavigation } from "./fixtures";
+import { fixtureAPI, project, workspaceId, workspaceSlug, workspaceURL, openPreferences, openNavigation } from "./fixtures";
 
 test("keyboard focus stays inside controls in both themes", async ({ page }, info) => {
   await fixtureAPI(page);
   for (const [theme, color] of [["light", "rgb(115, 115, 115)"], ["dark", "rgb(181, 181, 181)"]]) {
     await page.emulateMedia({ colorScheme: theme === "light" ? "light" : "dark" });
-    await page.goto(tenantURL("/projects/desktop-client"));
+    await page.goto(workspaceURL("/projects/desktop-client"));
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await openNavigation(page);
     await page.keyboard.press("Tab");
@@ -30,7 +30,7 @@ test("keyboard focus stays inside controls in both themes", async ({ page }, inf
     const breadcrumb = page.locator(".workspace-breadcrumb");
     const projectLink = breadcrumb.getByRole("link", { name: project.name, exact: true });
     const linkBounds = await projectLink.boundingBox();
-    await breadcrumb.locator(".space-selector.tenant summary").focus();
+    await breadcrumb.locator(".space-selector.workspace-selector summary").focus();
     await page.keyboard.press("Tab");
     await expect(projectLink).toBeFocused();
     await expect(projectLink).toHaveCSS("border-radius", "8px");
@@ -53,7 +53,7 @@ test("keyboard focus stays inside controls in both themes", async ({ page }, inf
 
   await page.emulateMedia({ forcedColors: "active" });
   const breadcrumb = page.locator(".workspace-breadcrumb");
-  await breadcrumb.locator(".space-selector.tenant summary").focus();
+  await breadcrumb.locator(".space-selector.workspace-selector summary").focus();
   await page.keyboard.press("Tab");
   const projectLink = breadcrumb.getByRole("link", { name: project.name, exact: true });
   await expect(projectLink).toBeFocused();
@@ -64,11 +64,11 @@ test("keyboard focus stays inside controls in both themes", async ({ page }, inf
 test("both space menus cover underlying text in light and dark themes", async ({ page }, info) => {
   await fixtureAPI(page);
   for (const theme of ["light", "dark"]) {
-    await page.goto(tenantURL("/projects/desktop-client"));
+    await page.goto(workspaceURL("/projects/desktop-client"));
     await page.evaluate(value => localStorage.setItem("artifactory-theme", value), theme);
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    for (const kind of ["tenant", "project"]) {
+    for (const kind of ["workspace", "project"]) {
       if (kind === "project") await openNavigation(page);
       const selector = page.locator(`.space-selector.${kind}`);
       await selector.locator("summary").click();
@@ -85,8 +85,8 @@ test("both space menus cover underlying text in light and dark themes", async ({
 
 test("space switchers enter the last result on ArrowUp from search", async ({ page }) => {
   await fixtureAPI(page);
-  await page.goto(tenantURL("/projects/desktop-client"));
-  for (const kind of ["tenant", "project"]) {
+  await page.goto(workspaceURL("/projects/desktop-client"));
+  for (const kind of ["workspace", "project"]) {
     if (kind === "project") await openNavigation(page);
     const selector = page.locator(`.space-selector.${kind}`);
     const summary = selector.locator("summary");
@@ -106,7 +106,7 @@ test("space switchers enter the last result on ArrowUp from search", async ({ pa
     await search.press("Home");
     await expect(search).toBeFocused();
     await search.press("ArrowUp");
-    if (kind === "tenant") {
+    if (kind === "workspace") {
       await expect(selector.getByRole("link", { name: "查看全部工作空间", exact: true })).toBeFocused();
     } else {
       await expect(results).toHaveCount(0);
@@ -120,7 +120,7 @@ test("space switchers enter the last result on ArrowUp from search", async ({ pa
 test("short viewports keep the bottom of navigation reachable by scrolling", async ({ page }, info) => {
   await page.setViewportSize({ width: info.project.name === "desktop" ? 1280 : 844, height: 390 });
   await fixtureAPI(page);
-  await page.goto(tenantURL("/projects/desktop-client"));
+  await page.goto(workspaceURL("/projects/desktop-client"));
   if (page.viewportSize()!.width < 1024)
     await page.getByRole("button", { name: "打开导航", exact: true }).click();
   const sidebar = page.locator(".sidebar");
@@ -139,7 +139,7 @@ test("short viewports keep the bottom of navigation reachable by scrolling", asy
 
 test("personal settings keep their close control and form inside short viewports", async ({ page }) => {
   await fixtureAPI(page);
-  await page.goto(tenantURL("/projects/desktop-client"));
+  await page.goto(workspaceURL("/projects/desktop-client"));
   for (const viewport of [{ width: 844, height: 390 }, { width: 390, height: 320 }]) {
     await page.setViewportSize(viewport);
     await openPreferences(page);
@@ -162,7 +162,7 @@ test("short settings sidebars keep lifecycle links reachable and docs in topbar"
   await page.setViewportSize({ width: info.project.name === "desktop" ? 1280 : 844, height: 390 });
   await fixtureAPI(page);
   for (const scope of ["", "/projects/desktop-client"]) {
-    await page.goto(tenantURL(`${scope}/settings/general`));
+    await page.goto(workspaceURL(`${scope}/settings/general`));
     await openNavigation(page);
     const sidebar = page.locator(".sidebar");
     const navigation = sidebar.getByRole("navigation", { name: scope ? "项目" : "工作空间", exact: true });
@@ -183,7 +183,7 @@ test("long space menus keep their last result reachable in landscape", async ({ 
   await page.route("**/api/v1/projects", route => route.fulfill({ json: [project,
     ...Array.from({ length: 12 }, (_, index) => ({ ...project, id: `extra-${index}`, slug: `extra-${index}`, name: `Extra project ${index}` })),
   ] }));
-  await page.goto(tenantURL("/projects/desktop-client"));
+  await page.goto(workspaceURL("/projects/desktop-client"));
   if (page.viewportSize()!.width < 1024)
     await page.getByRole("button", { name: "打开导航", exact: true }).click();
   const selector = page.locator(".space-selector.project");
@@ -209,7 +209,7 @@ test("quick navigation keeps grouped results in one scroll area on short screens
       ...project, id: `extra-${index}`, slug: `extra-${index}`, name: `Extra project ${index}`,
     })),
   ] }));
-  await page.goto(tenantURL("/projects"));
+  await page.goto(workspaceURL("/projects"));
   const trigger = page.getByRole("button", { name: "快捷导航", exact: true });
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "快捷导航", exact: true });
@@ -278,7 +278,7 @@ test("long project names leave quick navigation labels readable and clickable", 
   const longProject = { ...project, name: "Artifactory跨平台客户端与交付流水线".repeat(5) };
   await page.route("**/api/v1/projects", route => route.fulfill({ json: [longProject] }));
   await page.route("**/api/v1/projects/by-slug/desktop-client", route => route.fulfill({ json: longProject }));
-  await page.goto(tenantURL("/projects/desktop-client"));
+  await page.goto(workspaceURL("/projects/desktop-client"));
   await page.getByRole("button", { name: "快捷导航", exact: true }).click();
   await page.getByRole("combobox", { name: "搜索项目或页面", exact: true }).fill("新建版本");
   const option = page.getByRole("option");
@@ -293,7 +293,7 @@ test("long project names leave quick navigation labels readable and clickable", 
   await option.click();
   const dialog = page.getByRole("dialog", { name: "新建版本", exact: true });
   await expect(dialog.locator('input[name="version"]')).toBeFocused();
-  await expect(page).toHaveURL(tenantURL("/projects/desktop-client"));
+  await expect(page).toHaveURL(workspaceURL("/projects/desktop-client"));
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("button", { name: "快捷导航", exact: true })).toBeFocused();
@@ -303,34 +303,34 @@ test("long project names leave quick navigation labels readable and clickable", 
 test("320px settings topbars keep long scope names and navigation controls usable", async ({ page }) => {
   const events = await fixtureAPI(page);
   await page.setViewportSize({ width: 320, height: 640 });
-  const tenant = {
-    id: tenantId, slug: tenantSlug, name: "跨平台构建与交付团队".repeat(8),
+  const workspace = {
+    id: workspaceId, slug: workspaceSlug, name: "跨平台构建与交付团队".repeat(8),
     role: "owner", owner_id: "user-main", status: "active", archived_at: null,
     created_at: "2026-11-15T00:00:00Z",
   };
   const longProject = { ...project, name: "客户端构建与制品交付".repeat(8) };
-  await page.route("**/api/v1/tenants", route => route.fulfill({ json: [tenant] }));
-  await page.route(`**/api/v1/tenants/${tenantSlug}`, route => route.fulfill({ json: tenant }));
-  await page.route("**/api/v1/tenant", route => route.fulfill({ json: {
-    tenant, project_roles: { [project.id]: "admin" },
+  await page.route("**/api/v1/workspaces", route => route.fulfill({ json: [workspace] }));
+  await page.route(`**/api/v1/workspaces/${workspaceSlug}`, route => route.fulfill({ json: workspace }));
+  await page.route("**/api/v1/workspace", route => route.fulfill({ json: {
+    workspace, project_roles: { [project.id]: "admin" },
   } }));
   await page.route("**/api/v1/projects", route => route.fulfill({ json: [longProject] }));
   await page.route(`**/api/v1/projects/by-slug/${project.slug}`, route => route.fulfill({ json: longProject }));
   for (const path of ["/settings/credentials", `/projects/${project.slug}/settings/resources`]) {
-    await page.goto(tenantURL(path));
-    const selector = page.locator(".workspace-breadcrumb > .space-selector.tenant");
+    await page.goto(workspaceURL(path));
+    const selector = page.locator(".workspace-breadcrumb > .space-selector.workspace-selector");
     const summary = selector.locator("summary");
     const toggle = page.getByRole("button", { name: "打开导航", exact: true });
-    await expect(summary).toContainText(tenant.name);
+    await expect(summary).toContainText(workspace.name);
     await expect(summary).toBeInViewport({ ratio: 1 });
     await expect(toggle).toBeInViewport({ ratio: 1 });
-    const [tenantBounds, toggleBounds] = await Promise.all([summary.boundingBox(), toggle.boundingBox()]);
-    expect(tenantBounds).not.toBeNull();
+    const [workspaceBounds, toggleBounds] = await Promise.all([summary.boundingBox(), toggle.boundingBox()]);
+    expect(workspaceBounds).not.toBeNull();
     expect(toggleBounds).not.toBeNull();
-    const overlap = tenantBounds!.x < toggleBounds!.x + toggleBounds!.width
-      && tenantBounds!.x + tenantBounds!.width > toggleBounds!.x
-      && tenantBounds!.y < toggleBounds!.y + toggleBounds!.height
-      && tenantBounds!.y + tenantBounds!.height > toggleBounds!.y;
+    const overlap = workspaceBounds!.x < toggleBounds!.x + toggleBounds!.width
+      && workspaceBounds!.x + workspaceBounds!.width > toggleBounds!.x
+      && workspaceBounds!.y < toggleBounds!.y + toggleBounds!.height
+      && workspaceBounds!.y + workspaceBounds!.height > toggleBounds!.y;
     expect(overlap).toBe(false);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     if (path.startsWith("/projects/")) {
@@ -371,7 +371,7 @@ for (const locale of ["zh-CN", "en"]) {
       name: "artifactory-locale", value: locale,
       url: String(info.project.use.baseURL),
     }]);
-    await page.goto(tenantURL("/projects"));
+    await page.goto(workspaceURL("/projects"));
     const trigger = page.getByRole("button", { name: english ? "Connect project" : "接入项目", exact: true });
     await trigger.click();
     const dialog = page.getByRole("dialog", { name: english ? "Connect a Git project" : "接入 Git 项目", exact: true });

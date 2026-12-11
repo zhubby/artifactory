@@ -35,7 +35,7 @@ async fn image(db: &Database) -> (Uuid, Uuid, Uuid, Uuid) {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn image_build_has_no_device_attempt_and_fences_canceled_source() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (_, build, job, _manifest) = image(&db).await;
     let id = Uuid::new_v4();
     let store = &db.state.store;
@@ -120,7 +120,7 @@ async fn image_build_has_no_device_attempt_and_fences_canceled_source() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn image_publication_is_complete_and_idempotent() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, build, job, _) = image(&db).await;
     let id = Uuid::new_v4();
     let store = &db.state.store;
@@ -209,11 +209,11 @@ async fn image_publication_is_complete_and_idempotent() {
         .unwrap(),
         "succeeded"
     );
-    let tenant = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
+    let workspace = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
     let owner: Uuid = sql::scalar(
         &mut db.pool.clone(),
-        "SELECT owner_id FROM tenants WHERE id=$1",
-        params![tenant],
+        "SELECT owner_id FROM workspaces WHERE id=$1",
+        params![workspace],
     )
     .await
     .unwrap();
@@ -223,7 +223,10 @@ async fn image_publication_is_complete_and_idempotent() {
         vec![],
         artifactory_control_plane::auth::CredentialKind::Session,
     );
-    store.authorize_tenant(&mut auth, tenant).await.unwrap();
+    store
+        .authorize_workspace(&mut auth, workspace)
+        .await
+        .unwrap();
     let visible = auth.visible_projects().unwrap();
     assert!(visible.contains(&project));
     let catalog = store.for_auth(&auth);
@@ -254,7 +257,7 @@ fn publication_store(
         vec![project],
         artifactory_control_plane::auth::CredentialKind::PersonalToken,
     );
-    auth.tenant_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
+    auth.workspace_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
     db.state.store.for_auth(&auth)
 }
 async fn platform_results(
@@ -295,7 +298,7 @@ async fn confirm_image(store: &artifactory_control_plane::store::ControlStore, i
 
 // 外仓测试只模拟已完成的正式推广；真实仓库推广由 OCI 与集群验收覆盖。
 async fn freeze_published_image(db: &Database, build: Uuid, execution: Uuid) -> String {
-    let repository: String = sql::scalar(&mut db.pool.clone(), "SELECT b.tenant_id::text||'/'||b.project_id::text||'/images/app' FROM builds b WHERE b.id=$1",params![build]).await.unwrap();
+    let repository: String = sql::scalar(&mut db.pool.clone(), "SELECT b.workspace_id::text||'/'||b.project_id::text||'/images/app' FROM builds b WHERE b.id=$1",params![build]).await.unwrap();
     sql::execute(&mut db.pool.clone(),"INSERT INTO release_deliveries(release_id,build_id,source_manifest_id,manifest) SELECT release_id,id,source_manifest_id,'{}' FROM builds WHERE id=$1",params![build]).await.unwrap();
     sql::execute(&mut db.pool.clone(),"INSERT INTO release_images(release_id,image_id,repository,version,root_digest,manifest_digests) SELECT b.release_id,i.id,$3,b.release_version,i.digest,jsonb_build_array(i.digest) FROM image_artifacts i JOIN jobs j ON j.id=i.job_id JOIN builds b ON b.id=j.build_id WHERE b.id=$1 AND i.execution_id=$2",params![build,execution,&repository]).await.unwrap();
     sql::execute(&mut db.pool.clone(),"UPDATE releases SET status='published',published_at=now() WHERE id=(SELECT release_id FROM builds WHERE id=$1)",params![build]).await.unwrap();
@@ -305,7 +308,7 @@ async fn freeze_published_image(db: &Database, build: Uuid, execution: Uuid) -> 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn unpublished_candidates_cannot_distribute_and_external_failure_preserves_result() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, build, job, _) = image(&db).await;
     let store = publication_store(&db, project);
     let id = Uuid::new_v4();
@@ -329,7 +332,7 @@ async fn unpublished_candidates_cannot_distribute_and_external_failure_preserves
                 id,
                 Uuid::new_v4(),
                 None,
-                Some("foreign-tenant/foreign-project/images/app"),
+                Some("foreign-workspace/foreign-project/images/app"),
                 &[],
                 "forged"
             )
@@ -363,7 +366,7 @@ async fn unpublished_candidates_cannot_distribute_and_external_failure_preserves
     confirm_image(&store, id).await;
     assert_eq!(store.image_execution(id).await.unwrap().status, "succeeded");
     let credential = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO image_credentials(id,tenant_id,project_id,name,kind,envelope,registry_origin) VALUES($1,'00000000-0000-0000-0000-000000000001',$2,'destination','registry','sealed','https://external.example.com:5443')",params![credential,project]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO image_credentials(id,workspace_id,project_id,name,kind,envelope,registry_origin) VALUES($1,'00000000-0000-0000-0000-000000000001',$2,'destination','registry','sealed','https://external.example.com:5443')",params![credential,project]).await.unwrap();
     assert!(
         store
             .request_image_publication(
@@ -522,7 +525,7 @@ async fn unpublished_candidates_cannot_distribute_and_external_failure_preserves
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn publication_rejects_other_project_and_revoked_credentials() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, job, _) = image(&db).await;
     let (other, _, _) = db.fixture().await;
     let store = publication_store(&db, project);
@@ -540,7 +543,7 @@ async fn publication_rejects_other_project_and_revoked_credentials() {
     confirm_image(&store, id).await;
     for (credential_project, enabled) in [(other, true), (project, false)] {
         let credential = Uuid::new_v4();
-        sql::execute(&mut db.pool.clone(),"INSERT INTO image_credentials(id,tenant_id,project_id,name,kind,envelope,enabled,registry_origin) VALUES($1,'00000000-0000-0000-0000-000000000001',$2,$3,'registry','sealed',$4,'https://external.example.com:5443')",params![credential,credential_project,credential.to_string(),enabled]).await.unwrap();
+        sql::execute(&mut db.pool.clone(),"INSERT INTO image_credentials(id,workspace_id,project_id,name,kind,envelope,enabled,registry_origin) VALUES($1,'00000000-0000-0000-0000-000000000001',$2,$3,'registry','sealed',$4,'https://external.example.com:5443')",params![credential,credential_project,credential.to_string(),enabled]).await.unwrap();
         assert!(
             store
                 .image_credential(project, credential, "registry")
@@ -567,7 +570,7 @@ async fn publication_rejects_other_project_and_revoked_credentials() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn deadline_revokes_source_and_all_worker_reports() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (_, _, job, _manifest) = image(&db).await;
     let store = &db.state.store;
     let id = Uuid::new_v4();
@@ -607,7 +610,7 @@ async fn deadline_revokes_source_and_all_worker_reports() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn image_dispatch_rotates_more_than_one_batch_and_prioritizes_cancellation() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (_, _, seed, _) = image(&db).await;
     let store = &db.state.store;
     let mut executions = Vec::new();
@@ -649,7 +652,7 @@ async fn disabled_namespace_rejects_image_retry_but_preserves_native_retry_and_a
         !artifactory_control_plane::images::enabled(),
         "run this test with ARTIFACTORY_IMAGE_NAMESPACE unset"
     );
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (image_project, image_build, image_job, _) = image(&db).await;
     let (native_project, native_build, native_job) = db.fixture().await;
     for build in [image_build, native_build] {
@@ -668,11 +671,11 @@ async fn disabled_namespace_rejects_image_retry_but_preserves_native_retry_and_a
         .await
         .unwrap();
     }
-    let tenant = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
+    let workspace = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
     let owner: Uuid = sql::scalar(
         &mut db.pool.clone(),
-        "SELECT owner_id FROM tenants WHERE id=$1",
-        params![tenant],
+        "SELECT owner_id FROM workspaces WHERE id=$1",
+        params![workspace],
     )
     .await
     .unwrap();
@@ -682,7 +685,7 @@ async fn disabled_namespace_rejects_image_retry_but_preserves_native_retry_and_a
         vec![image_project, native_project],
         artifactory_control_plane::auth::CredentialKind::PersonalToken,
     );
-    auth.tenant_id = tenant;
+    auth.workspace_id = workspace;
     let error = db
         .state
         .store
@@ -722,7 +725,7 @@ async fn disabled_namespace_rejects_image_retry_but_preserves_native_retry_and_a
     )
     .await
     .unwrap();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO model_profiles(id,tenant_id,name,api,base_url,model,key_ciphertext,is_default) VALUES($1,$2,'test','openai-responses','https://example.com','test','unused',true)",params![Uuid::new_v4(),tenant]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO model_profiles(id,workspace_id,name,api,base_url,model,key_ciphertext,is_default) VALUES($1,$2,'test','openai-responses','https://example.com','test','unused',true)",params![Uuid::new_v4(),workspace]).await.unwrap();
     let build = db
         .state
         .store

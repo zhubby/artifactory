@@ -158,7 +158,7 @@ async fn step(state: &AppState, lease: &Lease) -> Result<()> {
                 let project = image_projects[cursor - object_batches - attempts.len()];
                 state
                     .storage
-                    .delete_prefix(&format!("{}/{project}/image-logs/", lease.tenant_id))
+                    .delete_prefix(&format!("{}/{project}/image-logs/", lease.workspace_id))
                     .await?;
             } else if cursor < object_batches + attempts.len() + image_projects.len() + ota.len() {
                 let release = &ota[cursor - object_batches - attempts.len() - image_projects.len()];

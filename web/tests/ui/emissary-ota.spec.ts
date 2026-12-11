@@ -5,13 +5,13 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test, type Page } from "@playwright/test";
-import { fixtureAPI, nodes, tenantURL } from "./fixtures";
+import { fixtureAPI, nodes, workspaceURL } from "./fixtures";
 
 const version = { product_version: "0.2.0", release_id: "current", release_version: "0.2.0", release_status: "ready" };
 
 test("empty update history explains the next step without rendering an empty table", async ({ page }) => {
   await fixtureAPI(page);
-  await page.goto(tenantURL("/settings/emissary"));
+  await page.goto(workspaceURL("/settings/emissary"));
   await page.getByRole("tab", { name: "升级执行记录", exact: true }).click();
   const history = page.locator("section.panel").filter({ has: page.getByRole("heading", { name: "升级执行记录", exact: true }) });
   await expect(history.getByRole("heading", { name: "尚无升级记录", exact: true })).toBeVisible();
@@ -25,7 +25,7 @@ test("populated update history provides a named keyboard scroll region", async (
     id: "history-entry", node_id: nodes[0].id, node_name: "Mac Studio", release_id: "current", previous_version: "0.1.0", version: "0.2.0",
     status: "succeeded", finished_at: "2026-11-25T00:00:00Z", updated_at: "2026-11-25T00:00:00Z",
   }] }));
-  await page.goto(tenantURL("/settings/emissary"));
+  await page.goto(workspaceURL("/settings/emissary"));
   await page.getByRole("tab", { name: "升级执行记录", exact: true }).click();
   const history = page.getByRole("region", { name: "升级执行记录", exact: true });
   await expect(history).toHaveAttribute("tabindex", "0");
@@ -38,7 +38,7 @@ test("populated update history provides a named keyboard scroll region", async (
   }
 });
 async function operations(page: Page) {
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.getByRole("button", { name: "查看 Mac Studio 的详情", exact: true }).click();
   await page.getByRole("tab", { name: "运维", exact: true }).click();
   return page.getByTestId("node-ota");
@@ -52,7 +52,7 @@ for (const role of ["admin", "viewer"] as const) {
     await expect(panel).toContainText("Emissary 目标版本");
     await expect(panel).toContainText("0.2.0");
     await expect(page.getByRole("button", { name: "指定版本 / 回退版本" })).toHaveCount(0);
-    await page.goto(tenantURL("/settings/emissary"));
+    await page.goto(workspaceURL("/settings/emissary"));
     if (role === "admin") {
       const settings = page.getByTestId("emissary-settings");
       await expect(page.getByRole("heading", { name: "Emissary", exact: true })).toBeVisible();
@@ -141,7 +141,7 @@ test("pool policy saves only concurrency and pause while following the configure
     writes.push(route.request().postDataJSON());
     return route.fulfill({ json: { ok: true } });
   });
-  await page.goto(tenantURL("/settings/emissary"));
+  await page.goto(workspaceURL("/settings/emissary"));
   await page.getByRole("tab", { name: "节点池升级策略", exact: true }).click();
   const policy = page.locator("section.panel").filter({ has: page.getByRole("heading", { name: "节点池升级策略", exact: true }) });
   await expect(policy.locator("form")).toHaveCount(0);
@@ -178,7 +178,7 @@ test("an in-flight historical update stays frozen and only the current release c
     { id: "old-failed", release_id: "old", node_id: nodes[0].id, node_name: "Old failure", previous_version: "0.1.0", version: "0.1.5", status: "failed", finished_at: "2026-11-25T00:00:00Z", updated_at: "2026-11-25T00:00:00Z" },
     { id: "current-failed", release_id: "current", node_id: nodes[0].id, node_name: "Current failure", previous_version: "0.1.0", version: "0.2.0", status: "failed", finished_at: "2026-11-25T00:00:00Z", updated_at: "2026-11-25T00:00:00Z" },
   ] }));
-  await page.goto(tenantURL("/settings/emissary"));
+  await page.goto(workspaceURL("/settings/emissary"));
   await page.getByRole("tab", { name: "升级执行记录", exact: true }).click();
   await expect(page.getByRole("row").filter({ hasText: "Old failure" }).getByRole("button", { name: "重试", exact: true })).toHaveCount(0);
   await expect(page.getByRole("row").filter({ hasText: "Current failure" }).getByRole("button", { name: "重试", exact: true })).toBeVisible();

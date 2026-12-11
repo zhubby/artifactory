@@ -28,5 +28,6 @@
 0024_personal_access_tokens.sql: 建立账户级令牌表。按账户和创建时间索引列表。
 0025_revoke_legacy_api_tokens.sql: 在同一迁移内吊销遗留令牌并禁止重新启用。
 0026_webhook_build_triggers.sql: 保存项目触发配置、接收限额、历史保留和构建幂等结果。
+0027_workspace_vocabulary.sql: 原位改名工作空间表、列及权限函数。迁移审计和通知中的名称。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

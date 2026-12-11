@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """[INPUT]: 隔离 Compose 网络、TLS 信任链与登录身份。
-[OUTPUT]: 验证 HTTPS、文档、会话、CSRF、租户鉴权与重启。
+[OUTPUT]: 验证 HTTPS、文档、会话、CSRF、工作空间鉴权与重启。
 [POS]: Compose 只承载开发服务；完整任务链在 Kubernetes 验收。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -20,7 +20,7 @@ DIRECTORY = Path('/acceptance')
 def main():
     os.umask(0o077)
     base = os.environ['ARTIFACTORY_COMPOSE_CONSOLE_URL']
-    tenant = '00000000-0000-0000-0000-000000000001'
+    workspace = '00000000-0000-0000-0000-000000000001'
     evidence = {'kind': 'compose-service-probe', 'checks': [], 'builds_executed': False}
     context = ssl.create_default_context(cafile=str(DIRECTORY / 'https-ca.pem'))
     cookies = http.cookiejar.CookieJar()
@@ -51,8 +51,8 @@ def main():
             time.sleep(.5)
         raise TimeoutError('Compose service probe timed out')
 
-    def request(path, body=None, *, authenticated=True, csrf=True, origin=base, scope=tenant):
-        headers = {'Content-Type': 'application/json', 'Origin': origin, 'X-Artifactory-Tenant': scope}
+    def request(path, body=None, *, authenticated=True, csrf=True, origin=base, scope=workspace):
+        headers = {'Content-Type': 'application/json', 'Origin': origin, 'X-Artifactory-Workspace': scope}
         if csrf:
             headers['x-artifactory-csrf'] = '1'
         outgoing = urllib.request.Request(base + '/api/v1' + path,
@@ -93,16 +93,16 @@ def main():
         check('management endpoints require authentication', request('/overview', authenticated=False)[0] == 401)
         check('writes require CSRF', request('/projects', {}, csrf=False)[0] == 403)
         check('writes reject foreign Origin', request('/projects', {}, origin='https://unrelated.invalid')[0] == 403)
-        check('unknown tenant cannot access project data', request('/projects', scope=str(uuid.uuid4()))[0] in (401, 403, 404))
+        check('unknown workspace cannot access project data', request('/projects', scope=str(uuid.uuid4()))[0] in (401, 403, 404))
         password = os.urandom(24).hex()
         credential = api('/credentials', {'name': 'Compose service fixture', 'kind': 'https', 'username': 'fixture', 'secret': password})['id']
         check('credential API redacts secret material', password not in json.dumps(api('/credentials')))
         project = api('/projects', {'name': 'Compose service fixture', 'repository_url': 'https://example.invalid/repo.git', 'credential_id': credential,})['id']
-        check('tenant project metadata can be created without storing source', any(item['id'] == project for item in api('/projects')))
+        check('workspace project metadata can be created without storing source', any(item['id'] == project for item in api('/projects')))
         (DIRECTORY / 'ready-for-restart').touch()
         wait(lambda: (DIRECTORY / 'control-plane-restarted').is_file())
         wait(ready)
-        check('session and tenant metadata survive Control restart', any(item['id'] == project for item in api('/projects')))
+        check('session and workspace metadata survive Control restart', any(item['id'] == project for item in api('/projects')))
         check('encrypted credential metadata survives restart', any(item['id'] == credential for item in api('/credentials')))
         evidence['passed'] = True
     except BaseException as error:

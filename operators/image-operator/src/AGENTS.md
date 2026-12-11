@@ -1,7 +1,7 @@
 # image-operator/src/
 > L2 | Parent: ../AGENTS.md
 
-api.rs: 定义不可变 OCI 平台、角色资源、池代理与有界 Pod UID 台账。
+api.rs: 定义工作空间绑定、OCI 平台、角色预算、池代理和 Pod UID 台账。
 resources.rs: 按完整平台命名 Pod，按架构和 ARM 变体选择节点，再注入角色预算与池代理。
 controller.rs: 仅将缺池 404 写为失败；预留创建意图，保存 UID 和停机证据，收尾后释放 Finalizer。
 diagnostics.rs: 复用共享脱敏器清除任务秘密、代理凭据与诊断 URL，限制日志和摘要长度。

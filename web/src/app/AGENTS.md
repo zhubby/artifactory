@@ -22,7 +22,7 @@ docs/: 独立路由或子模块。
 join/: 见 join/AGENTS.md。
 login/: 见 login/AGENTS.md。
 register/: 见 register/AGENTS.md。
-tenants/: 见 tenants/AGENTS.md。
+workspaces/: 见 workspaces/AGENTS.md。
 
 notifications/: 提供账户收件箱、显式邮箱验证与退订路由。
 

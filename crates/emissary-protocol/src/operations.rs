@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖认证节点身份、固定工具目录与白名单探测结果。
-//! [OUTPUT]: 定义有限操作输入、截止信封、生命周期及结果摘要。
+//! [OUTPUT]: 定义工作空间约束、有限操作信封和结果摘要。
 //! [POS]: Control 与设备共享的只读操作契约；不接受任意命令。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use anyhow::{Result, ensure};
@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
-pub const CAPABILITY: &str = "node-operations-v1";
+pub const CAPABILITY: &str = "node-operations-v2";
 pub const MAX_INPUT_BYTES: usize = 8 << 10;
 pub const MAX_RESULT_BYTES: usize = 64 << 10;
 pub const RECEIVE_WINDOW_MS: i64 = 30_000;
@@ -150,7 +150,7 @@ impl OperationInput {
 #[serde(deny_unknown_fields)]
 pub struct OperationEnvelope {
     pub operation_id: Uuid,
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     pub node_id: Uuid,
     pub startup_id: Uuid,
     pub control_session: Uuid,
@@ -167,7 +167,7 @@ impl OperationEnvelope {
         ensure!(
             [
                 self.operation_id,
-                self.tenant_id,
+                self.workspace_id,
                 self.node_id,
                 self.startup_id,
                 self.control_session,
@@ -427,7 +427,7 @@ pub fn digest(bytes: &[u8]) -> String {
 #[serde(deny_unknown_fields)]
 pub struct OperationResume {
     pub operation_id: Uuid,
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     pub node_id: Uuid,
     pub original_startup_id: Uuid,
     pub current_startup_id: Uuid,
@@ -439,7 +439,7 @@ impl OperationResume {
         ensure!(
             [
                 self.operation_id,
-                self.tenant_id,
+                self.workspace_id,
                 self.node_id,
                 self.original_startup_id,
                 self.current_startup_id,

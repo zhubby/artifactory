@@ -200,7 +200,7 @@ impl ControlStore {
             params![project],
         )
         .await?;
-        let n = sql::execute(&mut tx,"INSERT INTO releases(id,tenant_id,project_id,version,notes) SELECT $1,tenant_id,id,$3,$4 FROM projects WHERE id=$2 AND tenant_id=$5",params![id,project,&input.version,&input.notes,self.tenant()?]).await?;
+        let n = sql::execute(&mut tx,"INSERT INTO releases(id,workspace_id,project_id,version,notes) SELECT $1,workspace_id,id,$3,$4 FROM projects WHERE id=$2 AND workspace_id=$5",params![id,project,&input.version,&input.notes,self.workspace()?]).await?;
         if n != 1 {
             return Err(ApiError::NotFound);
         }
@@ -215,8 +215,8 @@ impl ControlStore {
         let mut tx = db.transaction().await?;
         let project: Uuid = sql::scalar(
             &mut tx,
-            "SELECT project_id FROM releases WHERE id=$1 AND tenant_id=$2 FOR UPDATE",
-            params![id, self.tenant()?],
+            "SELECT project_id FROM releases WHERE id=$1 AND workspace_id=$2 FOR UPDATE",
+            params![id, self.workspace()?],
         )
         .await?;
         sql::execute(
@@ -237,16 +237,16 @@ impl ControlStore {
     pub async fn release_project(&self, id: Uuid) -> Result<Uuid> {
         Ok(sql::scalar(
             &mut self.pool.clone(),
-            "SELECT project_id FROM releases WHERE id=$1 AND tenant_id=$2",
-            params![id, self.tenant()?],
+            "SELECT project_id FROM releases WHERE id=$1 AND workspace_id=$2",
+            params![id, self.workspace()?],
         )
         .await?)
     }
     pub async fn release(&self, id: Uuid) -> Result<dto::Release> {
         Ok(sql::scalar(
             &mut self.pool.clone(),
-            &format!("{PROJECTION} WHERE r.id=$1 AND r.tenant_id=$2"),
-            params![id, self.tenant()?],
+            &format!("{PROJECTION} WHERE r.id=$1 AND r.workspace_id=$2"),
+            params![id, self.workspace()?],
         )
         .await?)
     }
@@ -255,14 +255,14 @@ impl ControlStore {
         project: Option<Uuid>,
         visible: Option<Vec<Uuid>>,
     ) -> Result<Vec<dto::ReleaseSummary>> {
-        let mut rows:Vec<dto::ReleaseSummary>=sql::scalars(&mut self.pool.clone(),&format!("{PROJECTION} WHERE r.tenant_id=$1 AND ($2::uuid IS NULL OR r.project_id=$2) AND ($3::uuid[] IS NULL OR r.project_id=ANY($3))"),params![self.tenant()?,project,visible]).await?;
+        let mut rows:Vec<dto::ReleaseSummary>=sql::scalars(&mut self.pool.clone(),&format!("{PROJECTION} WHERE r.workspace_id=$1 AND ($2::uuid IS NULL OR r.project_id=$2) AND ($3::uuid[] IS NULL OR r.project_id=ANY($3))"),params![self.workspace()?,project,visible]).await?;
         rows.sort_by(|a, b| {
             crate::build::compare_versions(&b.version, &a.version).then_with(|| a.id.cmp(&b.id))
         });
         Ok(rows)
     }
     pub async fn release_builds(&self, id: Uuid) -> Result<Vec<dto::BuildSummary>> {
-        Ok(sql::scalars(&mut self.pool.clone(),"SELECT (to_jsonb(b)-'config_yaml'-'config_snapshot'-'model_config_snapshot')||jsonb_build_object('project_name',p.name,'project_slug',p.slug,'targets',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',j.id,'target',j.target,'status',j.status)),'[]') FROM jobs j WHERE j.build_id=b.id)) FROM builds b JOIN projects p ON p.id=b.project_id WHERE b.release_id=$1 AND b.tenant_id=$2 ORDER BY b.created_at DESC",params![id,self.tenant()?]).await?)
+        Ok(sql::scalars(&mut self.pool.clone(),"SELECT (to_jsonb(b)-'config_yaml'-'config_snapshot'-'model_config_snapshot')||jsonb_build_object('project_name',p.name,'project_slug',p.slug,'targets',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',j.id,'target',j.target,'status',j.status)),'[]') FROM jobs j WHERE j.build_id=b.id)) FROM builds b JOIN projects p ON p.id=b.project_id WHERE b.release_id=$1 AND b.workspace_id=$2 ORDER BY b.created_at DESC",params![id,self.workspace()?]).await?)
     }
     pub async fn create_release_build(
         &self,
@@ -301,8 +301,8 @@ impl ControlStore {
         }
         let (project, status, version): (Uuid, String, String) = sql::tuple(
             tx,
-            "SELECT project_id,status,version FROM releases WHERE id=$1 AND tenant_id=$2 FOR UPDATE",
-            params![release, self.tenant()?],
+            "SELECT project_id,status,version FROM releases WHERE id=$1 AND workspace_id=$2 FOR UPDATE",
+            params![release, self.workspace()?],
         )
         .await?;
         if status != "draft" {
@@ -342,8 +342,8 @@ impl ControlStore {
         let profile: Option<Uuid> =
             serde_json::from_value(p["model_profile_id"].clone()).map_err(anyhow::Error::from)?;
         let model: Value = sql::optional_scalar(tx,
-            "SELECT to_jsonb(m) FROM model_profiles m WHERE tenant_id=$2 AND enabled AND (($1::uuid IS NOT NULL AND id=$1) OR ($1::uuid IS NULL AND is_default)) ORDER BY id LIMIT 1 FOR SHARE",
-            params![profile,self.tenant()?]).await?.ok_or_else(|| bad("configure an enabled model profile before building"))?;
+            "SELECT to_jsonb(m) FROM model_profiles m WHERE workspace_id=$2 AND enabled AND (($1::uuid IS NOT NULL AND id=$1) OR ($1::uuid IS NULL AND is_default)) ORDER BY id LIMIT 1 FOR SHARE",
+            params![profile,self.workspace()?]).await?.ok_or_else(|| bad("configure an enabled model profile before building"))?;
         let context = json!({"release_id":release,"release_version":version,"image_builds_enabled":crate::images::enabled(),"image_builder_pool":crate::images::configured_pool()?,"image_pool_policy":crate::images::IMAGE_POOL_POLICY,"placement_version":if std::env::var("ARTIFACTORY_AI_PLACEMENT").is_ok_and(|v|v=="1"||v=="true"){1}else{0},"pool_ids":p["pool_ids"],"signing_profiles":p["signing_profiles"],"build_context":p["build_context"],"source_credentials":p["source_credentials"]});
         let id = Uuid::new_v4();
         let credential: Option<Uuid> =
@@ -357,7 +357,7 @@ impl ControlStore {
             params![id],
         )
         .await?;
-        sql::execute(tx,"INSERT INTO source_tasks(id,tenant_id,project_id,build_id,purpose,repository_url,reference,credential_id,bindings,deadline_at) SELECT b.id,b.tenant_id,b.project_id,b.id,'resolve',b.source_repository_url,b.requested_ref,b.source_credential_id,coalesce(b.planning_context->'source_credentials','[]'),now()+interval '15 minutes' FROM builds b WHERE b.id=$1",params![id]).await?;
+        sql::execute(tx,"INSERT INTO source_tasks(id,workspace_id,project_id,build_id,purpose,repository_url,reference,credential_id,bindings,deadline_at) SELECT b.id,b.workspace_id,b.project_id,b.id,'resolve',b.source_repository_url,b.requested_ref,b.source_credential_id,coalesce(b.planning_context->'source_credentials','[]'),now()+interval '15 minutes' FROM builds b WHERE b.id=$1",params![id]).await?;
         Ok(id)
     }
 }

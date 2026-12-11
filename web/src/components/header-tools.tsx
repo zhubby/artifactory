@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖账户插槽、文档地址、调用方通知入口。
  * [OUTPUT]: 提供按文档、通知铃铛、账户排列的顶栏工具。
- * [POS]: 工作区、租户大厅与通知页共用；账户位置由单实例菜单选择。
+ * [POS]: 工作区、工作空间大厅与通知页共用；账户位置由单实例菜单选择。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";

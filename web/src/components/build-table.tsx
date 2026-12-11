@@ -9,7 +9,7 @@
 import { buildTargetSummary } from "@/lib/build-targets";
 import { useUI } from "@/components/providers";
 
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import { buildPath } from "@/lib/routes";
 import { ArrowUpRight, GitBranch, GitCommitHorizontal } from "lucide-react";
 import { Empty, Status, TableSkeleton } from "@/components/common";

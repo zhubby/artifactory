@@ -140,7 +140,7 @@ fn telemetry_files(root: &Path) -> Result<Vec<PathBuf>> {
 
 async fn prepare_operation(cfg: &Config, startup_id: Uuid) -> Result<()> {
     let identity = Identity {
-        tenant_id: Uuid::new_v4(),
+        workspace_id: Uuid::new_v4(),
         node_id: cfg
             .emissary_id
             .parse()
@@ -158,7 +158,7 @@ async fn prepare_operation(cfg: &Config, startup_id: Uuid) -> Result<()> {
     let clock = ServerClock::new(now, instant, instant)?;
     let envelope = OperationEnvelope {
         operation_id: Uuid::new_v4(),
-        tenant_id: identity.tenant_id,
+        workspace_id: identity.workspace_id,
         node_id: identity.node_id,
         startup_id,
         control_session: identity.control_session,

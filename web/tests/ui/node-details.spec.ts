@@ -6,7 +6,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import { themeStorage } from "../../src/lib/preferences";
-import {fixtureAPI, nodes, nodeTelemetry, tenantURL } from "./fixtures";
+import {fixtureAPI, nodes, nodeTelemetry, workspaceURL } from "./fixtures";
 import type { Node } from "../../src/lib/types";
 
 async function english(page: Page) {
@@ -94,7 +94,7 @@ for (const theme of ["light", "dark"]) {
       { interface: "utun3", received_bytes: 0, transmit_errors: 0 },
     );
     await page.route("**/api/v1/nodes/*/telemetry", route => route.fulfill({ json: telemetry }));
-    await page.goto(tenantURL("/nodes"));
+    await page.goto(workspaceURL("/nodes"));
     const cards = page.locator(".node-card");
     await expect(cards).toHaveCount(3);
     await expect(cards.first().getByRole("meter")).toHaveAttribute(
@@ -223,7 +223,7 @@ test("detail requests are lazy and stop when their tabs or dialog close", async 
     queries.ota++;
     return route.fulfill({ json: [] });
   });
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await expect(page.getByText("Mac Studio", { exact: true })).toBeVisible();
   expect(queries).toEqual({ telemetry: 0, metadata: 0, ota: 0 });
   await openDetails(page);
@@ -274,7 +274,7 @@ test("overview and toolchain share delegation health and agent information", asy
       },
     } });
   });
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await expect(page.locator(".node-card .node-agent-badge")).toHaveText("Agent");
   const dialog = await openDetails(page);
   await expect(dialog.locator(".node-detail-title-row .node-agent-badge")).toHaveText("Agent");
@@ -328,7 +328,7 @@ test("device delegation switch updates both badges after the server confirms", a
     enabled = update.enabled;
     return route.fulfill({ json: { enabled } });
   });
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   const cardBadge = page.locator('.node-card[aria-label="Mac Studio"] .node-agent-badge');
   await expect(cardBadge).toHaveCount(0);
   const dialog = await openDetails(page);
@@ -380,7 +380,7 @@ test("device delegation switch updates both badges after the server confirms", a
 test("device members can read delegation state without a switch", async ({ page }) => {
   await fixtureAPI(page, "viewer");
   await english(page);
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   const dialog = await openDetails(page, "Linux Runner");
   await expect(dialog.getByText("Disabled")).toBeVisible();
   await expect(dialog.getByText("No agent reported")).toBeVisible();
@@ -394,7 +394,7 @@ test("arrow keys switch tabs and the revoke dialog restores focus", async ({
 }) => {
   await fixtureAPI(page);
   await english(page);
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await openDetails(page);
   const overview = page.getByRole("tab", { name: "Overview", exact: true });
   await overview.focus();
@@ -462,7 +462,7 @@ test("missing and expired resource values stay unknown and failed data can be re
           json: { error: "Telemetry temporarily unavailable" },
         }),
   );
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   const dialog = await openDetails(page);
   await expect(page.locator('[data-notify][data-kind="error"]')).toContainText(
     "Telemetry temporarily unavailable",
@@ -497,7 +497,7 @@ test("old nodes and unavailable metadata preserve the other detail tabs", async 
       json: { error: "Metadata endpoint unavailable" },
     }),
   );
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   const dialog = await openDetails(page, "Linux Runner");
   await expect(
     dialog.getByText("Unknown", { exact: true }).first(),
@@ -533,7 +533,7 @@ for (const role of ["viewer", "operator"] as const) {
   }) => {
     const events = await fixtureAPI(page, role);
     await english(page);
-    await page.goto(tenantURL("/nodes"));
+    await page.goto(workspaceURL("/nodes"));
     const dialog = await openDetails(page);
     await page.getByRole("tab", { name: "Operations", exact: true }).click();
     await expect(dialog.getByTestId("node-ota")).toBeVisible();
@@ -563,7 +563,7 @@ test("saving configuration refreshes details and revoking removes the node", asy
     node = { ...node, ...update };
     await route.fulfill({ json: {} });
   });
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   const dialog = await openDetails(page);
   await page.getByRole("tab", { name: "Operations", exact: true }).click();
   await expect(dialog.locator("form")).toHaveCount(0);
@@ -624,7 +624,7 @@ test("OTA retry stays inside node details and uses the existing action", async (
       return route.fulfill({ json: {} });
     },
   );
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   const dialog = await openDetails(page);
   await page.getByRole("tab", { name: "Operations", exact: true }).click();
   await dialog.getByRole("button", { name: "Retry", exact: true }).click();
@@ -647,7 +647,7 @@ test("a node removed by polling closes its detail with a notice", async ({
   await page.route("**/api/v1/nodes?*", (route) =>
     route.fulfill({ json: present ? nodes : [nodes[1]] }),
   );
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await openDetails(page);
   present = false;
   await page.clock.fastForward(10001);
@@ -675,7 +675,7 @@ test("a delayed response cannot populate the next node's details", async ({
     await pending;
     await route.fulfill({ json: nodeTelemetry });
   });
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await openDetails(page);
   await expect.poll(() => started).toBe(true);
   await page.keyboard.press("Escape");
@@ -731,7 +731,7 @@ test("large metadata and tool output wrap while the dialog header remains visibl
       },
     }),
   );
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   const dialog = await openDetails(page);
   await page.getByRole("tab", { name: "Toolchain", exact: true }).click();
   const tools = dialog.getByRole("table", { name: "Tool probe results" });

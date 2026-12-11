@@ -41,7 +41,7 @@ class NodeUnreachable:
     def request(self,path,body=None,method=None):
         method=method or ('POST' if body is not None else 'GET')
         cookie='; '.join(c.name+'='+c.value for c in self.a.jar)
-        headers={'Cookie':cookie,'Origin':self.a.origin,'x-artifactory-csrf':'1','X-Artifactory-Tenant':self.a.tenant_id}
+        headers={'Cookie':cookie,'Origin':self.a.origin,'x-artifactory-csrf':'1','X-Artifactory-Workspace':self.a.workspace_id}
         config=['silent','show-error','fail','max-time = 15','noproxy = "*"','request = '+json.dumps(method),
             'url = '+json.dumps('http://'+self.control_ip+':8080'+path)]
         config+=['header = '+json.dumps(key+': '+value) for key,value in headers.items()]

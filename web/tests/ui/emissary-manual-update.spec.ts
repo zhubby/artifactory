@@ -6,7 +6,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { fixtureAPI, nodes, tenantURL } from "./fixtures";
+import { fixtureAPI, nodes, workspaceURL } from "./fixtures";
 import { themeStorage } from "../../src/lib/preferences";
 
 const version = { product_version: "0.2.0", release_id: "current", release_version: "0.2.0", release_status: "ready" };
@@ -18,7 +18,7 @@ async function setup(page: Page, overrides = {}, release = version, role: "admin
   return events;
 }
 async function operations(page: Page) {
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.getByRole("button", { name: "查看 Mac Studio 的详情", exact: true }).click();
   await page.getByRole("tab", { name: "运维", exact: true }).click();
   return page.getByTestId("node-ota");
@@ -174,7 +174,7 @@ for (const locale of ["en", "zh-CN"]) for (const theme of ["light", "dark"]) {
     await setup(page);
     await page.context().addCookies([{ name: "artifactory-locale", value: locale, url: "http://127.0.0.1:3100" }]);
     await page.addInitScript(({ themeStorage, theme }) => localStorage.setItem(themeStorage, theme), { themeStorage, theme });
-    await page.goto(tenantURL("/nodes"));
+    await page.goto(workspaceURL("/nodes"));
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await page.getByRole("button", { name: locale === "en" ? "View details for Mac Studio" : "查看 Mac Studio 的详情", exact: true }).click();
     await page.getByRole("tab", { name: locale === "en" ? "Operations" : "运维", exact: true }).click();

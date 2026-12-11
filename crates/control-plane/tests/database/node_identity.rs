@@ -1,6 +1,6 @@
-//! [INPUT]: 依赖隔离数据库、租户会话与节点列表。
+//! [INPUT]: 依赖隔离数据库、工作空间会话与节点列表。
 //! [OUTPUT]: 验证 Android ARM64 注册、虚拟化摘要、设备改名、任务租约与列表预算。
-//! [POS]: 复用 tenancy 夹具验证控制台设备身份边界。
+//! [POS]: 复用 workspace_scope 夹具验证控制台设备身份边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
 
@@ -12,7 +12,7 @@ async fn node_enrollment_normalizes_names_and_rejects_control_characters() {
         protocol::{EnrollRequest, enrollment_server::Enrollment},
     };
     use rcgen::{BasicConstraints, CertificateParams, IsCa, KeyPair};
-    let mut db = Database::with_tenant().await;
+    let mut db = Database::with_workspace().await;
     let directory = tempfile::tempdir().unwrap();
     let ca_key = KeyPair::generate().unwrap();
     let mut ca_params = CertificateParams::default();
@@ -86,14 +86,14 @@ async fn node_enrollment_normalizes_names_and_rejects_control_characters() {
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn node_rename_is_tenant_admin_only_atomic_and_preserves_execution_state() {
+async fn node_rename_is_workspace_admin_only_atomic_and_preserves_execution_state() {
     let db = Database::new().await;
     let (_, owner) = account(&db, "owner", "viewer").await;
     let (admin_id, admin) = account(&db, "admin", "viewer").await;
     let (member_id, member) = account(&db, "member", "admin").await;
     let (viewer_id, viewer) = account(&db, "viewer", "viewer").await;
-    let a = tenant(&db, &owner, "A").await;
-    let b = tenant(&db, &owner, "B").await;
+    let a = create_workspace(&db, &owner, "A").await;
+    let b = create_workspace(&db, &owner, "B").await;
     let project = project(&db, &owner, a, "Project").await;
     let node = device(&db, a).await;
     let foreign = device(&db, b).await;
@@ -104,7 +104,7 @@ async fn node_rename_is_tenant_admin_only_atomic_and_preserves_execution_state()
     ] {
         sql::execute(
             &mut db.pool.clone(),
-            "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,$3)",
+            "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,$3)",
             params![a, id, role],
         )
         .await
@@ -112,7 +112,7 @@ async fn node_rename_is_tenant_admin_only_atomic_and_preserves_execution_state()
     }
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO project_members(tenant_id,project_id,user_id,role) VALUES($1,$2,$3,'admin')",
+        "INSERT INTO project_members(workspace_id,project_id,user_id,role) VALUES($1,$2,$3,'admin')",
         params![a, project, member_id],
     )
     .await
@@ -147,7 +147,7 @@ async fn node_rename_is_tenant_admin_only_atomic_and_preserves_execution_state()
         before, after,
         "rename must preserve pool, slots, certificates and session state"
     );
-    let audit: Value = sql::scalar(&mut db.pool.clone(), "SELECT details FROM audit_events WHERE tenant_id=$1 AND resource_id=$2 AND action='node_renamed' ORDER BY id DESC LIMIT 1", params![a,node.to_string()]).await.unwrap();
+    let audit: Value = sql::scalar(&mut db.pool.clone(), "SELECT details FROM audit_events WHERE workspace_id=$1 AND resource_id=$2 AND action='node_renamed' ORDER BY id DESC LIMIT 1", params![a,node.to_string()]).await.unwrap();
     assert_eq!(audit, json!({"old_name":"shared","new_name":"实验室设备"}));
     assert_eq!(
         request(
@@ -233,7 +233,7 @@ async fn node_rename_is_tenant_admin_only_atomic_and_preserves_execution_state()
                 .method("PATCH")
                 .uri(format!("/api/v1{path}"))
                 .header("cookie", &owner)
-                .header("x-artifactory-tenant", a.to_string())
+                .header("x-artifactory-workspace", a.to_string())
                 .header("content-type", "application/json")
                 .body(Body::from(json!({"name":"No CSRF"}).to_string()))
                 .unwrap(),
@@ -249,7 +249,7 @@ async fn node_rename_is_tenant_admin_only_atomic_and_preserves_execution_state()
                 .method("PATCH")
                 .uri(format!("/api/v1{path}"))
                 .header("authorization", format!("Bearer {token}"))
-                .header("X-Artifactory-Tenant", a.to_string())
+                .header("X-Artifactory-Workspace", a.to_string())
                 .header("content-type", "application/json")
                 .body(Body::from(json!({"name":"Token"}).to_string()))
                 .unwrap(),
@@ -259,7 +259,7 @@ async fn node_rename_is_tenant_admin_only_atomic_and_preserves_execution_state()
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     sql::execute(
         &mut db.pool.clone(),
-        "UPDATE tenants SET status='archived',archived_at=now() WHERE id=$1",
+        "UPDATE workspaces SET status='archived',archived_at=now() WHERE id=$1",
         params![a],
     )
     .await
@@ -286,21 +286,21 @@ async fn node_identity_projects_typed_metadata_and_search_respects_visibility() 
     let db = Database::new().await;
     let (_, owner) = account(&db, "owner", "viewer").await;
     let (member_id, member) = account(&db, "member", "viewer").await;
-    let a = tenant(&db, &owner, "A").await;
-    let b = tenant(&db, &owner, "B").await;
+    let a = create_workspace(&db, &owner, "A").await;
+    let b = create_workspace(&db, &owner, "B").await;
     let project = project(&db, &owner, a, "Project").await;
     let node = device(&db, a).await;
     let foreign = device(&db, b).await;
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'member')",
+        "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,'member')",
         params![a, member_id],
     )
     .await
     .unwrap();
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO project_members(tenant_id,project_id,user_id,role) VALUES($1,$2,$3,'viewer')",
+        "INSERT INTO project_members(workspace_id,project_id,user_id,role) VALUES($1,$2,$3,'viewer')",
         params![a, project, member_id],
     )
     .await
@@ -432,8 +432,8 @@ async fn node_identity_projects_typed_metadata_and_search_respects_visibility() 
 async fn node_list_filters_platform_before_pagination() {
     let db = Database::new().await;
     let (_, owner) = account(&db, "owner", "viewer").await;
-    let local = tenant(&db, &owner, "Local").await;
-    let remote = tenant(&db, &owner, "Remote").await;
+    let local = create_workspace(&db, &owner, "Local").await;
+    let remote = create_workspace(&db, &owner, "Remote").await;
     let matching = device(&db, local).await;
     let wrong_arch = device(&db, local).await;
     let wrong_os = device(&db, local).await;
@@ -512,8 +512,8 @@ async fn node_list_keeps_large_metadata_within_page_and_connection_budget() {
     use std::time::{Duration, Instant};
     let db = Database::new().await;
     let (owner_id, owner) = account(&db, "owner", "viewer").await;
-    let tenant = tenant(&db, &owner, "Budget").await;
-    sql::execute(&mut db.pool.clone(), "INSERT INTO nodes(id,name,os,arch,pool_id,certificate_hash,certificate_expires_at,metadata) SELECT gen_random_uuid(),'fleet-'||s,'linux','amd64',p.id,s::text,now()+interval '1 day',jsonb_build_object('system.hostname','host-'||s,'hardware.cpu_model','Budget CPU','custom.large',repeat('x',60000)) FROM generate_series(1,250) s CROSS JOIN node_pools p WHERE p.tenant_id=$1 AND p.is_default",params![tenant]).await.unwrap();
+    let workspace = create_workspace(&db, &owner, "Budget").await;
+    sql::execute(&mut db.pool.clone(), "INSERT INTO nodes(id,name,os,arch,pool_id,certificate_hash,certificate_expires_at,metadata) SELECT gen_random_uuid(),'fleet-'||s,'linux','amd64',p.id,s::text,now()+interval '1 day',jsonb_build_object('system.hostname','host-'||s,'hardware.cpu_model','Budget CPU','custom.large',repeat('x',60000)) FROM generate_series(1,250) s CROSS JOIN node_pools p WHERE p.workspace_id=$1 AND p.is_default",params![workspace]).await.unwrap();
     let pool = connect(
         &db.state.settings.database_url,
         artifactory_control_plane::store::models(),
@@ -527,10 +527,10 @@ async fn node_list_keeps_large_metadata_within_page_and_connection_budget() {
         vec![],
         artifactory_control_plane::auth::CredentialKind::Session,
     );
-    auth.tenant_id = tenant;
+    auth.workspace_id = workspace;
     db.state
         .store
-        .authorize_tenant(&mut auth, tenant)
+        .authorize_workspace(&mut auth, workspace)
         .await
         .unwrap();
     let store = ControlStore::new(pool).for_auth(&auth);
@@ -567,7 +567,7 @@ async fn node_list_keeps_large_metadata_within_page_and_connection_budget() {
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn node_rename_preserves_assigned_tasks_and_leases() {
     use artifactory_control_plane::auth::Auth;
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (_, _, job) = db.fixture().await;
     let node = db.node().await;
     scheduler::tick(&db.state).await.unwrap();
@@ -586,11 +586,11 @@ async fn node_rename_preserves_assigned_tasks_and_leases() {
         vec![],
         artifactory_control_plane::auth::CredentialKind::Session,
     );
-    auth.tenant_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
-    let tenant = auth.tenant_id;
+    auth.workspace_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
+    let workspace = auth.workspace_id;
     db.state
         .store
-        .authorize_tenant(&mut auth, tenant)
+        .authorize_workspace(&mut auth, workspace)
         .await
         .unwrap();
     db.state

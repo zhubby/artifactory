@@ -1,4 +1,4 @@
--- [INPUT]: 依赖租户、可见项目、可选项目、天数、时区与统一读取时刻。
+-- [INPUT]: 依赖工作空间、可见项目、可选项目、天数、时区与统一读取时刻。
 -- [OUTPUT]: 生成完整窗口摘要、自然日日期桶和去重的近期构建活动。
 -- [POS]: 概览以窄投影聚合；物化窗口不保留构建配置与大 JSON。
 -- [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -13,7 +13,7 @@ WITH clock AS (
 ), visible_projects AS MATERIALIZED (
     SELECT p.id, p.name, p.slug, p.status
     FROM projects p
-    WHERE p.tenant_id=$1
+    WHERE p.workspace_id=$1
       AND ($2::uuid[] IS NULL OR p.id=ANY($2))
       AND ($3::uuid IS NULL OR p.id=$3)
 ), scoped_builds AS NOT MATERIALIZED (
@@ -21,7 +21,7 @@ WITH clock AS (
            b.created_at, b.finished_at, p.name AS project_name, p.slug AS project_slug,
            greatest(b.created_at, b.finished_at) AS activity_at
     FROM builds b JOIN visible_projects p ON p.id=b.project_id
-    WHERE b.tenant_id=$1
+    WHERE b.workspace_id=$1
 ), cohort AS MATERIALIZED (
     SELECT b.status,
            (b.created_at AT TIME ZONE $5)::date AS day,

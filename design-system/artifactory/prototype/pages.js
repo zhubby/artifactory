@@ -13,7 +13,7 @@ import { renderEmailConfirmation } from './entry-email.js';
 import { renderManagement } from './entry-management.js';
 import { renderDashboard } from './entry-dashboard.js';
 import { renderInvitation } from './entry-invitation.js';
-import { renderTenants } from './entry-tenants.js';
+import { renderWorkspaces } from './entry-workspaces.js';
 import { renderProjectList, renderProject } from './entry-projects.js';
 const { icon, btn, link, panel, badge, avatar, metric, pageHeader, sectionTitle, table, kv, esc, field, input } = U;
 const buildLink = (label, build) => {
@@ -40,6 +40,6 @@ export function renderPage(route, state) { if (route === 'notifications') return
     return renderProject(state); if (route === 'project-settings')
     return renderManagement(state, (() => { const project = projects.find(project => project.id === state.projectId); return project ? { ...project, name: state.projectSettings?.[project.id]?.name || project.name } : null; })()); if (route === 'design')
     return design(state); if (['login', 'register'].includes(route))
-    return renderAuth(route, state); if (route === 'tenants')
-    return renderTenants(state); if (route === 'onboarding')
+    return renderAuth(route, state); if (route === 'workspaces')
+    return renderWorkspaces(state); if (route === 'onboarding')
     return pageHeader('GET STARTED', '你的第一次交付，由此开始。', '完成四个步骤，把想法交给每一个平台。') + panel(`<div class="stack">${[['folder', '连接一个项目', '使用只读 Git 凭据，保持仓库整洁。', 'new-project', '连接项目'], ['monitor', '准备构建资源', '加入原生设备，配置容器构建池。', 'enroll-node', '加入设备'], ['layers', '创建第一个版本', '版本只定义身份，每次构建独立选择源码。', 'new-release', '创建版本'], ['play', '描述目标并构建', 'AI 生成可审阅的执行方案。', 'new-build', '发起构建']].map((x, i) => `<div class="list-row"><div class="row"><div class="step-circle">${i + 1}</div><div><h2>${x[2 - 1]}</h2><p>${x[2]}</p></div></div>${btn(x[4], x[3], 'secondary', x[0])}</div>`).join('')}</div>`); return null; }

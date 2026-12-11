@@ -6,7 +6,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { fixtureAPI, tenantURL, openPreferences, closePreferences } from "./fixtures";
+import { fixtureAPI, workspaceURL, openPreferences, closePreferences } from "./fixtures";
 
 async function audit(page: Page) {
   await page.evaluate(() => document.fonts.ready);
@@ -29,10 +29,10 @@ for (const theme of ["light", "dark"]) {
     await expect(page.locator('input[name="username"]')).toBeVisible();
     await audit(page);
     await page.unroute("**/api/v1/auth/me");
-    await page.goto("/tenants");
+    await page.goto("/workspaces");
     await expect(page.getByRole("link", { name: "Build Team", exact: true })).toBeVisible();
     await audit(page);
-    await page.goto(tenantURL("/projects/desktop-client"));
+    await page.goto(workspaceURL("/projects/desktop-client"));
     await expect(page.getByRole("heading", { name: "Desktop Client", exact: true })).toBeVisible();
     await audit(page);
     await page.getByRole("button", { name: "新建版本", exact: true }).click();
@@ -40,20 +40,20 @@ for (const theme of ["light", "dark"]) {
     await expect(create.locator('input[name="version"]')).toBeVisible();
     await audit(page);
     await page.keyboard.press("Escape");
-    await page.goto(tenantURL("/projects/desktop-client/builds/128"));
+    await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
     await page.getByRole("tab", { name: "执行", exact: true }).click();
     await expect(page.getByRole("log")).toContainText("native compilation complete");
     await audit(page);
     await page.getByRole("tab", { name: "计划", exact: true }).click();
     await audit(page);
-    await page.goto(tenantURL("/nodes"));
+    await page.goto(workspaceURL("/nodes"));
     await page.getByRole("button", { name: "查看 Mac Studio 的详情", exact: true }).click();
     await audit(page);
     await page.keyboard.press("Escape");
-    await page.goto(tenantURL("/settings"));
+    await page.goto(workspaceURL("/settings"));
     await expect(page.getByRole("heading", { name: "基本信息", level: 1, exact: true })).toBeVisible();
     await audit(page);
-    await page.goto(tenantURL("/settings/credentials"));
+    await page.goto(workspaceURL("/settings/credentials"));
     await expect(page.getByRole("heading", { name: "Git 凭据", level: 1, exact: true })).toBeVisible();
     const credentials = page.locator(".table-scroll");
     await credentials.focus();

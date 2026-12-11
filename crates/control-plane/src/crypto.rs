@@ -74,16 +74,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn signing_envelopes_cannot_move_between_tenants_versions_or_keys() {
+    fn signing_envelopes_cannot_move_between_workspaces_versions_or_keys() {
         let key = [13; 32];
         let value = b"private signing material";
-        let context = b"tenant-one/credential-one/version-one";
+        let context = b"workspace-one/credential-one/version-one";
         let encrypted = seal_context(&key, value, context).unwrap();
         assert_eq!(open_context(&key, &encrypted, context).unwrap(), value);
         for wrong in [
-            b"tenant-two/credential-one/version-one".as_slice(),
-            b"tenant-one/credential-two/version-one".as_slice(),
-            b"tenant-one/credential-one/version-two".as_slice(),
+            b"workspace-two/credential-one/version-one".as_slice(),
+            b"workspace-one/credential-two/version-one".as_slice(),
+            b"workspace-one/credential-one/version-two".as_slice(),
         ] {
             assert!(open_context(&key, &encrypted, wrong).is_err());
         }

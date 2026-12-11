@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离数据库、真实账户角色与签名发行夹具。
-//! [OUTPUT]: 验证全局地址、Emissary 目标安装材料和租户边界。
+//! [OUTPUT]: 验证全局地址、Emissary 目标安装材料和工作空间边界。
 //! [POS]: 设备安装 HTTP 接口的集成验收。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -7,11 +7,11 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
 use sha2::{Digest, Sha256};
 
-async fn pool(db: &Database, tenant: Uuid) -> Uuid {
+async fn pool(db: &Database, workspace: Uuid) -> Uuid {
     sql::scalar(
         &mut db.pool.clone(),
-        "SELECT id FROM node_pools WHERE tenant_id=$1",
-        params![tenant],
+        "SELECT id FROM node_pools WHERE workspace_id=$1",
+        params![workspace],
     )
     .await
     .unwrap()
@@ -19,12 +19,12 @@ async fn pool(db: &Database, tenant: Uuid) -> Uuid {
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn node_installation_settings_use_global_account_role_and_survive_tenant_switch() {
+async fn node_installation_settings_use_global_account_role_and_survive_workspace_switch() {
     let db = Database::new().await;
     let (_, admin) = account(&db, "system-admin", "admin").await;
     let (_, owner) = account(&db, "ordinary-owner", "viewer").await;
-    let first = tenant(&db, &admin, "First").await;
-    let second = tenant(&db, &owner, "Second").await;
+    let first = create_workspace(&db, &admin, "First").await;
+    let second = create_workspace(&db, &owner, "Second").await;
     let (status, settings) = request(
         &db,
         &admin,
@@ -99,7 +99,7 @@ async fn node_installation_settings_use_global_account_role_and_survive_tenant_s
                 .method("PATCH")
                 .uri("/api/v1/system/node-installation")
                 .header("cookie", &admin)
-                .header("X-Artifactory-Tenant", first.to_string())
+                .header("X-Artifactory-Workspace", first.to_string())
                 .header("content-type", "application/json")
                 .body(Body::from(r#"{"device_endpoint":"a:443"}"#))
                 .unwrap(),
@@ -110,7 +110,7 @@ async fn node_installation_settings_use_global_account_role_and_survive_tenant_s
     let (member_id, member) = account(&db, "ordinary-member", "viewer").await;
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'member')",
+        "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,'member')",
         params![first, member_id],
     )
     .await
@@ -140,10 +140,10 @@ async fn node_installation_settings_use_global_account_role_and_survive_tenant_s
     db.close().await;
 }
 
-async fn signed_release(db: &mut Database, tenant: Uuid) -> (tempfile::TempDir, Uuid) {
+async fn signed_release(db: &mut Database, workspace: Uuid) -> (tempfile::TempDir, Uuid) {
     signed_release_version(
         db,
-        tenant,
+        workspace,
         artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
     )
     .await
@@ -151,7 +151,7 @@ async fn signed_release(db: &mut Database, tenant: Uuid) -> (tempfile::TempDir, 
 
 async fn signed_release_version(
     db: &mut Database,
-    tenant: Uuid,
+    workspace: Uuid,
     version: &str,
 ) -> (tempfile::TempDir, Uuid) {
     let directory = tempfile::tempdir().unwrap();
@@ -180,7 +180,7 @@ async fn signed_release_version(
     let hash = hex::encode(Sha256::digest(manifest.as_bytes()));
     let signature = STANDARD.encode(signing.sign(manifest.as_bytes()).to_bytes());
     let id = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(), "INSERT INTO emissary_releases(id,tenant_id,version,manifest,signature,manifest_hash) VALUES($1,$2,$3,$4,$5,$6)", params![id,tenant,version,manifest,signature,hash]).await.unwrap();
+    sql::execute(&mut db.pool.clone(), "INSERT INTO emissary_releases(id,workspace_id,version,manifest,signature,manifest_hash) VALUES($1,$2,$3,$4,$5,$6)", params![id,workspace,version,manifest,signature,hash]).await.unwrap();
     (directory, id)
 }
 
@@ -189,15 +189,15 @@ async fn signed_release_version(
 async fn node_installation_prepares_fixed_material_before_issuing_single_use_credential() {
     let mut db = Database::new().await;
     let (_, admin) = account(&db, "install-admin", "admin").await;
-    let tenant_id = tenant(&db, &admin, "Install").await;
-    let pool_id = pool(&db, tenant_id).await;
-    let (_directory, release) = signed_release(&mut db, tenant_id).await;
+    let workspace_id = create_workspace(&db, &admin, "Install").await;
+    let pool_id = pool(&db, workspace_id).await;
+    let (_directory, release) = signed_release(&mut db, workspace_id).await;
     let input = json!({"pool_id":pool_id,"release_id":release,"os":"linux","arch":"arm64"});
     assert_eq!(
         request(
             &db,
             &admin,
-            Some(tenant_id),
+            Some(workspace_id),
             "POST",
             "/node-installation",
             input.clone()
@@ -218,7 +218,7 @@ async fn node_installation_prepares_fixed_material_before_issuing_single_use_cre
         request(
             &db,
             &admin,
-            Some(tenant_id),
+            Some(workspace_id),
             "PATCH",
             "/system/node-installation",
             json!({"device_endpoint":"agents.example.com:31443"})
@@ -234,7 +234,7 @@ async fn node_installation_prepares_fixed_material_before_issuing_single_use_cre
         request(
             &db,
             &admin,
-            Some(tenant_id),
+            Some(workspace_id),
             "POST",
             "/node-installation",
             input.clone()
@@ -258,7 +258,7 @@ async fn node_installation_prepares_fixed_material_before_issuing_single_use_cre
         request(
             &db,
             &admin,
-            Some(tenant_id),
+            Some(workspace_id),
             "POST",
             "/node-installation",
             unsupported
@@ -274,7 +274,7 @@ async fn node_installation_prepares_fixed_material_before_issuing_single_use_cre
                 .method("POST")
                 .uri("/api/v1/node-installation")
                 .header("cookie", &admin)
-                .header("X-Artifactory-Tenant", tenant_id.to_string())
+                .header("X-Artifactory-Workspace", workspace_id.to_string())
                 .header("x-artifactory-csrf", "1")
                 .header("content-type", "application/json")
                 .body(Body::from(input.to_string()))
@@ -331,7 +331,7 @@ async fn node_installation_prepares_fixed_material_before_issuing_single_use_cre
     let (status, options) = request(
         &db,
         &admin,
-        Some(tenant_id),
+        Some(workspace_id),
         "GET",
         "/node-installation/options",
         json!({}),
@@ -392,12 +392,12 @@ async fn node_installation_prepares_fixed_material_before_issuing_single_use_cre
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn node_installation_rejects_cross_tenant_assets_and_invalid_signature_without_token() {
+async fn node_installation_rejects_cross_workspace_assets_and_invalid_signature_without_token() {
     let mut db = Database::new().await;
     let (_, admin) = account(&db, "asset-admin", "admin").await;
     let (_, other) = account(&db, "asset-owner", "viewer").await;
-    let a = tenant(&db, &admin, "A").await;
-    let b = tenant(&db, &other, "B").await;
+    let a = create_workspace(&db, &admin, "A").await;
+    let b = create_workspace(&db, &other, "B").await;
     let (_directory, release) = signed_release(&mut db, a).await;
     let pool_a = pool(&db, a).await;
     let pool_b = pool(&db, b).await;
@@ -487,11 +487,11 @@ async fn node_installation_rejects_cross_tenant_assets_and_invalid_signature_wit
 async fn node_installation_filters_untrusted_history_and_malformed_rotation_keys() {
     let mut db = Database::new().await;
     let (_, admin) = account(&db, "rotation-admin", "admin").await;
-    let tenant_id = tenant(&db, &admin, "Rotation").await;
-    let (directory, release) = signed_release(&mut db, tenant_id).await;
-    let pool_id = pool(&db, tenant_id).await;
+    let workspace_id = create_workspace(&db, &admin, "Rotation").await;
+    let (directory, release) = signed_release(&mut db, workspace_id).await;
+    let pool_id = pool(&db, workspace_id).await;
     sql::execute(&mut db.pool.clone(),
-        "INSERT INTO emissary_releases(id,tenant_id,version,manifest,signature,manifest_hash) SELECT $1,tenant_id,'emissary-v0.0.1',manifest,$2,repeat('0',64) FROM emissary_releases WHERE id=$3",
+        "INSERT INTO emissary_releases(id,workspace_id,version,manifest,signature,manifest_hash) SELECT $1,workspace_id,'emissary-v0.0.1',manifest,$2,repeat('0',64) FROM emissary_releases WHERE id=$3",
         params![Uuid::new_v4(),STANDARD.encode([0;64]),release]).await.unwrap();
     let source_path = directory.path().join("emissary-releases.json");
     let mut source: Value =
@@ -506,7 +506,7 @@ async fn node_installation_filters_untrusted_history_and_malformed_rotation_keys
     let (status, options) = request(
         &db,
         &admin,
-        Some(tenant_id),
+        Some(workspace_id),
         "GET",
         "/node-installation/options",
         json!({}),
@@ -522,7 +522,7 @@ async fn node_installation_filters_untrusted_history_and_malformed_rotation_keys
     request(
         &db,
         &admin,
-        Some(tenant_id),
+        Some(workspace_id),
         "PATCH",
         "/system/node-installation",
         json!({"device_endpoint":"agents.example.com:443"}),
@@ -531,7 +531,7 @@ async fn node_installation_filters_untrusted_history_and_malformed_rotation_keys
     let (status, material) = request(
         &db,
         &admin,
-        Some(tenant_id),
+        Some(workspace_id),
         "POST",
         "/node-installation",
         json!({"pool_id":pool_id,"release_id":release,"os":"linux","arch":"amd64"}),
@@ -554,13 +554,13 @@ async fn node_installation_filters_untrusted_history_and_malformed_rotation_keys
 async fn node_installation_lock_wait_does_not_extend_download_deadline() {
     let mut db = Database::new().await;
     let (_, admin) = account(&db, "waiting-admin", "admin").await;
-    let tenant_id = tenant(&db, &admin, "Waiting").await;
-    let (_directory, release) = signed_release(&mut db, tenant_id).await;
-    let pool_id = pool(&db, tenant_id).await;
+    let workspace_id = create_workspace(&db, &admin, "Waiting").await;
+    let (_directory, release) = signed_release(&mut db, workspace_id).await;
+    let pool_id = pool(&db, workspace_id).await;
     request(
         &db,
         &admin,
-        Some(tenant_id),
+        Some(workspace_id),
         "PATCH",
         "/system/node-installation",
         json!({"device_endpoint":"agents.example.com:443"}),
@@ -570,15 +570,15 @@ async fn node_installation_lock_wait_does_not_extend_download_deadline() {
     let mut tx = connection.transaction().await.unwrap();
     sql::execute(
         &mut tx,
-        "SELECT id FROM tenants WHERE id=$1 FOR NO KEY UPDATE",
-        params![tenant_id],
+        "SELECT id FROM workspaces WHERE id=$1 FOR NO KEY UPDATE",
+        params![workspace_id],
     )
     .await
     .unwrap();
     let pending = request(
         &db,
         &admin,
-        Some(tenant_id),
+        Some(workspace_id),
         "POST",
         "/node-installation",
         json!({"pool_id":pool_id,"release_id":release,"os":"linux","arch":"amd64"}),
@@ -618,14 +618,14 @@ async fn node_installation_rejects_other_versions_and_ambiguous_aliases_without_
     let target = "10.9.8";
     Arc::make_mut(&mut db.state.settings).emissary_target_version = target.into();
     let (_, admin) = account(&db, "version-admin", "admin").await;
-    let tenant_id = tenant(&db, &admin, "Version").await;
-    let pool_id = pool(&db, tenant_id).await;
+    let workspace_id = create_workspace(&db, &admin, "Version").await;
+    let pool_id = pool(&db, workspace_id).await;
     let (_old_directory, old) =
-        signed_release_version(&mut db, tenant_id, artifactory_control_plane::VERSION).await;
+        signed_release_version(&mut db, workspace_id, artifactory_control_plane::VERSION).await;
     request(
         &db,
         &admin,
-        Some(tenant_id),
+        Some(workspace_id),
         "PATCH",
         "/system/node-installation",
         json!({"device_endpoint":"agents.example.com:443"}),
@@ -634,7 +634,7 @@ async fn node_installation_rejects_other_versions_and_ambiguous_aliases_without_
     let (status, options) = request(
         &db,
         &admin,
-        Some(tenant_id),
+        Some(workspace_id),
         "GET",
         "/node-installation/options",
         json!({}),
@@ -648,18 +648,18 @@ async fn node_installation_rejects_other_versions_and_ambiguous_aliases_without_
     let (status, error) = request(
         &db,
         &admin,
-        Some(tenant_id),
+        Some(workspace_id),
         "POST",
         "/node-installation",
         input(old),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{error}");
-    let (_directory, current) = signed_release_version(&mut db, tenant_id, target).await;
+    let (_directory, current) = signed_release_version(&mut db, workspace_id, target).await;
     let (status, options) = request(
         &db,
         &admin,
-        Some(tenant_id),
+        Some(workspace_id),
         "GET",
         "/node-installation/options",
         json!({}),
@@ -669,11 +669,11 @@ async fn node_installation_rejects_other_versions_and_ambiguous_aliases_without_
     assert_eq!(options["releases"].as_array().unwrap().len(), 1);
     assert_eq!(options["releases"][0]["id"], current.to_string());
     let (_alias_directory, alias) =
-        signed_release_version(&mut db, tenant_id, &format!("emissary-v{target}")).await;
+        signed_release_version(&mut db, workspace_id, &format!("emissary-v{target}")).await;
     let (status, options) = request(
         &db,
         &admin,
-        Some(tenant_id),
+        Some(workspace_id),
         "GET",
         "/node-installation/options",
         json!({}),
@@ -688,7 +688,7 @@ async fn node_installation_rejects_other_versions_and_ambiguous_aliases_without_
         let (status, error) = request(
             &db,
             &admin,
-            Some(tenant_id),
+            Some(workspace_id),
             "POST",
             "/node-installation",
             input(release),
@@ -715,9 +715,9 @@ async fn node_installation_rejects_other_versions_and_ambiguous_aliases_without_
 async fn node_installation_accepts_canonical_manifest_with_legacy_release_tag() {
     let mut db = Database::new().await;
     let (_, admin) = account(&db, "canonical-admin", "admin").await;
-    let tenant_id = tenant(&db, &admin, "Canonical").await;
-    let pool_id = pool(&db, tenant_id).await;
-    let (_directory, release) = signed_release(&mut db, tenant_id).await;
+    let workspace_id = create_workspace(&db, &admin, "Canonical").await;
+    let pool_id = pool(&db, workspace_id).await;
+    let (_directory, release) = signed_release(&mut db, workspace_id).await;
     sql::execute(
         &mut db.pool.clone(),
         "UPDATE emissary_releases SET version=$1 WHERE id=$2",
@@ -734,7 +734,7 @@ async fn node_installation_accepts_canonical_manifest_with_legacy_release_tag() 
     request(
         &db,
         &admin,
-        Some(tenant_id),
+        Some(workspace_id),
         "PATCH",
         "/system/node-installation",
         json!({"device_endpoint":"agents.example.com:443"}),
@@ -743,7 +743,7 @@ async fn node_installation_accepts_canonical_manifest_with_legacy_release_tag() 
     let (status, options) = request(
         &db,
         &admin,
-        Some(tenant_id),
+        Some(workspace_id),
         "GET",
         "/node-installation/options",
         json!({}),
@@ -754,7 +754,7 @@ async fn node_installation_accepts_canonical_manifest_with_legacy_release_tag() 
     let (status, material) = request(
         &db,
         &admin,
-        Some(tenant_id),
+        Some(workspace_id),
         "POST",
         "/node-installation",
         json!({"pool_id":pool_id,"release_id":release,"os":"linux","arch":"amd64"}),

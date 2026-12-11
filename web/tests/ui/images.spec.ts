@@ -6,7 +6,7 @@
  */
 import { chooseOption } from "./select-helpers";
 import { expect, test } from "@playwright/test";
-import { artifact, build, fixtureAPI, project, release, tenantURL } from "./fixtures";
+import { artifact, build, fixtureAPI, project, release, workspaceURL } from "./fixtures";
 import type { ImageExecution } from "../../src/lib/types";
 const digest = "sha256:" + "a".repeat(64);
 const execution: ImageExecution = {
@@ -38,7 +38,7 @@ test("workspace image credentials select a project and honor project lifecycle",
     json: [{ ...credential, id: "archive-only", name: "Archived registry" }],
   }));
 
-  await page.goto(tenantURL("/settings/image-credentials"));
+  await page.goto(workspaceURL("/settings/image-credentials"));
   const main = page.getByRole("main");
   const projectFilter = main.getByRole("combobox", { name: "项目", exact: true });
   await expect(projectFilter).toHaveText(project.name);
@@ -92,7 +92,7 @@ test("published Release images distribute a fixed version and show independent p
   await page.route("**/api/v1/image-executions/image-main/publish", async route => {
     publications.push(route.request().postDataJSON()); await route.fulfill({ json: { id: "new-publication" } });
   });
-  await page.goto(tenantURL(`/projects/desktop-client/releases/${release.id}`));
+  await page.goto(workspaceURL(`/projects/desktop-client/releases/${release.id}`));
   await page.getByRole("tab",{name:"交付物",exact:true}).click();
   await expect(page.getByText(`images.example.com/${execution.destination_repository}:${release.version}`,{exact:false})).toBeVisible();
   await expect(page.getByText(`external.example.com:5443/release/application@${digest}`, { exact: false })).toBeVisible();
@@ -136,7 +136,7 @@ test("registry credential modal preserves failed submissions, clears private inp
     expect(route.request().method()).toBe("DELETE"); enabled = false;
     await route.fulfill({ json: { ok: true } });
   });
-  await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/settings/credentials`));
   await page.getByRole("tab", { name: "镜像凭据", exact: true }).click();
   const section = page.locator(".settings-image-credentials");
   await expect(section.getByRole("heading", { name: "暂无镜像与构建凭据", exact: true })).toBeVisible();
@@ -196,7 +196,7 @@ for (const theme of ["light", "dark"] as const) test(`${theme}: credential recor
   ];
   let reads = 0;
   await page.route("**/api/v1/projects/project-main/image-credentials", route => { reads++; return route.fulfill({ json: rows }); });
-  await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/settings/credentials`));
   await page.getByRole("tab", { name: "镜像凭据", exact: true }).click();
   const section = page.locator(".settings-image-credentials");
   await expect(section.locator(".settings-image-credential")).toHaveCount(2);
@@ -238,10 +238,10 @@ test("formal delivery uses server filenames, version links and downloadable mani
  await page.route(`**/api/v1/releases/${release.id}`,route=>route.fulfill({json:{...release,status:"published",selected_build_id:build.id,artifacts:[{...artifact,delivery_filename:filename,release_id:release.id,release_version:release.version}],images:[image],image_registry:image.registry,delivery_manifest:{version:release.version}}}));
  await page.route(`**/api/v1/releases/${release.id}/manifest`,route=>route.fulfill({headers:{"Content-Disposition":`attachment; filename="desktop-client-${release.version}-release.json"`},json:{version:release.version}}));
  await page.route(`**/api/v1/releases/${release.id}/checksums`,route=>route.fulfill({headers:{"Content-Disposition":`attachment; filename="desktop-client-${release.version}-SHA256SUMS"`},contentType:"text/plain",body:`${artifact.sha256}  ${filename}\n`}));
- await page.goto(tenantURL(`/projects/${project.slug}/images`));
- await expect(page.getByRole("link",{name:release.version,exact:true})).toHaveAttribute("href",tenantURL(`/projects/${project.slug}/releases/${release.id}`));
- await expect(page.getByRole("link",{name:"#128",exact:true})).toHaveAttribute("href",tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/128`));
- await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}`));
+ await page.goto(workspaceURL(`/projects/${project.slug}/images`));
+ await expect(page.getByRole("link",{name:release.version,exact:true})).toHaveAttribute("href",workspaceURL(`/projects/${project.slug}/releases/${release.id}`));
+ await expect(page.getByRole("link",{name:"#128",exact:true})).toHaveAttribute("href",workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/128`));
+ await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}`));
  await page.getByRole("tab",{name:"交付物",exact:true}).click();
  await expect(page.getByText(filename,{exact:true})).toBeVisible();
  await expect(page.getByText(`images.example.com/${image.repository}@${digest}`,{exact:false})).toBeVisible();
@@ -252,7 +252,7 @@ test("candidate build images provide logs without external distribution actions"
  await fixtureAPI(page);
  await page.route("**/api/v1/projects/by-slug/desktop-client/builds/128",route=>route.fulfill({json:{...build,status:"succeeded",image_executions:[execution],image_registry:"https://images.example.com"}}));
  await page.route("**/api/v1/builds/build-main/logs?*",route=>route.fulfill({json:{logs:[],next_before:null}}));
- await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/128`));
+ await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/128`));
  await page.getByRole("tab",{name:"制品",exact:true}).click();
  await expect(page.getByRole("button",{name:"推送到外部仓库",exact:true})).toHaveCount(0);
  await expect(page.getByRole("button",{name:"发布版本",exact:true})).toHaveCount(0);
@@ -284,7 +284,7 @@ for (const finishes of [false, true]) test(`slow image log ${finishes ? "complet
     await route.fulfill({ json: [{ id: first ? 1 : 2, platform: "linux/amd64", text: first ? "existing image output\n" : "next image output\n" }] });
   });
   try {
-    await page.goto(tenantURL(`/projects/desktop-client/releases/${release.id}/builds/128`));
+    await page.goto(workspaceURL(`/projects/desktop-client/releases/${release.id}/builds/128`));
     await page.getByRole("tab", { name: "制品", exact: true }).click();
     await page.getByText("平台构建日志", { exact: true }).click();
     const progress = page.getByRole("progressbar");

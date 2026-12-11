@@ -99,8 +99,8 @@ Control 的 `/internal/planning/event`、`/internal/planning/tool` 和 `/interna
 | `/v1/heartbeat`、`/v1/report` | run grant | 续租、累计 usage、完成消息审计和安全终态错误 |
 | `/model/{run}/{generation}/{uid}/v1/...` | run grant | 原子预留预算并代理模型 SSE |
 | `/v1/tool`、`/v1/proposal` | run grant | 转发查询、诊断与预检，保存提案并读取原回执 |
-| `/v1/conversations` | 服务身份及 run/tenant/project | 列出 generation 会话摘要 |
-| `/v1/conversation/messages` | 服务身份及 run/tenant/project/generation | 按 sequence 增量分页读取消息 |
+| `/v1/conversations` | 服务身份及 run/workspace/project | 列出 generation 会话摘要 |
+| `/v1/conversation/messages` | 服务身份及 run/workspace/project/generation | 按 sequence 增量分页读取消息 |
 
 Operator 使用服务令牌读取和登记执行。内部网关使用 TLS，客户端仅在显式开发模式下接受明文 HTTP。共享客户端禁止重定向。源码清单上限为 4 MiB；服务 JSON 请求和响应上限为 8 MiB。完成消息超过单事件大小时按 Unicode 安全分片，并使用稳定事件 UUID 顺序持久化。
 
@@ -184,6 +184,8 @@ Pi 向已开启 ACP 的授权设备提交源码试跑、受管维护和制品实
 ## 初始化与清理
 
 业务数据库初始化基线为 `2026112101`，规划数据库基线为 `2026111901`。两库分别初始化。源码准备 v2 在两库追加 `2026112501`，升级前关闭新任务准入、排空既有任务并备份两库。迁移后先验证新协议，再恢复接单；不能直接回滚旧镜像。已识别业务基线应用追加迁移 `2026112201`，历史镜像失败分类保持空值。未知旧迁移身份被拒绝，不自动重置。Telemetry 只读授权连接同样验证完整业务迁移集合。
+
+两库各追加 `2026121101` 统一工作空间命名。规划库保留项目绑定和运行归属，历史规划上下文在解密读取时转换字段。 [工作空间命名切换](helm.md#工作空间命名切换)
 
 不提供旧 API 路由、CRD group/kind、环境变量或 Helm values 别名。新 Operator 不接管旧 CR 或旧 Pod，旧 Lease 与新 Lease 不构成共同选主。新旧实例必须使用各自的数据库、资源名称和命名空间，不能将旧任务或旧授权接入新实例。
 

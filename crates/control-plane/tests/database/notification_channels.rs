@@ -10,10 +10,10 @@ use artifactory_control_plane::{
 use serde_json::{Value, json};
 
 async fn fixture() -> (Database, Uuid) {
-    let mut db = Database::with_tenant().await;
+    let mut db = Database::with_workspace().await;
     let id: Uuid = sql::scalar(
         &mut db.pool.clone(),
-        "SELECT owner_id FROM tenants WHERE id='00000000-0000-0000-0000-000000000001'",
+        "SELECT owner_id FROM workspaces WHERE id='00000000-0000-0000-0000-000000000001'",
         params![],
     )
     .await
@@ -168,9 +168,9 @@ async fn webhook_rotation_cancels_old_generation_and_retry_is_bounded() {
         vec![],
         artifactory_control_plane::auth::CredentialKind::Session,
     );
-    auth.tenant_id = Uuid::from_u128(1);
+    auth.workspace_id = Uuid::from_u128(1);
     auth.role = "owner".into();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO notification_webhooks(id,tenant_id,created_by,name,url,secret_encrypted) VALUES($1,$2,$3,'test','https://127.0.0.1/','unused')",params![endpoint,auth.tenant_id,user]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO notification_webhooks(id,workspace_id,created_by,name,url,secret_encrypted) VALUES($1,$2,$3,'test','https://127.0.0.1/','unused')",params![endpoint,auth.workspace_id,user]).await.unwrap();
     let test = webhook::mutate(&db.state, &auth, None, endpoint, "test", None)
         .await
         .unwrap();
@@ -281,14 +281,14 @@ async fn routing_is_future_opt_in_only_and_webhooks_do_not_fan_out_per_candidate
     .await
     .unwrap();
     let endpoint = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO notification_webhooks(id,tenant_id,created_by,name,url,enabled,event_types,secret_encrypted) VALUES($1,$2,$3,'blocked test','https://127.0.0.1/',true,ARRAY['build.status.changed'],'unused')",params![endpoint,Uuid::from_u128(1),owner]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO notification_webhooks(id,workspace_id,created_by,name,url,enabled,event_types,secret_encrypted) VALUES($1,$2,$3,'blocked test','https://127.0.0.1/',true,ARRAY['build.status.changed'],'unused')",params![endpoint,Uuid::from_u128(1),owner]).await.unwrap();
     let old = Uuid::new_v4();
     let new = Uuid::new_v4();
     for (id, future) in [(old, false), (new, true)] {
-        sql::execute(&mut db.pool.clone(),"INSERT INTO notification_events(id,event_key,event_type,category,severity,tenant_id,resource_type,aggregate_key,aggregate_version,candidate_user_ids,attention,occurred_at) VALUES($1,$2,'build.status.changed','build','info',$3,'tenant',$2,1,$4,true,now()+CASE WHEN $5 THEN interval '1 minute' ELSE interval '-10 minutes' END)",params![id,id.to_string(),Uuid::from_u128(1),vec![owner,member],future]).await.unwrap();
+        sql::execute(&mut db.pool.clone(),"INSERT INTO notification_events(id,event_key,event_type,category,severity,workspace_id,resource_type,aggregate_key,aggregate_version,candidate_user_ids,attention,occurred_at) VALUES($1,$2,'build.status.changed','build','info',$3,'workspace',$2,1,$4,true,now()+CASE WHEN $5 THEN interval '1 minute' ELSE interval '-10 minutes' END)",params![id,id.to_string(),Uuid::from_u128(1),vec![owner,member],future]).await.unwrap();
     }
     let phase = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO notification_events(id,event_key,event_type,category,severity,tenant_id,resource_type,aggregate_key,aggregate_version,candidate_user_ids,occurred_at) VALUES($1,$2,'build.phase.changed','build','info',$3,'tenant',$2,1,$4,now()+interval '1 minute')",params![phase,phase.to_string(),Uuid::from_u128(1),vec![owner,member]]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO notification_events(id,event_key,event_type,category,severity,workspace_id,resource_type,aggregate_key,aggregate_version,candidate_user_ids,occurred_at) VALUES($1,$2,'build.phase.changed','build','info',$3,'workspace',$2,1,$4,now()+interval '1 minute')",params![phase,phase.to_string(),Uuid::from_u128(1),vec![owner,member]]).await.unwrap();
     // Disable SMTP after opt-in, so even an unexpected worker bug cannot send mail.
     let mut settings = (*db.state.settings).clone();
     settings.notifications.smtp = None;
@@ -343,7 +343,7 @@ async fn routing_is_future_opt_in_only_and_webhooks_do_not_fan_out_per_candidate
 async fn repeated_webhook_rejections_pause_only_the_endpoint() {
     let (db, user) = fixture().await;
     let endpoint = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO notification_webhooks(id,tenant_id,created_by,name,url,enabled,secret_encrypted) VALUES($1,$2,$3,'blocked test','https://127.0.0.1/',true,'unused')",params![endpoint,Uuid::from_u128(1),user]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO notification_webhooks(id,workspace_id,created_by,name,url,enabled,secret_encrypted) VALUES($1,$2,$3,'blocked test','https://127.0.0.1/',true,'unused')",params![endpoint,Uuid::from_u128(1),user]).await.unwrap();
     for _ in 0..8 {
         sql::execute(&mut db.pool.clone(),"INSERT INTO notification_deliveries(channel,endpoint_id,generation,event_type) VALUES('webhook',$1,1,'notification.test')",params![endpoint]).await.unwrap();
     }

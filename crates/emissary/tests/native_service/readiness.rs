@@ -37,7 +37,7 @@ pub(super) async fn wait(connection: &mut support::Connection) {
     .unwrap();
     let envelope = OperationEnvelope {
         operation_id: Uuid::new_v4(),
-        tenant_id: Uuid::new_v4(),
+        workspace_id: Uuid::new_v4(),
         node_id: connection.hello.emissary_id.parse().unwrap(),
         startup_id,
         control_session,

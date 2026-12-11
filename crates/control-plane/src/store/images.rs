@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖业务构建任务、租户授权和加密任务材料。
+//! [INPUT]: 依赖业务构建任务、工作空间授权和加密任务材料。
 //! [OUTPUT]: 保存隔离候选、CR UID、失败分类及项目凭据。
 //! [POS]: Control 是成功写入者；网络校验在事务外完成。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -18,7 +18,7 @@ use zeroize::Zeroizing;
 #[derive(Clone, Deserialize)]
 pub struct ImageExecution {
     pub id: Uuid,
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     pub project_id: Uuid,
     pub job_id: Uuid,
     pub source_manifest_id: Uuid,
@@ -65,7 +65,7 @@ pub enum ImageStop {
 }
 const ROW: &str = "SELECT to_jsonb(e)||jsonb_build_object('timeout_seconds',greatest(1,extract(epoch FROM e.deadline_at-now())::int),'task_timeout_seconds',greatest(1,extract(epoch FROM e.deadline_at-e.created_at)::int)) FROM image_executions e";
 // 构建锁先于执行锁，顺序与取消、重试一致。
-const LIVE: &str = "SELECT e.id FROM image_executions e JOIN jobs j ON j.id=e.job_id JOIN builds b ON b.id=j.build_id JOIN projects p ON p.id=e.project_id JOIN tenants t ON t.id=e.tenant_id WHERE e.id=$1 AND e.status IN ('preparing','running') AND NOT e.cancel_requested AND NOT b.cancel_requested AND e.deadline_at>clock_timestamp() AND b.source_manifest_id=e.source_manifest_id AND j.plan_revision_id IS NOT DISTINCT FROM e.plan_revision_id AND p.status IN ('active','draining') AND t.status IN ('active','draining') AND (e.operation='publish' OR j.status IN ('leased','running'))";
+const LIVE: &str = "SELECT e.id FROM image_executions e JOIN jobs j ON j.id=e.job_id JOIN builds b ON b.id=j.build_id JOIN projects p ON p.id=e.project_id JOIN workspaces t ON t.id=e.workspace_id WHERE e.id=$1 AND e.status IN ('preparing','running') AND NOT e.cancel_requested AND NOT b.cancel_requested AND e.deadline_at>clock_timestamp() AND b.source_manifest_id=e.source_manifest_id AND j.plan_revision_id IS NOT DISTINCT FROM e.plan_revision_id AND p.status IN ('active','draining') AND t.status IN ('active','draining') AND (e.operation='publish' OR j.status IN ('leased','running'))";
 impl ControlStore {
     pub(crate) async fn build_release(&self, build: Uuid) -> anyhow::Result<Uuid> {
         Ok(sql::scalar(
@@ -106,7 +106,7 @@ impl ControlStore {
         )
     }
     pub async fn image_stop_status(&self, id: Uuid) -> anyhow::Result<Option<ImageStop>> {
-        let row = sql::optional_record(&mut self.pool.clone(), &format!("SELECT e.status,e.cancel_requested OR b.cancel_requested OR b.source_manifest_id IS DISTINCT FROM e.source_manifest_id OR j.plan_revision_id IS DISTINCT FROM e.plan_revision_id OR p.status NOT IN ('active','draining') OR t.status NOT IN ('active','draining') AS canceled FROM image_executions e JOIN jobs j ON j.id=e.job_id JOIN builds b ON b.id=j.build_id JOIN projects p ON p.id=e.project_id JOIN tenants t ON t.id=e.tenant_id WHERE e.id=$1 AND NOT EXISTS({LIVE})"), params![id], &[("status",toasty::stmt::Type::String),("canceled",toasty::stmt::Type::Bool)]).await?;
+        let row = sql::optional_record(&mut self.pool.clone(), &format!("SELECT e.status,e.cancel_requested OR b.cancel_requested OR b.source_manifest_id IS DISTINCT FROM e.source_manifest_id OR j.plan_revision_id IS DISTINCT FROM e.plan_revision_id OR p.status NOT IN ('active','draining') OR t.status NOT IN ('active','draining') AS canceled FROM image_executions e JOIN jobs j ON j.id=e.job_id JOIN builds b ON b.id=j.build_id JOIN projects p ON p.id=e.project_id JOIN workspaces t ON t.id=e.workspace_id WHERE e.id=$1 AND NOT EXISTS({LIVE})"), params![id], &[("status",toasty::stmt::Type::String),("canceled",toasty::stmt::Type::Bool)]).await?;
         let Some(row) = row else {
             return Ok(None);
         };
@@ -130,7 +130,7 @@ impl ControlStore {
         Ok(())
     }
     pub async fn image_candidates(&self) -> anyhow::Result<Vec<Uuid>> {
-        Ok(sql::scalars(&mut self.pool.clone(),"SELECT j.id FROM jobs j JOIN builds b ON b.id=j.build_id JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id WHERE j.status='queued' AND j.target_config->>'executor'='buildkit' AND NOT b.cancel_requested AND b.source_manifest_id IS NOT NULL AND p.status IN ('active','draining') AND t.status IN ('active','draining') ORDER BY b.created_at LIMIT 16",params![]).await?)
+        Ok(sql::scalars(&mut self.pool.clone(),"SELECT j.id FROM jobs j JOIN builds b ON b.id=j.build_id JOIN projects p ON p.id=b.project_id JOIN workspaces t ON t.id=b.workspace_id WHERE j.status='queued' AND j.target_config->>'executor'='buildkit' AND NOT b.cancel_requested AND b.source_manifest_id IS NOT NULL AND p.status IN ('active','draining') AND t.status IN ('active','draining') ORDER BY b.created_at LIMIT 16",params![]).await?)
     }
     pub async fn claim_image(
         &self,
@@ -142,14 +142,14 @@ impl ControlStore {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         // 工作区锁先于构建锁；排空只封锁新准入，已接受的 Job 继续执行。
-        let scope: Option<Value> = sql::optional_scalar(&mut tx,"SELECT jsonb_build_object('tenant',b.tenant_id,'project',b.project_id) FROM jobs j JOIN builds b ON b.id=j.build_id WHERE j.id=$1",params![job]).await?;
+        let scope: Option<Value> = sql::optional_scalar(&mut tx,"SELECT jsonb_build_object('workspace',b.workspace_id,'project',b.project_id) FROM jobs j JOIN builds b ON b.id=j.build_id WHERE j.id=$1",params![job]).await?;
         let Some(scope) = scope else { return Ok(false) };
-        let tenant: Uuid = serde_json::from_value(scope["tenant"].clone())?;
+        let workspace: Uuid = serde_json::from_value(scope["workspace"].clone())?;
         let project: Uuid = serde_json::from_value(scope["project"].clone())?;
         for (query, id) in [
             (
-                "SELECT id FROM tenants WHERE id=$1 AND status IN ('active','draining') FOR SHARE",
-                tenant,
+                "SELECT id FROM workspaces WHERE id=$1 AND status IN ('active','draining') FOR SHARE",
+                workspace,
             ),
             (
                 "SELECT id FROM projects WHERE id=$1 AND status IN ('active','draining') FOR SHARE",
@@ -163,9 +163,9 @@ impl ControlStore {
                 return Ok(false);
             }
         }
-        let row:Option<Value>=sql::optional_scalar(&mut tx,"SELECT jsonb_build_object('tenant',b.tenant_id,'project',b.project_id,'snapshot',b.source_manifest_id,'plan',j.plan_revision_id,'config',j.target_config) FROM jobs j JOIN builds b ON b.id=j.build_id WHERE j.id=$1 AND j.status='queued' AND j.target_config->>'executor'='buildkit' AND b.source_manifest_id IS NOT NULL AND NOT b.cancel_requested FOR UPDATE OF b,j SKIP LOCKED",params![job]).await?;
+        let row:Option<Value>=sql::optional_scalar(&mut tx,"SELECT jsonb_build_object('workspace',b.workspace_id,'project',b.project_id,'snapshot',b.source_manifest_id,'plan',j.plan_revision_id,'config',j.target_config) FROM jobs j JOIN builds b ON b.id=j.build_id WHERE j.id=$1 AND j.status='queued' AND j.target_config->>'executor'='buildkit' AND b.source_manifest_id IS NOT NULL AND NOT b.cancel_requested FOR UPDATE OF b,j SKIP LOCKED",params![job]).await?;
         let Some(row) = row else { return Ok(false) };
-        let tenant: Uuid = serde_json::from_value(row["tenant"].clone())?;
+        let workspace: Uuid = serde_json::from_value(row["workspace"].clone())?;
         let project: Uuid = serde_json::from_value(row["project"].clone())?;
         let target: crate::recipe::Target = serde_json::from_value(row["config"].clone())?;
         let spec = target
@@ -183,10 +183,10 @@ impl ControlStore {
                 .any(|key| key.starts_with("ARTIFACTORY_RELEASE_")),
             "Release build arguments are reserved"
         );
-        let candidate = format!("{tenant}/{project}/builds/{}", id.simple());
+        let candidate = format!("{workspace}/{project}/builds/{}", id.simple());
         let destination = candidate.clone();
         let tags = vec!["candidate".to_owned()];
-        sql::execute(&mut tx,"INSERT INTO image_executions(id,tenant_id,project_id,job_id,source_manifest_id,plan_revision_id,build_token_hash,publish_token_hash,spec,candidate_repository,destination_repository,tags,deadline_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now()+($13::int+600)*interval '1 second')",params![id,tenant,project,job,row["snapshot"].as_str().unwrap().parse::<Uuid>()?,row["plan"].as_str().map(Uuid::parse_str).transpose()?,build_hash,publish_hash,serde_json::to_value(&spec)?,candidate,destination,tags,target.timeout_seconds as i32]).await?;
+        sql::execute(&mut tx,"INSERT INTO image_executions(id,workspace_id,project_id,job_id,source_manifest_id,plan_revision_id,build_token_hash,publish_token_hash,spec,candidate_repository,destination_repository,tags,deadline_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now()+($13::int+600)*interval '1 second')",params![id,workspace,project,job,row["snapshot"].as_str().unwrap().parse::<Uuid>()?,row["plan"].as_str().map(Uuid::parse_str).transpose()?,build_hash,publish_hash,serde_json::to_value(&spec)?,candidate,destination,tags,target.timeout_seconds as i32]).await?;
         sql::execute(
             &mut tx,
             "UPDATE jobs SET status='running' WHERE id=$1",
@@ -271,7 +271,7 @@ impl ControlStore {
         );
         let parent = execution.parent_id.unwrap_or(id);
         if execution.destination_credential.is_none() {
-            let n = sql::execute(&mut tx,"INSERT INTO image_artifacts(id,tenant_id,project_id,job_id,execution_id,repository,digest,platforms) SELECT $1,tenant_id,project_id,job_id,id,destination_repository,$3,results FROM image_executions WHERE id=$2 ON CONFLICT(execution_id) DO UPDATE SET digest=image_artifacts.digest WHERE image_artifacts.digest=excluded.digest AND image_artifacts.repository=excluded.repository AND image_artifacts.platforms=excluded.platforms",params![Uuid::new_v4(),parent,&digest]).await?;
+            let n = sql::execute(&mut tx,"INSERT INTO image_artifacts(id,workspace_id,project_id,job_id,execution_id,repository,digest,platforms) SELECT $1,workspace_id,project_id,job_id,id,destination_repository,$3,results FROM image_executions WHERE id=$2 ON CONFLICT(execution_id) DO UPDATE SET digest=image_artifacts.digest WHERE image_artifacts.digest=excluded.digest AND image_artifacts.repository=excluded.repository AND image_artifacts.platforms=excluded.platforms",params![Uuid::new_v4(),parent,&digest]).await?;
             ensure!(n == 1, "image artifact changed");
             if parent != id {
                 sql::execute(&mut tx,"UPDATE image_executions SET status='succeeded',root_digest=$2,error=NULL,finished_at=now() WHERE id=$1",params![parent,&digest]).await?;
@@ -471,7 +471,7 @@ impl ControlStore {
         Ok(())
     }
     pub async fn image_credentials(&self, project: Uuid) -> Result<Vec<Value>> {
-        Ok(sql::scalars(&mut self.pool.clone(),"SELECT to_jsonb(c)-'envelope' FROM image_credentials c WHERE project_id=$1 AND tenant_id=$2 ORDER BY created_at",params![project,self.tenant()?]).await?)
+        Ok(sql::scalars(&mut self.pool.clone(),"SELECT to_jsonb(c)-'envelope' FROM image_credentials c WHERE project_id=$1 AND workspace_id=$2 ORDER BY created_at",params![project,self.workspace()?]).await?)
     }
     pub async fn save_image_credential(
         &self,
@@ -489,7 +489,7 @@ impl ControlStore {
         } else {
             "secret"
         };
-        sql::execute(&mut tx,"INSERT INTO image_credentials(id,tenant_id,project_id,name,kind,envelope,registry_origin) VALUES($1,$2,$3,$4,$5,$6,$7)",params![id,self.tenant()?,project,name,kind,envelope,registry_origin]).await?;
+        sql::execute(&mut tx,"INSERT INTO image_credentials(id,workspace_id,project_id,name,kind,envelope,registry_origin) VALUES($1,$2,$3,$4,$5,$6,$7)",params![id,self.workspace()?,project,name,kind,envelope,registry_origin]).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -514,15 +514,15 @@ impl ControlStore {
         if name.is_empty() || name.len() > 100 {
             return Err(ApiError::BadRequest("invalid image credential name".into()));
         }
-        let tenant = self.tenant()?;
+        let workspace = self.workspace()?;
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         self.lock_project_admin(&mut tx, project).await?;
         let origin: Option<Option<String>> = sql::optional_scalar(
             &mut tx,
             "SELECT registry_origin FROM image_credentials
-             WHERE id=$1 AND project_id=$2 AND tenant_id=$3 AND enabled FOR UPDATE",
-            params![id, project, tenant],
+             WHERE id=$1 AND project_id=$2 AND workspace_id=$3 AND enabled FOR UPDATE",
+            params![id, project, workspace],
         )
         .await?;
         let origin = origin.ok_or(ApiError::NotFound)?;
@@ -563,16 +563,16 @@ impl ControlStore {
         sql::execute(
             &mut tx,
             "UPDATE image_credentials SET name=$4, envelope=COALESCE($5, envelope)
-             WHERE id=$1 AND project_id=$2 AND tenant_id=$3",
-            params![id, project, tenant, name, &envelope],
+             WHERE id=$1 AND project_id=$2 AND workspace_id=$3",
+            params![id, project, workspace, name, &envelope],
         )
         .await?;
         sql::execute(
             &mut tx,
-            "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details)
+            "INSERT INTO audit_events(workspace_id,actor,action,resource_id,details)
              VALUES($1,$2,'image_credential.update',$3,$4)",
             params![
-                tenant,
+                workspace,
                 actor.to_string(),
                 id.to_string(),
                 json!({"project":project,"material_replaced":envelope.is_some()})
@@ -587,7 +587,7 @@ impl ControlStore {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         self.lock_project_admin(&mut tx, project).await?;
-        sql::execute(&mut tx,"UPDATE image_credentials SET enabled=false WHERE id=$1 AND project_id=$2 AND tenant_id=$3",params![id,project,self.tenant()?]).await?;
+        sql::execute(&mut tx,"UPDATE image_credentials SET enabled=false WHERE id=$1 AND project_id=$2 AND workspace_id=$3",params![id,project,self.workspace()?]).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -603,13 +603,13 @@ impl ControlStore {
                 .validate(true)
                 .is_ok()
             });
-        Ok(sql::scalars(&mut self.pool.clone(),"SELECT to_jsonb(i)||jsonb_build_object('target',j.target,'build_id',j.build_id,'build_number',b.number,'project_slug',p.slug,'release_id',b.release_id,'release_version',b.release_version,'release_status',(SELECT status FROM releases WHERE id=b.release_id),'name',e.spec->>'name','registry',$4::text) FROM image_artifacts i JOIN image_executions e ON e.id=i.execution_id JOIN jobs j ON j.id=i.job_id JOIN builds b ON b.id=j.build_id JOIN projects p ON p.id=i.project_id WHERE i.tenant_id=$1 AND i.project_id=ANY($2) AND ($3::uuid IS NULL OR i.project_id=$3) ORDER BY i.created_at DESC LIMIT 100",params![self.tenant()?,visible,project,registry]).await?)
+        Ok(sql::scalars(&mut self.pool.clone(),"SELECT to_jsonb(i)||jsonb_build_object('target',j.target,'build_id',j.build_id,'build_number',b.number,'project_slug',p.slug,'release_id',b.release_id,'release_version',b.release_version,'release_status',(SELECT status FROM releases WHERE id=b.release_id),'name',e.spec->>'name','registry',$4::text) FROM image_artifacts i JOIN image_executions e ON e.id=i.execution_id JOIN jobs j ON j.id=i.job_id JOIN builds b ON b.id=j.build_id JOIN projects p ON p.id=i.project_id WHERE i.workspace_id=$1 AND i.project_id=ANY($2) AND ($3::uuid IS NULL OR i.project_id=$3) ORDER BY i.created_at DESC LIMIT 100",params![self.workspace()?,visible,project,registry]).await?)
     }
     pub async fn image_history(&self, build: Uuid) -> anyhow::Result<Vec<Value>> {
         Ok(sql::scalars(&mut self.pool.clone(),"SELECT to_jsonb(e)-'task_envelope'-'build_token_hash'-'publish_token_hash' FROM image_executions e JOIN jobs j ON j.id=e.job_id WHERE j.build_id=$1 ORDER BY e.created_at",params![build]).await?)
     }
     pub async fn image_log_keys(&self, id: Uuid, after: i64) -> Result<Vec<Value>> {
-        Ok(sql::scalars(&mut self.pool.clone(),"SELECT to_jsonb(l) FROM image_logs l JOIN image_executions e ON e.id=l.execution_id WHERE l.execution_id=$1 AND e.tenant_id=$2 AND l.id>$3 ORDER BY l.id LIMIT 100",params![id,self.tenant()?,after]).await?)
+        Ok(sql::scalars(&mut self.pool.clone(),"SELECT to_jsonb(l) FROM image_logs l JOIN image_executions e ON e.id=l.execution_id WHERE l.execution_id=$1 AND e.workspace_id=$2 AND l.id>$3 ORDER BY l.id LIMIT 100",params![id,self.workspace()?,after]).await?)
     }
     pub async fn request_image_publication(
         &self,
@@ -629,8 +629,8 @@ impl ControlStore {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         let selected: Value = sql::optional_scalar(&mut tx,
-            "SELECT jsonb_build_object('project',r.project_id,'version',r.version,'repository',ri.repository,'digest',ri.root_digest) FROM releases r JOIN release_deliveries d ON d.release_id=r.id JOIN release_images ri ON ri.release_id=r.id JOIN image_artifacts a ON a.id=ri.image_id JOIN image_executions e ON e.id=a.execution_id WHERE e.id=$1 AND r.tenant_id=$2 AND r.status='published' AND e.status='succeeded' FOR SHARE OF r",
-            params![parent,self.tenant()?]).await?.ok_or_else(|| ApiError::Conflict("only an image selected by a published Release can be distributed".into()))?;
+            "SELECT jsonb_build_object('project',r.project_id,'version',r.version,'repository',ri.repository,'digest',ri.root_digest) FROM releases r JOIN release_deliveries d ON d.release_id=r.id JOIN release_images ri ON ri.release_id=r.id JOIN image_artifacts a ON a.id=ri.image_id JOIN image_executions e ON e.id=a.execution_id WHERE e.id=$1 AND r.workspace_id=$2 AND r.status='published' AND e.status='succeeded' FOR SHARE OF r",
+            params![parent,self.workspace()?]).await?.ok_or_else(|| ApiError::Conflict("only an image selected by a published Release can be distributed".into()))?;
         let project: Uuid =
             serde_json::from_value(selected["project"].clone()).map_err(anyhow::Error::from)?;
         self.scope
@@ -643,7 +643,7 @@ impl ControlStore {
             params![project],
         )
         .await?;
-        let credential: Option<Uuid> = sql::optional_scalar(&mut tx,"SELECT id FROM image_credentials WHERE id=$1 AND project_id=$2 AND tenant_id=$3 AND kind='registry' AND enabled FOR SHARE",params![destination,project,self.tenant()?]).await?;
+        let credential: Option<Uuid> = sql::optional_scalar(&mut tx,"SELECT id FROM image_credentials WHERE id=$1 AND project_id=$2 AND workspace_id=$3 AND kind='registry' AND enabled FOR SHARE",params![destination,project,self.workspace()?]).await?;
         if credential.is_none() {
             return Err(ApiError::BadRequest(
                 "image credential unavailable for project".into(),
@@ -652,7 +652,7 @@ impl ControlStore {
         let version = selected["version"].as_str().ok_or(ApiError::NotFound)?;
         let source = selected["repository"].as_str().ok_or(ApiError::NotFound)?;
         let digest = selected["digest"].as_str().ok_or(ApiError::NotFound)?;
-        let n=sql::execute(&mut tx,"INSERT INTO image_executions(id,tenant_id,project_id,job_id,source_manifest_id,plan_revision_id,parent_id,operation,build_token_hash,publish_token_hash,spec,results,candidate_repository,destination_repository,destination_credential,destination_registry,tags,root_digest,deadline_at) SELECT $2,tenant_id,project_id,job_id,source_manifest_id,plan_revision_id,id,'publish','',$3,spec,results,$7,$5,$4,(SELECT registry_origin FROM image_credentials WHERE id=$4),$6,$8,now()+interval '1 hour' FROM image_executions WHERE id=$1",params![parent,id,hash,destination,repository,vec![version.to_owned()],source,digest]).await?;
+        let n=sql::execute(&mut tx,"INSERT INTO image_executions(id,workspace_id,project_id,job_id,source_manifest_id,plan_revision_id,parent_id,operation,build_token_hash,publish_token_hash,spec,results,candidate_repository,destination_repository,destination_credential,destination_registry,tags,root_digest,deadline_at) SELECT $2,workspace_id,project_id,job_id,source_manifest_id,plan_revision_id,id,'publish','',$3,spec,results,$7,$5,$4,(SELECT registry_origin FROM image_credentials WHERE id=$4),$6,$8,now()+interval '1 hour' FROM image_executions WHERE id=$1",params![parent,id,hash,destination,repository,vec![version.to_owned()],source,digest]).await?;
         if n != 1 {
             return Err(ApiError::NotFound);
         }

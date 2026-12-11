@@ -43,7 +43,7 @@ async fn request(
 ) -> axum::response::Response {
     let mut builder = Request::builder()
         .uri(format!("/api/v1/projects/{project}/refs"))
-        .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string());
+        .header("X-Artifactory-Workspace", Uuid::from_u128(1).to_string());
     if let Some(secret) = secret {
         builder = builder.header("authorization", format!("Bearer {secret}"));
     }
@@ -56,9 +56,9 @@ async fn request(
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn references_enforce_current_project_grants_and_not_found() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let project = Uuid::new_v4();
-    sql::execute(&mut database.pool.clone(), "INSERT INTO projects(tenant_id,id,name,repository_url) VALUES('00000000-0000-0000-0000-000000000001',$1,'refs','https://127.0.0.1:1/repo.git')", params![project]).await.unwrap();
+    sql::execute(&mut database.pool.clone(), "INSERT INTO projects(workspace_id,id,name,repository_url) VALUES('00000000-0000-0000-0000-000000000001',$1,'refs','https://127.0.0.1:1/repo.git')", params![project]).await.unwrap();
     assert_eq!(
         request(&database, project, None).await.status(),
         StatusCode::UNAUTHORIZED
@@ -83,7 +83,7 @@ async fn references_enforce_current_project_grants_and_not_found() {
                 Request::builder()
                     .uri(format!("/api/v1/projects/{project}/refs"))
                     .header("authorization", format!("Bearer {secret}"))
-                    .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string())
+                    .header("X-Artifactory-Workspace", Uuid::from_u128(1).to_string())
                     .body(Body::empty())
                     .unwrap(),
             )

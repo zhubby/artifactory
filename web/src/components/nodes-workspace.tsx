@@ -19,7 +19,7 @@ import { NodeEnrollmentDialog } from "@/components/node-enrollment-dialog";
 import { Button } from "@/components/ui/button";
 import { DirectoryToolbar, PlatformFilters, type DirectoryView } from "@/components/ui/directory-toolbar";
 import { Select } from "@/components/ui/select";
-import { useRouter } from "@/lib/tenant";
+import { useRouter } from "@/lib/workspace";
 import {
   PageTitle,
   ErrorBox,
@@ -118,7 +118,7 @@ export function NodesWorkspace({
   return (
     <section className="devices-directory" ref={directory}>
       <PageTitle
-        eyebrow={t("workspace.tenant")}
+        eyebrow={t("workspace.workspace")}
         title={t("workspace.sharedDevices")}
         description={t("nodes.description")}
       >

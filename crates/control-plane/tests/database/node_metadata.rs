@@ -1,5 +1,5 @@
 //! [INPUT]: 隔离数据库、固定构建输入和 mTLS 规划夹具。
-//! [OUTPUT]: 验证快照、会话心跳确认、改名持久性与租户查询。
+//! [OUTPUT]: 验证快照、会话心跳确认、改名持久性与工作空间查询。
 //! [POS]: placement 和 tools 子模块复用本模块的隔离服务。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 #[path = "node_placement.rs"]
@@ -45,7 +45,7 @@ async fn connect_snapshot(
 async fn heartbeat_ack_requires_negotiation_and_current_session_independent_of_ota() {
     use artifactory_emissary_protocol::commands;
 
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let certificates = Certificates::new();
     let replica = Replica::start(database.state.clone(), &certificates).await;
     let mut device = Device::new(&database.pool, &replica, &certificates).await;
@@ -151,7 +151,7 @@ async fn heartbeat_ack_requires_negotiation_and_current_session_independent_of_o
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn startup_ack_reconnect_replace_and_retired_process_fencing() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let certificates = Certificates::new();
     let replica = Replica::start(database.state.clone(), &certificates).await;
     let mut device = Device::new(&database.pool, &replica, &certificates).await;
@@ -215,7 +215,7 @@ async fn startup_ack_reconnect_replace_and_retired_process_fencing() {
                 .header("cookie", cookie)
                 .header("x-artifactory-csrf", "1")
                 .header(
-                    "x-artifactory-tenant",
+                    "x-artifactory-workspace",
                     "00000000-0000-0000-0000-000000000001",
                 )
                 .header("content-type", "application/json")
@@ -379,7 +379,7 @@ async fn startup_ack_reconnect_replace_and_retired_process_fencing() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn metadata_detail_requires_a_viewer_session_and_stays_out_of_lists() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     database.fixture().await;
     let node = database.node().await;
     let user = Uuid::new_v4();
@@ -408,7 +408,7 @@ async fn metadata_detail_requires_a_viewer_session_and_stays_out_of_lists() {
         ),
     ] {
         let mut request = Request::builder().uri(&uri).header(
-            "X-Artifactory-Tenant",
+            "X-Artifactory-Workspace",
             "00000000-0000-0000-0000-000000000001",
         );
         if let Some((name, value)) = header {
@@ -444,7 +444,7 @@ async fn metadata_detail_requires_a_viewer_session_and_stays_out_of_lists() {
                 Request::builder()
                     .uri(path)
                     .header(
-                        "X-Artifactory-Tenant",
+                        "X-Artifactory-Workspace",
                         "00000000-0000-0000-0000-000000000001",
                     )
                     .header("cookie", "artifactory_session=metadata-session")
@@ -491,7 +491,7 @@ async fn node_tool(state: &mut AppState, run: Uuid, name: &str, args: Value) -> 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn scoped_node_queries_page_and_keep_missing_telemetry_unknown() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let (_, build, _) = database.fixture().await;
     let certificates = Certificates::new();
     let replica = Replica::start(database.state.clone(), &certificates).await;

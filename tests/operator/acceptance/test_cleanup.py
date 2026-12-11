@@ -166,7 +166,7 @@ class CleanupTests(unittest.TestCase):
 
         helper = SimpleNamespace(terminate=lambda: state.update(helpers_stopped=True))
         acceptance = SimpleNamespace(context='kind-operator', ns='artifact-cleanup', arch='amd64',
-            origin='https://control.invalid', tenant_id='tenant', jar=[], token='fixture-token',
+            origin='https://control.invalid', workspace_id='workspace', jar=[], token='fixture-token',
             processes=[helper], resume=lambda: None, command=command, kubectl=kubectl, api=api,
             wait=wait, sql=lambda _database, query: '0' if 'count(*)' in query else json.dumps(before))
         acceptance.create_build = cleanup.Acceptance.create_build.__get__(acceptance)

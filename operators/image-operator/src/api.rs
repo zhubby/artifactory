@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 kube CRD、共享 OCI 平台、出口代理和固定执行身份。
-//! [OUTPUT]: 提供池级代理、角色预算、不可变执行 CRD 与 Pod UID 台账。
+//! [OUTPUT]: 提供池代理、角色预算、不可变工作空间绑定和 Pod UID 台账。
 //! [POS]: Image Operator 的 Kubernetes 公开契约。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use artifactory_image_protocol::{MAX_IMAGE_PODS, SUPPORTED_PLATFORMS};
@@ -142,7 +142,7 @@ fn publisher_resources() -> ContainerResources {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ImageBuildSpec {
     pub execution_id: String,
-    pub tenant_id: String,
+    pub workspace_id: String,
     pub project_id: String,
     pub pool: String,
     pub source_manifest_id: String,
@@ -164,14 +164,19 @@ pub fn crds()
     let pool = BuilderPool::crd();
     let mut image = serde_json::to_value(ImageBuild::crd()).unwrap();
     let spec = &mut image["spec"]["versions"][0]["schema"]["openAPIV3Schema"]["properties"]["spec"];
-    for name in ["executionId", "tenantId", "projectId", "sourceManifestId"] {
+    for name in [
+        "executionId",
+        "workspaceId",
+        "projectId",
+        "sourceManifestId",
+    ] {
         spec["properties"][name]["format"] = serde_json::json!("uuid");
     }
     spec["properties"]["platforms"]["minItems"] = serde_json::json!(1);
     spec["properties"]["platforms"]["maxItems"] = serde_json::json!(SUPPORTED_PLATFORMS.len());
     spec["properties"]["platforms"]["x-kubernetes-list-type"] = serde_json::json!("set");
     spec["properties"]["platforms"]["items"]["enum"] = serde_json::json!(SUPPORTED_PLATFORMS);
-    let mut validations: Vec<_> = ["executionId", "tenantId", "projectId", "pool", "sourceManifestId", "sourceDigest", "taskSecret", "platforms", "allowEmulation", "publishOnly", "timeoutSeconds"].iter().map(|f| serde_json::json!({"rule":format!("self.{f} == oldSelf.{f}"),"message":"execution context is immutable"})).collect();
+    let mut validations: Vec<_> = ["executionId", "workspaceId", "projectId", "pool", "sourceManifestId", "sourceDigest", "taskSecret", "platforms", "allowEmulation", "publishOnly", "timeoutSeconds"].iter().map(|f| serde_json::json!({"rule":format!("self.{f} == oldSelf.{f}"),"message":"execution context is immutable"})).collect();
     validations.push(serde_json::json!({"rule":"!oldSelf.cancelRequested || self.cancelRequested","message":"cancellation is irreversible"}));
     spec["x-kubernetes-validations"] = serde_json::Value::Array(validations);
     vec![pool, serde_json::from_value(image).unwrap()]

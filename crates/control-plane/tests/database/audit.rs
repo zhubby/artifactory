@@ -1,18 +1,18 @@
-//! [INPUT]: 依赖隔离 PostgreSQL、真实租户管理员会话及审计 HTTP 接口。
-//! [OUTPUT]: 验证历史事件名称、完整范围筛选、分页及跨租户拒绝。
-//! [POS]: 租户数据库验收中的审计查询回归。
+//! [INPUT]: 依赖隔离 PostgreSQL、真实工作空间管理员会话及审计 HTTP 接口。
+//! [OUTPUT]: 验证历史事件名称、完整范围筛选、分页及跨工作空间拒绝。
+//! [POS]: 工作空间数据库验收中的审计查询回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn audit_pagination_filters_and_names_are_tenant_scoped() {
+async fn audit_pagination_filters_and_names_are_workspace_scoped() {
     let db = Database::new().await;
     let (owner_id, owner) = account(&db, "audit-owner", "viewer").await;
     let (other_id, other) = account(&db, "audit-other", "viewer").await;
     let (member_id, member) = account(&db, "audit-member", "viewer").await;
-    let team = tenant(&db, &owner, "audit-team").await;
-    let other_team = tenant(&db, &other, "audit-other-team").await;
+    let team = create_workspace(&db, &owner, "audit-team").await;
+    let other_team = create_workspace(&db, &other, "audit-other-team").await;
     let own_project = project(&db, &owner, team, "Visible project").await;
     let foreign_project = project(&db, &other, other_team, "Foreign project").await;
     sql::execute(
@@ -24,21 +24,21 @@ async fn audit_pagination_filters_and_names_are_tenant_scoped() {
     .unwrap();
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'member')",
+        "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,'member')",
         params![team, member_id],
     )
     .await
     .unwrap();
     sql::execute(
         &mut db.pool.clone(),
-        "DELETE FROM audit_events WHERE tenant_id=$1",
+        "DELETE FROM audit_events WHERE workspace_id=$1",
         params![team],
     )
     .await
     .unwrap();
     let gone = Uuid::new_v4();
     sql::execute(&mut db.pool.clone(),
-        "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details,created_at) VALUES
+        "INSERT INTO audit_events(workspace_id,actor,action,resource_id,details,created_at) VALUES
             ($1,$2,'credential_deleted',$3,jsonb_build_object('name','Old Git'), now()-interval '40 days'),
             ($1,$2,'project_updated',$4,'{}',now()),
             ($1,$2,'project_updated',$5,'{}',now()),
@@ -47,7 +47,7 @@ async fn audit_pagination_filters_and_names_are_tenant_scoped() {
         params![team,owner_id.to_string(),gone.to_string(),own_project.to_string(),foreign_project.to_string(),other_team,other_id.to_string()])
         .await.unwrap();
     sql::execute(&mut db.pool.clone(),
-        "INSERT INTO audit_events(tenant_id,actor,action,resource_id) SELECT $1,$2,'project_updated',$3 FROM generate_series(1,205)",
+        "INSERT INTO audit_events(workspace_id,actor,action,resource_id) SELECT $1,$2,'project_updated',$3 FROM generate_series(1,205)",
         params![team,owner_id.to_string(),own_project.to_string()])
         .await.unwrap();
     let (status, data) = request(
@@ -157,14 +157,14 @@ async fn audit_pagination_filters_and_names_are_tenant_scoped() {
     let release = Uuid::new_v4();
     let update = Uuid::new_v4();
     sql::execute(&mut db.pool.clone(),
-        "INSERT INTO emissary_releases(id,tenant_id,version,manifest,signature,manifest_hash) VALUES($1,$2,'0.2.7','{}','test','audit-hash')",
+        "INSERT INTO emissary_releases(id,workspace_id,version,manifest,signature,manifest_hash) VALUES($1,$2,'0.2.7','{}','test','audit-hash')",
         params![release,team]).await.unwrap();
     sql::execute(&mut db.pool.clone(),
-        "INSERT INTO emissary_updates(id,tenant_id,node_id,pool_id,release_id,status) VALUES($1,$2,$3,$4,$5,'queued')",
+        "INSERT INTO emissary_updates(id,workspace_id,node_id,pool_id,release_id,status) VALUES($1,$2,$3,$4,$5,'queued')",
         params![update,team,node,pool,release]).await.unwrap();
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO audit_events(tenant_id,actor,action,resource_id) VALUES
+        "INSERT INTO audit_events(workspace_id,actor,action,resource_id) VALUES
           ($1,$2,'project.created',$3),
           ($1,$2,'emissary_node_target_changed',$4),
           ($1,$2,'emissary_pool_policy_changed',$5),

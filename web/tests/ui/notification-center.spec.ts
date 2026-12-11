@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { fixtureAPI, tenantURL, project } from "./fixtures";
+import { fixtureAPI, workspaceURL, project } from "./fixtures";
 const item = {
   id: "notice-1",
   category: "build",
@@ -16,9 +16,9 @@ const item = {
     zh: "Desktop Client #128 等待你的回答",
     en: "Desktop Client #128 is waiting for your answer",
   },
-  tenant_id: "tenant-one",
-  tenant_name: "Build Team",
-  tenant_slug: "build-team",
+  workspace_id: "workspace-one",
+  workspace_name: "Build Team",
+  workspace_slug: "build-team",
   project_id: "project-main",
   project_name: "Desktop Client",
   project_slug: "desktop-client",
@@ -36,13 +36,13 @@ async function setup(page: import("@playwright/test").Page) {
   await fixtureAPI(page);
   await page.route("**/api/v1/notifications**", async (route) => {
     const url = new URL(route.request().url());
-    expect(route.request().headers()["x-artifactory-tenant"]).toBeUndefined();
+    expect(route.request().headers()["x-artifactory-workspace"]).toBeUndefined();
     if (url.pathname.endsWith("/events"))
       return route.fulfill({
         contentType: "text/event-stream",
         body: "retry: 600000\n\n",
       });
-    if(url.pathname.endsWith("/scopes"))return route.fulfill({json:{tenants:[{id:"tenant-one",name:"Build Team",slug:"build-team"}],projects:[{id:"project-main",name:"Desktop Client",slug:"desktop-client",tenant_id:"tenant-one"}]}});
+    if(url.pathname.endsWith("/scopes"))return route.fulfill({json:{workspaces:[{id:"workspace-one",name:"Build Team",slug:"build-team"}],projects:[{id:"project-main",name:"Desktop Client",slug:"desktop-client",workspace_id:"workspace-one"}]}});
     if (url.pathname.endsWith("/summary"))
       return route.fulfill({
         json: { unread_count: 1, needs_action_count: 1, watermark: 7 },
@@ -92,7 +92,7 @@ test("topbar opens compact inbox, restores bell focus, keeps revision and waterm
       json: { unread_count: 1, needs_action_count: 1, watermark: 8 },
     });
   });
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   const bell = page.locator(".workspace-topbar").getByRole("button", { name: /通知中心/ });
   await expect(bell).toBeVisible();
   await expect(page.locator(".sidebar").getByRole("button", { name: /通知中心/ })).toHaveCount(0);
@@ -118,7 +118,7 @@ test("topbar opens compact inbox, restores bell focus, keeps revision and waterm
   await expect(bell).toBeFocused();
   await expect(page.getByRole("dialog", { name: "主导航", exact: true })).toHaveCount(0);
 });
-test("personal inbox loads without tenant and offers filters and timeline", async ({
+test("personal inbox loads without workspace and offers filters and timeline", async ({
   page,
 }, info) => {
   await setup(page);
@@ -177,7 +177,7 @@ test("one account stream survives navigation and invalidates without progress", 
       json: { unread_count: 1, needs_action_count: 1, watermark: summaries },
     });
   });
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   await expect.poll(() => summaries).toBeGreaterThan(0);
   await page.locator(".workspace-topbar").getByRole("button", { name: /通知中心/ }).click();
   await page.getByRole("link", { name: "查看全部通知" }).click();
@@ -254,11 +254,11 @@ test("pagination and scope filters preserve newer unread attention", async ({
   await expect
     .poll(() => queries.some((v) => v.includes("needs_action=true")))
     .toBe(true);
-  const tenant = page.getByRole("combobox", { name: "工作空间", exact: true });
-  await tenant.click();
+  const workspace = page.getByRole("combobox", { name: "工作空间", exact: true });
+  await workspace.click();
   await page.getByRole("option", { name: "Build Team", exact: true }).click();
   await expect
-    .poll(() => queries.some((v) => v.includes("tenant_id=tenant-one")))
+    .poll(() => queries.some((v) => v.includes("workspace_id=workspace-one")))
     .toBe(true);
 });
 
@@ -309,13 +309,13 @@ test("project follow uses scoped API and webhook creation requires explicit opt 
   await page.route(
     `**/api/v1/projects/${project.id}/notification-subscription`,
     (route) => {
-      expect(route.request().headers()["x-artifactory-tenant"]).toBeTruthy();
+      expect(route.request().headers()["x-artifactory-workspace"]).toBeTruthy();
       if (route.request().method() === "PUT")
         following = route.request().postDataJSON().following;
       return route.fulfill({ json: { following } });
     },
   );
-  await page.goto(tenantURL("/projects/desktop-client"));
+  await page.goto(workspaceURL("/projects/desktop-client"));
   await page.getByRole("button", { name: "关注项目", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "取消关注项目", exact: true }),
@@ -343,7 +343,7 @@ test("project follow uses scoped API and webhook creation requires explicit opt 
       return route.fulfill({ json: endpoints });
     },
   );
-  await page.goto(tenantURL("/projects/desktop-client/settings/integrations"));
+  await page.goto(workspaceURL("/projects/desktop-client/settings/integrations"));
   const addWebhook = page.getByRole("button", { name: "添加 Webhook", exact: true });
   await addWebhook.click();
   const dialog = page.getByRole("dialog", { name: "添加 Webhook" });
@@ -505,7 +505,7 @@ test("Webhook administration edits, tests, rotates and retries failed delivery",
     last_status: "failed",
     created_at: item.occurred_at,
   };
-  await page.route("**/api/v1/tenant/notification-webhooks**", (route) => {
+  await page.route("**/api/v1/workspace/notification-webhooks**", (route) => {
     const path = new URL(route.request().url()).pathname;
     if (route.request().method() !== "GET") {
       writes.push(`${route.request().method()} ${path}`);
@@ -532,7 +532,7 @@ test("Webhook administration edits, tests, rotates and retries failed delivery",
         : [endpoint],
     });
   });
-  await page.goto(tenantURL("/settings/integrations"));
+  await page.goto(workspaceURL("/settings/integrations"));
   const webhook = page.locator(".notification-webhook-row");
   await expect(webhook.getByRole("img", { name: "投递已启用", exact: true })).toBeVisible();
   await expect(webhook.getByRole("img", { name: "投递失败", exact: true })).toBeVisible();

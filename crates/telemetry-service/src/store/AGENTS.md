@@ -8,6 +8,6 @@ history.rs: 按startup查询实时观察，标明legacy来源，并有界读取�
 ingest.rs: 写入遥测、批次回执和按规范指纹索引的历史清单。
 inventory.rs: 以共享内容指纹保存独立清单，按启动身份隔离最新观察并限流。
 models.rs: 定义 Toasty 遥测数据投影。
-purge.rs: 按工作区归属分批删除遥测数据。
+purge.rs: 按工作空间归属分批删除遥测数据。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

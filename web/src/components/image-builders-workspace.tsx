@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖租户 Kubernetes ImageBuild、Pod 观测接口与共享状态。
+ * [INPUT]: 依赖工作空间 Kubernetes ImageBuild、Pod 观测接口与共享状态。
  * [OUTPUT]: 提供等高资源摘要行、名称搜索与只读实例详情。
  * [POS]: 镜像构建器显示当前集群资源与对应 Pod。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -197,7 +197,7 @@ export function ImageBuildersWorkspace() {
 
   return <section>
     <PageTitle
-      eyebrow={t("workspace.tenant")}
+      eyebrow={t("workspace.workspace")}
       title={t("imageBuilders.title")}
       description={t("imageBuilders.description")}
     >

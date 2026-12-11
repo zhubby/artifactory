@@ -10,7 +10,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { ArrowDown, ArrowUpRight, Box, GitBranch, Monitor, Network, Tag, Terminal, Zap } from "lucide-react";
 import { useUI } from "@/components/providers";
 import { PointerSpotlight } from "@/components/terminal-spotlight";
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import NeonGlyphs from "./public-home-neon-glyphs";
 import styles from "./public-home.module.css";
 

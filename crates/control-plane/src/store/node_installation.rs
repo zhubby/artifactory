@@ -1,6 +1,6 @@
-//! [INPUT]: 依赖全局账户角色、租户授权锁和签名版本记录。
+//! [INPUT]: 依赖全局账户角色、工作空间授权锁和签名版本记录。
 //! [OUTPUT]: 保存设备公开地址，并原子签发安装凭证和审计。
-//! [POS]: 首次安装的持久化边界；全局地址不继承租户管理员权限。
+//! [POS]: 首次安装的持久化边界；全局地址不继承工作空间管理员权限。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{ControlStore, dto};
 use crate::error::{ApiError, Result};
@@ -56,8 +56,8 @@ impl ControlStore {
     pub(crate) async fn installation_release(&self, id: Uuid) -> Result<dto::EmissaryRelease> {
         sql::optional_scalar(
             &mut self.pool.clone(),
-            "SELECT to_jsonb(r) FROM emissary_releases r WHERE id=$1 AND tenant_id=$2",
-            params![id, self.tenant()?],
+            "SELECT to_jsonb(r) FROM emissary_releases r WHERE id=$1 AND workspace_id=$2",
+            params![id, self.workspace()?],
         )
         .await?
         .ok_or(ApiError::NotFound)
@@ -76,7 +76,7 @@ impl ControlStore {
         platform: (&str, &str),
         deadline: DateTime<Utc>,
     ) -> Result<DateTime<Utc>> {
-        let auth = self.scope.as_ref().ok_or(ApiError::TenantRequired)?;
+        let auth = self.scope.as_ref().ok_or(ApiError::WorkspaceRequired)?;
         auth.session_role("admin")?;
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
@@ -91,8 +91,8 @@ impl ControlStore {
             params![id,hash,pool,deadline],
         ).await?.ok_or_else(|| ApiError::Conflict("installation materials expired while waiting; generate again".into()))?;
         sql::execute(&mut tx,
-            "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,'node_installation_created',$3,$4)",
-            params![self.tenant()?,auth.user_id.to_string(),id.to_string(),json!({"pool_id":pool,"release_id":release,"os":platform.0,"arch":platform.1})],
+            "INSERT INTO audit_events(workspace_id,actor,action,resource_id,details) VALUES($1,$2,'node_installation_created',$3,$4)",
+            params![self.workspace()?,auth.user_id.to_string(),id.to_string(),json!({"pool_id":pool,"release_id":release,"os":platform.0,"arch":platform.1})],
         ).await?;
         tx.commit().await?;
         Ok(expires_at)

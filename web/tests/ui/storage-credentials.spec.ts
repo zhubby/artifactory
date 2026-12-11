@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { fixtureAPI, tenantURL } from "./fixtures";
+import { fixtureAPI, workspaceURL } from "./fixtures";
 
 test("object storage credentials display metadata and use dialogs for writes", async ({ page }, info) => {
   await fixtureAPI(page);
@@ -38,7 +38,7 @@ test("object storage credentials display metadata and use dialogs for writes", a
     return route.fulfill({ json: { ok: true } });
   });
 
-  await page.goto(tenantURL(path));
+  await page.goto(workspaceURL(path));
   const main = page.getByRole("main");
   const add = main.getByRole("button", { name: "新增对象存储凭据", exact: true });
   await expect(main.getByText("暂无对象存储凭据")).toBeVisible();
@@ -91,7 +91,7 @@ test("workspace members cannot open the object storage credential directory", as
     reads++;
     return route.fulfill({ status: 403, json: {} });
   });
-  await page.goto(tenantURL("/settings/storage-credentials"));
+  await page.goto(workspaceURL("/settings/storage-credentials"));
   await expect(page.locator(".management-content .notice")).toBeVisible();
   await expect(page.getByRole("link", { name: "对象存储凭据", exact: true })).toHaveCount(0);
   expect(reads).toBe(0);

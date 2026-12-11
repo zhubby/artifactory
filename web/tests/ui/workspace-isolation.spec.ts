@@ -11,20 +11,20 @@ import {
   fixtureAPI,
   nodes,
   project,
-  tenantId,
-  tenantSlug,
-  tenantURL,
+  workspaceId,
+  workspaceSlug,
+  workspaceURL,
   openNavigation,
 } from "./fixtures";
 
-const secondTenant = "22222222-2222-4222-8222-222222222222";
+const secondWorkspace = "22222222-2222-4222-8222-222222222222";
 const secondSlug = "beta-team";
-const tenants = [
+const workspaces = [
   {
     status: "active",
     archived_at: null,
-    id: tenantId,
-    slug: tenantSlug,
+    id: workspaceId,
+    slug: workspaceSlug,
     name: "Alpha Team",
     role: "owner",
     owner_id: "user-main",
@@ -33,7 +33,7 @@ const tenants = [
   {
     status: "active",
     archived_at: null,
-    id: secondTenant,
+    id: secondWorkspace,
     slug: secondSlug,
     name: "Beta Team",
     role: "member",
@@ -42,7 +42,7 @@ const tenants = [
   },
 ];
 
-test("login always offers tenant choice even for one tenant", async ({
+test("login always offers workspace choice even for one workspace", async ({
   page,
 }) => {
   await fixtureAPI(page);
@@ -53,28 +53,28 @@ test("login always offers tenant choice even for one tenant", async ({
   await page.locator('input[name="username"]').fill("alex");
   await page.locator('input[name="password"]').fill("test-account-password");
   await page.getByRole("button", { name: "进入工作空间", exact: true }).click();
-  await expect(page).toHaveURL(/\/tenants$/);
+  await expect(page).toHaveURL(/\/workspaces$/);
   await expect(page.getByRole("heading", { name: "工作空间", level: 1, exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Build Team", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/tenants/${tenantSlug}/projects$`));
+  await expect(page).toHaveURL(new RegExp(`/workspaces/${workspaceSlug}/projects$`));
   await expect(
     page.getByRole("heading", { name: "项目", exact: true }),
   ).toBeVisible();
 });
 
-test("tenant creation retries with the same idempotency key", async ({
+test("workspace creation retries with the same idempotency key", async ({
   page,
 }) => {
   await fixtureAPI(page);
-  await page.route("**/api/v1/tenants", async (route) => {
+  await page.route("**/api/v1/workspaces", async (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: [] });
     const input = route.request().postDataJSON();
     keys.push(input.idempotency_key);
     if (keys.length === 1) return route.abort("failed");
-    return route.fulfill({ json: { id: tenantId, slug: tenantSlug } });
+    return route.fulfill({ json: { id: workspaceId, slug: workspaceSlug } });
   });
   const keys: string[] = [];
-  await page.goto("/tenants");
+  await page.goto("/workspaces");
   await page
     .getByRole("button", { name: "创建工作空间", exact: true })
     .first()
@@ -83,60 +83,60 @@ test("tenant creation retries with the same idempotency key", async ({
   await page.getByRole("button", { name: "创建工作空间", exact: true }).click();
   await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("无法连接服务");
   await page.getByRole("button", { name: "创建工作空间", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/tenants/${tenantSlug}/projects$`));
+  await expect(page).toHaveURL(new RegExp(`/workspaces/${workspaceSlug}/projects$`));
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBe(keys[1]);
 });
 
-test("two tabs keep tenant headers independent and switching clears dialogs and late data", async ({
+test("two tabs keep workspace headers independent and switching clears dialogs and late data", async ({
   page,
   context,
 }, info) => {
   const other = await context.newPage();
   for (const tab of [page, other]) {
     await fixtureAPI(tab);
-    await tab.route("**/api/v1/tenants/*", (route) =>
+    await tab.route("**/api/v1/workspaces/*", (route) =>
       route.fulfill({
-        json: tenants.find(
+        json: workspaces.find(
           (t) =>
             t.slug ===
             new URL(route.request().url()).pathname.split("/").at(-1),
         ),
       }),
     );
-    await tab.route("**/api/v1/tenants", (route) =>
-      route.fulfill({ json: tenants }),
+    await tab.route("**/api/v1/workspaces", (route) =>
+      route.fulfill({ json: workspaces }),
     );
-    await tab.route("**/api/v1/tenant", (route) => {
-      const id = route.request().headers()["x-artifactory-tenant"];
+    await tab.route("**/api/v1/workspace", (route) => {
+      const id = route.request().headers()["x-artifactory-workspace"];
       return route.fulfill({
         json: {
-          tenant: tenants.find((t) => t.id === id),
+          workspace: workspaces.find((t) => t.id === id),
           project_roles: { [project.id]: "admin" },
         },
       });
     });
     await tab.route("**/api/v1/projects", (route) => {
-      const id = route.request().headers()["x-artifactory-tenant"];
+      const id = route.request().headers()["x-artifactory-workspace"];
       return route.fulfill({
         json: [
           {
             ...project,
-            name: id === tenantId ? "Alpha Project" : "Beta Project",
+            name: id === workspaceId ? "Alpha Project" : "Beta Project",
           },
         ],
       });
     });
   }
-  await page.goto(tenantURL("/projects"));
-  await other.goto(tenantURL("/projects", secondSlug));
+  await page.goto(workspaceURL("/projects"));
+  await other.goto(workspaceURL("/projects", secondSlug));
   await expect(
     page.locator(".project-card-title").filter({ hasText: "Alpha Project" }),
   ).toBeVisible();
   await expect(
     other.locator(".project-card-title").filter({ hasText: "Beta Project" }),
   ).toBeVisible();
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   let finish: (() => void) | undefined;
   const pending = new Promise<void>((resolve) => {
     finish = resolve;
@@ -156,13 +156,13 @@ test("two tabs keep tenant headers independent and switching clears dialogs and 
     .getByRole("button", { name: "查看 Mac Studio 的详情", exact: true })
     .click();
   await page.getByRole("tab", { name: "元数据", exact: true }).click();
-  await page.goto("/tenants");
+  await page.goto("/workspaces");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("link", { name: "Beta Team", exact: true }).click();
   finish!();
-  await expect(page).toHaveURL(new RegExp(`/tenants/${secondSlug}/projects$`));
+  await expect(page).toHaveURL(new RegExp(`/workspaces/${secondSlug}/projects$`));
   await expect(page.getByText("ALPHA_ONLY")).toHaveCount(0);
-  await expect(other).toHaveURL(new RegExp(`/tenants/${secondSlug}/projects$`));
+  await expect(other).toHaveURL(new RegExp(`/workspaces/${secondSlug}/projects$`));
   await expect(
     other.locator(".project-card-title").filter({ hasText: "Beta Project" }),
   ).toBeVisible();
@@ -172,7 +172,7 @@ test("two tabs keep tenant headers independent and switching clears dialogs and 
     ),
   ).toBe(true);
   await page.screenshot({
-    path: info.outputPath("tenant-switch.png"),
+    path: info.outputPath("workspace-switch.png"),
     fullPage: true,
   });
   await other.close();
@@ -182,16 +182,16 @@ test("project members without grants get an authorization prompt", async ({
   page,
 }, info) => {
   await fixtureAPI(page, "viewer");
-  await page.route(`**/api/v1/tenants/${secondSlug}`, (route) =>
-    route.fulfill({ json: tenants[1] }),
+  await page.route(`**/api/v1/workspaces/${secondSlug}`, (route) =>
+    route.fulfill({ json: workspaces[1] }),
   );
   await page.route("**/api/v1/projects", (route) =>
     route.fulfill({ json: [] }),
   );
-  await page.route("**/api/v1/tenant", (route) =>
-    route.fulfill({ json: { tenant: tenants[1], project_roles: {} } }),
+  await page.route("**/api/v1/workspace", (route) =>
+    route.fulfill({ json: { workspace: workspaces[1], project_roles: {} } }),
   );
-  await page.goto(tenantURL("/projects", secondSlug));
+  await page.goto(workspaceURL("/projects", secondSlug));
   await expect(page.getByText("暂无项目权限", { exact: true })).toBeVisible();
   await expect(
     page.getByText("请联系工作空间管理员申请项目授权。", { exact: true }),
@@ -205,17 +205,17 @@ test("project members without grants get an authorization prompt", async ({
     ),
   ).toBe(true);
   await page.screenshot({
-    path: info.outputPath("tenant-no-project-access.png"),
+    path: info.outputPath("workspace-no-project-access.png"),
     fullPage: true,
   });
 });
 
-test("invited registration confirms membership without creating an empty tenant", async ({
+test("invited registration confirms membership without creating an empty workspace", async ({
   page,
 }) => {
   await fixtureAPI(page);
   let signedIn = false;
-  let createdTenants = 0;
+  let createdWorkspaces = 0;
   let accepted = 0;
   await page.route("**/api/v1/auth/me", (route) =>
     route.fulfill(
@@ -233,8 +233,8 @@ test("invited registration confirms membership without creating an empty tenant"
   await page.route("**/api/v1/invitations/test-invite", (route) =>
     route.fulfill({
       json: {
-        tenant_id: tenantId,
-        tenant_name: "Alpha Team",
+        workspace_id: workspaceId,
+        workspace_name: "Alpha Team",
         role: "member",
         expires_at: new Date(Date.now() + 86400000).toISOString(),
         available: true,
@@ -248,14 +248,14 @@ test("invited registration confirms membership without creating an empty tenant"
       json: { id: "new-user", username: "invitee", display_name: "Invitee" },
     });
   });
-  await page.route("**/api/v1/tenants", (route) => {
-    if (route.request().method() === "POST") createdTenants++;
+  await page.route("**/api/v1/workspaces", (route) => {
+    if (route.request().method() === "POST") createdWorkspaces++;
     return route.fulfill({ json: [] });
   });
   await page.route("**/api/v1/invitations/test-invite/accept", (route) => {
     accepted++;
     return route.fulfill({
-      json: { tenant_id: tenantId, tenant_slug: tenantSlug },
+      json: { workspace_id: workspaceId, workspace_slug: workspaceSlug },
     });
   });
   await page.goto("/join/test-invite");
@@ -271,16 +271,16 @@ test("invited registration confirms membership without creating an empty tenant"
     .click();
   await expect(page).toHaveURL(/\/join\/test-invite$/);
   await page.getByRole("button", { name: "确认加入", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/tenants/${tenantSlug}/projects$`));
+  await expect(page).toHaveURL(new RegExp(`/workspaces/${workspaceSlug}/projects$`));
   expect(accepted).toBe(1);
-  expect(createdTenants).toBe(0);
+  expect(createdWorkspaces).toBe(0);
 });
 
-test("tenant settings use grouped keyboard navigation and preserve ownership confirmation", async ({
+test("workspace settings use grouped keyboard navigation and preserve ownership confirmation", async ({
   page,
 }, info) => {
   await fixtureAPI(page);
-  await page.route("**/api/v1/tenant/members", (route) =>
+  await page.route("**/api/v1/workspace/members", (route) =>
     route.fulfill({
       json: [
         {
@@ -300,18 +300,18 @@ test("tenant settings use grouped keyboard navigation and preserve ownership con
       ],
     }),
   );
-  await page.goto(tenantURL("/settings/security"));
-  await expect(page.getByRole("button", { name: "打开个人安全设置", exact: true })).toBeEnabled();
+  await page.goto(workspaceURL("/settings"));
+  await expect(page.getByRole("heading", { name: "基本信息", exact: true })).toBeVisible();
   await openNavigation(page);
   const navigation = page.locator(".sidebar").getByRole("navigation", { name: "工作空间", exact: true });
   const credentials = navigation.getByRole("link", { name: "Git 凭据", exact: true });
   await credentials.focus();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(tenantURL("/settings/credentials"));
+  await expect(page).toHaveURL(workspaceURL("/settings/credentials"));
   await expect(page.locator('.sidebar a[href$="/settings/credentials"]')).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Git 凭据", exact: true }).first()).toBeVisible();
   await expect(page.getByRole("tablist")).toHaveCount(0);
-  await page.goto(tenantURL("/settings/members"));
+  await page.goto(workspaceURL("/settings/members"));
   await page.getByRole("button", { name: "转移所有权", exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText("Member");
   await page.keyboard.press("Escape");
@@ -325,12 +325,12 @@ test("tenant settings use grouped keyboard navigation and preserve ownership con
     ),
   ).toBe(true);
   await page.screenshot({
-    path: info.outputPath("tenant-members.png"),
+    path: info.outputPath("workspace-members.png"),
     fullPage: true,
   });
 });
 
-test("tenant members stay visible and creation dialogs refresh their lists", async ({ page }) => {
+test("workspace members stay visible and creation dialogs refresh their lists", async ({ page }) => {
   await fixtureAPI(page);
   const createdAt = new Date().toISOString();
   const members = [
@@ -338,7 +338,7 @@ test("tenant members stay visible and creation dialogs refresh their lists", asy
     { id: "team-admin", username: "Team Admin", role: "admin", created_at: createdAt },
   ];
   const invitations: { id: string; role: string; expires_at: string }[] = [];
-  await page.route("**/api/v1/tenant/members", (route) => {
+  await page.route("**/api/v1/workspace/members", (route) => {
     if (route.request().method() === "POST") {
       const { username, role } = route.request().postDataJSON();
       members.push({ id: "new-member", username, role, created_at: createdAt });
@@ -346,7 +346,7 @@ test("tenant members stay visible and creation dialogs refresh their lists", asy
     }
     return route.fulfill({ json: members });
   });
-  await page.route("**/api/v1/tenant/invitations", (route) => {
+  await page.route("**/api/v1/workspace/invitations", (route) => {
     if (route.request().method() === "POST") {
       const { role } = route.request().postDataJSON();
       invitations.push({
@@ -358,7 +358,7 @@ test("tenant members stay visible and creation dialogs refresh their lists", asy
     }
     return route.fulfill({ json: invitations });
   });
-  await page.goto(tenantURL("/settings/members"));
+  await page.goto(workspaceURL("/settings/members"));
   const memberList = page.locator(".settings-member-list").first();
   await expect(memberList.getByRole("listitem")).toHaveCount(2);
   await expect(memberList).toContainText("alex");
@@ -427,7 +427,7 @@ test("device authorization preserves both modes and saves explicit empty grants"
     }
     return route.fulfill({ json: current });
   });
-  await page.goto(tenantURL(`/projects/${project.slug}/settings/resources`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/settings/resources`));
   const readout = page.locator(".management-content");
   const edit = page.getByRole("button", { name: "修改资源授权", exact: true });
   await expect(readout.getByRole("list", { name: "授权节点池", exact: true })).toHaveText("default");
@@ -478,7 +478,7 @@ test("device authorization preserves both modes and saves explicit empty grants"
   await expect(dialog).toBeHidden();
 });
 
-test("new projects wait for the tenant default pool before initializing grants", async ({
+test("new projects wait for the workspace default pool before initializing grants", async ({
   page,
 }) => {
   await fixtureAPI(page);
@@ -492,7 +492,7 @@ test("new projects wait for the tenant default pool before initializing grants",
       json: [{ id: "pool-main", name: "default", is_default: true }],
     });
   });
-  await page.goto(tenantURL("/projects"));
+  await page.goto(workspaceURL("/projects"));
   await page.getByRole("button", { name: "接入项目", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const repository = dialog.locator('input[name="repository_url"]');
@@ -509,10 +509,10 @@ test("project administrators can edit configuration and read device and Git cred
   page,
 }) => {
   await fixtureAPI(page, "operator");
-  await page.route("**/api/v1/tenant", (route) =>
+  await page.route("**/api/v1/workspace", (route) =>
     route.fulfill({
       json: {
-        tenant: { ...tenants[0], role: "member" },
+        workspace: { ...workspaces[0], role: "member" },
         project_roles: { [project.id]: "admin" },
       },
     }),
@@ -529,14 +529,14 @@ test("project administrators can edit configuration and read device and Git cred
       saved = route.request().postDataJSON();
     return route.fulfill({ json: project });
   });
-  await page.goto(tenantURL(`/projects/${project.slug}/settings/resources`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/settings/resources`));
   const dialog = page.locator(".management-content");
   await expect(dialog.getByRole("list", { name: "授权节点池", exact: true })).toHaveText("default");
   await expect(dialog.getByText("apple-internal", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "修改资源授权", exact: true })).toHaveCount(0);
   await expect(dialog.getByRole("combobox", { name: /^设备授权方式/ })).toHaveCount(0);
   await expect(dialog.locator('[role="combobox"][data-name="credential_id"]')).toHaveCount(0);
-  await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/settings/credentials`));
   const git = dialog.getByRole("tabpanel", { name: "Git 凭据", exact: true });
   await expect(git.getByText(project.credential_id!, { exact: true })).toBeVisible();
   await expect(git.getByRole("button", { name: "修改 Git 凭据授权", exact: true })).toHaveCount(0);
@@ -545,7 +545,7 @@ test("project administrators can edit configuration and read device and Git cred
   await page.getByRole("tab", { name: "镜像凭据", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "新增凭据", exact: true })).toBeVisible();
   await expect(dialog.getByRole("combobox", { name: /^设备授权方式/ })).toHaveCount(0);
-  await page.goto(tenantURL(`/projects/${project.slug}/settings/general`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/settings/general`));
   await expect(dialog.locator("form")).toHaveCount(0);
   await page.getByRole("button", { name: "修改基本信息", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "修改基本信息", exact: true });
@@ -564,16 +564,16 @@ test("direct build links use project permissions when the recent build list is e
   await fixtureAPI(page, "operator");
   await page.route("**/api/v1/builds", (route) => route.fulfill({ json: [] }));
   await page.goto(
-    tenantURL(`/projects/${build.project_slug}/builds/${build.number}`),
+    workspaceURL(`/projects/${build.project_slug}/builds/${build.number}`),
   );
   await expect(
     page.getByRole("button", { name: "取消构建", exact: true }),
   ).toBeVisible();
 
-  await page.route("**/api/v1/tenant", (route) =>
+  await page.route("**/api/v1/workspace", (route) =>
     route.fulfill({
       json: {
-        tenant: { ...tenants[0], role: "member" },
+        workspace: { ...workspaces[0], role: "member" },
         project_roles: { [project.id]: "viewer" },
       },
     }),
@@ -590,7 +590,7 @@ test("direct build links use project permissions when the recent build list is e
   ).toHaveCount(0);
 });
 
-test("event reconnects carry tenant and cursor and stop after permission is revoked", async ({
+test("event reconnects carry workspace and cursor and stop after permission is revoked", async ({
   page,
 }) => {
   await fixtureAPI(page);
@@ -607,10 +607,10 @@ test("event reconnects carry tenant and cursor and stop after permission is revo
     );
   });
   await page.goto(
-    tenantURL(`/projects/${build.project_slug}/builds/${build.number}`),
+    workspaceURL(`/projects/${build.project_slug}/builds/${build.number}`),
   );
   await expect.poll(() => headers.length).toBe(2);
-  expect(headers[0]["x-artifactory-tenant"]).toBe(tenantId);
+  expect(headers[0]["x-artifactory-workspace"]).toBe(workspaceId);
   expect(headers[1]["last-event-id"]).toBe("17");
   await page.waitForTimeout(150);
   expect(headers).toHaveLength(2);

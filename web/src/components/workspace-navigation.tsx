@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖租户与项目权限、账户插槽、统一导航和 Lucide 图标。
+ * [INPUT]: 依赖工作空间与项目权限、账户插槽、统一导航和 Lucide 图标。
  * [OUTPUT]: 提供工作空间标识、分组侧栏、当前页定位及面包屑。
  * [POS]: 在同一侧栏显示业务与授权设置，账户位于滚动区外。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,13 +10,13 @@ import { useLayoutEffect, useRef, type Ref } from "react";
 import { ArrowLeft, Building2, ChevronRight, X } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { AccountSlot } from "@/components/account";
-import { ProjectSwitcher, TenantSwitcher } from "@/components/space-switcher";
+import { ProjectSwitcher, WorkspaceSwitcher } from "@/components/space-switcher";
 import { Button } from "@/components/ui/button";
 import { useUI } from "@/components/providers";
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import { projectPath } from "@/lib/routes";
 import { useRemote } from "@/lib/api";
-import type { Project, Release, Tenant } from "@/lib/types";
+import type { Project, Release, Workspace } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ErrorBox } from "@/components/common";
 import {
@@ -26,15 +26,15 @@ import {
   type NavigationItem,
 } from "@/lib/workspace-navigation";
 
-type WorkspaceContext = {
-  tenant?: Tenant;
+type WorkspaceNavigationContext = {
+  workspace?: Workspace;
   project?: Project;
-  tenantAdmin: boolean;
+  workspaceAdmin: boolean;
   relativePath: string;
 };
 
-function navigationState({ project, tenantAdmin, relativePath }: WorkspaceContext) {
-  const context = { project, tenantAdmin };
+function navigationState({ project, workspaceAdmin, relativePath }: WorkspaceNavigationContext) {
+  const context = { project, workspaceAdmin };
   const base = project ? projectPath(project.slug) : "";
   const settingsBase = `${base}/settings`;
   const settings = relativePath === settingsBase || relativePath.startsWith(`${settingsBase}/`);
@@ -60,8 +60,8 @@ function NavigationLink({ item, active }: { item: NavigationItem; active: boolea
 }
 
 export function WorkspaceSidebar({
-  tenant, project, tenantAdmin, relativePath, projects, ready, error, onRetry, mobile, onClose, navigationRef,
-}: WorkspaceContext & {
+  workspace, project, workspaceAdmin, relativePath, projects, ready, error, onRetry, mobile, onClose, navigationRef,
+}: WorkspaceNavigationContext & {
   projects: Project[];
   ready: boolean;
   error?: Error;
@@ -71,10 +71,10 @@ export function WorkspaceSidebar({
   navigationRef: Ref<HTMLElement>;
 }) {
   const { t } = useUI();
-  const state = navigationState({ tenant, project, tenantAdmin, relativePath });
+  const state = navigationState({ workspace, project, workspaceAdmin, relativePath });
   const projectScope = /^\/projects\/[^/]+(?:\/|$)/.test(relativePath);
-  const skeletonType = projectScope ? "project" : "tenant";
-  const backLabel = t("workspace.returnTenant");
+  const skeletonType = projectScope ? "project" : "workspace";
+  const backLabel = t("workspace.returnWorkspace");
   const scrollRef = useRef<HTMLDivElement>(null);
   const activePath = state.current?.path;
   useLayoutEffect(() => {
@@ -92,10 +92,10 @@ export function WorkspaceSidebar({
       className={cn("sidebar", mobile && "open")} aria-label={t("navigation.main")}>
       <Button variant="ghost" size="icon" className="mobile-menu sidebar-close"
         aria-label={t("navigation.close")} onClick={onClose}><X /></Button>
-      <Link href="/tenants" className="brand">
+      <Link href="/workspaces" className="brand">
         <span className="brand-mark"><BrandMark /></span>Artifactory
       </Link>
-      {ready && tenant && (
+      {ready && workspace && (
         <div className="sidebar-context">
           {project && (
             <Link href="/projects" className="sidebar-back">
@@ -107,8 +107,8 @@ export function WorkspaceSidebar({
             <div className="workspace-current-scope">
               <Building2 size={17} aria-hidden="true" />
               <span>
-                <small>{t("workspace.tenantWorkbench")}</small>
-                <strong title={tenant.name}>{tenant.name}</strong>
+                <small>{t("workspace.workspaceWorkbench")}</small>
+                <strong title={workspace.name}>{workspace.name}</strong>
               </span>
             </div>
           )}
@@ -134,7 +134,7 @@ export function WorkspaceSidebar({
           </div>
         ))}
         {ready && (
-          <nav aria-label={t(project ? "workspace.project" : "workspace.tenant")}>
+          <nav aria-label={t(project ? "workspace.project" : "workspace.workspace")}>
             {state.groups.map(group => {
               const label = group.label ? t(group.label) : undefined;
               return <div className="sidebar-nav-group" key={group.label || "overview"}
@@ -153,18 +153,18 @@ export function WorkspaceSidebar({
   );
 }
 
-export function WorkspaceBreadcrumb(context: WorkspaceContext) {
+export function WorkspaceBreadcrumb(context: WorkspaceNavigationContext) {
   const { t } = useUI();
-  const { tenant, project, relativePath } = context;
+  const { workspace, project, relativePath } = context;
   const state = navigationState(context);
   const releaseRoute = /\/releases\/([^/]+)(?:\/builds\/([1-9][0-9]*))?$/.exec(relativePath);
   const release = useRemote<Release>(releaseRoute ? `/releases/${releaseRoute[1]}` : null);
   const build = releaseRoute?.[2] || /\/builds\/([1-9][0-9]*)$/.exec(relativePath)?.[1];
-  const currentLabel = state.current?.label || (state.settings ? project ? "workspace.manageProject" : "workspace.manageTenant" : undefined);
+  const currentLabel = state.current?.label || (state.settings ? project ? "workspace.manageProject" : "workspace.manageWorkspace" : undefined);
   return (
     <nav className="workspace-breadcrumb" aria-label={t("redesign.navigation")}>
       <ErrorBox message={release.error} />
-      {tenant ? <TenantSwitcher tenant={tenant} /> : <span>Artifactory</span>}
+      {workspace ? <WorkspaceSwitcher workspace={workspace} /> : <span>Artifactory</span>}
       {project && <><ChevronRight aria-hidden="true" /><Link href={state.base} title={project.name}>{project.name}</Link></>}
       {currentLabel && <><ChevronRight aria-hidden="true" /><span title={t(currentLabel)}>{t(currentLabel)}</span></>}
       {releaseRoute && <><ChevronRight aria-hidden="true" /><Link href={`${state.base}/releases/${releaseRoute[1]}`}>{release.data?.version || t("releaseFlow.version")}</Link></>}

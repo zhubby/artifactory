@@ -5,11 +5,11 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { cookies } from "next/headers";
-import { TenantChooser } from "@/components/tenant-chooser";
+import { WorkspaceChooser } from "@/components/workspace-chooser";
 import { PublicHome } from "./public-home";
 
 export default async function Page() {
   return (await cookies()).get("artifactory_session")?.value
-    ? <TenantChooser homeEntry />
+    ? <WorkspaceChooser homeEntry />
     : <PublicHome />;
 }

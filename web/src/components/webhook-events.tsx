@@ -17,7 +17,7 @@ import type { WebhookEvent } from "@/lib/build-trigger-types";
 import { asError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
 import { buildPath, releasePath } from "@/lib/routes";
-import { Link, useRouter } from "@/lib/tenant";
+import { Link, useRouter } from "@/lib/workspace";
 import type { Build, Project } from "@/lib/types";
 
 const statusKeys: Record<string, TriggerCopyKey> = {

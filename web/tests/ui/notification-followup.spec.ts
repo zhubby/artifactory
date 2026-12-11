@@ -8,10 +8,10 @@ import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import {
   fixtureAPI,
-  tenantURL,
+  workspaceURL,
   project,
-  tenantId,
-  tenantSlug,
+  workspaceId,
+  workspaceSlug,
 } from "./fixtures";
 const item = {
   id: "11111111-1111-4111-8111-111111111112",
@@ -20,9 +20,9 @@ const item = {
   severity: "info",
   title: { zh: "构建进展", en: "Build update" },
   summary: { zh: "等待处理", en: "Waiting" },
-  tenant_id: tenantId,
-  tenant_name: "Build Team",
-  tenant_slug: tenantSlug,
+  workspace_id: workspaceId,
+  workspace_name: "Build Team",
+  workspace_slug: workspaceSlug,
   project_id: project.id,
   project_name: project.name,
   project_slug: project.slug,
@@ -59,10 +59,10 @@ async function setup(page: Page) {
     if (url.pathname.endsWith("/scopes"))
       return route.fulfill({
         json: {
-          tenants: [
-            { id: tenantId, name: "Build Team", slug: tenantSlug },
+          workspaces: [
+            { id: workspaceId, name: "Build Team", slug: workspaceSlug },
             {
-              id: "historical-tenant",
+              id: "historical-workspace",
               name: "Historical workspace",
               slug: "historical",
             },
@@ -72,13 +72,13 @@ async function setup(page: Page) {
               id: project.id,
               name: project.name,
               slug: project.slug,
-              tenant_id: tenantId,
+              workspace_id: workspaceId,
             },
             {
               id: "historical-project",
               name: "Historical project",
               slug: "older-project",
-              tenant_id: "historical-tenant",
+              workspace_id: "historical-workspace",
             },
           ],
         },
@@ -162,7 +162,7 @@ test("scope choices include accessible historical scopes outside the loaded page
     .poll(() =>
       queries.some(
         (q) =>
-          q.includes("tenant_id=historical-tenant") &&
+          q.includes("workspace_id=historical-workspace") &&
           q.includes("project_id=historical-project"),
       ),
     )
@@ -336,7 +336,7 @@ for (const destination of [
     await page
       .getByRole("button", { name: "进入工作空间", exact: true })
       .click();
-    await expect(page).toHaveURL("/tenants");
+    await expect(page).toHaveURL("/workspaces");
   });
 }
 for (const theme of ["light", "dark"]) {
@@ -364,7 +364,7 @@ for (const theme of ["light", "dark"]) {
         })),
       ).toEqual([]);
     }
-    await page.goto(tenantURL("/"));
+    await page.goto(workspaceURL("/"));
     await page.locator(".workspace-topbar").getByRole("button", { name: /通知中心/ }).click();
     await expect(page.getByText("构建进展", { exact: true })).toBeVisible();
     await audit();

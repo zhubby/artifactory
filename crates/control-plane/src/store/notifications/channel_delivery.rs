@@ -39,8 +39,8 @@ pub(crate) async fn route(state: &AppState) -> anyhow::Result<()> {
             sql::execute(&mut tx,"UPDATE notification_events SET channels_routed_at=now(),last_error='unsupported_event_schema' WHERE id=$1",params![id]).await?;
             continue;
         }
-        sql::execute(&mut tx,"INSERT INTO notification_deliveries(channel,event_id,user_id,generation,event_type) SELECT 'email',e.id,c.user_id,c.generation,e.event_type FROM notification_events e JOIN notification_email_contacts c ON c.user_id=ANY(e.candidate_user_ids) JOIN notification_preferences p ON p.user_id=c.user_id WHERE e.id=$1 AND e.category<>'delivery' AND (e.attention OR e.needs_action OR e.payload->>'status' IN ('online','resolved','certificate_renewed')) AND c.verified_at<=e.occurred_at AND jsonb_typeof(p.preferences->'email_since'->e.category)='string' AND (p.preferences->'email_since'->>e.category)::timestamptz<=e.occurred_at AND p.preferences->'email'->e.category='true'::jsonb AND notification_user_can_read(c.user_id,e.tenant_id,e.project_id,e.resource_type,e.resource_id) ON CONFLICT DO NOTHING",params![id]).await?;
-        sql::execute(&mut tx,"INSERT INTO notification_deliveries(channel,event_id,endpoint_id,generation,event_type) SELECT 'webhook',e.id,w.id,w.generation,e.event_type FROM notification_events e JOIN notification_webhooks w ON w.tenant_id=e.tenant_id AND (w.project_id IS NULL OR w.project_id=e.project_id) WHERE e.id=$1 AND e.category<>'delivery' AND w.enabled AND w.binding_at<=e.occurred_at AND e.event_type=ANY(w.event_types) AND notification_user_can_read(w.created_by,e.tenant_id,e.project_id,e.resource_type,e.resource_id) AND EXISTS(SELECT 1 FROM tenant_members m WHERE m.user_id=w.created_by AND m.tenant_id=w.tenant_id AND (m.role IN ('owner','admin') OR (w.project_id IS NOT NULL AND EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=w.project_id AND pm.user_id=w.created_by AND pm.role='admin')))) ON CONFLICT DO NOTHING",params![id]).await?;
+        sql::execute(&mut tx,"INSERT INTO notification_deliveries(channel,event_id,user_id,generation,event_type) SELECT 'email',e.id,c.user_id,c.generation,e.event_type FROM notification_events e JOIN notification_email_contacts c ON c.user_id=ANY(e.candidate_user_ids) JOIN notification_preferences p ON p.user_id=c.user_id WHERE e.id=$1 AND e.category<>'delivery' AND (e.attention OR e.needs_action OR e.payload->>'status' IN ('online','resolved','certificate_renewed')) AND c.verified_at<=e.occurred_at AND jsonb_typeof(p.preferences->'email_since'->e.category)='string' AND (p.preferences->'email_since'->>e.category)::timestamptz<=e.occurred_at AND p.preferences->'email'->e.category='true'::jsonb AND notification_user_can_read(c.user_id,e.workspace_id,e.project_id,e.resource_type,e.resource_id) ON CONFLICT DO NOTHING",params![id]).await?;
+        sql::execute(&mut tx,"INSERT INTO notification_deliveries(channel,event_id,endpoint_id,generation,event_type) SELECT 'webhook',e.id,w.id,w.generation,e.event_type FROM notification_events e JOIN notification_webhooks w ON w.workspace_id=e.workspace_id AND (w.project_id IS NULL OR w.project_id=e.project_id) WHERE e.id=$1 AND e.category<>'delivery' AND w.enabled AND w.binding_at<=e.occurred_at AND e.event_type=ANY(w.event_types) AND notification_user_can_read(w.created_by,e.workspace_id,e.project_id,e.resource_type,e.resource_id) AND EXISTS(SELECT 1 FROM workspace_members m WHERE m.user_id=w.created_by AND m.workspace_id=w.workspace_id AND (m.role IN ('owner','admin') OR (w.project_id IS NOT NULL AND EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=w.project_id AND pm.user_id=w.created_by AND pm.role='admin')))) ON CONFLICT DO NOTHING",params![id]).await?;
         sql::execute(
             &mut tx,
             "UPDATE notification_events SET channels_routed_at=now() WHERE id=$1",
@@ -129,7 +129,7 @@ pub(crate) async fn prepare(
         } else {
             uuid(job, "user_id")?
         };
-        let tenant = event["tenant_id"]
+        let workspace = event["workspace_id"]
             .as_str()
             .map(Uuid::parse_str)
             .transpose()?;
@@ -146,7 +146,7 @@ pub(crate) async fn prepare(
             "SELECT notification_user_can_read($1,$2,$3,$4,$5)",
             params![
                 user,
-                tenant,
+                workspace,
                 project,
                 event["resource_type"].as_str().unwrap_or(""),
                 resource
@@ -181,9 +181,9 @@ pub(crate) async fn prepare(
                 )
             });
         } else {
-            canceled |= b["tenant_id"] != event["tenant_id"]
+            canceled |= b["workspace_id"] != event["workspace_id"]
                 || (b["project_id"].is_string() && b["project_id"] != event["project_id"]);
-            let admin:bool=sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM tenant_members m WHERE m.user_id=$1 AND m.tenant_id=$2 AND (m.role IN ('owner','admin') OR ($3::uuid IS NOT NULL AND EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=$3 AND pm.user_id=$1 AND pm.role='admin'))))",params![user,tenant,b["project_id"].as_str().map(Uuid::parse_str).transpose()?]).await?;
+            let admin:bool=sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM workspace_members m WHERE m.user_id=$1 AND m.workspace_id=$2 AND (m.role IN ('owner','admin') OR ($3::uuid IS NOT NULL AND EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=$3 AND pm.user_id=$1 AND pm.role='admin'))))",params![user,workspace,b["project_id"].as_str().map(Uuid::parse_str).transpose()?]).await?;
             canceled |= !admin
                 || !b["event_types"]
                     .as_array()
@@ -192,7 +192,7 @@ pub(crate) async fn prepare(
     }
     if channel == "webhook" {
         let b = binding.as_ref().unwrap();
-        let admin:bool=sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM tenant_members m JOIN tenants t ON t.id=m.tenant_id WHERE m.user_id=$1 AND m.tenant_id=$2 AND t.status<>'deleting' AND (m.role IN ('owner','admin') OR ($3::uuid IS NOT NULL AND EXISTS(SELECT 1 FROM project_members pm JOIN projects p ON p.id=pm.project_id WHERE pm.project_id=$3 AND pm.user_id=$1 AND pm.role='admin' AND p.tenant_id=m.tenant_id AND p.status<>'deleting'))))",params![uuid(b,"created_by")?,uuid(b,"tenant_id")?,b["project_id"].as_str().map(Uuid::parse_str).transpose()?]).await?;
+        let admin:bool=sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM workspace_members m JOIN workspaces t ON t.id=m.workspace_id WHERE m.user_id=$1 AND m.workspace_id=$2 AND t.status<>'deleting' AND (m.role IN ('owner','admin') OR ($3::uuid IS NOT NULL AND EXISTS(SELECT 1 FROM project_members pm JOIN projects p ON p.id=pm.project_id WHERE pm.project_id=$3 AND pm.user_id=$1 AND pm.role='admin' AND p.workspace_id=m.workspace_id AND p.status<>'deleting'))))",params![uuid(b,"created_by")?,uuid(b,"workspace_id")?,b["project_id"].as_str().map(Uuid::parse_str).transpose()?]).await?;
         canceled |= !admin;
     }
     if let Some(b) = &binding {

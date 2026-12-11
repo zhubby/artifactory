@@ -3,7 +3,7 @@
 //! [POS]: 人员 API 与工作 Pod API 使用独立认证边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
-    auth::{Auth, TenantState},
+    auth::{Auth, WorkspaceState},
     crypto,
     error::{ApiError, Result},
     images,
@@ -76,7 +76,7 @@ pub async fn report(
         let hash = crypto::hash(text);
         let key = format!(
             "{}/{}/image-logs/{id}/{platform}/{sequence}-{hash}",
-            e.tenant_id, e.project_id
+            e.workspace_id, e.project_id
         );
         state.storage.put(&key, text.as_bytes().to_vec()).await?;
         Some((key, hash))
@@ -114,7 +114,7 @@ pub struct ImageQuery {
     project_id: Option<Uuid>,
 }
 pub async fn list(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Query(query): Query<ImageQuery>,
 ) -> Result<Json<Vec<Value>>> {
@@ -150,7 +150,7 @@ pub(super) async fn builder_detail(
 }
 
 pub async fn credentials(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Value>>> {
@@ -164,7 +164,7 @@ pub enum Material {
     Secret { name: String, value: String },
 }
 pub async fn create_credential(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(project): Path<Uuid>,
     Json(material): Json<Material>,
@@ -210,7 +210,7 @@ pub async fn create_credential(
     Ok(Json(json!({"id":id})))
 }
 pub async fn disable_credential(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path((project, credential)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<Value>> {
@@ -223,7 +223,7 @@ pub async fn disable_credential(
 }
 
 pub(super) async fn update_credential(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path((project, credential)): Path<(Uuid, Uuid)>,
     Json(input): Json<UpdateImageCredential>,
@@ -249,7 +249,7 @@ pub struct Publish {
     repository: Option<String>,
 }
 pub async fn publish(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<Publish>,
@@ -294,7 +294,7 @@ pub struct Cursor {
     after: i64,
 }
 pub async fn logs(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Query(cursor): Query<Cursor>,

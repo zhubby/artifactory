@@ -8,7 +8,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixtureAPI, openPreferences, project, tenantURL } from "./fixtures";
+import { fixtureAPI, openPreferences, project, workspaceURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
 
 async function expectMenuAligned(menu: Locator, control: Locator) {
@@ -37,7 +37,7 @@ test("business components cannot introduce native select or datalist menus", () 
 
 test("preference menus use theme tokens and Escape preserves the parent dialog", async ({ page }, info) => {
   await fixtureAPI(page);
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   await openPreferences(page);
   const dialog = page.getByRole("dialog");
   const theme = dialog.getByRole("combobox", { name: "主题", exact: true });
@@ -77,7 +77,7 @@ test("preference menus use theme tokens and Escape preserves the parent dialog",
 
 test("composition keys preserve the selection and Escape closes only one layer", async ({ page }) => {
   await fixtureAPI(page);
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   await openPreferences(page);
   const dialog = page.getByRole("dialog");
   const theme = dialog.getByRole("combobox", { name: "主题", exact: true });
@@ -125,7 +125,7 @@ test("required asynchronous choices preserve empty values, reset and form events
     await route.fulfill({ json: { ok: true } });
   });
   try {
-    await page.goto(tenantURL(`/projects/${project.slug}/settings/members`));
+    await page.goto(workspaceURL(`/projects/${project.slug}/settings/members`));
     await page.getByRole("button", { name: "添加成员", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "添加成员" });
     const user = dialog.getByRole("combobox", { name: "工作空间成员", exact: true });
@@ -155,7 +155,7 @@ test("long menus scroll within the viewport and support End selection", async ({
   await page.route(`**/api/v1/projects/${project.id}/member-options`, route => route.fulfill({
     json: Array.from({ length: 150 }, (_, index) => ({ id: `member-${index}`, username: `Team member ${String(index).padStart(3, "0")} ${"Long name ".repeat(10)}`, role: "member" })),
   }));
-  await page.goto(tenantURL(`/projects/${project.slug}/settings/members`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/settings/members`));
   await page.getByRole("button", { name: "添加成员", exact: true }).click();
   const user = page.getByRole("dialog", { name: "添加成员" }).getByRole("combobox", { name: "工作空间成员", exact: true });
   await user.click();

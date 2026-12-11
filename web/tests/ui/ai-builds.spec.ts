@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { fixtureAPI, build, tenantURL } from "./fixtures";
+import { fixtureAPI, build, workspaceURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
 
 for (const locale of ["zh-CN", "en"] as const) {
@@ -93,7 +93,7 @@ for (const locale of ["zh-CN", "en"] as const) {
         await route.fulfill({ json: { ok: true } });
       },
     );
-    await page.goto(tenantURL("/projects/desktop-client/builds/128"));
+    await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
     await page.getByRole("tab", { name: locale === "en" ? "Plan" : "计划", exact: true }).click();
     await expect(
       page.locator(".build-plan").getByText("Which application should be built?", { exact: true }),
@@ -131,7 +131,7 @@ for (const locale of ["zh-CN", "en"] as const) {
       fullPage: true,
     });
 
-    await page.goto(tenantURL("/settings/ai"));
+    await page.goto(workspaceURL("/settings/ai"));
     await expect(
       page.getByRole("heading", {
         name: locale === "en" ? "Model profiles" : "模型配置",
@@ -157,7 +157,7 @@ for (const locale of ["zh-CN", "en"] as const) {
       fullPage: true,
     });
     await page.keyboard.press("Escape");
-    await page.goto(tenantURL(`/projects/desktop-client/releases/${build.release_id}`));
+    await page.goto(workspaceURL(`/projects/desktop-client/releases/${build.release_id}`));
     await page.getByRole("button", { name: locale === "zh-CN" ? "发起构建" : "Start build", exact: true }).click();
     const guide = page.getByRole("dialog");
     const source = guide.locator('input[name="ref"]');
@@ -194,7 +194,7 @@ test("application platform labels distinguish iOS from a CLI on the same host", 
       summary: "Build two products", evidence: [], scripts: [], recipe: { targets },
     } }], runs: [], events: [],
   } }));
-  await page.goto(tenantURL("/projects/desktop-client/builds/128"));
+  await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
   await page.getByRole("tab", { name: "Execution", exact: true }).click();
   await expect(page.getByRole("button", { name: /^ios iOS · Host darwin\/arm64/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^cli Non-application · Host darwin\/arm64/ })).toBeVisible();
@@ -221,7 +221,7 @@ test("planning conversations load on demand and paginate completed messages",asy
  let summaries=0;let reads=0;
  await page.route("**/api/v1/builds/build-main/planning/conversations",route=>{summaries++;return route.fulfill({json:{conversations:[{run_id:"run-generation",generation:2,pod_uid:"pod-2",status:"interrupted",model:"test-model",source_digest:"a".repeat(64),started_at:build.created_at,ended_at:build.created_at}]}});});
  await page.route("**/api/v1/builds/build-main/planning/conversations/run-generation/2/messages?*",route=>{reads++;const after=new URL(route.request().url()).searchParams.get("after");return route.fulfill({json:after==="0"?{messages:[{sequence:1,kind:"message",payload:{role:"user",content:"Build pinned source"},created_at:build.created_at}],next_cursor:1}:{messages:[{sequence:2,kind:"message",payload:{role:"assistant",content:"Completed audit answer <script>"},created_at:build.created_at}],next_cursor:null}});});
- await page.goto(tenantURL("/projects/desktop-client/builds/128"));
+ await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
  await page.getByRole("tab",{name:"Plan",exact:true}).click();
  expect(summaries).toBe(0);expect(reads).toBe(0);
  await page.getByRole("tab",{name:"AI audit",exact:true}).click();
@@ -246,7 +246,7 @@ test("planning conversation reads final messages after its status changes",async
  let status="running";let reads=0;
  await page.route("**/api/v1/builds/build-main/planning/conversations",route=>route.fulfill({json:{conversations:[{run_id:"run-final",generation:1,pod_uid:"pod-1",status,model:"test-model",started_at:build.created_at}]}}));
  await page.route("**/api/v1/builds/build-main/planning/conversations/run-final/1/messages?*",route=>{reads++;const after=new URL(route.request().url()).searchParams.get("after");return route.fulfill({json:{messages:after==="0"?[{sequence:1,kind:"message",payload:{role:"user",content:"Initial request"},created_at:build.created_at}]:status==="succeeded"?[{sequence:2,kind:"proposal_result",payload:{accepted:true,finalAudit:"final durable receipt"},created_at:build.created_at}]:[],next_cursor:null}});});
- await page.goto(tenantURL("/projects/desktop-client/builds/128"));
+ await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
  await page.getByRole("tab",{name:"AI audit",exact:true}).click();
  await expect.poll(()=>reads).toBe(1);status="succeeded";
  await expect(page.getByRole("button",{name:/Planning proposal.*Accepted by platform/})).toBeVisible({timeout:8000});
@@ -285,7 +285,7 @@ for (const completeBuild of [false,true]) test(`inactive audit tab reads ${compl
   // 待翻页状态停止消息轮询；终态消息只能来自切回标签的补读。
   return route.fulfill({json:after==="0"?{messages:[{sequence:1,kind:"message",payload:{role:"user",content:"Initial request"},created_at:build.created_at}],next_cursor:1}:{messages:[{sequence:2,kind:"proposal_result",payload:{accepted:true,finalAudit:"collapsed final durable receipt"},created_at:build.created_at}],next_cursor:null}});
  });
- await page.goto(tenantURL("/projects/desktop-client/builds/128"));
+ await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
  await page.getByRole("tab",{name:"AI audit",exact:true}).click();
  await expect.poll(()=>reads).toEqual(["0"]);
  await page.getByRole("tab",{name:"Plan",exact:true}).click();status="succeeded";

@@ -14,9 +14,9 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { DirectoryToolbar, type DirectoryView } from "@/components/ui/directory-toolbar";
 import { Empty, Loading, PageTitle, SkeletonBlock, Status } from "@/components/common";
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import { projectPath } from "@/lib/routes";
-import type { Project, TenantContext, User } from "@/lib/types";
+import type { Project, WorkspaceContext, User } from "@/lib/types";
 
 const PAGE_SIZE = 12;
 
@@ -43,7 +43,7 @@ export function ProjectsSkeleton({ view = "list" }: { view?: DirectoryView }) {
 }
 
 export function ProjectsWorkspace({ context, user, projects, reload }: {
-  context: TenantContext; user: User; projects?: Project[]; reload: () => Promise<void>;
+  context: WorkspaceContext; user: User; projects?: Project[]; reload: () => Promise<void>;
 }) {
   const { t, date, number } = useUI();
   const [query, setQuery] = useState("");
@@ -53,7 +53,7 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const listHeading = useRef<HTMLHeadingElement>(null);
-  const canCreate = user.role === "admin" && context.tenant.status === "active";
+  const canCreate = user.role === "admin" && context.workspace.status === "active";
   const needle = query.trim().toLowerCase();
   const filtered = projects?.filter(project =>
     `${project.name} ${project.slug} ${project.repository_url}`.toLowerCase().includes(needle) &&
@@ -82,7 +82,7 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
   }
 
   return <div className="projects-directory">
-    <PageTitle eyebrow={context.tenant.name} title={t("navigation.projects")} description={t("projectDirectory.description")}>
+    <PageTitle eyebrow={context.workspace.name} title={t("navigation.projects")} description={t("projectDirectory.description")}>
       {canCreate && <Button aria-haspopup="dialog" onClick={() => setCreating(true)}><Plus aria-hidden="true" />{t("projects.add")}</Button>}
     </PageTitle>
     <div className="project-summary">
@@ -106,7 +106,7 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
       <Select value={sort} onChange={event => { setSort(event.target.value); setPage(1); }} aria-label={t("projectDirectory.sort")}><option value="recent">{t("projectDirectory.recent")}</option><option value="name">{t("projectDirectory.name")}</option></Select>
     </DirectoryToolbar>
     <p className="directory-count" role="status">{resultCount}</p>
-    {!pageProjects ? <ProjectsSkeleton view={view} /> : !pageProjects.length ? <section className="panel"><Empty title={projects?.length ? t("workspace.noResults") : t(user.role === "admin" ? "projects.first" : "tenants.noProjects")} detail={projects?.length ? t("workspace.trySearch") : t(user.role === "admin" ? "projects.firstDetail" : "tenants.requestAccess")} />{(needle || filter !== "all") && <div className="directory-empty-action"><Button variant="secondary" onClick={() => { setQuery(""); setFilter("all"); setPage(1); }}>{t("projectDirectory.clear")}</Button></div>}</section> :
+    {!pageProjects ? <ProjectsSkeleton view={view} /> : !pageProjects.length ? <section className="panel"><Empty title={projects?.length ? t("workspace.noResults") : t(user.role === "admin" ? "projects.first" : "workspaces.noProjects")} detail={projects?.length ? t("workspace.trySearch") : t(user.role === "admin" ? "projects.firstDetail" : "workspaces.requestAccess")} />{(needle || filter !== "all") && <div className="directory-empty-action"><Button variant="secondary" onClick={() => { setQuery(""); setFilter("all"); setPage(1); }}>{t("projectDirectory.clear")}</Button></div>}</section> :
       <div className={`project-grid ${view === "list" ? "is-list" : ""}`}>{pageProjects.map(project => <article className="project-card" key={project.id}>
         <div className="project-card-identity">
           <span className="project-glyph"><FolderGit2 size={24} aria-hidden="true" /></span>
@@ -129,7 +129,7 @@ export function ProjectsWorkspace({ context, user, projects, reload }: {
       <span>{t("projectDirectory.page", { page: number(currentPage), total: number(pageCount) })}</span>
       <Button variant="secondary" disabled={currentPage === pageCount} onClick={() => goToPage(currentPage + 1)}>{t("common.next")}</Button>
     </nav>}
-    <Link className="project-switch" href="/tenants">{t("workspace.switchTenant")}<ArrowRight size={16} aria-hidden="true" /></Link>
+    <Link className="project-switch" href="/workspaces">{t("workspace.switchWorkspace")}<ArrowRight size={16} aria-hidden="true" /></Link>
     {creating && <ProjectForm onCancel={() => setCreating(false)} done={() => { setCreating(false); void reload(); }} />}
   </div>;
 }

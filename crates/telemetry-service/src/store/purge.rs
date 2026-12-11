@@ -3,7 +3,7 @@
 //! [POS]: 生命周期清扫边界；同锁事务先删清单引用再删正文。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Delete identities directly from materializations so expired raw data belonging to
-//! other tenants is never rebuilt or discarded. TimescaleDB 2.32 is required.
+//! other workspaces is never rebuilt or discarded. TimescaleDB 2.32 is required.
 use super::TelemetryStore;
 use anyhow::{Result, ensure};
 use artifactory_database::{params, sql};

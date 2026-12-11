@@ -3,7 +3,7 @@
 -- [POS]: 只读取业务事实；不重建已丢失的历史日志。
 -- [PROTOCOL]: Update this header on change, then check AGENTS.md
 WITH build AS MATERIALIZED (
-    SELECT id,tenant_id,status,created_at,finished_at,source_manifest_id,source_preparation_version FROM builds WHERE id=$1 AND tenant_id=$2
+    SELECT id,workspace_id,status,created_at,finished_at,source_manifest_id,source_preparation_version FROM builds WHERE id=$1 AND workspace_id=$2
 ), source AS MATERIALIZED (
     SELECT s.id,s.status,s.created_at,s.progress,s.source_execution,s.result,s.pinned_ref_oid,
            CASE WHEN b.source_preparation_version=2 AND s.status='succeeded' THEN
@@ -100,7 +100,7 @@ WITH build AS MATERIALIZED (
                    'source_trial_observation',d.source_trial_observation,
                    'maintenance_observation',d.maintenance_observation))
            ELSE '{}'::jsonb END
-    FROM acp_diagnostic_tasks d JOIN build b ON d.build_id=b.id AND d.tenant_id=b.tenant_id
+    FROM acp_diagnostic_tasks d JOIN build b ON d.build_id=b.id AND d.workspace_id=b.workspace_id
     LEFT JOIN attempts a ON a.id=d.attempt_id
     CROSS JOIN LATERAL (VALUES (CASE
         WHEN d.maintenance IS NOT NULL THEN 'maintenance'
@@ -121,7 +121,7 @@ WITH build AS MATERIALIZED (
                'adapter_id',d.adapter_id,
                'maintenance_observation',CASE WHEN e.phase='finished' THEN d.maintenance_observation END))
     FROM acp_maintenance_requests m JOIN build b ON b.id=m.build_id
-    JOIN acp_diagnostic_tasks d ON d.id=m.task_id AND d.tenant_id=b.tenant_id
+    JOIN acp_diagnostic_tasks d ON d.id=m.task_id AND d.workspace_id=b.workspace_id
     CROSS JOIN LATERAL (VALUES
         ('queued','queued',m.created_at),
         ('started','running',greatest(m.created_at,d.started_at)),

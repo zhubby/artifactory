@@ -80,7 +80,7 @@ def run(args):
             config = ['silent', 'show-error', 'fail', 'max-time = 15', 'noproxy = "*"']
             if role in ('control-plane', 'artifactory-planning'):
                 url = 'http://' + control['status']['podIP'] + ':8080' + ('/internal/planning' if role == 'artifactory-planning' else '') + path
-                headers = {'Authorization': 'Bearer ' + a.token} if role == 'artifactory-planning' else {'Cookie': cookie, 'Origin': a.origin, 'x-artifactory-csrf': '1', 'X-Artifactory-Tenant': a.tenant_id}
+                headers = {'Authorization': 'Bearer ' + a.token} if role == 'artifactory-planning' else {'Cookie': cookie, 'Origin': a.origin, 'x-artifactory-csrf': '1', 'X-Artifactory-Workspace': a.workspace_id}
             else:
                 pod = upstream
                 port = 9443

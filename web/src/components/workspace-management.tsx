@@ -1,12 +1,11 @@
 /**
  * [INPUT]: 依赖统一设置导航、项目触发、Webhook、签名与 ACP 配置。
- * [OUTPUT]: 提供工作空间与项目设置。旧令牌分区打开个人安全设置。
+ * [OUTPUT]: 按工作空间或项目权限呈现设置。
  * [POS]: 按分区隔离设置状态，将归档只读状态传给弹窗和 Emissary 设置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 import { NotificationWebhooks } from "@/components/notification-webhooks";
-import { AccountSecurityButton } from "@/components/account";
 import { AcpPolicySettings } from "@/components/acp-policy-settings";
 import { BuildTriggers } from "@/components/build-triggers";
 import { Fragment, useState } from "react";
@@ -14,7 +13,7 @@ import { Pencil } from "lucide-react";
 import { useUI } from "@/components/providers";
 import { mutation } from "@/lib/api";
 import type {
-  TenantContext,
+  WorkspaceContext,
   Project,
   User,
 } from "@/lib/types";
@@ -24,7 +23,7 @@ import { Settings } from "@/components/settings";
 import { AuditWorkspace } from "@/components/audit-workspace";
 import { AISettings } from "@/components/ai-settings";
 import { EmissarySettings } from "@/components/emissary-ota";
-import { TenantMembers, ProjectMembers } from "@/components/tenant-members";
+import { WorkspaceMembers, ProjectMembers } from "@/components/workspace-members";
 import { SubmitForm } from "@/components/forms";
 import { ProjectResources } from "@/components/project-resources";
 import { ProjectCredentials } from "@/components/project-credentials";
@@ -45,7 +44,7 @@ export function WorkspaceManagement({
   section: requestedSection,
   reload,
 }: {
-  context: TenantContext;
+  context: WorkspaceContext;
   project?: Project;
   projects: Project[];
   user: User;
@@ -56,12 +55,12 @@ export function WorkspaceManagement({
   const admin = project
     ? project.effective_role === "admin"
     : user.role === "admin";
-  const navigationContext = { project, tenantAdmin: user.role === "admin" };
+  const navigationContext = { project, workspaceAdmin: user.role === "admin" };
   const section = canonicalSettingsSection(requestedSection, navigationContext);
   const selected = workspaceNavigation(navigationContext)
     .flatMap(group => group.items).find(item => item.setting && item.id === section);
   const readOnly =
-    context.tenant.status !== "active" ||
+    context.workspace.status !== "active" ||
     (!!project && project.status !== "active");
   let content;
   if (section === "signing")
@@ -79,13 +78,6 @@ export function WorkspaceManagement({
     ) : (
       <p className="notice">{t("workspace.adminRequired")}</p>
     );
-  else if (!project && section === "tokens")
-    content = (
-      <div className="settings-heading management-section-heading">
-        <p>{t("accountTokens.description")}</p>
-        <AccountSecurityButton />
-      </div>
-    );
   else if (!admin)
     content = <p className="notice">{t("workspace.adminRequired")}</p>;
   else if (section === "integrations")
@@ -95,11 +87,11 @@ export function WorkspaceManagement({
   else if (section === "lifecycle")
     content = (
       <LifecycleSettings
-        path={project ? `/projects/${project.id}` : "/tenant"}
-        slug={project?.slug || context.tenant.slug}
-        status={project?.status || context.tenant.status}
-        allowed={project ? admin : context.tenant.role === "owner"}
-        tenant={context.tenant.id}
+        path={project ? `/projects/${project.id}` : "/workspace"}
+        slug={project?.slug || context.workspace.slug}
+        status={project?.status || context.workspace.status}
+        allowed={project ? admin : context.workspace.role === "owner"}
+        workspace={context.workspace.id}
         project={project?.id}
         onChange={reload}
       />
@@ -110,7 +102,7 @@ export function WorkspaceManagement({
         {project ? (
           <ProjectMembers project={project} user={user} readOnly={readOnly} />
         ) : (
-          <TenantMembers user={user} readOnly={readOnly} />
+          <WorkspaceMembers user={user} readOnly={readOnly} />
         )}
       </fieldset>
     );
@@ -122,22 +114,22 @@ export function WorkspaceManagement({
       </Fragment>
     );
   else if (project && section === "credentials")
-    content = <ProjectCredentials key={project.id} project={project} tenantAdmin={user.role === "admin"} readOnly={readOnly} reload={reload} />;
+    content = <ProjectCredentials key={project.id} project={project} workspaceAdmin={user.role === "admin"} readOnly={readOnly} reload={reload} />;
   else if (!project && section === "image-credentials")
     content = <WorkspaceImageCredentials projects={projects} readOnly={readOnly} />;
   else if (!project && section === "storage-credentials")
     content = <StorageCredentials readOnly={readOnly} />;
   else if (project)
     content = <ProjectGeneral key={project.id} project={project} editable={!readOnly}
-      tenantAdmin={user.role === "admin"} reload={reload} />;
+      workspaceAdmin={user.role === "admin"} reload={reload} />;
   else if (section === "general")
-    content = <WorkspaceGeneral key={context.tenant.id} tenant={context.tenant} readOnly={readOnly} reload={reload} />;
+    content = <WorkspaceGeneral key={context.workspace.id} workspace={context.workspace} readOnly={readOnly} reload={reload} />;
   else if (section === "emissary")
     content = <EmissarySettings user={user} readOnly={readOnly} />;
   else if (section === "ai")
     content = <AISettings readOnly={readOnly} />;
   else if (section === "audit")
-    content = <AuditWorkspace key={context.tenant.id} />;
+    content = <AuditWorkspace key={context.workspace.id} />;
   else
     content = (
       <fieldset disabled={readOnly}>
@@ -147,17 +139,17 @@ export function WorkspaceManagement({
   return (
     <>
       <PageTitle
-        eyebrow={t(project ? "workspace.project" : "workspace.tenant")}
-        title={t(selected?.label || (project ? "workspace.manageProject" : "workspace.manageTenant"))}
-        description={project?.name || context.tenant.name}
+        eyebrow={t(project ? "workspace.project" : "workspace.workspace")}
+        title={t(selected?.label || (project ? "workspace.manageProject" : "workspace.manageWorkspace"))}
+        description={project?.name || context.workspace.name}
       />
       <div className="management-content settings-workspace" data-settings-section={section} data-settings-scope={project ? "project" : "workspace"}>{content}</div>
     </>
   );
 }
 
-function WorkspaceGeneral({ tenant, readOnly, reload }: {
-  tenant: TenantContext["tenant"];
+function WorkspaceGeneral({ workspace, readOnly, reload }: {
+  workspace: WorkspaceContext["workspace"];
   readOnly: boolean;
   reload: () => Promise<void>;
 }) {
@@ -168,24 +160,24 @@ function WorkspaceGeneral({ tenant, readOnly, reload }: {
   return (
     <section className="panel management-section">
       <div className="settings-editor-heading">
-        <h2>{t("workspace.tenantIdentity")}</h2>
+        <h2>{t("workspace.workspaceIdentity")}</h2>
         {!readOnly && (
           <Button variant="secondary" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-            <Pencil aria-hidden="true" />{t("workspace.editTenantGeneral")}
+            <Pencil aria-hidden="true" />{t("workspace.editWorkspaceGeneral")}
           </Button>
         )}
       </div>
       <dl className="settings-readout">
-        <div><dt>{t("tenants.name")}</dt><dd>{tenant.name}</dd></div>
-        <div><dt>Slug</dt><dd className="font-mono">{tenant.slug}</dd></div>
+        <div><dt>{t("workspaces.name")}</dt><dd>{workspace.name}</dd></div>
+        <div><dt>Slug</dt><dd className="font-mono">{workspace.slug}</dd></div>
       </dl>
       <Modal open={!readOnly && open} onOpenChange={setOpen} dismissible={!saving}
-        title={t("workspace.editTenantGeneral")} description={t("workspace.slugStable")}
+        title={t("workspace.editWorkspaceGeneral")} description={t("workspace.slugStable")}
       >
         <SubmitForm modalCancel disabled={readOnly || saving} onSubmit={async (form, markSaved) => {
           setSaving(true);
           try {
-            await mutation("/tenant", { name: form.get("name") }, "PATCH");
+            await mutation("/workspace", { name: form.get("name") }, "PATCH");
             markSaved();
             setOpen(false);
             await reload();
@@ -193,8 +185,8 @@ function WorkspaceGeneral({ tenant, readOnly, reload }: {
             setSaving(false);
           }
         }}>
-          <Field label={t("tenants.name")}>
-            <Input name="name" defaultValue={tenant.name} maxLength={100} required />
+          <Field label={t("workspaces.name")}>
+            <Input name="name" defaultValue={workspace.name} maxLength={100} required />
           </Field>
         </SubmitForm>
       </Modal>

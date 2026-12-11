@@ -1,6 +1,6 @@
-//! [INPUT]: 依赖隔离 PostgreSQL、租户会话与资源授权。
+//! [INPUT]: 依赖隔离 PostgreSQL、工作空间会话与资源授权。
 //! [OUTPUT]: 验证直接 ID 授权、Git 与镜像凭据编辑、凭据删除和事务连接预算。
-//! [POS]: 租户管理 HTTP 和存储回归。
+//! [POS]: 工作空间管理 HTTP 和存储回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
 
@@ -9,8 +9,8 @@ use super::*;
 async fn image_credential_edit_preserves_scope_and_rotates_both_credential_kinds() {
     let db = Database::new().await;
     let (_, owner) = account(&db, "image-credential-owner", "viewer").await;
-    let team = tenant(&db, &owner, "Image team").await;
-    let other_team = tenant(&db, &owner, "Other image team").await;
+    let team = create_workspace(&db, &owner, "Image team").await;
+    let other_team = create_workspace(&db, &owner, "Other image team").await;
     let application = project(&db, &owner, team, "Application").await;
     let sibling = project(&db, &owner, team, "Sibling").await;
     let outside = project(&db, &owner, other_team, "Outside").await;
@@ -143,8 +143,8 @@ async fn git_credential_deletion_checks_permissions_and_references() {
     let (actor, owner) = account(&db, "credential-owner", "viewer").await;
     let (_, outsider) = account(&db, "credential-outsider", "viewer").await;
     let (_, member) = account(&db, "credential-member", "viewer").await;
-    let team = tenant(&db, &owner, "Credential team").await;
-    let other = tenant(&db, &outsider, "Other team").await;
+    let team = create_workspace(&db, &owner, "Credential team").await;
+    let other = create_workspace(&db, &outsider, "Other team").await;
     let project = project(&db, &owner, team, "Application").await;
     let (status, credential) = request(
         &db,
@@ -164,7 +164,7 @@ async fn git_credential_deletion_checks_permissions_and_references() {
             &owner,
             Some(team),
             "POST",
-            "/tenant/members",
+            "/workspace/members",
             json!({"username":"credential-member","role":"member"})
         )
         .await
@@ -201,7 +201,7 @@ async fn git_credential_deletion_checks_permissions_and_references() {
     );
     let task = Uuid::new_v4();
     sql::execute(&mut db.pool.clone(),
-        "INSERT INTO source_tasks(id,tenant_id,project_id,purpose,repository_url,reference,bindings,deadline_at)
+        "INSERT INTO source_tasks(id,workspace_id,project_id,purpose,repository_url,reference,bindings,deadline_at)
          VALUES($1,$2,$3,'refs','https://example.com/repository.git','HEAD',$4,now()+interval '30 seconds')",
         params![task, team, project, bindings]).await.unwrap();
     sql::execute(
@@ -236,7 +236,7 @@ async fn git_credential_deletion_checks_permissions_and_references() {
         StatusCode::NOT_FOUND
     );
     let audits: Vec<Value> = sql::scalars(&mut db.pool.clone(),
-        "SELECT details FROM audit_events WHERE tenant_id=$1 AND actor=$2 AND action='credential_deleted' AND resource_id=$3",
+        "SELECT details FROM audit_events WHERE workspace_id=$1 AND actor=$2 AND action='credential_deleted' AND resource_id=$3",
         params![team, actor.to_string(), id.to_string()]).await.unwrap();
     assert_eq!(audits, vec![json!({"name":"Read-only Git"})]);
     db.close().await;
@@ -244,13 +244,13 @@ async fn git_credential_deletion_checks_permissions_and_references() {
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn git_credential_origin_is_tenant_scoped_and_registered_once() {
+async fn git_credential_origin_is_workspace_scoped_and_registered_once() {
     let db = Database::new().await;
     let (_, owner) = account(&db, "origin-owner", "viewer").await;
     let (_, outsider) = account(&db, "origin-outsider", "viewer").await;
     let (_, member) = account(&db, "origin-member", "viewer").await;
-    let team = tenant(&db, &owner, "Credential team").await;
-    let other = tenant(&db, &outsider, "Other team").await;
+    let team = create_workspace(&db, &owner, "Credential team").await;
+    let other = create_workspace(&db, &outsider, "Other team").await;
     let credential = json!({"name":"Existing Git","kind":"https","secret":"fixture-secret"});
     let (status, created) = request(
         &db,
@@ -273,7 +273,7 @@ async fn git_credential_origin_is_tenant_scoped_and_registered_once() {
             &owner,
             Some(team),
             "POST",
-            "/tenant/members",
+            "/workspace/members",
             json!({"username":"origin-member","role":"member"})
         )
         .await
@@ -281,14 +281,21 @@ async fn git_credential_origin_is_tenant_scoped_and_registered_once() {
         StatusCode::OK
     );
     let origin = json!({"source_origin":"https://git.example.com"});
-    for (session, tenant, expected) in [
+    for (session, workspace, expected) in [
         (&member, team, StatusCode::FORBIDDEN),
         (&outsider, other, StatusCode::NOT_FOUND),
     ] {
         assert_eq!(
-            request(&db, session, Some(tenant), "PATCH", &path, origin.clone())
-                .await
-                .0,
+            request(
+                &db,
+                session,
+                Some(workspace),
+                "PATCH",
+                &path,
+                origin.clone()
+            )
+            .await
+            .0,
             expected
         );
     }
@@ -359,7 +366,7 @@ async fn git_credential_origin_is_tenant_scoped_and_registered_once() {
     assert_eq!(new["source_origin"], origin["source_origin"]);
     let audit_count: i64 = sql::scalar(
         &mut db.pool.clone(),
-        "SELECT count(*) FROM audit_events WHERE tenant_id=$1 AND action='credential_origin_registered' AND resource_id=$2",
+        "SELECT count(*) FROM audit_events WHERE workspace_id=$1 AND action='credential_origin_registered' AND resource_id=$2",
         params![team, id],
     )
     .await
@@ -374,8 +381,8 @@ async fn git_credential_edit_preserves_bindings_and_rotates_material() {
     let db = Database::new().await;
     let (actor, owner) = account(&db, "edit-owner", "viewer").await;
     let (_, member) = account(&db, "edit-member", "viewer").await;
-    let team = tenant(&db, &owner, "Credential team").await;
-    let other = tenant(&db, &owner, "Other team").await;
+    let team = create_workspace(&db, &owner, "Credential team").await;
+    let other = create_workspace(&db, &owner, "Other team").await;
     let application = project(&db, &owner, team, "Application").await;
     assert_eq!(
         request(
@@ -383,7 +390,7 @@ async fn git_credential_edit_preserves_bindings_and_rotates_material() {
             &owner,
             Some(team),
             "POST",
-            "/tenant/members",
+            "/workspace/members",
             json!({"username":"edit-member","role":"member"}),
         )
         .await
@@ -413,13 +420,13 @@ async fn git_credential_edit_preserves_bindings_and_rotates_material() {
 
     let rename =
         json!({"name":"Renamed Git","kind":"https","source_origin":"https://git.example.com:443"});
-    for (session, tenant, expected) in [
+    for (session, workspace, expected) in [
         (&member, team, StatusCode::FORBIDDEN),
         (&owner, other, StatusCode::NOT_FOUND),
         (&owner, team, StatusCode::OK),
     ] {
         let (status, body) =
-            request(&db, session, Some(tenant), "PUT", &path, rename.clone()).await;
+            request(&db, session, Some(workspace), "PUT", &path, rename.clone()).await;
         assert_eq!(status, expected, "{body}");
     }
     let ciphertext = |db: &Database| {
@@ -489,7 +496,7 @@ async fn git_credential_edit_preserves_bindings_and_rotates_material() {
     assert_eq!(saved_bindings, bindings);
     let audits: Vec<Value> = sql::scalars(
         &mut db.pool.clone(),
-        "SELECT details FROM audit_events WHERE tenant_id=$1 AND actor=$2 AND action='credential_updated' AND resource_id=$3 ORDER BY id",
+        "SELECT details FROM audit_events WHERE workspace_id=$1 AND actor=$2 AND action='credential_updated' AND resource_id=$3 ORDER BY id",
         params![team, actor.to_string(), id.to_string()],
     )
     .await
@@ -510,8 +517,8 @@ async fn git_credential_edit_preserves_bindings_and_rotates_material() {
 async fn project_credentials_can_be_selected_without_a_source_origin() {
     let db = Database::new().await;
     let (_, owner) = account(&db, "selection-owner", "viewer").await;
-    let team = tenant(&db, &owner, "Selection team").await;
-    let other = tenant(&db, &owner, "Other team").await;
+    let team = create_workspace(&db, &owner, "Selection team").await;
+    let other = create_workspace(&db, &owner, "Other team").await;
     let mut selected = Vec::new();
     for (workspace, name) in [(team, "First"), (team, "Second"), (other, "Other")] {
         let (status, created) = request(
@@ -566,13 +573,13 @@ fn encoded_id(id: Uuid) -> String {
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn encoded_resource_ids_keep_tenant_and_project_authorization() {
+async fn encoded_resource_ids_keep_workspace_and_project_authorization() {
     let db = Database::new().await;
     let (_, alice) = account(&db, "alice", "viewer").await;
     let (_, bob) = account(&db, "bob", "viewer").await;
     let (_, reader) = account(&db, "reader", "viewer").await;
-    let a = tenant(&db, &alice, "A").await;
-    let b = tenant(&db, &bob, "B").await;
+    let a = create_workspace(&db, &alice, "A").await;
+    let b = create_workspace(&db, &bob, "B").await;
     let own_node = device(&db, a).await;
     let other_node = device(&db, b).await;
     assert_eq!(
@@ -581,7 +588,7 @@ async fn encoded_resource_ids_keep_tenant_and_project_authorization() {
             &alice,
             Some(a),
             "POST",
-            "/tenant/members",
+            "/workspace/members",
             json!({"username":"reader","role":"member"})
         )
         .await
@@ -663,21 +670,21 @@ async fn project_administrators_cannot_redirect_an_existing_credential() {
     let db = Database::new().await;
     let (_, owner) = account(&db, "owner", "viewer").await;
     let (member_id, member) = account(&db, "member", "viewer").await;
-    let tenant = tenant(&db, &owner, "Team").await;
+    let workspace = create_workspace(&db, &owner, "Team").await;
     assert_eq!(
         request(
             &db,
             &owner,
-            Some(tenant),
+            Some(workspace),
             "POST",
-            "/tenant/members",
+            "/workspace/members",
             json!({"username":"member","role":"member"})
         )
         .await
         .0,
         StatusCode::OK
     );
-    let (status, value) = request(&db, &owner, Some(tenant), "POST", "/credentials",
+    let (status, value) = request(&db, &owner, Some(workspace), "POST", "/credentials",
         json!({"name":"Root HTTPS","kind":"https","username":"review","secret":"dummy-review-value"})).await;
     assert_eq!(status, StatusCode::OK, "{value}");
     let credential = value["id"].clone();
@@ -686,7 +693,7 @@ async fn project_administrators_cannot_redirect_an_existing_credential() {
     let (status, value) = request(
         &db,
         &owner,
-        Some(tenant),
+        Some(workspace),
         "POST",
         "/projects",
         input.clone(),
@@ -698,7 +705,7 @@ async fn project_administrators_cannot_redirect_an_existing_credential() {
         request(
             &db,
             &owner,
-            Some(tenant),
+            Some(workspace),
             "PUT",
             &format!("/projects/{id}/members/{member_id}"),
             json!({"role":"admin"})
@@ -710,31 +717,38 @@ async fn project_administrators_cannot_redirect_an_existing_credential() {
     let path = format!("/projects/{id}");
     let mut renamed = input.clone();
     renamed["name"] = json!("Renamed project");
-    let allowed = request(&db, &member, Some(tenant), "PATCH", &path, renamed.clone())
-        .await
-        .0;
+    let allowed = request(
+        &db,
+        &member,
+        Some(workspace),
+        "PATCH",
+        &path,
+        renamed.clone(),
+    )
+    .await
+    .0;
     let mut redirected = renamed;
     redirected["repository_url"] = json!("https://review-destination.invalid/repo.git");
     let denied = request(
         &db,
         &member,
-        Some(tenant),
+        Some(workspace),
         "PATCH",
         &path,
         redirected.clone(),
     )
     .await
     .0;
-    let (_, unchanged) = request(&db, &owner, Some(tenant), "GET", &path, json!({})).await;
-    let owner_update = request(&db, &owner, Some(tenant), "PATCH", &path, redirected)
+    let (_, unchanged) = request(&db, &owner, Some(workspace), "GET", &path, json!({})).await;
+    let owner_update = request(&db, &owner, Some(workspace), "PATCH", &path, redirected)
         .await
         .0;
-    let public = project(&db, &owner, tenant, "No credential").await;
+    let public = project(&db, &owner, workspace, "No credential").await;
     assert_eq!(
         request(
             &db,
             &owner,
-            Some(tenant),
+            Some(workspace),
             "PUT",
             &format!("/projects/{public}/members/{member_id}"),
             json!({"role":"admin"})
@@ -746,7 +760,7 @@ async fn project_administrators_cannot_redirect_an_existing_credential() {
     let public_update = request(
         &db,
         &member,
-        Some(tenant),
+        Some(workspace),
         "PATCH",
         &format!("/projects/{public}"),
         json!({"name":"No credential","repository_url":"https://example.com/new-public.git"}),
@@ -762,7 +776,7 @@ async fn project_administrators_cannot_redirect_an_existing_credential() {
     assert_eq!(
         denied,
         StatusCode::FORBIDDEN,
-        "credential destination requires tenant authorization"
+        "credential destination requires workspace authorization"
     );
     assert_eq!(unchanged["repository_url"], input["repository_url"]);
     assert_eq!(unchanged["credential_id"], credential);
@@ -781,11 +795,11 @@ async fn project_resource_validation_reuses_the_transaction_connection() {
 
     let db = Database::new().await;
     let (user, cookie) = account(&db, "owner", "viewer").await;
-    let tenant = tenant(&db, &cookie, "Connection budget").await;
+    let workspace = create_workspace(&db, &cookie, "Connection budget").await;
     let (_, credential) = request(
         &db,
         &cookie,
-        Some(tenant),
+        Some(workspace),
         "POST",
         "/credentials",
         json!({"name":"Source credential","kind":"https","secret":"dummy-review-value"}),
@@ -794,7 +808,7 @@ async fn project_resource_validation_reuses_the_transaction_connection() {
     let (_, model) = request(
         &db,
         &cookie,
-        Some(tenant),
+        Some(workspace),
         "POST",
         "/model-profiles",
         json!({"name":"Model","api":"openai-responses","base_url":"https://example.com/v1",
@@ -807,7 +821,7 @@ async fn project_resource_validation_reuses_the_transaction_connection() {
     let (status, value) = request(
         &db,
         &cookie,
-        Some(tenant),
+        Some(workspace),
         "POST",
         "/projects",
         input.clone(),
@@ -821,10 +835,10 @@ async fn project_resource_validation_reuses_the_transaction_connection() {
         vec![id],
         artifactory_control_plane::auth::CredentialKind::Session,
     );
-    auth.tenant_id = tenant;
+    auth.workspace_id = workspace;
     db.state
         .store
-        .authorize_tenant(&mut auth, tenant)
+        .authorize_workspace(&mut auth, workspace)
         .await
         .unwrap();
     // One remaining connection must suffice even when other requests occupy the budget.
@@ -844,7 +858,7 @@ async fn project_resource_validation_reuses_the_transaction_connection() {
     let (_, current) = request(
         &db,
         &cookie,
-        Some(tenant),
+        Some(workspace),
         "GET",
         &format!("/projects/{id}"),
         json!({}),

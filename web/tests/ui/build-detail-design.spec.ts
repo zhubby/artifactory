@@ -8,7 +8,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Build } from "../../src/lib/types";
 import { themeStorage } from "../../src/lib/preferences";
-import { build, fixtureAPI, project, release, tenantURL } from "./fixtures";
+import { build, fixtureAPI, project, release, workspaceURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
 
 const native = {
@@ -97,7 +97,7 @@ async function setup(page: Page, options: { status?: string; current?: number; p
     updateBuild(value: Partial<Build>) { snapshot = { ...snapshot, ...value }; },
     updatePlans(value: typeof plans) { plans = value; },
     async open() {
-      await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+      await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
       await expect(page.getByRole("heading", { level: 1, name: /^(构建|Build) #128$/, exact: true })).toBeVisible();
       await expect(page.getByRole("tab", {name:/^(过程|Process)$/,exact:true})).toHaveAttribute("aria-selected","true");
       await tab(page,["resolving","planning","replanning","needs_input"].includes(snapshot.status)
@@ -113,7 +113,7 @@ async function setup(page: Page, options: { status?: string; current?: number; p
 
 test("requested native and OCI targets open in their own build detail tab", async ({ page }) => {
   await setup(page, { plans: [plan(2, { macos: native, container })] });
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
 
   const process = page.getByRole("tab", { name: "过程", exact: true });
   const targets = page.getByRole("tab", { name: "目标", exact: true });
@@ -142,7 +142,7 @@ test("build metadata keeps icons and values aligned at every viewport", async ({
   const projectName = "Desktop Client Build and Delivery ".repeat(8).trim();
   const sourceRef = `refs/heads/${"long-release-branch-".repeat(10)}candidate`;
   state.updateBuild({ project_name: projectName, requested_ref: sourceRef });
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
 
   const metadata = page.locator("dl.build-detail-meta");
   const fields = metadata.locator(":scope > div");

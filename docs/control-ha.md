@@ -82,7 +82,7 @@ Control 的 `temporaryStorage` 默认 10Gi，实际应大于“校验并发 × �
 
 Control 每个副本使用独立 emptyDir，数据库和对象存储保存共享业务状态。源码由临时任务直接拉取，不依赖 Control PVC 或独立 Source。主 Chart 默认一个 Control，合并 `values-ha.yaml` 后部署三个副本。Deployment 使用 RollingUpdate、PDB 和反亲和性。
 
-本版只支持新实例，业务与规划数据库基线分别为 `2026112101` 和 `2026111901`。程序拒绝旧库，不提供旧数据库迁移或旧二进制回退。安装不会重置旧库，也不清理旧实例的主密钥、设备 PKI、Registry 身份或制品；旧实例由管理员独立备份和退役。
+业务与规划数据库基线分别为 `2026112101` 和 `2026111901`。程序校验迁移历史，并在已识别基线上应用追加迁移。切换前备份两库，保留主密钥、设备 PKI、Registry 身份和制品。 [工作空间命名切换](helm.md#工作空间命名切换)
 
 外部 HA 存储设置 `postgres.enabled=false`、`s3.enabled=false`，凭据 Secret 指向目标服务，并填写私有 `s3.endpoint`。外部 HTTP 必须显式设置 `s3.allowHttp=true`。
 
@@ -119,4 +119,4 @@ Emissary 回归运行真实进程并注入一次日志 RPC 失败，断言所有
 
 临时使用 `RUST_LOG=artifactory_control_plane=debug` 可记录新连接的 `admission_ms`、`identity_ms`、`session_ms` 和 `hello_ms`，分别定位准入等待、证书身份提取、有条件授权与会话写入、首个报告处理。压测可通过 `ARTIFACTORY_LOAD_LOG` 将过滤器传入测试子进程；默认保持 warn。
 
-故障时先暂停新任务，保留可用副本并修复当前版本。原型数据库基线只支持新建，不运行旧版本二进制或旧数据库迁移。
+故障时先暂停新任务，保留可用副本并修复当前版本。命名切换后若要恢复旧版，先恢复切换前的两库备份，再启动对应版本。 [恢复步骤](helm.md#工作空间命名切换)

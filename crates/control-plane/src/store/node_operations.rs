@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖当前管理员 Session、租户设备与操作类型契约。
+//! [INPUT]: 依赖当前管理员 Session、工作空间设备与操作类型契约。
 //! [OUTPUT]: 锁后复核准入与会话，持久结果并清扫过期正文。
 //! [POS]: 独立于构建 attempt 的只读操作持久化边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -17,7 +17,7 @@ use uuid::Uuid;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct NodeOperation {
     pub id: Uuid,
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     pub node_id: Uuid,
     pub actor_id: Uuid,
     pub request_id: Uuid,
@@ -50,14 +50,14 @@ pub struct NodeOperationDelivery {
     pub execute_allowed: bool,
 }
 fn permission(auth: &Auth) -> Result<()> {
-    if !auth.is_session() || !auth.tenant_admin() {
+    if !auth.is_session() || !auth.workspace_admin() {
         return Err(ApiError::Forbidden);
     }
     Ok(())
 }
 async fn authorize(db: &mut dyn toasty::db::Executor, auth: &Auth) -> Result<()> {
     permission(auth)?;
-    let valid:Option<String>=sql::optional_scalar(db,"SELECT s.token_hash FROM sessions s JOIN tenant_members m ON m.user_id=s.user_id JOIN tenants t ON t.id=m.tenant_id WHERE s.token_hash=$1 AND s.user_id=$2 AND s.expires_at>clock_timestamp() AND m.tenant_id=$3 AND m.role IN ('owner','admin') AND t.status='active' FOR SHARE OF s,m,t",params![&auth.credential_hash,auth.user_id,auth.tenant_id]).await?;
+    let valid:Option<String>=sql::optional_scalar(db,"SELECT s.token_hash FROM sessions s JOIN workspace_members m ON m.user_id=s.user_id JOIN workspaces t ON t.id=m.workspace_id WHERE s.token_hash=$1 AND s.user_id=$2 AND s.expires_at>clock_timestamp() AND m.workspace_id=$3 AND m.role IN ('owner','admin') AND t.status='active' FOR SHARE OF s,m,t",params![&auth.credential_hash,auth.user_id,auth.workspace_id]).await?;
     if valid.is_none() {
         return Err(ApiError::Forbidden);
     }
@@ -82,8 +82,8 @@ impl ControlStore {
         let mut tx = db.transaction().await?;
         let active: Option<String> = sql::optional_scalar(
             &mut tx,
-            "SELECT status FROM tenants WHERE id=$1 FOR SHARE",
-            params![auth.tenant_id],
+            "SELECT status FROM workspaces WHERE id=$1 FOR SHARE",
+            params![auth.workspace_id],
         )
         .await?;
         if active.as_deref() != Some("active") {
@@ -92,14 +92,14 @@ impl ControlStore {
         authorize(&mut tx, auth).await?;
         let _: Uuid = sql::optional_scalar(
             &mut tx,
-            "SELECT id FROM nodes WHERE id=$1 AND tenant_id=$2 FOR UPDATE",
-            params![node, auth.tenant_id],
+            "SELECT id FROM nodes WHERE id=$1 AND workspace_id=$2 FOR UPDATE",
+            params![node, auth.workspace_id],
         )
         .await?
         .ok_or(ApiError::NotFound)?;
         authorize(&mut tx, auth).await?;
         let n:Value=sql::scalar(&mut tx,"SELECT to_jsonb(n)||jsonb_build_object('online',certificate_expires_at>clock_timestamp() AND last_seen>clock_timestamp()-interval '30 seconds' AND connection_owner IS NOT NULL) FROM nodes n WHERE id=$1",params![node]).await?;
-        let old:Option<Value>=sql::optional_scalar(&mut tx,&format!("SELECT {PROJECTION} FROM node_operations o WHERE tenant_id=$1 AND node_id=$2 AND request_id=$3"),params![auth.tenant_id,node,input.request_id]).await?;
+        let old:Option<Value>=sql::optional_scalar(&mut tx,&format!("SELECT {PROJECTION} FROM node_operations o WHERE workspace_id=$1 AND node_id=$2 AND request_id=$3"),params![auth.workspace_id,node,input.request_id]).await?;
         if let Some(old) = old {
             let old = decode(old)?;
             if old.input_digest != typed.digest() {
@@ -141,8 +141,8 @@ impl ControlStore {
         let id = Uuid::new_v4();
         let now: DateTime<Utc> =
             sql::scalar(&mut tx, "SELECT clock_timestamp()", params![]).await?;
-        sql::execute(&mut tx,"INSERT INTO node_operations(id,tenant_id,node_id,actor_id,credential_hash,request_id,kind,schema,input,input_digest,startup_id,control_session,issued_at,expires_at,execution_cutoff) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$9,$10,$11,$12,$12+interval '30 seconds',$12+interval '60 seconds')",params![id,auth.tenant_id,node,auth.user_id,&auth.credential_hash,input.request_id,input.kind.as_str(),typed.value(),typed.digest(),startup,session,now]).await?;
-        sql::execute(&mut tx,"INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,'node_operation_created',$3,$4)",params![auth.tenant_id,auth.user_id.to_string(),id.to_string(),json!({"node_id":node,"kind":input.kind,"input_digest":typed.digest()})]).await?;
+        sql::execute(&mut tx,"INSERT INTO node_operations(id,workspace_id,node_id,actor_id,credential_hash,request_id,kind,schema,input,input_digest,startup_id,control_session,issued_at,expires_at,execution_cutoff) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$9,$10,$11,$12,$12+interval '30 seconds',$12+interval '60 seconds')",params![id,auth.workspace_id,node,auth.user_id,&auth.credential_hash,input.request_id,input.kind.as_str(),typed.value(),typed.digest(),startup,session,now]).await?;
+        sql::execute(&mut tx,"INSERT INTO audit_events(workspace_id,actor,action,resource_id,details) VALUES($1,$2,'node_operation_created',$3,$4)",params![auth.workspace_id,auth.user_id.to_string(),id.to_string(),json!({"node_id":node,"kind":input.kind,"input_digest":typed.digest()})]).await?;
         let value: Value = sql::scalar(
             &mut tx,
             &format!("SELECT {PROJECTION} FROM node_operations o WHERE id=$1"),
@@ -158,8 +158,8 @@ impl ControlStore {
         authorize(&mut tx, auth).await?;
         let value: Value = sql::optional_scalar(
             &mut tx,
-            &format!("SELECT {PROJECTION} FROM node_operations o WHERE id=$1 AND tenant_id=$2"),
-            params![id, auth.tenant_id],
+            &format!("SELECT {PROJECTION} FROM node_operations o WHERE id=$1 AND workspace_id=$2"),
+            params![id, auth.workspace_id],
         )
         .await?
         .ok_or(ApiError::NotFound)?;
@@ -183,24 +183,24 @@ impl ControlStore {
         authorize(&mut tx, auth).await?;
         let found: bool = sql::scalar(
             &mut tx,
-            "SELECT EXISTS(SELECT 1 FROM nodes WHERE id=$1 AND tenant_id=$2)",
-            params![node, auth.tenant_id],
+            "SELECT EXISTS(SELECT 1 FROM nodes WHERE id=$1 AND workspace_id=$2)",
+            params![node, auth.workspace_id],
         )
         .await?;
         if !found {
             return Err(ApiError::NotFound);
         }
         let before: Option<Value> = if let Some(cursor) = cursor {
-            Some(sql::optional_scalar(&mut tx,"SELECT jsonb_build_object('created_at',created_at,'id',id) FROM node_operations WHERE id=$1 AND node_id=$2 AND tenant_id=$3",params![cursor,node,auth.tenant_id]).await?.ok_or_else(||ApiError::BadRequest("invalid operation cursor".into()))?)
+            Some(sql::optional_scalar(&mut tx,"SELECT jsonb_build_object('created_at',created_at,'id',id) FROM node_operations WHERE id=$1 AND node_id=$2 AND workspace_id=$3",params![cursor,node,auth.workspace_id]).await?.ok_or_else(||ApiError::BadRequest("invalid operation cursor".into()))?)
         } else {
             None
         };
         let values: Vec<Value> = if let Some(before) = before {
             let time: DateTime<Utc> = serde_json::from_value(before["created_at"].clone())
                 .map_err(anyhow::Error::from)?;
-            sql::scalars(&mut tx,&format!("SELECT {PROJECTION} FROM node_operations o WHERE node_id=$1 AND tenant_id=$2 AND (created_at,id)<($3,$4) ORDER BY created_at DESC,id DESC LIMIT $5"),params![node,auth.tenant_id,time,cursor.unwrap(),i64::from(limit)+1]).await?
+            sql::scalars(&mut tx,&format!("SELECT {PROJECTION} FROM node_operations o WHERE node_id=$1 AND workspace_id=$2 AND (created_at,id)<($3,$4) ORDER BY created_at DESC,id DESC LIMIT $5"),params![node,auth.workspace_id,time,cursor.unwrap(),i64::from(limit)+1]).await?
         } else {
-            sql::scalars(&mut tx,&format!("SELECT {PROJECTION} FROM node_operations o WHERE node_id=$1 AND tenant_id=$2 ORDER BY created_at DESC,id DESC LIMIT $3"),params![node,auth.tenant_id,i64::from(limit)+1]).await?
+            sql::scalars(&mut tx,&format!("SELECT {PROJECTION} FROM node_operations o WHERE node_id=$1 AND workspace_id=$2 ORDER BY created_at DESC,id DESC LIMIT $3"),params![node,auth.workspace_id,i64::from(limit)+1]).await?
         };
         let mut items: Vec<NodeOperation> =
             values.into_iter().map(decode).collect::<Result<_>>()?;
@@ -216,15 +216,15 @@ impl ControlStore {
         authorize(&mut tx, auth).await?;
         let operation: Value = sql::optional_scalar(
             &mut tx,
-            "SELECT to_jsonb(o) FROM node_operations o WHERE id=$1 AND tenant_id=$2 FOR UPDATE",
-            params![id, auth.tenant_id],
+            "SELECT to_jsonb(o) FROM node_operations o WHERE id=$1 AND workspace_id=$2 FOR UPDATE",
+            params![id, auth.workspace_id],
         )
         .await?
         .ok_or(ApiError::NotFound)?;
         authorize(&mut tx, auth).await?;
         if operation["finished_at"].is_null() {
             sql::execute(&mut tx,"UPDATE node_operations SET cancel_requested_at=COALESCE(cancel_requested_at,clock_timestamp()),next_delivery_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=$1",params![id]).await?;
-            sql::execute(&mut tx,"INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,'node_operation_cancel_requested',$3,$4)",params![auth.tenant_id,auth.user_id.to_string(),id.to_string(),json!({"node_id":operation["node_id"]})]).await?;
+            sql::execute(&mut tx,"INSERT INTO audit_events(workspace_id,actor,action,resource_id,details) VALUES($1,$2,'node_operation_cancel_requested',$3,$4)",params![auth.workspace_id,auth.user_id.to_string(),id.to_string(),json!({"node_id":operation["node_id"]})]).await?;
         }
         let value: Value = sql::scalar(
             &mut tx,
@@ -244,7 +244,7 @@ impl ControlStore {
         self.reconcile_node_operations().await?;
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
-        let rows:Vec<Value>=sql::scalars(&mut tx,"SELECT to_jsonb(o)||jsonb_build_object('current_session',n.active_session,'current_startup',n.startup_id) FROM node_operations o JOIN nodes n ON n.id=o.node_id JOIN tenants t ON t.id=o.tenant_id JOIN sessions s ON s.token_hash=o.credential_hash AND s.user_id=o.actor_id JOIN tenant_members m ON m.user_id=o.actor_id AND m.tenant_id=o.tenant_id WHERE (o.created_at>clock_timestamp()-interval '7 days' OR o.finished_at>clock_timestamp()-interval '7 days') AND (o.next_delivery_at<=clock_timestamp() OR o.control_session<>n.active_session) AND n.connection_owner=$1 AND n.active_session IS NOT NULL AND n.startup_id IS NOT NULL AND NOT n.revoked AND NOT n.draining AND n.certificate_expires_at>clock_timestamp() AND n.last_seen>clock_timestamp()-interval '30 seconds' AND n.capabilities @> '[\"node-operations-v1\"]'::jsonb AND t.status='active' AND s.expires_at>clock_timestamp() AND m.role IN ('owner','admin') AND (NOT n.ota_draining OR o.cancel_requested_at IS NOT NULL) ORDER BY o.next_delivery_at,o.created_at LIMIT $2 FOR UPDATE OF o SKIP LOCKED",params![owner,limit.clamp(1,100) as i64]).await?;
+        let rows:Vec<Value>=sql::scalars(&mut tx,"SELECT to_jsonb(o)||jsonb_build_object('current_session',n.active_session,'current_startup',n.startup_id) FROM node_operations o JOIN nodes n ON n.id=o.node_id JOIN workspaces t ON t.id=o.workspace_id JOIN sessions s ON s.token_hash=o.credential_hash AND s.user_id=o.actor_id JOIN workspace_members m ON m.user_id=o.actor_id AND m.workspace_id=o.workspace_id WHERE (o.created_at>clock_timestamp()-interval '7 days' OR o.finished_at>clock_timestamp()-interval '7 days') AND (o.next_delivery_at<=clock_timestamp() OR o.control_session<>n.active_session) AND n.connection_owner=$1 AND n.active_session IS NOT NULL AND n.startup_id IS NOT NULL AND NOT n.revoked AND NOT n.draining AND n.certificate_expires_at>clock_timestamp() AND n.last_seen>clock_timestamp()-interval '30 seconds' AND n.capabilities @> $3::jsonb AND t.status='active' AND s.expires_at>clock_timestamp() AND m.role IN ('owner','admin') AND (NOT n.ota_draining OR o.cancel_requested_at IS NOT NULL) ORDER BY o.next_delivery_at,o.created_at LIMIT $2 FOR UPDATE OF o SKIP LOCKED",params![owner,limit.clamp(1,100) as i64,json!([CAPABILITY])]).await?;
         let mut deliveries = Vec::new();
         for row in rows {
             let op = decode(row.clone())?;
@@ -252,7 +252,7 @@ impl ControlStore {
                 .map_err(anyhow::Error::from)?;
             let envelope = OperationEnvelope {
                 operation_id: op.id,
-                tenant_id: op.tenant_id,
+                workspace_id: op.workspace_id,
                 node_id: op.node_id,
                 startup_id: op.startup_id,
                 control_session: current,
@@ -270,7 +270,7 @@ impl ControlStore {
                 .map_err(anyhow::Error::from)?;
             let resume = OperationResume {
                 operation_id: envelope.operation_id,
-                tenant_id: envelope.tenant_id,
+                workspace_id: envelope.workspace_id,
                 node_id: envelope.node_id,
                 original_startup_id: envelope.startup_id,
                 current_startup_id: current_startup,
@@ -296,7 +296,7 @@ impl ControlStore {
         envelope: &OperationEnvelope,
         owner: Uuid,
     ) -> Result<Option<bool>> {
-        Ok(sql::optional_scalar(&mut self.pool.clone(),"SELECT o.cancel_requested_at IS NOT NULL FROM node_operations o JOIN nodes n ON n.id=o.node_id JOIN tenants t ON t.id=o.tenant_id JOIN sessions s ON s.token_hash=o.credential_hash AND s.user_id=o.actor_id JOIN tenant_members m ON m.user_id=o.actor_id AND m.tenant_id=o.tenant_id WHERE o.id=$1 AND o.control_session=$2 AND n.active_session=$2 AND n.connection_owner=$3 AND n.startup_id IS NOT NULL AND NOT n.revoked AND NOT n.draining AND n.certificate_expires_at>clock_timestamp() AND n.last_seen>clock_timestamp()-interval '30 seconds' AND t.status='active' AND s.expires_at>clock_timestamp() AND m.role IN ('owner','admin') AND (o.created_at>clock_timestamp()-interval '7 days' OR o.finished_at>clock_timestamp()-interval '7 days') AND (NOT n.ota_draining OR o.cancel_requested_at IS NOT NULL)",params![envelope.operation_id,envelope.control_session,owner]).await?)
+        Ok(sql::optional_scalar(&mut self.pool.clone(),"SELECT o.cancel_requested_at IS NOT NULL FROM node_operations o JOIN nodes n ON n.id=o.node_id JOIN workspaces t ON t.id=o.workspace_id JOIN sessions s ON s.token_hash=o.credential_hash AND s.user_id=o.actor_id JOIN workspace_members m ON m.user_id=o.actor_id AND m.workspace_id=o.workspace_id WHERE o.id=$1 AND o.control_session=$2 AND n.active_session=$2 AND n.connection_owner=$3 AND n.startup_id IS NOT NULL AND NOT n.revoked AND NOT n.draining AND n.certificate_expires_at>clock_timestamp() AND n.last_seen>clock_timestamp()-interval '30 seconds' AND t.status='active' AND s.expires_at>clock_timestamp() AND m.role IN ('owner','admin') AND (o.created_at>clock_timestamp()-interval '7 days' OR o.finished_at>clock_timestamp()-interval '7 days') AND (NOT n.ota_draining OR o.cancel_requested_at IS NOT NULL)",params![envelope.operation_id,envelope.control_session,owner]).await?)
     }
     pub async fn record_node_operation_update(
         &self,
@@ -404,7 +404,7 @@ impl ControlStore {
         });
         sql::execute(&mut tx,"UPDATE node_operations SET state=$2,sequence=$3,reason=$4,result=$5,result_digest=$6,updated_at=clock_timestamp(),finished_at=CASE WHEN $7 THEN clock_timestamp() ELSE NULL END,result_expires_at=CASE WHEN $7 THEN clock_timestamp()+interval '24 hours' ELSE NULL END,admission_held=admission_held AND NOT $7,delivery_state=CASE WHEN $7 THEN 'confirmed' WHEN delivery_state='outcome_unknown' THEN delivery_state ELSE 'awaiting_result' END,next_delivery_at=CASE WHEN $7 THEN clock_timestamp()+interval '7 days' ELSE next_delivery_at END,execution_cutoff=CASE WHEN $2='accepted' THEN LEAST(execution_cutoff,clock_timestamp()+interval '30 seconds') ELSE execution_cutoff END WHERE id=$1",params![old.id,update.state.as_str(),i64::try_from(update.sequence).map_err(anyhow::Error::from)?,reason,result,&update.result_digest,terminal]).await?;
         if terminal {
-            sql::execute(&mut tx,"INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,'node_operation_finished',$3,$4)",params![old.tenant_id,old.actor_id.to_string(),old.id.to_string(),json!({"node_id":node,"state":update.state,"result_digest":update.result_digest})]).await?;
+            sql::execute(&mut tx,"INSERT INTO audit_events(workspace_id,actor,action,resource_id,details) VALUES($1,$2,'node_operation_finished',$3,$4)",params![old.workspace_id,old.actor_id.to_string(),old.id.to_string(),json!({"node_id":node,"state":update.state,"result_digest":update.result_digest})]).await?;
         }
         tx.commit().await?;
         Ok(if terminal {

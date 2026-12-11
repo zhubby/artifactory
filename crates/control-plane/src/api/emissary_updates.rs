@@ -1,8 +1,8 @@
-//! [INPUT]: 依赖租户会话、部署指定的 Emissary 版本与升级事务。
+//! [INPUT]: 依赖工作空间会话、部署指定的 Emissary 版本与升级事务。
 //! [OUTPUT]: 提供固定版本状态、手动升级、签名目录和并发策略。
 //! [POS]: 升级 HTTP 边界；兼容保留 product_version 字段名。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
-use crate::auth::TenantState;
+use crate::auth::WorkspaceState;
 pub use crate::store::Target;
 use crate::store::dto;
 use crate::{
@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-pub async fn version(TenantState(state): TenantState, auth: Auth) -> Result<Json<Value>> {
+pub async fn version(WorkspaceState(state): WorkspaceState, auth: Auth) -> Result<Json<Value>> {
     auth.session_role("viewer")?;
     let target = &state.settings.emissary_target_version;
     let releases = state.store.current_emissary_releases(target).await?;
@@ -29,7 +29,7 @@ pub async fn version(TenantState(state): TenantState, auth: Auth) -> Result<Json
 }
 
 pub async fn releases(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
 ) -> Result<Json<Vec<dto::EmissaryRelease>>> {
     auth.session_role("viewer")?;
@@ -41,7 +41,7 @@ pub struct Import {
     tag: String,
 }
 pub async fn import(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Json(input): Json<Import>,
 ) -> Result<Json<Value>> {
@@ -69,7 +69,7 @@ pub struct UpdateConfirmation {
 }
 
 pub async fn request_update(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<UpdateConfirmation>,
@@ -90,7 +90,7 @@ pub async fn request_update(
 }
 
 pub async fn node_target(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<Target>,
@@ -109,7 +109,7 @@ pub async fn node_target(
 }
 
 pub async fn pool_target(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<Target>,
@@ -131,14 +131,14 @@ pub async fn pool_target(
 }
 
 pub async fn updates(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
 ) -> Result<Json<Vec<dto::EmissaryUpdate>>> {
     auth.session_role("viewer")?;
     Ok(Json(state.store.emissary_updates().await?))
 }
 pub async fn retry(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -151,7 +151,7 @@ pub async fn retry(
 }
 
 pub async fn cancel(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖租户 API、请求取消和本地化错误。
+ * [INPUT]: 依赖工作空间 API、请求取消和本地化错误。
  * [OUTPUT]: 提供项目引用查询及显式刷新。
  * [POS]: 构建引导的数据入口；隔离项目切换前的迟到响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md

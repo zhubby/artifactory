@@ -16,10 +16,10 @@ import { MarkdownBody } from "@/components/ui/markdown-body";
 import { useRemote } from "@/lib/api";
 import type { ModelProfile, Project } from "@/lib/types";
 
-export function ProjectGeneral({ project, editable, tenantAdmin, reload }: {
+export function ProjectGeneral({ project, editable, workspaceAdmin, reload }: {
   project: Project;
   editable: boolean;
-  tenantAdmin: boolean;
+  workspaceAdmin: boolean;
   reload: () => Promise<void>;
 }) {
   const { t } = useUI();
@@ -57,7 +57,7 @@ export function ProjectGeneral({ project, editable, tenantAdmin, reload }: {
         size="wizard" dismissible={!saving}
       >
         {editable && open && (
-          <ProjectForm section="general" project={project} canManageResources={tenantAdmin}
+          <ProjectForm section="general" project={project} canManageResources={workspaceAdmin}
             modalCancel disabled={saving} onSubmittingChange={setSaving}
             done={async () => { await reload(); setOpen(false); }}
           />

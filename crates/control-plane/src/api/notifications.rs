@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖账户会话、收件箱存储与项目读取授权。
-//! [OUTPUT]: 提供跨租户个人通知、回执和失效事件流。
+//! [OUTPUT]: 提供跨工作空间个人通知、回执和失效事件流。
 //! [POS]: 账户级 HTTP 边界，写操作沿用会话 CSRF 校验。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{auth::AccountAuth, error::Result, state::AppState, store::notifications::*};

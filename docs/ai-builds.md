@@ -112,12 +112,12 @@ Pi 工具仅能列目录、读文件、搜索、读取 Git 元数据、节点能
 
 规划协调器按 run 和 generation 保存会话。完成消息在继续执行前获得持久化确认；异常中断保留已确认消息。大消息按块传输，proposal 与接受回执由规划协调器同一事务登记。日志、执行计划和制品继续持久化，对话引用的源码片段随对话保留。
 
-在构建详情打开「AI 审计」，按时间浏览同一构建的连续记录。模型消息、工具调用和平台结果共用一个动作列表。公开接口为 `GET /api/v1/builds/{id}/planning/conversations` 和 `GET /api/v1/builds/{id}/planning/conversations/{run}/{generation}/messages?after=&limit=`。两者都检查当前租户与项目读取权限，并按需返回会话摘要和分页消息。
+在构建详情打开「AI 审计」，按时间浏览同一构建的连续记录。模型消息、工具调用和平台结果共用一个动作列表。公开接口为 `GET /api/v1/builds/{id}/planning/conversations` 和 `GET /api/v1/builds/{id}/planning/conversations/{run}/{generation}/messages?after=&limit=`。两者都检查当前工作空间与项目读取权限，并按需返回会话摘要和分页消息。
 
 ## 验收
 
 完整构建验收使用 `tests/operator/acceptance/run.py`，在隔离 Kubernetes 命名空间验证临时源码、Pi、原生构建和制品下载。真实供应商验收显式提供 `--real-model-env`，私密配置与证据保存在忽略目录，不能上传整个目录。
 
-本版只支持全新实例，不提供旧数据库迁移或 Poll 兼容路径。业务与规划数据库使用新基线，程序拒绝旧库；安装不重置旧库，也不删除旧部署。旧实例的备份、停写与退役由管理员另行执行，详见[初始化与清理](planning-protocol.md#初始化与清理)。
+业务与规划数据库分别用各自的迁移清单校验和升级。规划任务通过 Planning Operator 创建的 Pod 领取。已有实例在排空任务并备份两库后切换。 [工作空间命名切换](helm.md#工作空间命名切换)
 
 跨平台编译不能替代真实 macOS、Windows 或双架构构建验收。实际执行范围记录在验收文档中。

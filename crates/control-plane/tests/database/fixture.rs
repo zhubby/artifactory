@@ -7,18 +7,18 @@ impl Database {
     pub(super) async fn new() -> Self {
         Self::initialize().await
     }
-    pub(super) async fn with_tenant() -> Self {
+    pub(super) async fn with_workspace() -> Self {
         let db = Self::new().await;
-        db.ensure_fixture_tenant().await;
+        db.ensure_fixture_workspace().await;
         db
     }
-    pub(super) async fn ensure_fixture_tenant(&self) {
+    pub(super) async fn ensure_fixture_workspace(&self) {
         self.state
             .store
             .bootstrap_admin("fixture-owner".into(), "unused".into())
             .await
             .unwrap();
-        sql::execute(&mut self.pool.clone(),"CREATE OR REPLACE FUNCTION grant_fixture_account() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO tenant_members(tenant_id,user_id,role) VALUES('00000000-0000-0000-0000-000000000001',NEW.id,CASE WHEN NEW.role='admin' THEN 'admin' ELSE 'member' END) ON CONFLICT DO NOTHING; INSERT INTO project_members(tenant_id,project_id,user_id,role) SELECT tenant_id,id,NEW.id,NEW.role FROM projects ON CONFLICT DO NOTHING; RETURN NEW; END $$",params![]).await.unwrap();
+        sql::execute(&mut self.pool.clone(),"CREATE OR REPLACE FUNCTION grant_fixture_account() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO workspace_members(workspace_id,user_id,role) VALUES('00000000-0000-0000-0000-000000000001',NEW.id,CASE WHEN NEW.role='admin' THEN 'admin' ELSE 'member' END) ON CONFLICT DO NOTHING; INSERT INTO project_members(workspace_id,project_id,user_id,role) SELECT workspace_id,id,NEW.id,NEW.role FROM projects ON CONFLICT DO NOTHING; RETURN NEW; END $$",params![]).await.unwrap();
         sql::execute(
             &mut self.pool.clone(),
             "DROP TRIGGER IF EXISTS fixture_account_grants ON users",
@@ -153,12 +153,12 @@ impl Database {
         requirements: serde_json::Value,
         goal: Option<&str>,
     ) -> (Uuid, Uuid, Uuid) {
-        self.ensure_fixture_tenant().await;
+        self.ensure_fixture_workspace().await;
         let project = Uuid::new_v4();
         let build = Uuid::new_v4();
         let job = Uuid::new_v4();
         let recipe=Recipe::parse("version: 1\nrelease: {enabled: true}\ntargets:\n  app:\n    os: linux\n    arch: amd64\n    steps: [{name: compile, run: make}]\n    artifacts: [dist/app]\n").unwrap();
-        let query = "INSERT INTO projects(id,tenant_id,name,repository_url,pool_ids) VALUES($1,'00000000-0000-0000-0000-000000000001','test','https://example.com/repo.git','{00000000-0000-0000-0000-000000000001}')";
+        let query = "INSERT INTO projects(id,workspace_id,name,repository_url,pool_ids) VALUES($1,'00000000-0000-0000-0000-000000000001','test','https://example.com/repo.git','{00000000-0000-0000-0000-000000000001}')";
         sql::execute(&mut self.pool.clone(), query, params![project])
             .await
             .unwrap();
@@ -187,7 +187,7 @@ impl Database {
     }
     pub(super) async fn release_build_path(&self, project: Uuid) -> String {
         let release = Uuid::new_v4();
-        sql::execute(&mut self.pool.clone(),"INSERT INTO model_profiles(id,tenant_id,name,api,base_url,model,key_ciphertext,is_default) SELECT $1,p.tenant_id,'Release test','openai-responses','https://example.com','test','unused',true FROM projects p WHERE p.id=$2 AND NOT EXISTS(SELECT 1 FROM model_profiles m WHERE m.tenant_id=p.tenant_id AND m.enabled AND m.is_default)",params![Uuid::new_v4(),project]).await.unwrap();
+        sql::execute(&mut self.pool.clone(),"INSERT INTO model_profiles(id,workspace_id,name,api,base_url,model,key_ciphertext,is_default) SELECT $1,p.workspace_id,'Release test','openai-responses','https://example.com','test','unused',true FROM projects p WHERE p.id=$2 AND NOT EXISTS(SELECT 1 FROM model_profiles m WHERE m.workspace_id=p.workspace_id AND m.enabled AND m.is_default)",params![Uuid::new_v4(),project]).await.unwrap();
         sql::execute(
             &mut self.pool.clone(),
             "INSERT INTO releases(id,project_id,version) VALUES($1,$2,$3)",
@@ -212,7 +212,7 @@ impl Database {
         sql::execute(&mut self.pool.clone(), "INSERT INTO source_manifests(id,project_id,commit_sha,manifest,digest) VALUES($1,$2,$3,$4,$5)",params![id,project,"0".repeat(40),serde_json::to_value(&manifest).unwrap(),&manifest.digest]).await.unwrap();
     }
     pub(super) async fn node(&self) -> Uuid {
-        self.ensure_fixture_tenant().await;
+        self.ensure_fixture_workspace().await;
         let node = Uuid::new_v4();
         let session = Uuid::new_v4();
         let (sender, _receiver) = mpsc::channel::<Result<Command, tonic::Status>>(128);

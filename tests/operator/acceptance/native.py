@@ -286,7 +286,7 @@ def run(args):
                 ARTIFACTORY_BOOTSTRAP_USERNAME=base64.b64decode(values['ARTIFACTORY_BOOTSTRAP_USERNAME']).decode(),
                 ARTIFACTORY_BOOTSTRAP_PASSWORD=base64.b64decode(values['ARTIFACTORY_BOOTSTRAP_PASSWORD']).decode(),
                 ARTIFACTORY_LIVE_HTTP_URL=a.base, ARTIFACTORY_LIVE_EMISSARY_CONFIG=str(config),
-                ARTIFACTORY_LIVE_PROJECT_ID=project, ARTIFACTORY_LIVE_TENANT_ID=a.tenant_id)
+                ARTIFACTORY_LIVE_PROJECT_ID=project, ARTIFACTORY_LIVE_WORKSPACE_ID=a.workspace_id)
             if args.storage_node:
                 selector=json.loads(a.kubectl('get','service','s3','-o','json'))['spec']['selector']
                 pod=json.loads(a.kubectl('get','pods','-l',','.join(k+'='+v for k,v in selector.items()),'-o','json'))['items'][0]

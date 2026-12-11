@@ -48,9 +48,7 @@ function navigationGroups(state, project) {
             { group: '交付与集成', items: rows([['signing','shield','签名管理'],['integrations','external','通知集成']]) },
         );
     }
-    const tokens = ['tokens','key','访问令牌'];
-    groups.push({ group: '访问与安全', items: rows(admin ? [['credentials','book','Git 凭据'], tokens, ['audit','shield','审计记录']] : [tokens]) });
-    if (admin) groups.push(danger);
+    if (admin) groups.push({ group: '访问与安全', items: rows([['credentials','book','Git 凭据'], ['audit','shield','审计记录']]) }, danger);
     return groups;
 }
 
@@ -60,16 +58,16 @@ export function settingLabel(state, project, section) {
 }
 
 export function settingsSection(state, project = null, requested) {
-    return settingLabel(state, project, requested) ? requested : project || workspaceAdmin(state) ? 'general' : 'tokens';
+    return settingLabel(state, project, requested) ? requested : 'general';
 }
 
 export function entryCommands(route, state) {
-    if (['tenants','notifications','verify','email-verify','unsubscribe'].includes(route)) return [{id:'tenants',glyph:'grid',label:'所有工作空间',group:'账户'}, {id:'notifications',glyph:'bell',label:'通知中心',group:'账户'}];
+    if (['workspaces','notifications','verify','email-verify','unsubscribe'].includes(route)) return [{id:'workspaces',glyph:'grid',label:'所有工作空间',group:'账户'}, {id:'notifications',glyph:'bell',label:'通知中心',group:'账户'}];
     const project = projectContext(route, state), scope = project ? state.projectSettings?.[project.id]?.name || project.name : state.workspace;
     const items = navigationGroups(state, project).flatMap(group => group.items).map(([id, glyph, label]) => ({ id, glyph, label, group: scope }));
     items.push(...getWorkspaceProjects(state).map(item => ({ id: `project/${item.id}`, glyph: 'folder', label: state.projectSettings?.[item.id]?.name || item.name, group: '当前工作空间的项目' })));
     if (project && !['archived','draining','deleting'].includes(state.demoLifecycle?.[`project:${project.id}`])) items.push({ id: `project/${project.id}/releases/new`, glyph: 'plus', label: '新建版本', group: scope });
-    items.push({ id: 'projects', glyph: 'arrowLeft', label: '返回项目目录', group: state.workspace }, { id: 'tenants', glyph: 'grid', label: '所有工作空间', group: '账户' }, { id: 'notifications', glyph: 'bell', label: '通知中心', group: '账户' }, { id: 'design', glyph: 'book', label: '设计规范', group: 'Artifactory' });
+    items.push({ id: 'projects', glyph: 'arrowLeft', label: '返回项目目录', group: state.workspace }, { id: 'workspaces', glyph: 'grid', label: '所有工作空间', group: '账户' }, { id: 'notifications', glyph: 'bell', label: '通知中心', group: '账户' }, { id: 'design', glyph: 'book', label: '设计规范', group: 'Artifactory' });
     return items.filter((item, index) => items.findIndex(other => other.id === item.id) === index);
 }
 
@@ -86,12 +84,12 @@ export function entryScope(route, state) {
     const project = projectContext(route, state), workspace = getWorkspaces(state).find(w => state.workspaceId ? w.id === state.workspaceId : w.name === state.workspace);
     const name = (project && state.projectSettings?.[project.id]?.name) || project?.name || state.workspace || 'Orbital';
     const label = project ? '项目' : '工作空间';
-    const back = project ? 'projects' : 'tenants', backLabel = project ? '返回工作空间' : '所有工作空间';
+    const back = project ? 'projects' : 'workspaces', backLabel = project ? '返回工作空间' : '所有工作空间';
     return `<a class="entry-scope-back text-link" href="#${back}" data-route="${back}">${icon('arrowLeft', 14)}${backLabel}</a><button type="button" class="workspace-switch" data-action="${project ? 'entry-switch-project' : 'workspace'}" title="${esc(name)} · 切换${label}"><span class="avatar ${project?.color || workspace?.color || 'blue'}">${esc(project?.initial || workspace?.initial || name[0])}</span><span><strong>${esc(name)}</strong><small>${label}${project ? ` · ${esc(state.workspace)}` : ` · ${esc(workspace?.role || '所有者')}`}</small></span>${icon('down', 15)}</button>`;
 }
 
 export function entryBreadcrumb(route, state, title) {
-    const p = projectContext(route, state), parts = [`<a href="#tenants" data-route="tenants" class="crumb-tenant">${esc(state.workspace)}</a>`];
+    const p = projectContext(route, state), parts = [`<a href="#workspaces" data-route="workspaces" class="crumb-workspace">${esc(state.workspace)}</a>`];
     if (p) parts.push(`<a href="#project/${esc(p.id)}" data-route="project/${esc(p.id)}" data-project="${esc(p.id)}">${esc(state.projectSettings?.[p.id]?.name || p.name)}</a>`);
     if (route === 'build') {
         const record = builds.find(row => row[0] === `#${state.selectedBuild}`), version = record?.[2] || state.createdBuild?.version;

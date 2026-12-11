@@ -32,7 +32,7 @@ Emissary 在进程启动时探测一次静态信息，控制平面持久化快�
 
 ## 名称与网络诊断
 
-注册默认使用系统主机名，探测失败回退 `emissary`。名称保存为独立别名。心跳、新启动和重连只更新观测信息，不覆盖名称。租户管理员通过名称专用接口修改别名，或选择当前主机名；节点 UUID、证书和调度关系保持不变。
+注册默认使用系统主机名，探测失败回退 `emissary`。名称保存为独立别名。心跳、新启动和重连只更新观测信息，不覆盖名称。工作空间管理员通过名称专用接口修改别名，或选择当前主机名；节点 UUID、证书和调度关系保持不变。
 
 每次心跳保留启动时缓存的 `diagnostics.hostname`。后台采集器定期更新 `diagnostics.network_interfaces`，包含 UTC `sampled_at`、`interfaces:[{name,addresses}]` 与 `truncated`。网络重连读取缓存，不在心跳发送路径同步探测硬件。
 
@@ -113,7 +113,7 @@ Telemetry 的兼容字段 `Batch.session_id` 对新版 Emissary 表示 `startup_
 
 ## 初始化与启用
 
-1. 安装全新 Control 和内嵌规划协调器，分别初始化业务基线 `2026112101` 与规划基线 `2026111901`。程序拒绝旧库，不迁入旧节点或在途任务。
+1. 新安装由 Control 和内嵌规划协调器分别初始化业务基线 `2026112101` 与规划基线 `2026111901`，再应用追加迁移。已有实例沿用设备身份，排空任务后按切换顺序升级。 [工作空间命名切换](helm.md#工作空间命名切换)
 2. 初始化独立 Telemetry 数据库。业务授权角色继续只读，无需新增写权限。
 3. 部署 Planning Operator 与规划 Worker，并注册 Emissary，确认启动 metadata 和当前资源均已上报。
 4. 最后设置 `ARTIFACTORY_AI_PLACEMENT=true`，Helm 对应 `controlPlane.aiPlacement: true`。

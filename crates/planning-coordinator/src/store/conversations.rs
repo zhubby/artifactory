@@ -109,9 +109,9 @@ pub(super) async fn append(
 impl PlanningStore {
     async fn conversation_scope(&self, value: &Value) -> Result<Uuid> {
         let run = super::id(value, "run_id")?;
-        let tenant = super::id(value, "tenant_id")?;
+        let workspace = super::id(value, "workspace_id")?;
         let project = super::id(value, "project_id")?;
-        let valid:bool=sql::scalar(&mut self.pool.clone(),"SELECT EXISTS(SELECT 1 FROM planning_runs WHERE id=$1 AND tenant_id=$2 AND project_id=$3)",params![run,tenant,project]).await?;
+        let valid:bool=sql::scalar(&mut self.pool.clone(),"SELECT EXISTS(SELECT 1 FROM planning_runs WHERE id=$1 AND workspace_id=$2 AND project_id=$3)",params![run,workspace,project]).await?;
         ensure!(valid, "conversation scope rejected");
         Ok(run)
     }

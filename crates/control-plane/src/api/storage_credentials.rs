@@ -3,7 +3,7 @@
 //! [POS]: 对象存储凭据目录的 HTTP 边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
-    auth::{Auth, TenantState},
+    auth::{Auth, WorkspaceState},
     error::Result,
     store::storage_credentials::Input,
 };
@@ -11,13 +11,16 @@ use axum::{Json, extract::Path};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-pub(super) async fn list(TenantState(state): TenantState, auth: Auth) -> Result<Json<Vec<Value>>> {
+pub(super) async fn list(
+    WorkspaceState(state): WorkspaceState,
+    auth: Auth,
+) -> Result<Json<Vec<Value>>> {
     auth.session_role("admin")?;
     Ok(Json(state.store.storage_credentials().await?))
 }
 
 pub(super) async fn create(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Json(input): Json<Input>,
 ) -> Result<Json<Value>> {
@@ -30,7 +33,7 @@ pub(super) async fn create(
 }
 
 pub(super) async fn update(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<Input>,
@@ -44,7 +47,7 @@ pub(super) async fn update(
 }
 
 pub(super) async fn disable(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {

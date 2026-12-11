@@ -1,16 +1,16 @@
-//! [INPUT]: 依赖隔离 PostgreSQL、真实调度入口与租户 HTTP 会话。
+//! [INPUT]: 依赖隔离 PostgreSQL、真实调度入口与工作空间 HTTP 会话。
 //! [OUTPUT]: 验证冻结确认、显式授权、幂等和锁后准入。
 //! [POS]: 手动 OTA 的数据库行为回归；不启动设备进程。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
 use serde_json::{Value, json};
 
-const TENANT: Uuid = Uuid::from_u128(1);
+const WORKSPACE: Uuid = Uuid::from_u128(1);
 
 async fn release(db: &Database, version: &str) -> Uuid {
     let id = Uuid::new_v4();
     let manifest = json!({"version":version,"assets":[{"os":"linux","arch":"amd64","name":"artifactory-emissary-linux-amd64"}]}).to_string();
-    sql::execute(&mut db.pool.clone(), "INSERT INTO emissary_releases(tenant_id,id,version,manifest,signature,manifest_hash) VALUES($1,$2,$3,$4,'test',$5)", params![TENANT,id,version,manifest,id.to_string()]).await.unwrap();
+    sql::execute(&mut db.pool.clone(), "INSERT INTO emissary_releases(workspace_id,id,version,manifest,signature,manifest_hash) VALUES($1,$2,$3,$4,'test',$5)", params![WORKSPACE,id,version,manifest,id.to_string()]).await.unwrap();
     id
 }
 
@@ -55,9 +55,9 @@ async fn send(db: &Database, builder: axum::http::request::Builder) -> (StatusCo
 async fn confirmation(db: &Database) -> Value {
     let targets: Vec<Uuid> = sql::scalars(
         &mut db.pool.clone(),
-        "SELECT id FROM emissary_releases WHERE tenant_id=$1 AND version=ANY($2) ORDER BY version",
+        "SELECT id FROM emissary_releases WHERE workspace_id=$1 AND version=ANY($2) ORDER BY version",
         params![
-            TENANT,
+            WORKSPACE,
             vec![
                 artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION.to_owned(),
                 format!(
@@ -106,7 +106,7 @@ fn authorized(cookie: &str, path: &str) -> axum::http::request::Builder {
         .method("POST")
         .uri(format!("/api/v1{path}"))
         .header("cookie", cookie)
-        .header("x-artifactory-tenant", TENANT.to_string())
+        .header("x-artifactory-workspace", WORKSPACE.to_string())
         .header("x-artifactory-csrf", "1")
         .header("origin", "http://localhost:3000")
 }
@@ -128,7 +128,7 @@ async fn reset_node(db: &Database, node: Uuid) {
     sql::execute(
         &mut db.pool.clone(),
         "UPDATE node_pools SET emissary_updates_paused=false WHERE id=$1",
-        params![TENANT],
+        params![WORKSPACE],
     )
     .await
     .unwrap();
@@ -137,7 +137,7 @@ async fn reset_node(db: &Database, node: Uuid) {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_manual_scheduler_catalog_and_reconnect_never_authorize_an_update() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let node = enabled_node(&db).await;
     for _ in 0..3 {
         scheduler::tick(&db.state).await.unwrap();
@@ -151,7 +151,7 @@ async fn ota_manual_scheduler_catalog_and_reconnect_never_authorize_an_update() 
     sql::execute(
         &mut db.pool.clone(),
         "UPDATE node_pools SET emissary_updates_paused=true WHERE id=$1",
-        params![TENANT],
+        params![WORKSPACE],
     )
     .await
     .unwrap();
@@ -159,7 +159,7 @@ async fn ota_manual_scheduler_catalog_and_reconnect_never_authorize_an_update() 
     sql::execute(
         &mut db.pool.clone(),
         "UPDATE node_pools SET emissary_updates_paused=false WHERE id=$1",
-        params![TENANT],
+        params![WORKSPACE],
     )
     .await
     .unwrap();
@@ -197,7 +197,7 @@ async fn ota_manual_scheduler_catalog_and_reconnect_never_authorize_an_update() 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_manual_parallel_requests_share_one_update_and_one_audit() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let node = enabled_node(&db).await;
     let target = release(
         &db,
@@ -231,7 +231,7 @@ async fn ota_manual_parallel_requests_share_one_update_and_one_audit() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_manual_rejects_unavailable_nodes_and_targets_without_record_or_drain() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let node = enabled_node(&db).await;
     let (_, cookie) = account(&db, "admin").await;
     let missing = request(&db, &cookie, node).await;
@@ -283,7 +283,7 @@ async fn ota_manual_rejects_unavailable_nodes_and_targets_without_record_or_drai
         sql::execute(
             &mut db.pool.clone(),
             query,
-            params![if reason == "paused" { TENANT } else { node }],
+            params![if reason == "paused" { WORKSPACE } else { node }],
         )
         .await
         .unwrap();
@@ -328,7 +328,7 @@ async fn ota_manual_rejects_unavailable_nodes_and_targets_without_record_or_drai
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_manual_pool_capacity_rejects_a_second_node_without_fake_queue() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let first = enabled_node(&db).await;
     let second = enabled_node(&db).await;
     release(
@@ -349,7 +349,7 @@ async fn ota_manual_pool_capacity_rejects_a_second_node_without_fake_queue() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_manual_preserves_an_active_old_target_and_rejects_replacement() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let node = enabled_node(&db).await;
     let old = release(&db, "0.1.0").await;
     release(
@@ -358,7 +358,7 @@ async fn ota_manual_preserves_an_active_old_target_and_rejects_replacement() {
     )
     .await;
     let existing = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(), "INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status) VALUES($1,$2,$3,$4,'downloading')", params![existing,node,TENANT,old]).await.unwrap();
+    sql::execute(&mut db.pool.clone(), "INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status) VALUES($1,$2,$3,$4,'downloading')", params![existing,node,WORKSPACE,old]).await.unwrap();
     sql::execute(
         &mut db.pool.clone(),
         "UPDATE nodes SET ota_draining=true WHERE id=$1",
@@ -383,8 +383,8 @@ async fn ota_manual_preserves_an_active_old_target_and_rejects_replacement() {
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn ota_manual_requires_admin_session_tenant_and_csrf_origin() {
-    let db = Database::with_tenant().await;
+async fn ota_manual_requires_admin_session_workspace_and_csrf_origin() {
+    let db = Database::with_workspace().await;
     let node = enabled_node(&db).await;
     release(
         &db,
@@ -403,47 +403,47 @@ async fn ota_manual_requires_admin_session_tenant_and_csrf_origin() {
             .method("POST")
             .uri(&path)
             .header("cookie", &cookie)
-            .header("x-artifactory-tenant", TENANT.to_string())
+            .header("x-artifactory-workspace", WORKSPACE.to_string())
             .header("origin", origin);
         if csrf {
             builder = builder.header("x-artifactory-csrf", "1");
         }
         assert_eq!(send(&db, builder).await.0, StatusCode::FORBIDDEN);
     }
-    let no_tenant = Request::builder()
+    let no_workspace = Request::builder()
         .method("POST")
         .uri(&path)
         .header("cookie", &cookie)
         .header("x-artifactory-csrf", "1")
         .header("origin", "http://localhost:3000");
-    assert_eq!(send(&db, no_tenant).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(send(&db, no_workspace).await.0, StatusCode::BAD_REQUEST);
     let foreign = Uuid::new_v4();
     let mut connection = db.pool.clone();
     let mut transaction = connection.transaction().await.unwrap();
-    sql::execute(&mut transaction, "INSERT INTO tenants(id,name,owner_id,created_by,creation_key,slug) VALUES($1,'Foreign',$2,$2,$3,$4)", params![foreign,actor,Uuid::new_v4(),format!("foreign-{}",foreign.simple())]).await.unwrap();
+    sql::execute(&mut transaction, "INSERT INTO workspaces(id,name,owner_id,created_by,creation_key,slug) VALUES($1,'Foreign',$2,$2,$3,$4)", params![foreign,actor,Uuid::new_v4(),format!("foreign-{}",foreign.simple())]).await.unwrap();
     sql::execute(
         &mut transaction,
-        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'owner')",
+        "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,'owner')",
         params![foreign, actor],
     )
     .await
     .unwrap();
     transaction.commit().await.unwrap();
-    let cross_tenant = Request::builder()
+    let cross_workspace = Request::builder()
         .method("POST")
         .uri(&path)
         .header("cookie", &cookie)
-        .header("x-artifactory-tenant", foreign.to_string())
+        .header("x-artifactory-workspace", foreign.to_string())
         .header("x-artifactory-csrf", "1")
         .header("origin", "http://localhost:3000");
-    assert_eq!(send(&db, cross_tenant).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(send(&db, cross_workspace).await.0, StatusCode::NOT_FOUND);
     let token = Uuid::new_v4().to_string();
     db.personal_token(actor, &token).await;
     let token_request = Request::builder()
         .method("POST")
         .uri(&path)
         .header("authorization", format!("Bearer {token}"))
-        .header("X-Artifactory-Tenant", TENANT.to_string());
+        .header("X-Artifactory-Workspace", WORKSPACE.to_string());
     assert_eq!(send(&db, token_request).await.0, StatusCode::FORBIDDEN);
     assert_eq!(counters(&db).await, (0, 0));
     db.close().await;
@@ -452,7 +452,7 @@ async fn ota_manual_requires_admin_session_tenant_and_csrf_origin() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_manual_retry_obeys_pause_and_node_admission_without_resuming_pool() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let node = enabled_node(&db).await;
     let target = release(
         &db,
@@ -460,13 +460,13 @@ async fn ota_manual_retry_obeys_pause_and_node_admission_without_resuming_pool()
     )
     .await;
     let prior = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(), "INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status,finished_at) VALUES($1,$2,$3,$4,'failed',now())", params![prior,node,TENANT,target]).await.unwrap();
+    sql::execute(&mut db.pool.clone(), "INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status,finished_at) VALUES($1,$2,$3,$4,'failed',now())", params![prior,node,WORKSPACE,target]).await.unwrap();
     let (_, cookie) = account(&db, "admin").await;
     let path = format!("/emissary-updates/{prior}/retry");
     sql::execute(
         &mut db.pool.clone(),
         "UPDATE node_pools SET emissary_updates_paused=true WHERE id=$1",
-        params![TENANT],
+        params![WORKSPACE],
     )
     .await
     .unwrap();
@@ -475,7 +475,7 @@ async fn ota_manual_retry_obeys_pause_and_node_admission_without_resuming_pool()
     let remains_paused: bool = sql::scalar(
         &mut db.pool.clone(),
         "SELECT emissary_updates_paused FROM node_pools WHERE id=$1",
-        params![TENANT],
+        params![WORKSPACE],
     )
     .await
     .unwrap();
@@ -509,7 +509,7 @@ async fn ota_manual_retry_obeys_pause_and_node_admission_without_resuming_pool()
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_manual_rejects_a_stale_confirmation_without_record_or_drain() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let node = enabled_node(&db).await;
     let target = release(
         &db,
@@ -562,7 +562,7 @@ async fn wait_until_blocked(db: &Database, blocker: i32) {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_manual_rechecks_certificate_time_after_node_lock_wait() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let node = enabled_node(&db).await;
     release(
         &db,
@@ -598,7 +598,7 @@ async fn ota_manual_rechecks_certificate_time_after_node_lock_wait() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_manual_rechecks_login_session_time_after_node_lock_wait() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let node = enabled_node(&db).await;
     release(
         &db,
@@ -657,7 +657,7 @@ async fn ota_manual_rechecks_login_session_time_after_node_lock_wait() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_manual_requires_a_strict_confirmation_document() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let node = enabled_node(&db).await;
     let target = release(
         &db,
@@ -689,7 +689,7 @@ async fn ota_manual_requires_a_strict_confirmation_document() {
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_asset_renewal_is_bound_to_frozen_asset_generation_and_current_session() {
     use sha2::{Digest, Sha256};
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let node = enabled_node(&db).await;
     let session = db.state.connections.read().await[&node].session;
     let release = Uuid::new_v4();
@@ -697,8 +697,8 @@ async fn ota_asset_renewal_is_bound_to_frozen_asset_generation_and_current_sessi
     let asset_sha = "a".repeat(64);
     let manifest=json!({"version":artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,"commit":"b".repeat(40),"protocol_min":1,"protocol_max":1,"assets":[{"os":"linux","arch":"amd64","name":"artifactory-emissary-linux-amd64","size":10,"sha256":asset_sha}]}).to_string();
     let hash = hex::encode(Sha256::digest(manifest.as_bytes()));
-    sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_releases(tenant_id,id,version,manifest,signature,manifest_hash) VALUES($1,$2,$3,$4,'test',$5)",params![TENANT,release,artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,manifest,&hash]).await.unwrap();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_updates(id,node_id,pool_id,release_id,generation,status) VALUES($1,$2,$3,$4,42,'downloading')",params![update,node,TENANT,release]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_releases(workspace_id,id,version,manifest,signature,manifest_hash) VALUES($1,$2,$3,$4,'test',$5)",params![WORKSPACE,release,artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,manifest,&hash]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_updates(id,node_id,pool_id,release_id,generation,status) VALUES($1,$2,$3,$4,42,'downloading')",params![update,node,WORKSPACE,release]).await.unwrap();
     let input = artifactory_control_plane::protocol::EmissaryAssetRenewRequest {
         session_id: session.to_string(),
         request_id: Uuid::new_v4().to_string(),

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖项目权限、项目路由和 Lucide 图标。
- * [OUTPUT]: 组合版本、构建、交付及项目触发设置入口。
+ * [OUTPUT]: 组合业务入口和按权限可用的设置入口。
  * [POS]: 侧栏、面包屑、设置正文和命令面板共用此路由目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,12 +12,12 @@ import {
 import { projectPath } from "@/lib/routes";
 import type { Project } from "@/lib/types";
 
-export type NavigationContext = { project?: Project; tenantAdmin: boolean };
+export type NavigationContext = { project?: Project; workspaceAdmin: boolean };
 export type NavigationItem = { id: string; path: string; label: string; icon: LucideIcon; setting?: true };
 export type NavigationGroup = { label?: string; items: NavigationItem[] };
 
 export function workspaceNavigation(context: NavigationContext): NavigationGroup[] {
-  const { project, tenantAdmin } = context;
+  const { project, workspaceAdmin } = context;
   const base = project ? projectPath(project.slug) : "";
   const setting = (id: string, label: string, icon: LucideIcon): NavigationItem => ({
     id, path: `${base}/settings/${id}`, label, icon, setting: true,
@@ -58,40 +58,36 @@ export function workspaceNavigation(context: NavigationContext): NavigationGroup
     { id: "pools", path: "/pools", label: "nodePools.title", icon: Layers3 },
     { id: "image-builders", path: "/image-builders", label: "imageBuilders.title", icon: Container },
   ];
-  const tokens = setting("tokens", "security.tokens", KeyRound);
-  const access = [tokens];
-  if (tenantAdmin) {
+  if (workspaceAdmin) {
     infrastructure.push(
       setting("ai", "ai.settings", Sparkles),
       setting("emissary", "ota.settingsTitle", Workflow),
     );
-    access.unshift(
-      setting("credentials", "security.credentials", BookOpen),
-      setting("image-credentials", "workspace.settingsImageCredentials", Container),
-      setting("storage-credentials", "workspace.settingsStorageCredentials", Database),
-    );
-    access.push(setting("audit", "security.audit", FileClock));
   }
   const groups: NavigationGroup[] = [
     { items: [
-      { id: "overview", path: "/", label: "navigation.tenantOverview", icon: LayoutDashboard },
+      { id: "overview", path: "/", label: "navigation.workspaceOverview", icon: LayoutDashboard },
       { id: "projects", path: "/projects", label: "navigation.projects", icon: FolderKanban },
     ] },
     { label: "workspace.buildInfrastructure", items: infrastructure },
   ];
-  if (tenantAdmin) groups.push(
-    { label: "workspace.tenantAdministration", items: basics },
+  if (workspaceAdmin) groups.push(
+    { label: "workspace.workspaceAdministration", items: basics },
     { label: "workspace.deliveryIntegrations", items: [setting("signing", "workspace.settingsSigningManagement", ShieldCheck), integrations] },
+    { label: "workspace.settingsAccess", items: [
+      setting("credentials", "security.credentials", BookOpen),
+      setting("image-credentials", "workspace.settingsImageCredentials", Container),
+      setting("storage-credentials", "workspace.settingsStorageCredentials", Database),
+      setting("audit", "security.audit", FileClock),
+    ] },
+    lifecycle,
   );
-  groups.push({ label: "workspace.settingsAccess", items: access });
-  if (tenantAdmin) groups.push(lifecycle);
   return groups;
 }
 
 export function canonicalSettingsSection(section: string | undefined, context: NavigationContext): string {
-  if (!section) return !context.project && !context.tenantAdmin ? "tokens" : "general";
+  if (!section) return "general";
   if (section === "acp") return context.project ? "resources" : "ai";
-  if (!context.project && section === "security") return "tokens";
   if (!context.project && section === "resources") return "ai";
   return section;
 }

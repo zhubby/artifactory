@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖租户管理员会话、审计记录和租户资源目录。
+//! [INPUT]: 依赖工作空间管理员会话、审计记录和工作空间资源目录。
 //! [OUTPUT]: 提供带名称投影的审计记录、分页及完整筛选选项。
 //! [POS]: 审计只读查询边界，兼容旧版最近 200 条记录接口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -62,13 +62,13 @@ impl ControlStore {
     ) -> Result<dto::AuditPage> {
         self.scope
             .as_ref()
-            .ok_or(ApiError::TenantRequired)?
+            .ok_or(ApiError::WorkspaceRequired)?
             .session_role("admin")?;
         Ok(sql::scalar(
             &mut self.pool.clone(),
             AUDIT_SQL,
             params![
-                self.tenant()?,
+                self.workspace()?,
                 query.q.as_deref().map(str::trim),
                 query.action,
                 query.actor,

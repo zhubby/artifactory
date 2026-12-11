@@ -1,5 +1,5 @@
 # [INPUT]: 依赖业务初始化 SQL 与追加迁移。
-# [OUTPUT]: 声明业务基线和追加迁移，包括个人令牌与旧令牌吊销。
+# [OUTPUT]: 声明业务基线、项目触发与工作空间改名迁移。
 # [POS]: 控制平面数据库身份；未知历史由启动校验拒绝。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 version = 1
@@ -128,3 +128,8 @@ snapshot_name = "0025_snapshot.toml"
 id = 2026121001
 name = "0026_webhook_build_triggers.sql"
 snapshot_name = "0026_snapshot.toml"
+
+[[migrations]]
+id = 2026121101
+name = "0027_workspace_vocabulary.sql"
+snapshot_name = "0027_snapshot.toml"

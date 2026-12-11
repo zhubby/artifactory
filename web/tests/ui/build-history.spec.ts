@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { test, expect } from "@playwright/test";
-import { build, fixtureAPI, tenantURL } from "./fixtures";
+import { build, fixtureAPI, workspaceURL } from "./fixtures";
 
 const complete = {
   ...build,
@@ -28,7 +28,7 @@ test("completed records load once without SSE or background polling", async ({ p
   await page.route("**/api/v1/projects/by-slug/desktop-client/builds/128", route => route.fulfill({ json: complete }));
   await page.route("**/api/v1/builds/build-main/events", route => route.fulfill({ contentType: "text/event-stream", body: `retry: 600000\nevent: snapshot\ndata: ${JSON.stringify(complete)}\n\n` }));
   await page.route("**/api/v1/builds/build-main/logs?*", route => route.fulfill({ json: { logs: [latest], next_before: null } }));
-  await page.goto(tenantURL("/projects/desktop-client/builds/128"));
+  await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
   await page.getByRole("tab", { name: "执行", exact: true }).click();
   const log = page.getByRole("log");
   await expect(log).toContainText("final history output");
@@ -54,7 +54,7 @@ test("loading older history preserves the reader anchor and filters on the serve
     if (query.has("before")) return route.fulfill({ json: { logs: [{ ...latest, id: 101, text: "older output\n".repeat(100) }], next_before: null } });
     return route.fulfill({ json: { logs: [latest], next_before: 201 } });
   });
-  await page.goto(tenantURL("/projects/desktop-client/builds/128"));
+  await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
   await page.getByRole("tab", { name: "执行", exact: true }).click();
   const log = page.getByRole("log");
   await expect(log).toContainText("final history output");
@@ -105,7 +105,7 @@ test("a terminal snapshot drains trailing events before ending the live subscrip
     };
   }, active);
   await page.route("**/api/v1/builds/build-main/logs?*", route => route.fulfill({ json: { logs: [{ ...latest, text: "trailing output\n" }], next_before: null } }));
-  await page.goto(tenantURL("/projects/desktop-client/builds/128"));
+  await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
   await page.getByRole("tab", { name: "执行", exact: true }).click();
   await expect(page.getByRole("log")).toContainText("live output");
   await expect.poll(() => plans).toBe(1);
@@ -136,7 +136,7 @@ test("retrying a failed target starts a new subscription", async ({ page }) => {
     streams++;
     return route.fulfill({ contentType: "text/event-stream", body: `retry: 600000\nevent: snapshot\ndata: ${JSON.stringify(build)}\n\nevent: log\ndata: ${JSON.stringify({ ...latest, text: "retry live output\n" })}\n\n` });
   });
-  await page.goto(tenantURL("/projects/desktop-client/builds/128"));
+  await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
   await page.getByRole("tab", { name: "执行", exact: true }).click();
   await expect(page.getByRole("log")).toContainText("final history output");
   expect(streams).toBe(0);
@@ -161,7 +161,7 @@ test("publication polls only while pending and leaves historical logs untouched"
     logs++;
     return route.fulfill({ json: { logs: [latest], next_before: null } });
   });
-  await page.goto(tenantURL("/projects/desktop-client/builds/128"));
+  await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
   await page.getByRole("tab", { name: "执行", exact: true }).click();
   const log = page.getByRole("log");
   await expect(log).toContainText("final history output");

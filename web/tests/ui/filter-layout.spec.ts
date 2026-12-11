@@ -6,7 +6,7 @@
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { ImageArtifact } from "../../src/lib/types";
-import { artifact, build, fixtureAPI, project, release, tenantId, tenantURL } from "./fixtures";
+import { artifact, build, fixtureAPI, project, release, workspaceId, workspaceURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
 
 async function expectSingleRow(group: Locator, count: number) {
@@ -89,7 +89,7 @@ test("delivery lists share directory filters and center their row contents", asy
     ["/artifacts", 2, [".delivery-artifact-table"]],
     ["/images", 2, [".delivery-image-table"]],
   ] as const) {
-    await page.goto(tenantURL(`/projects/${project.slug}${path}`));
+    await page.goto(workspaceURL(`/projects/${project.slug}${path}`));
     const toolbar = page.locator(".directory-toolbar");
     await expect(toolbar.locator("+ .directory-count")).toHaveText(/\d/);
     await expectDeliveryFilters(toolbar, count);
@@ -123,7 +123,7 @@ test("delivery lists share directory filters and center their row contents", asy
 test("native node and pool directory controls fit in the viewport", async ({ page }) => {
   await fixtureAPI(page);
   for (const [path, count] of [["/nodes", 6], ["/pools", 3]] as const) {
-    await page.goto(tenantURL(path));
+    await page.goto(workspaceURL(path));
     const toolbar = page.locator(".directory-toolbar");
     const controls = toolbar.locator(".workspace-filter, .select-trigger, .directory-view button");
     await expect(controls).toHaveCount(count);
@@ -134,7 +134,7 @@ test("native node and pool directory controls fit in the viewport", async ({ pag
 
 test("scrolling filters keep keyboard focus and the dropdown visible", async ({ page }) => {
   await fixtureAPI(page);
-  await page.goto(tenantURL("/projects/desktop-client/releases"));
+  await page.goto(workspaceURL("/projects/desktop-client/releases"));
   const sort = page.getByRole("combobox", { name: "排序", exact: true });
   await page.getByRole("textbox", { name: "筛选当前列表", exact: true }).focus();
   await page.keyboard.press("Tab");
@@ -164,8 +164,8 @@ test("scrolling filters keep keyboard focus and the dropdown visible", async ({ 
 test("notification scope filters remain aligned with long project names", async ({ page }, info) => {
   const events = await fixtureAPI(page);
   await page.route("**/api/v1/notifications/scopes", route => route.fulfill({ json: {
-    tenants: [{ id: tenantId, name: "Build Team", slug: "build-team" }],
-    projects: [{ id: project.id, name: "Desktop Client with an exceptionally long project name", slug: project.slug, tenant_id: tenantId }],
+    workspaces: [{ id: workspaceId, name: "Build Team", slug: "build-team" }],
+    projects: [{ id: project.id, name: "Desktop Client with an exceptionally long project name", slug: project.slug, workspace_id: workspaceId }],
   } }));
   await page.goto("/notifications");
   const filters = page.locator(".inbox-filters");
@@ -180,14 +180,14 @@ test("notification scope filters remain aligned with long project names", async 
 test("standalone searches and dashboard ranges share control sizing", async ({ page }) => {
   await fixtureAPI(page);
   const height = page.viewportSize()!.width < 768 ? 44 : 40;
-  for (const path of [tenantURL("/projects"), "/tenants"]) {
+  for (const path of [workspaceURL("/projects"), "/workspaces"]) {
     await page.goto(path);
-    const search = page.locator(path === "/tenants" ? ".hall-search" : ".workspace-filter").first();
+    const search = page.locator(path === "/workspaces" ? ".hall-search" : ".workspace-filter").first();
     await expect(search).toBeVisible();
-    await expect.poll(async () => (await search.boundingBox())?.height).toBe(path === "/tenants" ? 44 : height);
+    await expect.poll(async () => (await search.boundingBox())?.height).toBe(path === "/workspaces" ? 44 : height);
     await expectNoPageOverflow(page);
   }
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   const range = page.getByRole("combobox", { name: "统计时间范围", exact: true });
   await expect(range).toBeVisible();
   expect((await range.boundingBox())!.height).toBe(44);

@@ -59,8 +59,8 @@ impl ControlStore {
     pub(crate) async fn conversation_context(&self, build: Uuid) -> anyhow::Result<Value> {
         let project: Uuid = sql::scalar(
             &mut self.pool.clone(),
-            "SELECT project_id FROM builds WHERE id=$1 AND tenant_id=$2",
-            params![build, self.tenant()?],
+            "SELECT project_id FROM builds WHERE id=$1 AND workspace_id=$2",
+            params![build, self.workspace()?],
         )
         .await?;
         let runs: Vec<Value> = sql::scalars(&mut self.pool.clone(), "SELECT jsonb_build_object('run_id',id,'purpose',purpose) FROM planning_runs WHERE build_id=$1 ORDER BY created_at,id", params![build]).await?;
@@ -68,11 +68,11 @@ impl ControlStore {
     }
 
     pub async fn model_profiles(&self) -> Result<Vec<dto::ModelProfile>> {
-        Ok(sql::scalars(&mut self.pool.clone(), "SELECT (to_jsonb(m)-'key_ciphertext') || jsonb_build_object('has_key',key_ciphertext<>'','api_key','********') FROM model_profiles m WHERE tenant_id=$1 ORDER BY created_at", params![self.tenant()?]).await?)
+        Ok(sql::scalars(&mut self.pool.clone(), "SELECT (to_jsonb(m)-'key_ciphertext') || jsonb_build_object('has_key',key_ciphertext<>'','api_key','********') FROM model_profiles m WHERE workspace_id=$1 ORDER BY created_at", params![self.workspace()?]).await?)
     }
 
     pub async fn model_options(&self) -> Result<Vec<dto::ModelOption>> {
-        Ok(sql::scalars(&mut self.pool.clone(), "SELECT jsonb_build_object('id',id,'name',name,'enabled',enabled) FROM model_profiles WHERE enabled AND tenant_id=$1 ORDER BY name", params![self.tenant()?]).await?)
+        Ok(sql::scalars(&mut self.pool.clone(), "SELECT jsonb_build_object('id',id,'name',name,'enabled',enabled) FROM model_profiles WHERE enabled AND workspace_id=$1 ORDER BY name", params![self.workspace()?]).await?)
     }
 
     pub async fn save_model_profile(
@@ -87,14 +87,14 @@ impl ControlStore {
         sql::execute(
             &mut tx,
             "SELECT pg_advisory_xact_lock(hashtextextended($1,92))",
-            params![self.tenant()?.to_string()],
+            params![self.workspace()?.to_string()],
         )
         .await?;
         if input.is_default {
             sql::execute(
                 &mut tx,
-                "UPDATE model_profiles SET is_default=false WHERE tenant_id=$1 AND is_default",
-                params![self.tenant()?],
+                "UPDATE model_profiles SET is_default=false WHERE workspace_id=$1 AND is_default",
+                params![self.workspace()?],
             )
             .await?;
         }
@@ -133,7 +133,7 @@ impl ControlStore {
                 .await?;
         } else {
             ModelProfile::create()
-                .tenant_id(self.tenant()?)
+                .workspace_id(self.workspace()?)
                 .id(id)
                 .name(input.name)
                 .api(input.api)
@@ -163,9 +163,9 @@ impl ControlStore {
     pub async fn model_snapshot(
         &self,
         id: Option<Uuid>,
-        tenant: Uuid,
+        workspace: Uuid,
     ) -> anyhow::Result<Option<Value>> {
-        Ok(sql::optional_scalar(&mut self.pool.clone(), "SELECT to_jsonb(m) FROM model_profiles m WHERE tenant_id=$2 AND enabled AND (($1::uuid IS NOT NULL AND id=$1) OR ($1::uuid IS NULL AND is_default)) LIMIT 1", params![id,tenant]).await?)
+        Ok(sql::optional_scalar(&mut self.pool.clone(), "SELECT to_jsonb(m) FROM model_profiles m WHERE workspace_id=$2 AND enabled AND (($1::uuid IS NOT NULL AND id=$1) OR ($1::uuid IS NULL AND is_default)) LIMIT 1", params![id,workspace]).await?)
     }
 
     pub async fn clarify_build(&self, id: Uuid, answer: &str, auth: &Auth) -> Result<()> {

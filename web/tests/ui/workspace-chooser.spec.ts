@@ -1,16 +1,16 @@
 /**
  * [INPUT]: 依赖 Playwright、工作空间入口和确定性 API 夹具。
- * [OUTPUT]: 验证匿名首页、构建拓扑联动、失效会话跳转与工作空间目录。
+ * [OUTPUT]: 验证匿名首页、构建拓扑联动、失效会话跳转与目录首读骨架。
  * [POS]: 根路径和工作空间入口的交互与响应式回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { fixtureAPI, tenantId, tenantSlug, tenantURL } from "./fixtures";
-import type { Tenant } from "../../src/lib/types";
+import { fixtureAPI, workspaceId, workspaceSlug, workspaceURL } from "./fixtures";
+import type { Workspace } from "../../src/lib/types";
 
-const tenants: Tenant[] = [
-  { id: tenantId, slug: tenantSlug, name: "Build Team", role: "owner", status: "active", archived_at: null, owner_id: "user-main", created_at: "2026-11-10T08:30:00Z" },
-  { id: "tenant-beta", slug: "beta-library", name: "Beta 团队工作空间".repeat(5), role: "member", status: "archived", archived_at: "2026-11-19T08:30:00Z", owner_id: "other", created_at: "2026-11-10T08:30:00Z" },
+const workspaces: Workspace[] = [
+  { id: workspaceId, slug: workspaceSlug, name: "Build Team", role: "owner", status: "active", archived_at: null, owner_id: "user-main", created_at: "2026-11-10T08:30:00Z" },
+  { id: "workspace-beta", slug: "beta-library", name: "Beta 团队工作空间".repeat(5), role: "member", status: "archived", archived_at: "2026-11-19T08:30:00Z", owner_id: "other", created_at: "2026-11-10T08:30:00Z" },
 ];
 
 test("the public home opens directly and links to login and registration", async ({ page }) => {
@@ -70,12 +70,12 @@ test("the public topology and workflow tabs share the selected step", async ({ p
   await expect(detail).toContainText("release.published");
 });
 
-for (const path of ["/", "/tenants"]) {
-  test(`${path}: an expired session goes to login without showing the tenant hall or an error`, async ({ page, context, baseURL }) => {
+for (const path of ["/", "/workspaces"]) {
+  test(`${path}: an expired session goes to login without showing workspace data or an error`, async ({ page, context, baseURL }) => {
     await context.addCookies([{ name: "artifactory_session", value: "expired", url: baseURL!, httpOnly: true }]);
     await page.addInitScript(() => {
       new MutationObserver(() => {
-        if (document.querySelector('.tenant-hall, [data-notify][data-kind="error"]')) {
+        if (document.querySelector('.hall-title button:enabled, a.hall-workspace-row, [data-notify][data-kind="error"]')) {
           sessionStorage.setItem("session-check-flash", "true");
         }
       }).observe(document, { childList: true, subtree: true });
@@ -92,7 +92,12 @@ for (const path of ["/", "/tenants"]) {
       await checking;
       await expect(page).toHaveURL(path);
       await expect(page.locator(".loading-state")).toBeVisible();
-      await expect(page.locator(".tenant-hall")).toHaveCount(0);
+      if (path === "/") {
+        await expect(page.locator(".workspace-hall")).toHaveCount(0);
+      } else {
+        await expect(page.locator(".workspace-hall .hall-workspace-row").first()).toBeVisible();
+        await expect(page.getByRole("button", { name: "创建工作空间" })).toBeDisabled();
+      }
     } finally {
       responseGate.resolve();
     }
@@ -113,15 +118,15 @@ test("the home entry offers retry when the session check fails", async ({ page, 
   const retry = page.getByRole("button", { name: "重试", exact: true });
   await expect(retry).toBeVisible();
   await expect(page).toHaveURL("/");
-  await expect(page.locator(".tenant-hall")).toHaveCount(0);
+  await expect(page.locator(".workspace-hall")).toHaveCount(0);
   accountAvailable = true;
   await retry.click();
-  await expect(page).toHaveURL("/tenants");
+  await expect(page).toHaveURL("/workspaces");
   await expect(page.getByRole("heading", { name: "工作空间", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Build Team", exact: true })).toBeVisible();
 });
 
-test("tenant creation works on an ordinary HTTP origin and keeps retries idempotent", async ({ page, context, baseURL }) => {
+test("workspace creation works on an ordinary HTTP origin and keeps retries idempotent", async ({ page, context, baseURL }) => {
     const origin = "http://artifactory-http.test";
     await context.route(`${origin}/**`, async route => {
       const url = new URL(route.request().url());
@@ -129,13 +134,13 @@ test("tenant creation works on an ordinary HTTP origin and keeps retries idempot
     });
     await fixtureAPI(page);
     const keys: string[] = [];
-    await page.route("**/api/v1/tenants", async route => {
+    await page.route("**/api/v1/workspaces", async route => {
       if (route.request().method() === "GET") return route.fulfill({ json: [] });
       keys.push(route.request().postDataJSON().idempotency_key);
       if (keys.length === 1) return route.abort("failed");
-      return route.fulfill({ json: { id: tenantId, slug: tenantSlug } });
+      return route.fulfill({ json: { id: workspaceId, slug: workspaceSlug } });
     });
-    await page.goto(`${origin}/tenants`);
+    await page.goto(`${origin}/workspaces`);
     expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
     expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe("undefined");
     await page.getByRole("main").getByRole("button", { name: "创建工作空间", exact: true }).click();
@@ -146,21 +151,75 @@ test("tenant creation works on an ordinary HTTP origin and keeps retries idempot
     await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("无法连接服务");
     await expect(dialog.getByRole("textbox")).toHaveValue("HTTP Team");
     await dialog.getByRole("button", { name: "创建工作空间", exact: true }).click();
-    await expect(page).toHaveURL(`${origin}/tenants/${tenantSlug}/projects`);
+    await expect(page).toHaveURL(`${origin}/workspaces/${workspaceSlug}/projects`);
     expect(keys).toHaveLength(2);
     expect(keys[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(keys[1]).toBe(keys[0]);
 });
 
-test("tenant hall stacks full-width rows with one project entry per workspace", async ({ page }, info) => {
+test("workspace hall preserves its layout through the account and directory reads", async ({ page }, info) => {
   await fixtureAPI(page);
-  await page.route("**/api/v1/tenants", route => route.fulfill({ json: tenants }));
+  const account = Promise.withResolvers<void>();
+  const directory = Promise.withResolvers<void>();
+  await page.route("**/api/v1/auth/me", async route => {
+    await account.promise;
+    await route.fallback();
+  });
+  await page.route("**/api/v1/workspaces", async route => {
+    await directory.promise;
+    await route.fulfill({ json: workspaces });
+  });
+  const hall = page.locator(".workspace-hall");
+  const loading = hall.locator(".loading-state");
+  const firstRow = hall.locator(".hall-workspace-row").first();
+  const search = hall.getByRole("searchbox");
+  const create = hall.getByRole("button", { name: "创建工作空间", exact: true });
+  const layout = () => Promise.all([
+    hall.locator(".hall-header").boundingBox(),
+    hall.locator(".hall-title").boundingBox(),
+    hall.locator(".hall-search").boundingBox(),
+    hall.locator(".hall-results").boundingBox(),
+    firstRow.boundingBox(),
+  ]);
+  let initial: Awaited<ReturnType<typeof layout>>;
+  try {
+    await page.goto("/workspaces");
+    await expect(loading).toHaveAttribute("aria-busy", "true");
+    await expect(firstRow).toBeVisible();
+    await expect(create).toBeDisabled();
+    await expect(search).toHaveCount(0);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    initial = await layout();
+    expect(initial.every(Boolean)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await page.screenshot({ path: info.outputPath("workspace-hall-loading.png") });
+
+    const readingDirectory = page.waitForRequest("**/api/v1/workspaces");
+    account.resolve();
+    await readingDirectory;
+    await expect(create).toBeEnabled();
+    await expect(search).toBeVisible();
+    await expect(loading).toBeVisible();
+    expect(await layout()).toEqual(initial);
+  } finally {
+    account.resolve();
+    directory.resolve();
+  }
+  await expect(loading).toHaveCount(0);
+  await expect(hall.getByRole("link", { name: "Build Team", exact: true })).toBeVisible();
+  expect(await layout()).toEqual(initial);
+  await page.screenshot({ path: info.outputPath("workspace-hall-ready.png") });
+});
+
+test("workspace hall stacks full-width rows with one project entry per workspace", async ({ page }, info) => {
+  await fixtureAPI(page);
+  await page.route("**/api/v1/workspaces", route => route.fulfill({ json: workspaces }));
   await page.route("**/api/v1/operations", route => route.fulfill({ json: [{
-    id: "old-operation", tenant_id: tenantId, project_id: null, slug: "removed-workspace",
+    id: "old-operation", workspace_id: workspaceId, project_id: null, slug: "removed-workspace",
     action: "delete", state: "succeeded", phase: "done", blockers: [], counts: {},
     error: null, created_at: "2026-11-20T00:00:00Z", updated_at: "2026-11-20T00:00:00Z",
   }] }));
-  await page.goto("/tenants");
+  await page.goto("/workspaces");
   const directory = page.getByRole("region", { name: "工作空间", exact: true });
   const rows = directory.getByRole("listitem");
   const search = directory.getByRole("searchbox", { name: "搜索工作空间", exact: true });
@@ -183,12 +242,12 @@ test("tenant hall stacks full-width rows with one project entry per workspace", 
   expect(second.x).toBeCloseTo(first.x, 0);
   expect(second.width).toBeCloseTo(first.width, 0);
   expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
-  for (const [index, tenant] of tenants.entries()) {
+  for (const [index, workspace] of workspaces.entries()) {
     const row = rows.nth(index);
-    const entry = row.getByRole("link", { name: tenant.name, exact: true });
+    const entry = row.getByRole("link", { name: workspace.name, exact: true });
     await expect(row.getByRole("link")).toHaveCount(1);
-    await expect(entry).toHaveAttribute("href", `/tenants/${tenant.slug}/projects`);
-    await expect(entry).toHaveAccessibleDescription(tenant.slug);
+    await expect(entry).toHaveAttribute("href", `/workspaces/${workspace.slug}/projects`);
+    await expect(entry).toHaveAccessibleDescription(workspace.slug);
     const rowBox = (await row.boundingBox())!;
     const entryBox = (await entry.boundingBox())!;
     expect(entryBox.width).toBeCloseTo(rowBox.width, 0);
@@ -197,33 +256,33 @@ test("tenant hall stacks full-width rows with one project entry per workspace", 
   await search.fill("BETA-LIBRARY");
   await expect(rows).toHaveCount(1);
   await expect(resultCount).toHaveText("显示 1 个工作空间，共 2 个。");
-  await expect(page.getByRole("link", { name: tenants[1].name, exact: true })).toBeVisible();
-  await search.fill("unknown-tenant");
+  await expect(page.getByRole("link", { name: workspaces[1].name, exact: true })).toBeVisible();
+  await search.fill("unknown-workspace");
   await expect(page.getByRole("heading", { name: "没有匹配的结果", exact: true })).toBeVisible();
   await directory.getByRole("button", { name: "清除搜索", exact: true }).first().click();
   await expect(search).toBeFocused();
   await expect(rows).toHaveCount(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await heading.click();
-  await page.screenshot({ path: info.outputPath("tenant-hall-directory.png"), fullPage: true });
+  await page.screenshot({ path: info.outputPath("workspace-hall-directory.png"), fullPage: true });
   await rows.first().click({ position: { x: first.width - 4, y: 10 } });
-  await expect(page).toHaveURL(tenantURL("/projects"));
+  await expect(page).toHaveURL(workspaceURL("/projects"));
   await page.goBack();
   await search.focus();
   await page.keyboard.press("Tab");
   await expect(rows.first().getByRole("link")).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(tenantURL("/projects"));
+  await expect(page).toHaveURL(workspaceURL("/projects"));
 });
 
-test("tenant hall ends the initial skeleton on failure and offers retry", async ({ page }) => {
+test("workspace hall ends the initial skeleton on failure and offers retry", async ({ page }) => {
   await fixtureAPI(page);
   let fail = true;
-  await page.route("**/api/v1/tenants", route => fail
-    ? route.fulfill({ status: 503, json: { error: "Tenant list unavailable" } })
-    : route.fulfill({ json: tenants }));
-  await page.goto("/tenants");
-  await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("Tenant list unavailable");
+  await page.route("**/api/v1/workspaces", route => fail
+    ? route.fulfill({ status: 503, json: { error: "Workspace list unavailable" } })
+    : route.fulfill({ json: workspaces }));
+  await page.goto("/workspaces");
+  await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("Workspace list unavailable");
   await expect(page.locator(".hall-main .loading-state")).toHaveCount(0);
   fail = false;
   await page.getByRole("button", { name: "重试", exact: true }).click();

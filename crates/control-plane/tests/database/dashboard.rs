@@ -1,31 +1,31 @@
-//! [INPUT]: 依赖真实租户会话、项目成员授权与概览 HTTP 查询。
+//! [INPUT]: 依赖真实工作空间会话、项目成员授权与概览 HTTP 查询。
 //! [OUTPUT]: 验证概览隔离、直接项目授权和非法参数拒绝。
-//! [POS]: 租户数据库验收中的概览接口回归。
+//! [POS]: 工作空间数据库验收中的概览接口回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn dashboard_http_rechecks_tenant_and_project_permissions() {
+async fn dashboard_http_rechecks_workspace_and_project_permissions() {
     let db = Database::new().await;
     let (_, owner) = account(&db, "dashboard-owner", "viewer").await;
     let (member_id, member) = account(&db, "dashboard-member", "viewer").await;
-    let tenant_id = tenant(&db, &owner, "dashboard").await;
-    let visible = project(&db, &owner, tenant_id, "visible").await;
-    let hidden = project(&db, &owner, tenant_id, "hidden").await;
-    let other_tenant = tenant(&db, &owner, "other").await;
-    let other = project(&db, &owner, other_tenant, "other").await;
+    let workspace_id = create_workspace(&db, &owner, "dashboard").await;
+    let visible = project(&db, &owner, workspace_id, "visible").await;
+    let hidden = project(&db, &owner, workspace_id, "hidden").await;
+    let other_workspace = create_workspace(&db, &owner, "other").await;
+    let other = project(&db, &owner, other_workspace, "other").await;
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'member')",
-        params![tenant_id, member_id],
+        "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,'member')",
+        params![workspace_id, member_id],
     )
     .await
     .unwrap();
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO project_members(tenant_id,project_id,user_id,role) VALUES($1,$2,$3,'viewer')",
-        params![tenant_id, visible, member_id],
+        "INSERT INTO project_members(workspace_id,project_id,user_id,role) VALUES($1,$2,$3,'viewer')",
+        params![workspace_id, visible, member_id],
     )
     .await
     .unwrap();
@@ -35,7 +35,7 @@ async fn dashboard_http_rechecks_tenant_and_project_permissions() {
     let (status, data) = request(
         &db,
         &member,
-        Some(tenant_id),
+        Some(workspace_id),
         "GET",
         "/dashboard?days=30&timezone=UTC",
         json!({}),
@@ -49,7 +49,7 @@ async fn dashboard_http_rechecks_tenant_and_project_permissions() {
         let (status, _) = request(
             &db,
             &member,
-            Some(tenant_id),
+            Some(workspace_id),
             "GET",
             &format!("/dashboard?project_id={project_id}"),
             json!({}),
@@ -60,7 +60,7 @@ async fn dashboard_http_rechecks_tenant_and_project_permissions() {
     let (status, _) = request(
         &db,
         &member,
-        Some(other_tenant),
+        Some(other_workspace),
         "GET",
         "/dashboard",
         json!({}),
@@ -76,7 +76,7 @@ async fn dashboard_http_rechecks_tenant_and_project_permissions() {
         let (status, _) = request(
             &db,
             &member,
-            Some(tenant_id),
+            Some(workspace_id),
             "GET",
             &format!("/dashboard?{query}"),
             json!({}),
@@ -94,7 +94,7 @@ async fn dashboard_http_rechecks_tenant_and_project_permissions() {
     let (_, data) = request(
         &db,
         &member,
-        Some(tenant_id),
+        Some(workspace_id),
         "GET",
         "/dashboard",
         json!({}),

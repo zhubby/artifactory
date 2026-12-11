@@ -83,12 +83,12 @@ impl ControlStore {
                        'policy_enabled',n.acp_enabled,
                        'allowed_adapters',p.acp_policy->'adapter_priority',
                        'allowed_origins',t.acp_policy->'model_origins',
-                       'default_model_url',(SELECT base_url FROM model_profiles WHERE tenant_id=t.id AND is_default AND enabled),
+                       'default_model_url',(SELECT base_url FROM model_profiles WHERE workspace_id=t.id AND is_default AND enabled),
                        'now_ms',floor(extract(epoch FROM clock_timestamp())*1000)::bigint))
                    ELSE '{}'::jsonb END
             FROM builds b
             JOIN projects p ON p.id=b.project_id
-            JOIN tenants t ON t.id=b.tenant_id
+            JOIN workspaces t ON t.id=b.workspace_id
             JOIN nodes n ON build_node_allowed(b.id,n.id)
             LEFT JOIN artifact_verifications v ON v.run_id=$12 AND v.build_id=b.id
             LEFT JOIN artifacts checked_artifact ON checked_artifact.id=v.artifact_id

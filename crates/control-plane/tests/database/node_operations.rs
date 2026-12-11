@@ -4,11 +4,11 @@
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
 use artifactory_emissary_protocol::operations::*;
-async fn ready(db: &Database, tenant: Uuid) -> (Uuid, Uuid, Uuid) {
-    let node = device(db, tenant).await;
+async fn ready(db: &Database, workspace: Uuid) -> (Uuid, Uuid, Uuid) {
+    let node = device(db, workspace).await;
     let startup = Uuid::new_v4();
     let session = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(),"UPDATE nodes SET startup_id=$2,active_session=$3,capabilities='[\"node-operations-v1\"]' WHERE id=$1",params![node,startup,session]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"UPDATE nodes SET startup_id=$2,active_session=$3,capabilities='[\"node-operations-v2\"]' WHERE id=$1",params![node,startup,session]).await.unwrap();
     (node, startup, session)
 }
 fn input() -> Value {
@@ -19,22 +19,22 @@ fn input() -> Value {
 async fn operation_admission_is_idempotent_and_current_admin_only() {
     let db = Database::new().await;
     let (_, owner_cookie) = account(&db, "operations-owner", "viewer").await;
-    let tenant = tenant(&db, &owner_cookie, "Ops").await;
+    let workspace = create_workspace(&db, &owner_cookie, "Ops").await;
     let (owner, cookie) = account(&db, "operations-admin", "viewer").await;
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'admin')",
-        params![tenant, owner],
+        "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,'admin')",
+        params![workspace, owner],
     )
     .await
     .unwrap();
-    let (node, _, _) = ready(&db, tenant).await;
+    let (node, _, _) = ready(&db, workspace).await;
     let path = format!("/nodes/{node}/operations");
     let first_input = input();
     let (status, first) = request(
         &db,
         &cookie,
-        Some(tenant),
+        Some(workspace),
         "POST",
         &path,
         first_input.clone(),
@@ -44,7 +44,7 @@ async fn operation_admission_is_idempotent_and_current_admin_only() {
     let (_, again) = request(
         &db,
         &cookie,
-        Some(tenant),
+        Some(workspace),
         "POST",
         &path,
         first_input.clone(),
@@ -55,26 +55,26 @@ async fn operation_admission_is_idempotent_and_current_admin_only() {
     let mut conflict = first_input;
     conflict["input"] = json!({"probes":["cargo"]});
     assert_eq!(
-        request(&db, &cookie, Some(tenant), "POST", &path, conflict)
+        request(&db, &cookie, Some(workspace), "POST", &path, conflict)
             .await
             .0,
         StatusCode::CONFLICT
     );
     assert_eq!(
-        request(&db, &cookie, Some(tenant), "POST", &path, input())
+        request(&db, &cookie, Some(workspace), "POST", &path, input())
             .await
             .0,
         StatusCode::CONFLICT
     );
     sql::execute(
         &mut db.pool.clone(),
-        "UPDATE tenant_members SET role='member' WHERE tenant_id=$1 AND user_id=$2",
-        params![tenant, owner],
+        "UPDATE workspace_members SET role='member' WHERE workspace_id=$1 AND user_id=$2",
+        params![workspace, owner],
     )
     .await
     .unwrap();
     assert_eq!(
-        request(&db, &cookie, Some(tenant), "GET", &path, json!({}))
+        request(&db, &cookie, Some(workspace), "GET", &path, json!({}))
             .await
             .0,
         StatusCode::FORBIDDEN
@@ -93,12 +93,12 @@ async fn operation_admission_is_idempotent_and_current_admin_only() {
 async fn terminal_result_requires_digest_and_commits_atomically() {
     let db = Database::new().await;
     let (_, cookie) = account(&db, "operations-result", "viewer").await;
-    let tenant = tenant(&db, &cookie, "Ops result").await;
-    let (node, startup, session) = ready(&db, tenant).await;
+    let workspace = create_workspace(&db, &cookie, "Ops result").await;
+    let (node, startup, session) = ready(&db, workspace).await;
     let (_, created) = request(
         &db,
         &cookie,
-        Some(tenant),
+        Some(workspace),
         "POST",
         &format!("/nodes/{node}/operations"),
         input(),
@@ -145,7 +145,7 @@ async fn terminal_result_requires_digest_and_commits_atomically() {
     let (_, detail) = request(
         &db,
         &cookie,
-        Some(tenant),
+        Some(workspace),
         "GET",
         &format!("/node-operations/{id}"),
         json!({}),
@@ -169,12 +169,12 @@ async fn terminal_result_requires_digest_and_commits_atomically() {
 async fn disconnected_outcome_is_unknown_and_late_terminal_still_commits() {
     let db = Database::new().await;
     let (_, cookie) = account(&db, "operations-late", "viewer").await;
-    let tenant = tenant(&db, &cookie, "Ops late").await;
-    let (node, startup, session) = ready(&db, tenant).await;
+    let workspace = create_workspace(&db, &cookie, "Ops late").await;
+    let (node, startup, session) = ready(&db, workspace).await;
     let (_, created) = request(
         &db,
         &cookie,
-        Some(tenant),
+        Some(workspace),
         "POST",
         &format!("/nodes/{node}/operations"),
         input(),
@@ -186,7 +186,7 @@ async fn disconnected_outcome_is_unknown_and_late_terminal_still_commits() {
     let (_, unknown) = request(
         &db,
         &cookie,
-        Some(tenant),
+        Some(workspace),
         "GET",
         &format!("/node-operations/{id}"),
         json!({}),
@@ -252,7 +252,7 @@ async fn disconnected_outcome_is_unknown_and_late_terminal_still_commits() {
     let (_, expired) = request(
         &db,
         &cookie,
-        Some(tenant),
+        Some(workspace),
         "GET",
         &format!("/node-operations/{id}"),
         json!({}),
@@ -268,10 +268,10 @@ async fn disconnected_outcome_is_unknown_and_late_terminal_still_commits() {
 async fn ota_drain_cancels_pending_and_rejects_new_operations() {
     let db = Database::new().await;
     let (_, cookie) = account(&db, "operations-drain", "viewer").await;
-    let tenant = tenant(&db, &cookie, "Ops drain").await;
-    let (node, _, _) = ready(&db, tenant).await;
+    let workspace = create_workspace(&db, &cookie, "Ops drain").await;
+    let (node, _, _) = ready(&db, workspace).await;
     let path = format!("/nodes/{node}/operations");
-    let (_, created) = request(&db, &cookie, Some(tenant), "POST", &path, input()).await;
+    let (_, created) = request(&db, &cookie, Some(workspace), "POST", &path, input()).await;
     sql::execute(
         &mut db.pool.clone(),
         "UPDATE nodes SET ota_draining=true WHERE id=$1",
@@ -292,7 +292,7 @@ async fn ota_drain_cancels_pending_and_rejects_new_operations() {
         created["id"].as_str().unwrap()
     );
     assert_eq!(
-        request(&db, &cookie, Some(tenant), "POST", &path, input())
+        request(&db, &cookie, Some(workspace), "POST", &path, input())
             .await
             .0,
         StatusCode::CONFLICT
@@ -305,12 +305,12 @@ async fn ota_drain_cancels_pending_and_rejects_new_operations() {
 async fn dispatch_sends_resume_before_work_and_only_to_current_session() {
     let db = Database::new().await;
     let (_, cookie) = account(&db, "operations-dispatch", "viewer").await;
-    let tenant = tenant(&db, &cookie, "Ops dispatch").await;
-    let (node, startup, session) = ready(&db, tenant).await;
+    let workspace = create_workspace(&db, &cookie, "Ops dispatch").await;
+    let (node, startup, session) = ready(&db, workspace).await;
     let (_, created) = request(
         &db,
         &cookie,
-        Some(tenant),
+        Some(workspace),
         "POST",
         &format!("/nodes/{node}/operations"),
         input(),
@@ -340,7 +340,7 @@ async fn dispatch_sends_resume_before_work_and_only_to_current_session() {
         request(
             &db,
             &cookie,
-            Some(tenant),
+            Some(workspace),
             "POST",
             &format!("/node-operations/{id}/cancel"),
             json!({})
@@ -403,12 +403,12 @@ async fn blocked(db: &Database, holder: i32) {
 async fn result_rechecks_session_after_node_lock_wait() {
     let db = Database::new().await;
     let (_, cookie) = account(&db, "operations-session-fence", "viewer").await;
-    let tenant = tenant(&db, &cookie, "Ops session fence").await;
-    let (node, startup, session) = ready(&db, tenant).await;
+    let workspace = create_workspace(&db, &cookie, "Ops session fence").await;
+    let (node, startup, session) = ready(&db, workspace).await;
     let (_, created) = request(
         &db,
         &cookie,
-        Some(tenant),
+        Some(workspace),
         "POST",
         &format!("/nodes/{node}/operations"),
         input(),
@@ -475,13 +475,13 @@ async fn create_and_cancel_recheck_session_expiry_after_row_wait() {
     for cancel in [false, true] {
         let db = Database::new().await;
         let (_, cookie) = account(&db, "operations-expiry-fence", "viewer").await;
-        let tenant = tenant(&db, &cookie, "Ops expiry fence").await;
-        let (node, _, _) = ready(&db, tenant).await;
+        let workspace = create_workspace(&db, &cookie, "Ops expiry fence").await;
+        let (node, _, _) = ready(&db, workspace).await;
         let id = if cancel {
             let (_, created) = request(
                 &db,
                 &cookie,
-                Some(tenant),
+                Some(workspace),
                 "POST",
                 &format!("/nodes/{node}/operations"),
                 input(),
@@ -494,7 +494,7 @@ async fn create_and_cancel_recheck_session_expiry_after_row_wait() {
         let (mut parts, _) = Request::builder()
             .uri("/api/v1/nodes")
             .header("cookie", &cookie)
-            .header("X-Artifactory-Tenant", tenant.to_string())
+            .header("X-Artifactory-Workspace", workspace.to_string())
             .body(())
             .unwrap()
             .into_parts();
@@ -570,17 +570,17 @@ async fn create_and_cancel_recheck_session_expiry_after_row_wait() {
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn csrf_cross_tenant_and_node_deletion_bound_operation_data() {
+async fn csrf_cross_workspace_and_node_deletion_bound_operation_data() {
     let db = Database::new().await;
     let (_, cookie) = account(&db, "operations-security", "viewer").await;
-    let tenant = tenant(&db, &cookie, "Ops security").await;
-    let (node, _, _) = ready(&db, tenant).await;
+    let workspace = create_workspace(&db, &cookie, "Ops security").await;
+    let (node, _, _) = ready(&db, workspace).await;
     let path = format!("/nodes/{node}/operations");
     let request_without_csrf = Request::builder()
         .method("POST")
         .uri(format!("/api/v1{path}"))
         .header("cookie", &cookie)
-        .header("X-Artifactory-Tenant", tenant.to_string())
+        .header("X-Artifactory-Workspace", workspace.to_string())
         .header("content-type", "application/json")
         .body(Body::from(input().to_string()))
         .unwrap();
@@ -592,15 +592,15 @@ async fn csrf_cross_tenant_and_node_deletion_bound_operation_data() {
             .status(),
         StatusCode::FORBIDDEN
     );
-    let (_, created) = request(&db, &cookie, Some(tenant), "POST", &path, input()).await;
+    let (_, created) = request(&db, &cookie, Some(workspace), "POST", &path, input()).await;
     let id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
     let (_, other) = account(&db, "operations-other", "viewer").await;
-    let other_tenant = super::tenant(&db, &other, "Ops other").await;
+    let other_workspace = super::create_workspace(&db, &other, "Ops other").await;
     assert_eq!(
         request(
             &db,
             &other,
-            Some(other_tenant),
+            Some(other_workspace),
             "GET",
             &format!("/node-operations/{id}"),
             json!({})

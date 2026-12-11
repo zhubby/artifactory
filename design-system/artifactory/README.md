@@ -32,7 +32,7 @@ bun design-system/artifactory/prototype/build.mjs /tmp/artifactory-prototype.htm
 | 深链 | 场景 |
 | --- | --- |
 | `#login` | 登录与认证入口 |
-| `#tenants` | 搜索、选择和创建工作空间 |
+| `#workspaces` | 搜索、选择和创建工作空间 |
 | `#overview`、`#projects` | 工作空间概览和项目目录 |
 | `#project/orbital/releases` | 版本列表和创建 |
 | `#release/2.4.0/orbital` | 版本详情、构建入口和交付 |

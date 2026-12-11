@@ -87,8 +87,8 @@ fn safe_data(value: &Value) -> Value {
         "publish_status",
         "release_version",
         "release_id",
-        "tenant_name",
-        "tenant_slug",
+        "workspace_name",
+        "workspace_slug",
         "project_name",
         "project_slug",
         "resource_name",
@@ -126,9 +126,24 @@ fn cloud_event(
     } else {
         json!({"message":"Artifactory webhook test"})
     };
-    Ok(
-        json!({"specversion":"1.0","id":event.map(|e|e["id"].clone()).unwrap_or(json!(id)),"source":format!("{public_url}/tenants/{}",b["tenant_id"].as_str().ok_or(false)?),"type":job["event_type"],"time":event.map(|e|e["occurred_at"].clone()).unwrap_or(job["created_at"].clone()),"datacontenttype":"application/json","artifactoryschemaversion":event.map(|e|e["schema_version"].clone()).unwrap_or(json!(1)),"aggregatekey":event.map(|e|e["aggregate_key"].clone()).unwrap_or(json!(id)),"aggregateversion":event.map(|e|e["aggregate_version"].clone()).unwrap_or(json!(1)),"data":data}),
-    )
+    let namespace = if event.unwrap_or(job)["legacy_webhook_source"] == true {
+        "tenants"
+    } else {
+        "workspaces"
+    };
+    let workspace = b["workspace_id"].as_str().ok_or(false)?;
+    Ok(json!({
+        "specversion": "1.0",
+        "id": event.map(|e| e["id"].clone()).unwrap_or(json!(id)),
+        "source": format!("{public_url}/{namespace}/{workspace}"),
+        "type": job["event_type"],
+        "time": event.map(|e| e["occurred_at"].clone()).unwrap_or(job["created_at"].clone()),
+        "datacontenttype": "application/json",
+        "artifactoryschemaversion": event.map(|e| e["schema_version"].clone()).unwrap_or(json!(1)),
+        "aggregatekey": event.map(|e| e["aggregate_key"].clone()).unwrap_or(json!(id)),
+        "aggregateversion": event.map(|e| e["aggregate_version"].clone()).unwrap_or(json!(1)),
+        "data": data
+    }))
 }
 
 async fn send_webhook(
@@ -256,14 +271,40 @@ mod tests {
             "https://example.org",
             Uuid::nil(),
             &json!({"event_type":"build.status.changed"}),
-            &json!({"tenant_id":Uuid::nil()}),
+            &json!({"workspace_id":Uuid::nil()}),
             Some(&event),
         )
         .unwrap();
         assert_eq!(body["specversion"], "1.0");
         assert_eq!(body["aggregateversion"], 4);
+        assert_eq!(
+            body["source"],
+            format!("https://example.org/workspaces/{}", Uuid::nil())
+        );
         assert_eq!(body["data"], json!({"status":"failed"}));
         assert!(!body.to_string().contains("private-token"));
+    }
+
+    #[test]
+    fn historical_webhook_events_keep_the_original_deduplication_identity() {
+        let event_id = Uuid::new_v4();
+        let workspace = Uuid::new_v4();
+        let event = json!({"id": event_id, "legacy_webhook_source": true, "payload": {}});
+        let job = json!({"event_type": "build.status.changed", "legacy_webhook_source": false});
+        let binding = json!({"workspace_id": workspace});
+        let body = cloud_event(
+            "https://example.org",
+            Uuid::new_v4(),
+            &job,
+            &binding,
+            Some(&event),
+        )
+        .unwrap();
+        assert_eq!(
+            body["source"],
+            format!("https://example.org/tenants/{workspace}")
+        );
+        assert_eq!(body["id"], json!(event_id));
     }
     #[test]
     fn retries_are_bounded_and_increase() {

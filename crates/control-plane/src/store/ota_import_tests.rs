@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖隔离 PostgreSQL、发行导入事务与租户锁。
+//! [INPUT]: 依赖隔离 PostgreSQL、发行导入事务与工作空间锁。
 //! [OUTPUT]: 验证已获准导入仍与手动升级接受串行化。
 //! [POS]: OTA 发行目录并发回归，不执行网络下载。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -31,7 +31,7 @@ async fn ota_import_serializes_with_manual_acceptance_even_for_admitted_tasks() 
     unscoped
         .bootstrap_admin("ota-owner".into(), "unused".into())
         .await?;
-    let tenant = Uuid::from_u128(1);
+    let workspace = Uuid::from_u128(1);
     let actor: Uuid = sql::scalar(
         &mut pool.clone(),
         "SELECT id FROM users WHERE username='ota-owner'",
@@ -44,16 +44,16 @@ async fn ota_import_serializes_with_manual_acceptance_even_for_admitted_tasks() 
         vec![],
         crate::auth::CredentialKind::PersonalToken,
     );
-    auth.tenant_id = tenant;
+    auth.workspace_id = workspace;
     let store = unscoped.for_auth(&auth);
     let hash = "a".repeat(64);
-    sql::execute(&mut pool.clone(), "INSERT INTO workspace_tasks(id,tenant_id,kind,object_hash,expires_at) VALUES($1,$2,'release_import',$3,clock_timestamp()+interval '1 minute')", params![Uuid::new_v4(),tenant,&hash]).await?;
+    sql::execute(&mut pool.clone(), "INSERT INTO workspace_tasks(id,workspace_id,kind,object_hash,expires_at) VALUES($1,$2,'release_import',$3,clock_timestamp()+interval '1 minute')", params![Uuid::new_v4(),workspace,&hash]).await?;
     let mut connection = pool.clone();
     let mut acceptance = connection.transaction().await?;
     sql::execute(
         &mut acceptance,
         "SELECT pg_advisory_xact_lock(hashtextextended($1,105))",
-        params![tenant.to_string()],
+        params![workspace.to_string()],
     )
     .await?;
     let blocker: i32 = sql::scalar(&mut acceptance, "SELECT pg_backend_pid()", params![]).await?;
@@ -92,7 +92,7 @@ async fn ota_import_serializes_with_manual_acceptance_even_for_admitted_tasks() 
     .await?;
     assert_eq!(
         count, 0,
-        "directory stays stable while manual acceptance owns tenant lock"
+        "directory stays stable while manual acceptance owns workspace lock"
     );
     acceptance.commit().await?;
     let id = task.await??;

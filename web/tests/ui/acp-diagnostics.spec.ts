@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { build, fixtureAPI, project, release, tenantURL } from "./fixtures";
+import { build, fixtureAPI, project, release, workspaceURL } from "./fixtures";
 
 test("build timeline distinguishes ACP tasks and exposes their measured results", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
@@ -61,7 +61,7 @@ test("build timeline distinguishes ACP tasks and exposes their measured results"
       ],
     },
   }));
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   await page.getByRole("tab", { name: "时间线", exact: true }).click();
   const timeline = page.getByRole("region", { name: "时间线", exact: true });
   const chart = timeline.getByRole("region", { name: "横向构建时间线", exact: true });

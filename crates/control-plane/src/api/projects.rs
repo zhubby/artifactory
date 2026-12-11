@@ -1,8 +1,8 @@
-//! [INPUT]: 依赖租户鉴权、项目凭据引用与源码引用查询。
+//! [INPUT]: 依赖工作空间鉴权、项目凭据引用与源码引用查询。
 //! [OUTPUT]: 提供项目查询、配置写入、原生平台和仓库引用接口。
 //! [POS]: 项目 HTTP 权限边界；签名默认方案由 signing 接口写入。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
-use crate::auth::TenantState;
+use crate::auth::WorkspaceState;
 pub use crate::store::ProjectInput;
 use crate::store::dto;
 use crate::{
@@ -16,14 +16,14 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 pub async fn list(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
 ) -> Result<Json<Vec<dto::ProjectSummary>>> {
     Ok(Json(state.store.projects(auth.visible_projects()).await?))
 }
 
 pub async fn detail(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<dto::Project>> {
@@ -32,7 +32,7 @@ pub async fn detail(
 }
 
 pub async fn resolve(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(slug): Path<String>,
 ) -> Result<Json<dto::Project>> {
@@ -42,7 +42,7 @@ pub async fn resolve(
 }
 
 pub async fn refs(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -59,7 +59,7 @@ pub async fn refs(
 }
 
 pub async fn build_platforms(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Value>>> {
@@ -89,7 +89,7 @@ async fn validate(_state: &AppState, input: &ProjectInput) -> Result<()> {
 }
 
 pub async fn create(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Json(input): Json<ProjectInput>,
 ) -> Result<Json<Value>> {
@@ -105,7 +105,7 @@ pub async fn create(
 }
 
 pub async fn update(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<ProjectInput>,

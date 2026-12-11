@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import * as U from './ui.js';
-import { getWorkspaceProjects, getWorkspaces } from './entry-data.js';
+import { getWorkspaces } from './entry-data.js';
 import { settingLabel } from './entry-shell.js';
 const { icon, btn, field, input, esc, select, panel, pageHeader, sectionTitle, kv, badge, table } = U;
 export function currentWorkspace(state) { return getWorkspaces(state).find(space => state.workspaceId ? space.id === state.workspaceId : space.name === state.workspace) || getWorkspaces(state)[0]; }
@@ -39,6 +39,7 @@ function lifecycle(state, project) {
 }
 export function renderManagement(state, project = null) {
     const section = project ? state.projectSettingsSection || 'general' : state.managementSection || 'general', current = currentWorkspace(state);
+    if (!settingLabel(state, project, section)) return pageHeader('WORKSPACE / SETTINGS', '此页面需要管理员权限。', esc(current?.name || ''));
     let content;
     if (section === 'general') content = project ? `<form class="entry-management-form" data-form="manage-project">${projectFields(state, project, 'general')}<button class="btn primary" type="submit">保存项目 ${icon('check', 16)}</button></form>` : `<form class="entry-management-form" data-form="manage-workspace">${field('工作空间名称', `<input class="input" name="name" value="${esc(current?.name || '')}" required maxlength="100">`)}${field('标识', `<input class="input mono" value="${esc(current?.id || '')}" readonly>`, '标识保持稳定。')}<button class="btn primary" type="submit">保存名称 ${icon('check', 16)}</button></form>`;
     else if (section === 'resources') content = `<form class="entry-management-form" data-form="manage-project">${projectFields(state, project, 'resources')}<button class="btn primary" type="submit">保存资源授权 ${icon('check', 16)}</button></form>`;
@@ -49,7 +50,6 @@ export function renderManagement(state, project = null) {
     else if (section === 'lifecycle') content = lifecycle(state, project);
     else if (section === 'signing') content = sectionTitle(project ? '项目默认签名' : '签名凭据与方案', btn('查看签名方案', 'manage-signing', 'secondary', 'shield')) + `<p>${project ? '先读取签名预览与必需凭据，再修改默认方案。' : '签名材料与方案分别配置。历史构建固定材料版本。'}</p>` + table(['方案引用', '用途', '状态'], project?.id === 'orbital' || !project && current?.id === 'orbital' ? [['signing/orbital-macos','macOS Developer ID',badge('示例已授权','success')], ['signing/orbital-windows','Windows Authenticode',badge('示例已授权','success')]] : []);
     else if (section === 'emissary') content = sectionTitle('Emissary 升级') + kv('统一产品版本', '0.2.5') + kv('当前发布', badge('示例就绪', 'success')) + `<p>版本差异只提示。工作空间管理员明确选择设备后发起升级。</p><div class="mt">${btn('选择设备并确认', 'node-update', 'secondary', 'refresh')}</div><p class="field-help">设备公开入口在系统管理员范围配置，不随工作空间权限开放。</p>`;
-    else if (section === 'tokens') content = sectionTitle('访问令牌', btn('创建令牌', 'manage-token', 'secondary', 'key')) + table(['名称', '项目范围', '能力'], (state.demoTokens || []).filter(item => item.workspaceId === currentWorkspace(state)?.id).map(item => [esc(item.name), esc(item.projects.join(', ')), esc(item.scopes.join(', '))])) + `<p class="field-help">没有项目授权时只开放 read。完整令牌只显示一次。原型不生成可访问服务的凭据。</p>`;
     else if (section === 'credentials') content = sectionTitle('Git 凭据', btn('预览凭据字段', 'manage-credential', 'secondary', 'key')) + table(['名称', '类型', '存储'], current?.id === 'orbital' ? [['git/orbital-readonly', 'HTTPS', '加密存储 · 示例'], ['git/team-readonly', 'SSH', '加密存储 · 示例']] : []) + '<p class="field-help">密钥不回显，不写入原型存储。仓库 URL 禁止包含密钥。</p>';
     else content = sectionTitle('操作审计') + table(['时间', '动作', '操作者', '对象'], current?.id === 'orbital' ? [['2026-11-26 14:23', 'project.created', 'linzhiyuan', 'Orbital Desktop'], ['2026-11-26 14:28', 'release.created', 'linzhiyuan', '2.4.0']] : []) + '<p class="field-help">审计仅呈现已有记录。未提供的证据不推造。</p>';
     return pageHeader(project ? 'PROJECT / SETTINGS' : 'WORKSPACE / SETTINGS', settingLabel(state, project, section) || '设置', `${esc(project?.name || current?.name || '')} · 当前范围`) + `<div class="entry-settings-content">${panel(content)}</div>`;

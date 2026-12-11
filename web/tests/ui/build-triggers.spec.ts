@@ -6,7 +6,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import type { BuildTriggerInput, BuildTriggerSettings, TriggerRule, WebhookEvent } from "../../src/lib/build-trigger-types";
-import { build, fixtureAPI, project, release, tenantURL } from "./fixtures";
+import { build, fixtureAPI, project, release, workspaceURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
 
 const rule: TriggerRule = {
@@ -22,7 +22,7 @@ const configured: BuildTriggerSettings = {
 };
 const settingsPath = `/projects/${project.id}/build-triggers`;
 const eventsPath = `/projects/${project.id}/events`;
-const pagePath = tenantURL(`/projects/${project.slug}/settings/triggers`);
+const pagePath = workspaceURL(`/projects/${project.slug}/settings/triggers`);
 
 async function triggerAPI(page: Page, initial = configured, events: WebhookEvent[] = []) {
   await fixtureAPI(page);
@@ -132,7 +132,7 @@ test("event history shows rule outcomes, retries a delivery and opens its build"
   await page.getByRole("button", { name: "重试", exact: true }).click();
   await expect.poll(() => retried).toBe(true);
   await page.getByRole("button", { name: "查看构建", exact: true }).click();
-  await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await expect(page).toHaveURL(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
 });
 
 test("archived projects keep configuration visible without write actions", async ({ page }) => {

@@ -52,8 +52,8 @@ impl ControlStore {
     pub async fn execute_webhook_rule(&self, claimed: &Value, rule: &TriggerRule) -> Result<Value> {
         let project: Uuid =
             serde_json::from_value(claimed["project_id"].clone()).map_err(anyhow::Error::from)?;
-        let tenant: Uuid =
-            serde_json::from_value(claimed["tenant_id"].clone()).map_err(anyhow::Error::from)?;
+        let workspace: Uuid =
+            serde_json::from_value(claimed["workspace_id"].clone()).map_err(anyhow::Error::from)?;
         let delivery: Uuid =
             serde_json::from_value(claimed["id"].clone()).map_err(anyhow::Error::from)?;
         let generation = claimed["generation"].as_i64().ok_or(ApiError::NotFound)?;
@@ -67,17 +67,17 @@ impl ControlStore {
 
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
-        // 与配置写入和权限撤销保持租户、项目、配置、事件的锁序。
+        // 与配置写入和权限撤销保持工作空间、项目、配置、事件的锁序。
         sql::execute(
             &mut tx,
-            "SELECT id FROM tenants WHERE id=$1 FOR SHARE",
-            params![tenant],
+            "SELECT id FROM workspaces WHERE id=$1 FOR SHARE",
+            params![workspace],
         )
         .await?;
         let project_row: Option<Value> = sql::optional_scalar(
             &mut tx,
-            "SELECT to_jsonb(p) FROM projects p WHERE id=$1 AND tenant_id=$2 FOR UPDATE",
-            params![project, tenant],
+            "SELECT to_jsonb(p) FROM projects p WHERE id=$1 AND workspace_id=$2 FOR UPDATE",
+            params![project, workspace],
         )
         .await?;
         let Some(project_row) = project_row else {
@@ -86,8 +86,8 @@ impl ControlStore {
         };
         let active: bool = sql::scalar(
             &mut tx,
-            "SELECT EXISTS(SELECT 1 FROM tenants WHERE id=$1 AND status='active')",
-            params![tenant],
+            "SELECT EXISTS(SELECT 1 FROM workspaces WHERE id=$1 AND status='active')",
+            params![workspace],
         )
         .await?;
         if !active || project_row["status"] != "active" {
@@ -95,7 +95,7 @@ impl ControlStore {
             return Ok(result);
         }
         let config: Value = sql::optional_scalar(&mut tx,
-            "SELECT to_jsonb(c) FROM project_build_triggers c WHERE project_id=$1 AND tenant_id=$2 FOR SHARE",params![project,tenant]).await?.ok_or(ApiError::NotFound)?;
+            "SELECT to_jsonb(c) FROM project_build_triggers c WHERE project_id=$1 AND workspace_id=$2 FOR SHARE",params![project,workspace]).await?.ok_or(ApiError::NotFound)?;
         let valid_lease: Option<Uuid> = sql::optional_scalar(&mut tx,
             "SELECT id FROM webhook_deliveries WHERE id=$1 AND generation=$2 AND status='processing' AND lease_expires_at>clock_timestamp() FOR UPDATE",params![delivery,generation]).await?;
         if valid_lease.is_none() {
@@ -135,7 +135,7 @@ impl ControlStore {
         let actor: Uuid =
             serde_json::from_value(config["updated_by"].clone()).map_err(anyhow::Error::from)?;
         let authorized: bool = sql::scalar(&mut tx,
-            "SELECT EXISTS(SELECT 1 FROM tenant_members t LEFT JOIN project_members p ON p.tenant_id=t.tenant_id AND p.user_id=t.user_id AND p.project_id=$3 WHERE t.tenant_id=$1 AND t.user_id=$2 AND (t.role IN ('owner','admin') OR p.role='admin'))",params![tenant,actor,project]).await?;
+            "SELECT EXISTS(SELECT 1 FROM workspace_members t LEFT JOIN project_members p ON p.workspace_id=t.workspace_id AND p.user_id=t.user_id AND p.project_id=$3 WHERE t.workspace_id=$1 AND t.user_id=$2 AND (t.role IN ('owner','admin') OR p.role='admin'))",params![workspace,actor,project]).await?;
         if !authorized {
             result["reason"] = json!("authorization_revoked");
             return Ok(result);
@@ -184,7 +184,7 @@ impl ControlStore {
                 let bound_repository = binding.repository_url.as_deref().unwrap();
                 let origin =
                     artifactory_source_checkout::repository_credential_origin(bound_repository);
-                let valid: bool = sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM credentials WHERE id=$1 AND tenant_id=$2 AND source_origin=$3)",params![binding.credential_id,tenant,origin]).await?;
+                let valid: bool = sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM credentials WHERE id=$1 AND workspace_id=$2 AND source_origin=$3)",params![binding.credential_id,workspace,origin]).await?;
                 if !valid {
                     result["reason"] = json!("source_credential_mismatch");
                     return Ok(result);
@@ -210,15 +210,15 @@ impl ControlStore {
                 let id = Uuid::new_v4();
                 sql::execute(
                     &mut tx,
-                    "INSERT INTO releases(id,tenant_id,project_id,version) VALUES($1,$2,$3,$4)",
-                    params![id, tenant, project, version],
+                    "INSERT INTO releases(id,workspace_id,project_id,version) VALUES($1,$2,$3,$4)",
+                    params![id, workspace, project, version],
                 )
                 .await?;
                 id
             }
         };
         let mut auth = Auth::scoped(actor, "admin", vec![project], CredentialKind::Session);
-        auth.tenant_id = tenant;
+        auth.workspace_id = workspace;
         let scoped = self.for_auth(&auth);
         let mut input = rule.build.clone();
         input.reference = outcome.reference.ok_or(ApiError::NotFound)?;
@@ -227,8 +227,8 @@ impl ControlStore {
             .await?;
         let run = Uuid::new_v4();
         sql::execute(&mut tx,
-            "INSERT INTO build_trigger_runs(id,delivery_id,rule_id,project_id,tenant_id,provider,repository_id,event_key,rule_revision,status,release_id,build_id,version) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'succeeded',$10,$11,$12)",params![run,delivery,rule.id,project,tenant,&event.provider,repository_id,event_key,claimed["config_revision"].as_i64().ok_or(ApiError::NotFound)?,release,build,version]).await?;
-        sql::execute(&mut tx,"INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,'webhook_build_created',$3,$4)",params![tenant,actor.to_string(),build.to_string(),json!({"delivery_id":delivery,"rule_id":rule.id,"release_id":release,"version":version,"trigger_run_id":run})]).await?;
+            "INSERT INTO build_trigger_runs(id,delivery_id,rule_id,project_id,workspace_id,provider,repository_id,event_key,rule_revision,status,release_id,build_id,version) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'succeeded',$10,$11,$12)",params![run,delivery,rule.id,project,workspace,&event.provider,repository_id,event_key,claimed["config_revision"].as_i64().ok_or(ApiError::NotFound)?,release,build,version]).await?;
+        sql::execute(&mut tx,"INSERT INTO audit_events(workspace_id,actor,action,resource_id,details) VALUES($1,$2,'webhook_build_created',$3,$4)",params![workspace,actor.to_string(),build.to_string(),json!({"delivery_id":delivery,"rule_id":rule.id,"release_id":release,"version":version,"trigger_run_id":run})]).await?;
         let lease: bool = sql::scalar(
             &mut tx,
             "SELECT lease_expires_at>clock_timestamp() FROM webhook_deliveries WHERE id=$1",

@@ -12,15 +12,15 @@
 
 - `POST /auth/login`：`{username,password}`，设置 HttpOnly / SameSite=Strict cookie，生产添加 Secure。
 - `GET /auth/config`：无需登录，返回 `{registration_enabled}`；响应禁止缓存。
-- `POST /auth/register`：无需登录，仅接受 `{username,password}`，用户名去除首尾空白后为 1–100 UTF-8 字节，区分大小写且不能包含 NUL；密码为 12–256 UTF-8 字节。未知字段（包括 `role`、确认密码）被拒绝。新账号是独立全局身份，没有租户或项目权限，需要创建租户或接受邀请。
+- `POST /auth/register`：无需登录，仅接受 `{username,password}`，用户名去除首尾空白后为 1–100 UTF-8 字节，区分大小写且不能包含 NUL；密码为 12–256 UTF-8 字节。未知字段（包括 `role`、确认密码）被拒绝。新账号是独立全局身份，没有工作空间或项目权限，需要创建工作空间或接受邀请。
 - 注册成功返回 `201 {id,username,display_name}`，创建与登录相同的 24 小时会话。用户、会话与 `user_registered` 审计原子提交；密码仅以 Argon2 哈希保存。无效输入返回 `400`，注册关闭或 CSRF 不符合要求返回 `403`，用户名冲突返回 `409`。
 - 注册在参数校验后、密码哈希前消耗限流额度：每实例滚动 5 分钟最多受理 10 次有效格式的尝试，重复用户名和后续失败也消耗额度；额度持久化在 `registration_attempt` 审计中，通过数据库事务锁防止并发越限。超限返回 `429` 和 `Retry-After`（秒）；重启不会重置额度，其他接口和登录限流不受影响。
-- `GET /auth/me` 返回 `{id,username,display_name}`；`PATCH /auth/me` 接收 `{display_name}`，去除首尾空白后为 1–100 个字符，用户名不可修改。仅 Session，账号接口不依赖租户 header。
+- `GET /auth/me` 返回 `{id,username,display_name}`；`PATCH /auth/me` 接收 `{display_name}`，去除首尾空白后为 1–100 个字符，用户名不可修改。仅 Session，账号接口不依赖工作空间 header。
 - `POST /auth/password` 接收 `{current_password,new_password}`，新密码为 12–256 UTF-8 字节。当前密码错误返回 `400`，不会注销当前会话；成功返回 `{ok:true}` 并注销账号全部会话。密码校验尝试按账号持久化限流，5 分钟最多 10 次，超限 `429`。登录和改密原子复核已验证的密码哈希，阻止旧凭据会话竞态。
 - `POST /auth/logout` 注销当前 Session。
 - Cookie 写请求需要 `x-artifactory-csrf: 1`，有 Origin 时必须精确匹配 `ARTIFACTORY_PUBLIC_URL`。Bearer Token 不使用 cookie 身份。
-- 业务请求必须携带 `X-Artifactory-Tenant`，租户所有者和管理员管理共享配置；普通成员按项目 admin/operator/viewer 授权。租户生命周期仅所有者可操作，项目生命周期允许项目管理员。账号历史角色不授予跨租户权限。
-- 个人访问令牌归属账户。Bearer 请求使用 `X-Artifactory-Tenant` 指定工作空间。读取、构建和发布根据账户当前的成员资格及项目角色授权。账号安全、令牌管理、管理 API 和设备终端要求登录 Session。
+- 业务请求必须携带 `X-Artifactory-Workspace`，工作空间所有者和管理员管理共享配置；普通成员按项目 admin/operator/viewer 授权。工作空间生命周期仅所有者可操作，项目生命周期允许项目管理员。账号历史角色不授予跨工作空间权限。
+- 个人访问令牌归属账户。Bearer 请求使用 `X-Artifactory-Workspace` 指定工作空间。读取、构建和发布根据账户当前的成员资格及项目角色授权。账号安全、令牌管理、管理 API 和设备终端要求登录 Session。
 - session 有效期 24 小时；Token 有效期 1 到 365 天。登录失败按账号持久化限流，反向代理仍应部署连接 / IP 级保护。
 
 ## 资源
@@ -30,22 +30,22 @@
 | `GET /overview` | 概览统计，仅会话 |
 | `GET /dashboard` | 完整窗口的构建统计和近期活动；仅会话，参数与口径见下文 |
 | `GET /builds/{id}/activity` | 受权构建过程、源码诊断与安全规划摘要；最近 500 条事件 |
-| `GET, POST /tenant/members` | 当前租户成员；添加已有账号 `{username,role}`，不创建全局账号 |
-| `GET, PATCH /tenant` | 读取租户上下文；PATCH `{name}` 改名并保持 slug |
-| `GET /tenant/lifecycle`、`GET /projects/{id}/lifecycle` | 返回受影响项目、构建、制品和设备数量 |
-| `POST /tenant/lifecycle`、`POST /projects/{id}/lifecycle` | `{action,idempotency_key,slug?,current_password?}`；action 为 archive/restore/delete，删除必填完整 slug 和当前密码，返回 `202` 操作记录 |
-| `GET /operations`、`GET /operations/{id}` | 仅账号 Session，查询本人持久操作记录，无需租户 header |
+| `GET, POST /workspace/members` | 当前工作空间成员；添加已有账号 `{username,role}`，不创建全局账号 |
+| `GET, PATCH /workspace` | 读取工作空间上下文；PATCH `{name}` 改名并保持 slug |
+| `GET /workspace/lifecycle`、`GET /projects/{id}/lifecycle` | 返回受影响项目、构建、制品和设备数量 |
+| `POST /workspace/lifecycle`、`POST /projects/{id}/lifecycle` | `{action,idempotency_key,slug?,current_password?}`；action 为 archive/restore/delete，删除必填完整 slug 和当前密码，返回 `202` 操作记录 |
+| `GET /operations`、`GET /operations/{id}` | 仅账号 Session，查询本人持久操作记录，无需工作空间 header |
 | `POST /operations/{id}/cancel`、`POST /operations/{id}/retry` | 空对象；撤销排空等待，或重试失败步骤，返回操作记录 |
 | `GET /auth/tokens` | 登录 Session，列出本人令牌的 `id,name,created_at,expires_at,revoked_at`，按创建时间倒序 |
 | `POST /auth/tokens` | 登录 Session，接收 `{name,days}`，返回 `201 {id,token}` 和 `Cache-Control: no-store`。名称修剪后为 1–100 UTF-8 字节，有效期 1–365 天 |
 | `DELETE /auth/tokens/{id}` | 登录 Session，幂等吊销本人令牌。成功返回 `200 {ok:true}`，他人或未知令牌返回 404 |
 | `GET, POST /pools` | `node_count` 为授权设备记录总数。`visible_node_count` 为未吊销设备数。`online_count` 为其中在线的设备数。管理员可提交 `{name}` 创建节点池。 |
-| `PATCH /pools/{id}` | 租户 owner/admin 会话；`{name}`，只更新池名称 |
-| `DELETE /pools/{id}` | 租户 owner/admin 会话；删除无引用的非默认池，并撤销注册令牌 |
+| `PATCH /pools/{id}` | 工作空间 owner/admin 会话；`{name}`，只更新池名称 |
+| `DELETE /pools/{id}` | 工作空间 owner/admin 会话；删除无引用的非默认池，并撤销注册令牌 |
 | `POST /enrollment-tokens` | `{pool_id}`，返回一次性令牌 |
 | `GET, PATCH /system/node-installation` | `{device_endpoint,can_edit}`；PATCH 只接受 `{device_endpoint}`，仅全局系统管理员会话可写 |
-| `GET /node-installation/options` | 租户管理员会话；公开设备地址和当前租户已导入版本的平台选项 |
-| `POST /node-installation` | 租户管理员会话；`{pool_id,release_id,os,arch}`，返回一次性安装材料，禁止缓存 |
+| `GET /node-installation/options` | 工作空间管理员会话；公开设备地址和当前工作空间已导入版本的平台选项 |
+| `POST /node-installation` | 工作空间管理员会话；`{pool_id,release_id,os,arch}`，返回一次性安装材料，禁止缓存 |
 | `GET /node-installation/installer.sh`、`GET /node-installation/installer.ps1` | 无凭证的固定安装脚本；安装材料包含脚本 SHA-256 |
 | `GET /nodes` | 可选 `pool_id` UUID 精确筛选。原生节点目录传入 `include_revoked=false`，在分页前排除吊销设备。返回 `acp_enabled`、实际能力、诊断、identity、slots、online 和 active_jobs。`identity.virtualization` 投影启动元数据中的非空虚拟化字符串，沿用身份摘要权限。完整 metadata 由详情接口读取。 |
 | `GET /nodes/{id}/metadata` | viewer 会话；完整启动 metadata、startup_id、内容摘要与服务端接收时间 |
@@ -55,17 +55,17 @@
 | `GET /attempts/{id}/telemetry` | 项目 read；构建资源时序，显式 from / to / resolution |
 | `GET /attempts/{id}/processes` | 项目 read；托管进程明细，显式 from / to / resolution=raw |
 | `PATCH /nodes/{id}` | `{draining,revoked,slots,labels,signing_profiles,pool_id}`；吊销不可逆 |
-| `PATCH /nodes/{id}/name` | 仅租户 owner/admin 会话；`{name}`，成功返回 `{ok:true}`，只更新名称 |
-| `PATCH /nodes/{id}/acp-policy` | 仅设备所在租户的 owner/admin 会话，接收并返回 `{"enabled":boolean}` |
+| `PATCH /nodes/{id}/name` | 仅工作空间 owner/admin 会话；`{name}`，成功返回 `{ok:true}`，只更新名称 |
+| `PATCH /nodes/{id}/acp-policy` | 仅设备所在工作空间的 owner/admin 会话，接收并返回 `{"enabled":boolean}` |
 | `GET, POST /credentials` | 创建 `{name,kind,username,secret,known_hosts,source_origin?}`。列表返回凭据摘要和可选的来源。 |
-| `PATCH /credentials/{id}` | 当前租户 owner/admin 可通过 `{source_origin}` 设置凭据来源。同一来源可重复提交。变更已登记来源返回 `409`。 |
-| `PUT /credentials/{id}` | 当前租户 owner/admin 会话提交 `{name,kind,source_origin,username?,secret?,known_hosts?}`。无服务器地址时用 `null`。来源与认证方式一致时，省略的认证字段保留原值。更改来源或认证方式时须提交新密钥，SSH 须同时提供 `known_hosts`。成功返回 `{ok:true}` 并写入审计。 |
-| `DELETE /credentials/{id}` | 仅当前租户 owner/admin 会话。成功返回 `{ok:true}` 并写入审计。项目、构建或源码任务仍有引用时返回 `409`。 |
+| `PATCH /credentials/{id}` | 当前工作空间 owner/admin 可通过 `{source_origin}` 设置凭据来源。同一来源可重复提交。变更已登记来源返回 `409`。 |
+| `PUT /credentials/{id}` | 当前工作空间 owner/admin 会话提交 `{name,kind,source_origin,username?,secret?,known_hosts?}`。无服务器地址时用 `null`。来源与认证方式一致时，省略的认证字段保留原值。更改来源或认证方式时须提交新密钥，SSH 须同时提供 `known_hosts`。成功返回 `{ok:true}` 并写入审计。 |
+| `DELETE /credentials/{id}` | 仅当前工作空间 owner/admin 会话。成功返回 `{ok:true}` 并写入审计。项目、构建或源码任务仍有引用时返回 `409`。 |
 | `GET /storage-credentials` | 工作空间 owner/admin 会话。返回凭据 ID、名称、服务地址、区域、存储桶、状态和创建时间。 |
 | `POST /storage-credentials` | 工作空间 owner/admin 会话。接收 `{name,endpoint,region,bucket,access_key_id,secret_access_key}`。服务地址接受 HTTP 或 HTTPS 来源。密钥加密保存。 |
 | `PATCH /storage-credentials/{id}` | 工作空间 owner/admin 会话。接收完整连接信息。两项密钥可同时省略。变更服务地址或轮换密钥须同时提交两项密钥。 |
 | `DELETE /storage-credentials/{id}` | 工作空间 owner/admin 会话。停用凭据，清除密钥，保留连接信息。 |
-| `GET /audit` | 工作空间 owner/admin 会话。无查询参数时返回最近 200 条事件数组。有参数时按审计编号倒序分页，返回 `{items,total,actions,actors,resource_types}`。支持 `limit`（1–100，默认 20）、`offset`（默认 0）、`q`（名称、标识及操作码的文本搜索）、`action`、`actor`、`resource_type`、`days`（0 或省略时查询全部历史，1–3650 为最近天数）。事件附带 `actor_name`、`actor_type`、`resource_name`、`resource_type`。完整筛选选项按当前租户历史生成。 |
+| `GET /audit` | 工作空间 owner/admin 会话。无查询参数时返回最近 200 条事件数组。有参数时按审计编号倒序分页，返回 `{items,total,actions,actors,resource_types}`。支持 `limit`（1–100，默认 20）、`offset`（默认 0）、`q`（名称、标识及操作码的文本搜索）、`action`、`actor`、`resource_type`、`days`（0 或省略时查询全部历史，1–3650 为最近天数）。事件附带 `actor_name`、`actor_type`、`resource_name`、`resource_type`。完整筛选选项按当前工作空间历史生成。 |
 | `GET, POST /projects` | 创建 `{name,repository_url,credential_id,pool_ids,signing_profiles,model_profile_id?,build_context?,source_credentials?}` |
 | `GET, PATCH /projects/{id}` | PATCH 使用完整项目设置，不是任意 JSON Patch |
 | `GET /projects/{id}/build-platforms` | 项目 read；返回获授权且未吊销的原生设备平台及设备数量 |
@@ -103,23 +103,23 @@
 | `GET /releases/{id}` | 版本号、版本说明、状态、构建数量与正式交付 |
 | `GET /releases/{id}/manifest`、`GET /releases/{id}/checksums` | published 版本的命名交付清单与 SHA256SUMS |
 
-创建租户和项目返回 `{id,slug}`，构建返回 `{id,number,project_slug}`；其他资源创建通常返回 `{id}`；Token 类创建还返回明文值；修改操作通常返回 `{ok:true}`。所有查询使用真实数据库，不返回演示对象。
+创建工作空间和项目返回 `{id,slug}`，构建返回 `{id,number,project_slug}`；其他资源创建通常返回 `{id}`；Token 类创建还返回明文值；修改操作通常返回 `{ok:true}`。所有查询使用真实数据库，不返回演示对象。
 
-项目的 `source_credentials` 接受多条 `{credential_id}`。每条凭据必须属于当前租户。接口兼容 `credential_id` 和历史的 `{repository_url,credential_id}` 仓库关联。
+项目的 `source_credentials` 接受多条 `{credential_id}`。每条凭据必须属于当前工作空间。接口兼容 `credential_id` 和历史的 `{repository_url,credential_id}` 仓库关联。
 
 拉取先使用显式仓库关联，再按数组顺序使用来源匹配的凭据。身份验证失败时尝试下一条匹配的凭据。已登记的来源约束所有关联，按协议、主机和端口匹配。缺少 `source_origin` 时，类型匹配的凭据使用主仓库来源。没有适用凭据的同源子模块仍可继承父仓库凭据。
 
 首次安装响应包含 `token`、`expires_at`、`device_endpoint`、`ca_pem`、`ca_sha256`、`version`、`os`、`arch`、`download_url`、`sha256`、`size`、`public_keys`、`installer_url` 和 `installer_sha256`。
-版本与节点池必须属于当前租户。
+版本与节点池必须属于当前工作空间。
 控制平面准备完整安装材料后，才签发至多十五分钟的单次凭证。
 凭证截止不晚于下载票据，数据库锁等待不延长有效时间。
 设备公开地址保存在全局系统配置；修改它不修改实际网络入口或 TLS 证书。
-`can_edit` 由账户的真实系统角色计算，不沿用租户角色。
+`can_edit` 由账户的真实系统角色计算，不沿用工作空间角色。
 安装流程与身份保护见 [安装并加入节点](node-installation.md)。
 
 ## 构建过程
 
-`GET /builds/{id}/activity` 复核当前租户及项目读取权限。
+`GET /builds/{id}/activity` 复核当前工作空间及项目读取权限。
 响应包含 `source`、`planning`、`events` 和 `truncated`。
 `source` 返回源码状态、执行尝试、Pod 名称和安全失败分类。
 `history_available=false` 表示没有保存详细源码动作。
@@ -136,7 +136,7 @@
 `GET /dashboard?days=30&timezone=Asia/Shanghai&project_id={id}` 返回完整聚合。
 `days` 只接受7、30、90，默认30。`timezone` 使用 PostgreSQL 支持的时区名称，默认UTC。
 `project_id` 可省略；指定时复核项目读取权限。
-所有数据同时限定当前租户和可见项目，包含保留的归档项目。
+所有数据同时限定当前工作空间和可见项目，包含保留的归档项目。
 
 响应包含 `window`、`summary`、`daily`、`recent_projects` 和 `recent_builds`。
 `window` 返回起止时间、天数、时区和生成时间。
@@ -191,7 +191,7 @@
 ```sh
 curl --fail-with-body -X POST 'https://build.example.com/api/v1/projects/PROJECT_UUID/releases' \
   -H "Authorization: Bearer $ARTIFACTORY_API_TOKEN" \
-  -H 'X-Artifactory-Tenant: TENANT_UUID' \
+  -H 'X-Artifactory-Workspace: WORKSPACE_UUID' \
   -H 'Content-Type: application/json' \
   --data '{"version":"1.2.3-rc.1","notes":"修复启动问题"}'
 ```
@@ -206,7 +206,7 @@ curl --fail-with-body -X POST 'https://build.example.com/api/v1/projects/PROJECT
 
 生命周期状态、清理顺序和管理页面见[工作台](workspaces.md)。操作记录与目标业务行独立保存，状态为 waiting/running/succeeded/failed/canceled；等待阶段可取消，实际清理开始后只能查询或重试。归档保持查询下载，禁止新增业务写入。
 
-账户级通知、邮件验证、项目关注及管理员 Webhook API 见[通知中心](notifications.md#http-接口)。通知个人接口不要求当前租户头，仍校验会话及写请求 CSRF。
+账户级通知、邮件验证、项目关注及管理员 Webhook API 见[通知中心](notifications.md#http-接口)。通知个人接口不要求当前工作空间头，仍校验会话及写请求 CSRF。
 
 当前业务列表为内部小团队规模的有界查询，并未提供全量导出或外部商店发布 API；OIDC 尚未实现。
 
@@ -214,7 +214,7 @@ OCI 客户端通过公开网关的 `/v2/` 访问内建仓库。Registry Token re
 
 ## 设备终端
 
-设备终端接口见[设备终端](terminals.md)。以下接口只允许当前租户 owner/admin 的原登录 Session，拒绝 API Token。写入沿用 CSRF 与租户 Header。
+设备终端接口见[设备终端](terminals.md)。以下接口只允许当前工作空间 owner/admin 的原登录 Session，拒绝 API Token。写入沿用 CSRF 与工作空间 Header。
 
 | 方法 | 路径 | 输入与结果 |
 | --- | --- | --- |
@@ -231,7 +231,7 @@ OCI 客户端通过公开网关的 `/v2/` 访问内建仓库。Registry Token re
 
 `GET /nodes` 的 `identity` 只投影正确类型的 `hostname`、`device_model`、`device_vendor`、`cpu_model` 和 `memory_total_bytes`。缺失字段省略，可见范围与 `diagnostics` 相同；受限项目视角返回空对象。`q` 支持名称、系统、架构、节点 UUID，以及当前会话可见的主机名、型号和 CPU。列表不读取全量启动快照。
 
-节点名称去除首尾空白后必须为1–100个 UTF-8 字节，且不能包含控制字符。注册和改名使用相同校验。改名需要 CSRF 和可写租户，普通成员、项目管理员和 API Token 均无此权限。成功记录 `node_renamed` 审计及 `old_name`、`new_name`，不更换节点 UUID、证书或节点设置。心跳与重连不覆盖已保存名称。
+节点名称去除首尾空白后必须为1–100个 UTF-8 字节，且不能包含控制字符。注册和改名使用相同校验。改名需要 CSRF 和可写工作空间，普通成员、项目管理员和 API Token 均无此权限。成功记录 `node_renamed` 审计及 `old_name`、`new_name`，不更换节点 UUID、证书或节点设置。心跳与重连不覆盖已保存名称。
 
 版本目录、节点 / 节点池目标、执行记录、重试及取消均要求管理员登录 Session。 [Emissary OTA 管理接口](emissary-ota.md#管理接口)
 
@@ -239,11 +239,11 @@ OCI 客户端通过公开网关的 `/v2/` 访问内建仓库。Registry Token re
 
 设备摘要的 `acp_enabled` 默认为 `false`。设备开关更新在同一事务复核管理员权限并记录审计。关闭后，Pi 使用该设备的 MCP 路径。 [设备选路](node-placement.md#acp-能力注册)
 
-`GET /tenant/acp-policy` 返回自定义适配器使用的工作空间 `model_origins`。内置 Pi 自动继承启用的默认模型。`GET /projects/{id}/acp-policy` 返回项目的 `adapter_priority` 和可选 `artifact_verification_rule`。两处 `PATCH` 提交 `{expected, policy}`。客户端以已读取的策略作为 `expected`。策略已变更时返回 `409`。为兼容旧客户端，策略对象中的 `enabled` 会被忽略。
+`GET /workspace/acp-policy` 返回自定义适配器使用的工作空间 `model_origins`。内置 Pi 自动继承启用的默认模型。`GET /projects/{id}/acp-policy` 返回项目的 `adapter_priority` 和可选 `artifact_verification_rule`。两处 `PATCH` 提交 `{expected, policy}`。客户端以已读取的策略作为 `expected`。策略已变更时返回 `409`。为兼容旧客户端，策略对象中的 `enabled` 会被忽略。
 
 ## 设备有限操作
 
-以下接口要求当前租户 owner/admin 的登录 Session。写入复用统一 CSRF 与 Origin 校验。读取重新校验当前会话和租户成员身份。
+以下接口要求当前工作空间 owner/admin 的登录 Session。写入复用统一 CSRF 与 Origin 校验。读取重新校验当前会话和工作空间成员身份。
 
 | 方法 | 路径 | 输入与结果 |
 |---|---|---|
@@ -252,6 +252,6 @@ OCI 客户端通过公开网关的 `/v2/` 访问内建仓库。Registry Token re
 | GET | `/api/v1/node-operations/{id}` | 返回状态、交付状态和未过期结果 |
 | POST | `/api/v1/node-operations/{id}/cancel` | 请求取消；返回记录，不伪造 canceled 终态 |
 
-诊断输入为 `{"probes":["git","cargo"]}`，空集合使用完整安全目录。刷新输入固定为 `{"mode":"full"}`。创建幂等键为 tenant/node/request_id；相同摘要返回原记录，不同摘要返回 409。离线、证书失效、吊销、排空、操作占用或缺少能力均拒绝创建，不离线排队。
+诊断输入为 `{"probes":["git","cargo"]}`，空集合使用完整安全目录。刷新输入固定为 `{"mode":"full"}`。创建幂等键为 workspace/node/request_id；相同摘要返回原记录，不同摘要返回 409。离线、证书失效、吊销、排空、操作占用或缺少能力均拒绝创建，不离线排队。
 
 `state` 表示设备执行事实，`delivery_state` 表示结果交付。`outcome_unknown` 不等于 failed。刷新结果的 inventory.delivery=pending 表示观察已耐久保存，尚未获得 Telemetry 确认。result_expires_at 之后 result 为空，原终态与 result_digest 保留。刷新不会改写启动调度快照或现有构建计划。

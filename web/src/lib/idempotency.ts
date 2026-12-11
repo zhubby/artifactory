@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖普通 HTTP 可用的 Crypto.getRandomValues。
  * [OUTPUT]: 提供 UUID v4 格式的 createIdempotencyKey。
- * [POS]: 创建租户和生命周期共用请求键；表单重试复用同一键。
+ * [POS]: 创建工作空间和生命周期共用请求键；表单重试复用同一键。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export function createIdempotencyKey(): string {

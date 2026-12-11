@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test, type Page } from "@playwright/test";
-import { build, fixtureAPI, project, release, tenantURL } from "./fixtures";
+import { build, fixtureAPI, project, release, workspaceURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
 
 const platforms = [
@@ -13,7 +13,7 @@ const platforms = [
   {os:"darwin",arch:"arm64",device_count:1,online_count:1},
 ];
 async function targets(page:Page) {
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}`));
   await page.getByRole("button",{name:"发起构建",exact:true}).click();
   const dialog=page.getByRole("dialog");
   const source = dialog.locator('input[name="ref"]');

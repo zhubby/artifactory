@@ -16,7 +16,7 @@ import { asError, LocalizedError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
 import { isReleaseVersion } from "@/lib/releases";
 import { releasePath } from "@/lib/routes";
-import { useRouter } from "@/lib/tenant";
+import { useRouter } from "@/lib/workspace";
 import type { Project, Release } from "@/lib/types";
 
 export function ReleaseCreateDialog({ project, onClose }: { project: Project; onClose: () => void }) {

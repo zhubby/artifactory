@@ -39,7 +39,7 @@ impl ControlStore {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         // 接收只固定配置快照。消费时持锁复核修订与当前授权。
-        let config:Value=sql::optional_scalar(&mut tx,"SELECT to_jsonb(c) FROM project_build_triggers c JOIN projects p ON p.id=c.project_id JOIN tenants t ON t.id=c.tenant_id WHERE c.endpoint_id=$1 AND c.enabled AND p.status='active' AND t.status='active'",params![input.endpoint_id]).await?.ok_or(ApiError::NotFound)?;
+        let config:Value=sql::optional_scalar(&mut tx,"SELECT to_jsonb(c) FROM project_build_triggers c JOIN projects p ON p.id=c.project_id JOIN workspaces t ON t.id=c.workspace_id WHERE c.endpoint_id=$1 AND c.enabled AND p.status='active' AND t.status='active'",params![input.endpoint_id]).await?.ok_or(ApiError::NotFound)?;
         let secret = crypto::open_context(
             key,
             config["secret_ciphertext"]
@@ -122,8 +122,8 @@ impl ControlStore {
             return Err(ApiError::TooManyRequests(60));
         }
         let id = Uuid::new_v4();
-        let tenant: Uuid =
-            serde_json::from_value(config["tenant_id"].clone()).map_err(anyhow::Error::from)?;
+        let workspace: Uuid =
+            serde_json::from_value(config["workspace_id"].clone()).map_err(anyhow::Error::from)?;
         let project: Uuid =
             serde_json::from_value(config["project_id"].clone()).map_err(anyhow::Error::from)?;
         // 只保存认证所需头的摘要信息，秘密头不进入历史。
@@ -132,7 +132,7 @@ impl ControlStore {
             .iter()
             .filter(|(k, _)| !matches!(k.as_str(), "x-gitlab-token" | "authorization" | "cookie"))
             .collect();
-        let inserted:Option<Uuid>=sql::optional_scalar(&mut tx,"INSERT INTO webhook_deliveries(id,endpoint_id,project_id,tenant_id,provider,delivery_key,payload_digest,payload_ciphertext,payload_bytes,retained_bytes,headers,event,config_revision,binding_generation,authorization_generation,config_snapshot) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT(endpoint_id,delivery_key) DO NOTHING RETURNING id",params![id,input.endpoint_id,project,tenant,provider,&delivery_key,&digest,crypto::seal_context(key,&body,id.as_bytes())?,body.len() as i32,retained_bytes as i32,json!(headers),json!(event),config["revision"].as_i64().unwrap(),config["binding_generation"].as_i64().unwrap(),config["authorization_generation"].as_i64().unwrap(),config_snapshot]).await?;
+        let inserted:Option<Uuid>=sql::optional_scalar(&mut tx,"INSERT INTO webhook_deliveries(id,endpoint_id,project_id,workspace_id,provider,delivery_key,payload_digest,payload_ciphertext,payload_bytes,retained_bytes,headers,event,config_revision,binding_generation,authorization_generation,config_snapshot) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT(endpoint_id,delivery_key) DO NOTHING RETURNING id",params![id,input.endpoint_id,project,workspace,provider,&delivery_key,&digest,crypto::seal_context(key,&body,id.as_bytes())?,body.len() as i32,retained_bytes as i32,json!(headers),json!(event),config["revision"].as_i64().unwrap(),config["binding_generation"].as_i64().unwrap(),config["authorization_generation"].as_i64().unwrap(),config_snapshot]).await?;
         let accepted = if let Some(id) = inserted {
             id
         } else {
@@ -149,14 +149,14 @@ impl ControlStore {
     }
 
     pub async fn webhook_events(&self, project: Uuid) -> Result<Vec<Value>> {
-        Ok(sql::scalars(&mut self.pool.clone(),"SELECT jsonb_build_object('id',id,'event',event->>'event','action',event->>'action','status',status,'reason',reason,'received_at',received_at,'runs',results) FROM webhook_deliveries WHERE project_id=$1 AND tenant_id=$2 ORDER BY received_at DESC,id DESC LIMIT 100",params![project,self.tenant()?]).await?)
+        Ok(sql::scalars(&mut self.pool.clone(),"SELECT jsonb_build_object('id',id,'event',event->>'event','action',event->>'action','status',status,'reason',reason,'received_at',received_at,'runs',results) FROM webhook_deliveries WHERE project_id=$1 AND workspace_id=$2 ORDER BY received_at DESC,id DESC LIMIT 100",params![project,self.workspace()?]).await?)
     }
 
     pub async fn retry_webhook(&self, project: Uuid, delivery: Uuid) -> Result<()> {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         self.lock_project_admin(&mut tx, project).await?;
-        let count=sql::execute(&mut tx,"UPDATE webhook_deliveries d SET status='queued',reason=NULL,attempts=0,generation=d.generation+1,lease_expires_at=NULL,completed_at=NULL,config_revision=c.revision,binding_generation=c.binding_generation,authorization_generation=c.authorization_generation,config_snapshot=c.config FROM project_build_triggers c WHERE d.id=$1 AND d.project_id=$2 AND d.tenant_id=$3 AND c.project_id=d.project_id AND c.enabled AND d.status IN ('completed','failed')",params![delivery,project,self.tenant()?]).await?;
+        let count=sql::execute(&mut tx,"UPDATE webhook_deliveries d SET status='queued',reason=NULL,attempts=0,generation=d.generation+1,lease_expires_at=NULL,completed_at=NULL,config_revision=c.revision,binding_generation=c.binding_generation,authorization_generation=c.authorization_generation,config_snapshot=c.config FROM project_build_triggers c WHERE d.id=$1 AND d.project_id=$2 AND d.workspace_id=$3 AND c.project_id=d.project_id AND c.enabled AND d.status IN ('completed','failed')",params![delivery,project,self.workspace()?]).await?;
         if count != 1 {
             return Err(ApiError::Conflict(
                 "event is processing or endpoint is disabled".into(),

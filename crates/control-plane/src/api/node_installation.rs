@@ -3,7 +3,7 @@
 //! [POS]: 首次安装的 HTTP 边界；材料就绪后才签发单用凭证。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
-    auth::{AccountAuth, Auth, TenantState},
+    auth::{AccountAuth, Auth, WorkspaceState},
     crypto,
     error::{ApiError, Result},
     ota::{self, Manifest, ReleaseSource},
@@ -91,7 +91,10 @@ pub struct SettingsInput {
     device_endpoint: String,
 }
 
-pub async fn settings(TenantState(state): TenantState, auth: Auth) -> Result<impl IntoResponse> {
+pub async fn settings(
+    WorkspaceState(state): WorkspaceState,
+    auth: Auth,
+) -> Result<impl IntoResponse> {
     auth.session_role("admin")?;
     let can_edit = state.store.system_administrator(auth.user_id).await?;
     Ok((
@@ -148,7 +151,10 @@ fn verified_manifest(
     Ok(manifest)
 }
 
-pub async fn options(TenantState(state): TenantState, auth: Auth) -> Result<impl IntoResponse> {
+pub async fn options(
+    WorkspaceState(state): WorkspaceState,
+    auth: Auth,
+) -> Result<impl IntoResponse> {
     auth.session_role("admin")?;
     let target = &state.settings.emissary_target_version;
     let releases = state
@@ -190,7 +196,7 @@ pub struct InstallationInput {
 }
 
 pub async fn create(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Json(input): Json<InstallationInput>,
 ) -> Result<impl IntoResponse> {

@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖登录 Session、租户设备授权、一次性票据和终端流。
+//! [INPUT]: 依赖登录 Session、工作空间设备授权、一次性票据和终端流。
 //! [OUTPUT]: 提供严格同源终端入口；内部短断用可恢复关闭码。
 //! [POS]: 公开终端入口；秘密仅在首帧出现，不放 URL 或事件日志。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md

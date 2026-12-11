@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 Toasty 项目模型、节点授权与源码凭据绑定。
-//! [OUTPUT]: 提供项目输入、租户锁内的凭据多选校验与源码路由投影。
+//! [OUTPUT]: 提供项目输入、工作空间锁内的凭据多选校验与源码路由投影。
 //! [POS]: 项目存储边界；保留未提交的节点授权和签名默认方案。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::dto;
@@ -45,15 +45,15 @@ impl ControlStore {
     pub async fn project_by_slug(&self, slug: &str) -> Result<Uuid> {
         sql::optional_scalar(
             &mut self.pool.clone(),
-            "SELECT id FROM projects WHERE tenant_id=$1 AND slug=$2",
-            params![self.tenant()?, slug],
+            "SELECT id FROM projects WHERE workspace_id=$1 AND slug=$2",
+            params![self.workspace()?, slug],
         )
         .await?
         .ok_or(ApiError::NotFound)
     }
 
     pub async fn projects(&self, visible: Option<Vec<Uuid>>) -> Result<Vec<dto::ProjectSummary>> {
-        Ok(sql::scalars(&mut self.pool.clone(), "SELECT to_jsonb(p) || jsonb_build_object('node_access',jsonb_build_object('mode',p.node_access_mode,'ids',CASE WHEN p.node_access_mode='pools' THEN p.pool_ids ELSE p.node_ids END),'effective_role',($3::jsonb->>p.id::text),'build_count',(SELECT count(*) FROM builds b WHERE b.project_id=p.id),'last_build',(SELECT jsonb_build_object('id',b.id,'number',b.number,'status',b.status,'created_at',b.created_at) FROM builds b WHERE b.project_id=p.id ORDER BY created_at DESC LIMIT 1)) FROM projects p WHERE ($1::uuid[] IS NULL OR p.id=ANY($1)) AND p.tenant_id=$2 ORDER BY p.created_at DESC", params![visible,self.tenant()?,self.project_roles_json()]).await?)
+        Ok(sql::scalars(&mut self.pool.clone(), "SELECT to_jsonb(p) || jsonb_build_object('node_access',jsonb_build_object('mode',p.node_access_mode,'ids',CASE WHEN p.node_access_mode='pools' THEN p.pool_ids ELSE p.node_ids END),'effective_role',($3::jsonb->>p.id::text),'build_count',(SELECT count(*) FROM builds b WHERE b.project_id=p.id),'last_build',(SELECT jsonb_build_object('id',b.id,'number',b.number,'status',b.status,'created_at',b.created_at) FROM builds b WHERE b.project_id=p.id ORDER BY created_at DESC LIMIT 1)) FROM projects p WHERE ($1::uuid[] IS NULL OR p.id=ANY($1)) AND p.workspace_id=$2 ORDER BY p.created_at DESC", params![visible,self.workspace()?,self.project_roles_json()]).await?)
     }
 
     pub async fn project(&self, id: Uuid) -> Result<dto::Project> {
@@ -76,8 +76,8 @@ impl ControlStore {
     pub async fn pool_count(&self, ids: &[Uuid]) -> Result<i64> {
         Ok(sql::scalar(
             &mut self.pool.clone(),
-            "SELECT count(*) FROM node_pools WHERE id=ANY($1) AND tenant_id=$2",
-            params![ids, self.tenant()?],
+            "SELECT count(*) FROM node_pools WHERE id=ANY($1) AND workspace_id=$2",
+            params![ids, self.workspace()?],
         )
         .await?)
     }
@@ -116,8 +116,8 @@ impl ControlStore {
         }
         let default: Uuid = sql::scalar(
             &mut self.pool.clone(),
-            "SELECT id FROM node_pools WHERE tenant_id=$1 AND is_default",
-            params![self.tenant()?],
+            "SELECT id FROM node_pools WHERE workspace_id=$1 AND is_default",
+            params![self.workspace()?],
         )
         .await?;
         Ok(NodeAccess {
@@ -144,13 +144,13 @@ impl ControlStore {
         };
         let count: i64 = sql::scalar(
             tx,
-            &format!("SELECT count(*) FROM {table} WHERE tenant_id=$1 AND id=ANY($2)"),
-            params![self.tenant()?, &access.ids],
+            &format!("SELECT count(*) FROM {table} WHERE workspace_id=$1 AND id=ANY($2)"),
+            params![self.workspace()?, &access.ids],
         )
         .await?;
         if usize::try_from(count).ok() != Some(access.ids.len()) {
             return Err(ApiError::BadRequest(
-                "device grants must belong to this tenant".into(),
+                "device grants must belong to this workspace".into(),
             ));
         }
         if let Some(id) = input.credential_id {
@@ -172,8 +172,8 @@ impl ControlStore {
         let mut tx = db.transaction().await?;
         sql::execute(
             &mut tx,
-            "SELECT require_active_tenant($1)",
-            params![self.tenant()?],
+            "SELECT require_active_workspace($1)",
+            params![self.workspace()?],
         )
         .await?;
         self.validate_project_resources(&mut tx, input, &access)
@@ -183,7 +183,7 @@ impl ControlStore {
         } else {
             (vec![], access.ids.clone())
         };
-        sql::execute(&mut tx,"INSERT INTO projects(id,tenant_id,name,repository_url,credential_id,pool_ids,node_ids,node_access_mode,signing_profiles,model_profile_id,build_context,source_credentials) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",params![id,self.tenant()?,&input.name,&input.repository_url,input.credential_id,pools,nodes,if access.mode==NodeAccessMode::Pools {"pools"} else {"nodes"},&input.signing_profiles,input.model_profile_id,&input.build_context,serde_json::to_value(&input.source_credentials).map_err(anyhow::Error::from)?]).await?;
+        sql::execute(&mut tx,"INSERT INTO projects(id,workspace_id,name,repository_url,credential_id,pool_ids,node_ids,node_access_mode,signing_profiles,model_profile_id,build_context,source_credentials) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",params![id,self.workspace()?,&input.name,&input.repository_url,input.credential_id,pools,nodes,if access.mode==NodeAccessMode::Pools {"pools"} else {"nodes"},&input.signing_profiles,input.model_profile_id,&input.build_context,serde_json::to_value(&input.source_credentials).map_err(anyhow::Error::from)?]).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -191,17 +191,17 @@ impl ControlStore {
     pub async fn update_project(&self, id: Uuid, input: &ProjectInput) -> Result<()> {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
-        let tenant_admin = self.lock_project_admin(&mut tx, id).await?;
+        let workspace_admin = self.lock_project_admin(&mut tx, id).await?;
         // Check protected fields against the same locked version that is updated.
         let current: dto::Project = sql::optional_scalar(
             &mut tx,
-            "SELECT to_jsonb(p)||jsonb_build_object('node_access',jsonb_build_object('mode',p.node_access_mode,'ids',CASE WHEN p.node_access_mode='pools' THEN p.pool_ids ELSE p.node_ids END)) FROM projects p WHERE id=$1 AND tenant_id=$2 FOR UPDATE",
-            params![id,self.tenant()?],
+            "SELECT to_jsonb(p)||jsonb_build_object('node_access',jsonb_build_object('mode',p.node_access_mode,'ids',CASE WHEN p.node_access_mode='pools' THEN p.pool_ids ELSE p.node_ids END)) FROM projects p WHERE id=$1 AND workspace_id=$2 FOR UPDATE",
+            params![id,self.workspace()?],
         ).await?.ok_or(ApiError::NotFound)?;
         let access = self.project_access(input, Some(&current)).await?;
         self.validate_project_resources(&mut tx, input, &access)
             .await?;
-        if !tenant_admin
+        if !workspace_admin
             && (input.credential_id != current.credential_id
                 || ((current.credential_id.is_some()
                     || !current
@@ -216,8 +216,8 @@ impl ControlStore {
         {
             return Err(ApiError::Forbidden);
         }
-        sql::execute(&mut tx,"UPDATE projects SET name=$2,repository_url=$3,credential_id=$4,signing_profiles=$5,model_profile_id=$6,build_context=$7,source_credentials=$8 WHERE id=$1 AND tenant_id=$9",params![id,&input.name,&input.repository_url,input.credential_id,&input.signing_profiles,input.model_profile_id,&input.build_context,serde_json::to_value(&input.source_credentials).map_err(anyhow::Error::from)?,self.tenant()?]).await?;
-        if tenant_admin {
+        sql::execute(&mut tx,"UPDATE projects SET name=$2,repository_url=$3,credential_id=$4,signing_profiles=$5,model_profile_id=$6,build_context=$7,source_credentials=$8 WHERE id=$1 AND workspace_id=$9",params![id,&input.name,&input.repository_url,input.credential_id,&input.signing_profiles,input.model_profile_id,&input.build_context,serde_json::to_value(&input.source_credentials).map_err(anyhow::Error::from)?,self.workspace()?]).await?;
+        if workspace_admin {
             let column = if access.mode == NodeAccessMode::Pools {
                 "pool_ids"
             } else {

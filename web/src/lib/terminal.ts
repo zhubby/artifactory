@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖租户 HTTP wrapper、一次性附着票据和浏览器 WebSocket。
+ * [INPUT]: 依赖工作空间 HTTP wrapper、一次性附着票据和浏览器 WebSocket。
  * [OUTPUT]: 提供单写者终端连接、消费后 ACK、原渲染器重连与显式清理。
  * [POS]: 终端数据传输边界；秘密仅在首帧发送，不持久化或记录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,7 +8,7 @@
 
 import { api } from "@/lib/api";
 import { LocalizedError } from "@/lib/errors";
-import { currentTenant, tenantHeaders } from "@/lib/tenant";
+import { currentWorkspace, workspaceHeaders } from "@/lib/workspace";
 import type { TerminalClientMessage, TerminalServerMessage, TerminalStatus, TerminalTicket } from "@/lib/terminal-types";
 
 const FRAME_BYTES = 16 * 1024;
@@ -80,7 +80,7 @@ export class TerminalConnection {
   private retries = 0;
   private ready = false;
   private finishing = false;
-  private scope = currentTenant();
+  private scope = currentWorkspace();
   private headers?: Record<string, string>;
   private readonly onPageHide = () => this.close();
   private readonly onLogout = () => { this.handlers.clear(); this.close(); };
@@ -130,7 +130,7 @@ export class TerminalConnection {
   }
 
   private current(): boolean {
-    return !this.stopped && this.scope === currentTenant() && this.socket?.readyState === WebSocket.OPEN;
+    return !this.stopped && this.scope === currentWorkspace() && this.socket?.readyState === WebSocket.OPEN;
   }
 
   private send(message: TerminalClientMessage): void {
@@ -159,7 +159,7 @@ export class TerminalConnection {
   private retry(): void {
     if (this.stopped || this.finishing) return;
     this.ready = false;
-    if (this.scope !== currentTenant()) { this.handlers.clear(); this.close(); return; }
+    if (this.scope !== currentWorkspace()) { this.handlers.clear(); this.close(); return; }
     this.deadline ||= Date.now() + RECONNECT_MS;
     if (Date.now() >= this.deadline) { this.fail(new TerminalConnectionError("connection")); return; }
     this.handlers.status({ phase: "reconnecting" });
@@ -171,7 +171,7 @@ export class TerminalConnection {
     const valid = () => !this.stopped && generation === this.generation;
     try {
       await this.writes;
-      this.headers ||= await tenantHeaders(this.scope, this.controller.signal);
+      this.headers ||= await workspaceHeaders(this.scope, this.controller.signal);
       const grant = await api<TerminalTicket>(`/terminal-sessions/${encodeURIComponent(this.session)}/attach`, {
         method: "POST", body: JSON.stringify({ renderer_id: this.renderer, offset: this.offset }),
         signal: this.controller.signal, progress: "background",
@@ -222,7 +222,7 @@ export class TerminalConnection {
       return;
     }
     if (message.type === "exit") {
-      if (/auth|permission|revok|session.expir|tenant/i.test(message.reason || "")) {
+      if (/auth|permission|revok|session.expir|workspace/i.test(message.reason || "")) {
         this.stop();
         this.handlers.clear();
         this.handlers.status({ ...message, phase: "closed" });

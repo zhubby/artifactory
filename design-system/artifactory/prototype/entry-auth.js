@@ -28,6 +28,6 @@ export function renderAuth(route, state = {}) {
         </div>
       </section>
     </div>
-    <footer class="ea-footer"><span>© Artifactory</span><span>产品交互原型 · 请使用虚构账户信息</span><a href="#tenants" data-route="tenants">浏览工作空间 ${icon('arrow', 14)}</a></footer>
+    <footer class="ea-footer"><span>© Artifactory</span><span>产品交互原型 · 请使用虚构账户信息</span><a href="#workspaces" data-route="workspaces">浏览工作空间 ${icon('arrow', 14)}</a></footer>
   </main>`;
 }

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖租户、项目 slug 和页面段。
+ * [INPUT]: 依赖工作空间、项目 slug 和页面段。
  * [OUTPUT]: 校验业务、项目触发设置路由和交付目录项目切换。
  * [POS]: 设置、业务页面与邮件确认的公开地址边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -9,8 +9,8 @@ export function isSlug(value: string) {
   return value.length <= 63 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 }
 
-export function tenantFromPath(path: string) {
-  const segment = /^\/tenants\/([^/]+)(?:\/|$)/.exec(path)?.[1];
+export function workspaceFromPath(path: string) {
+  const segment = /^\/workspaces\/([^/]+)(?:\/|$)/.exec(path)?.[1];
   if (!segment) return undefined;
   try {
     const slug = decodeURIComponent(segment);
@@ -33,20 +33,20 @@ export function buildPath(projectSlug: string, number: number, releaseId?: strin
 }
 
 export function projectFromPath(path: string) {
-  const value = /^\/tenants\/[^/]+\/projects\/([^/]+)(?:\/|$)/.exec(path)?.[1];
+  const value = /^\/workspaces\/[^/]+\/projects\/([^/]+)(?:\/|$)/.exec(path)?.[1];
   return value && isSlug(value) ? value : undefined;
 }
 export function projectSwitchPath(path: string, slug: string) {
   const base = projectPath(slug);
   const column =
-    /^\/tenants\/[^/]+\/projects\/[^/]+\/(builds|artifacts|images|releases)\/?$/.exec(
+    /^\/workspaces\/[^/]+\/projects\/[^/]+\/(builds|artifacts|images|releases)\/?$/.exec(
       path,
     )?.[1];
-  if (/^\/tenants\/[^/]+\/projects\/[^/]+\/releases\//.test(path)) return `${base}/releases`;
+  if (/^\/workspaces\/[^/]+\/projects\/[^/]+\/releases\//.test(path)) return `${base}/releases`;
   return column ? `${base}/${column}` : base;
 }
 
-export function validTenantRoute(segments: string[]) {
+export function validWorkspaceRoute(segments: string[]) {
   if (!segments.length) return true;
   if (segments.length === 1) return ["projects", "nodes", "pools", "image-builders", "settings"].includes(segments[0]);
   if (segments.length === 3 && segments[0] === "nodes" && segments[2] === "terminal")
@@ -56,8 +56,6 @@ export function validTenantRoute(segments: string[]) {
       "general",
       "members",
       "resources",
-      "security",
-      "tokens",
       "credentials",
       "image-credentials",
       "storage-credentials",

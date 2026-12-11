@@ -5,10 +5,10 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test, type Page } from "@playwright/test";
-import { fixtureAPI, release, repositoryRefs, tenantURL } from "./fixtures";
+import { fixtureAPI, release, repositoryRefs, workspaceURL } from "./fixtures";
 
 async function openWizard(page: Page) {
-  await page.goto(tenantURL(`/projects/desktop-client/releases/${release.id}`));
+  await page.goto(workspaceURL(`/projects/desktop-client/releases/${release.id}`));
   await page.getByRole("button", { name: "发起构建", exact: true }).click();
 }
 const sourceInput = (page: Page) => page.locator('input[name="ref"]');

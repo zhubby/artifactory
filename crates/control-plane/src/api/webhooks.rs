@@ -3,7 +3,7 @@
 //! [POS]: Webhook HTTP 边界；签名仅在可信 Control 内部验证。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
-    auth::{Auth, TenantState},
+    auth::{Auth, WorkspaceState},
     error::Result,
     state::AppState,
     webhooks::{
@@ -40,7 +40,7 @@ pub async fn receive(
 }
 
 pub async fn settings(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(project): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -54,7 +54,7 @@ pub async fn settings(
 }
 
 pub async fn update(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(project): Path<Uuid>,
     Json(input): Json<SettingsInput>,
@@ -75,7 +75,7 @@ pub async fn update(
 }
 
 pub async fn preview(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(project): Path<Uuid>,
     Json(PreviewInput { mut event }): Json<PreviewInput>,
@@ -135,7 +135,7 @@ pub async fn preview(
 }
 
 pub async fn events(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(project): Path<Uuid>,
 ) -> Result<Json<Vec<Value>>> {
@@ -146,7 +146,7 @@ pub async fn events(
 }
 
 pub async fn retry(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path((project, delivery)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<Value>> {

@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖租户项目读权限、OCI 平台和部署命名空间内的 ImageBuild 与 Pod。
+//! [INPUT]: 依赖工作空间项目读权限、OCI 平台和部署命名空间内的 ImageBuild 与 Pod。
 //! [OUTPUT]: 提供实时资源列表、UID 绑定详情和 Pod 状态投影。
 //! [POS]: 镜像构建器的只读 Kubernetes API 边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -226,7 +226,7 @@ fn uuid_field(spec: &Value, field: &str) -> Option<Uuid> {
 fn project_resource(build: DynamicObject, namespace: &str, auth: &Auth) -> Option<ImageBuilder> {
     let spec = build.data.get("spec")?;
     if build.metadata.namespace.as_deref() != Some(namespace)
-        || uuid_field(spec, "tenantId")? != auth.tenant_id
+        || uuid_field(spec, "workspaceId")? != auth.workspace_id
         || auth
             .project(uuid_field(spec, "projectId")?, "read")
             .is_err()

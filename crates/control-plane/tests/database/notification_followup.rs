@@ -7,7 +7,7 @@ use super::*;
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn notification_unfollow_resolves_existing_action_without_new_attention() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, build, _) = db.fixture().await;
     let uid = user(&db).await;
     sql::execute(

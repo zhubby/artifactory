@@ -36,7 +36,7 @@
 
 真实浏览器验收还检查了桌面租户选择、租户成员、项目成员及手机无项目授权提示的截图。隔离预览位于 `http://127.0.0.1:3137`；可注册测试账号，账号和服务配置保存在本地私有目录，不进入 Git。
 
-本地证据位于忽略目录 `.local/multitenancy/`：`final-migration-regression.log`、`final-tenant-concurrency.log`、`runtime-database.log`、`telemetry-regression.log`、`ui-final-tenancy.log`、`ui-final-console.log`、`live-browser-results.json`、`restore-acceptance-final.json` 和 `screenshots/`。生产迁移步骤见 [多租户与共享构建设备](../multitenancy.md)。
+本地证据位于忽略目录 `.local/multitenancy/`：`final-migration-regression.log`、`final-tenant-concurrency.log`、`runtime-database.log`、`telemetry-regression.log`、`ui-final-tenancy.log`、`ui-final-console.log`、`live-browser-results.json`、`restore-acceptance-final.json` 和 `screenshots/`。生产迁移步骤见 [多租户与共享构建设备](../workspace-access.md)。
 
 ## 验收边界
 

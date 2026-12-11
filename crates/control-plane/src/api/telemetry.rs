@@ -1,8 +1,8 @@
-//! [INPUT]: 租户权限、节点身份与私有遥测查询服务。
+//! [INPUT]: 工作空间权限、节点身份与私有遥测查询服务。
 //! [OUTPUT]: 提供设备最新遥测、历史和任务观测查询。
 //! [POS]: HTTP 权限边界；用服务令牌查询遥测后端。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
-use crate::auth::TenantState;
+use crate::auth::WorkspaceState;
 use crate::{
     auth::Auth,
     error::{ApiError, Result},
@@ -91,7 +91,7 @@ async fn attempt(state: &AppState, auth: &Auth, id: Uuid) -> Result<()> {
     Ok(())
 }
 pub async fn latest(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -108,7 +108,7 @@ pub async fn latest(
     fetch(&s, &path, None).await
 }
 pub async fn inventory(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -116,7 +116,7 @@ pub async fn inventory(
     fetch(&s, &format!("/v1/nodes/{id}/inventory"), None).await
 }
 pub async fn history(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Query(r): Query<Range>,
@@ -125,7 +125,7 @@ pub async fn history(
     fetch(&s, &format!("/v1/nodes/{id}/history"), Some(&r)).await
 }
 pub async fn build_history(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Query(r): Query<Range>,
@@ -134,7 +134,7 @@ pub async fn build_history(
     fetch(&s, &format!("/v1/attempts/{id}/history"), Some(&r)).await
 }
 pub async fn processes(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Query(r): Query<Range>,

@@ -37,7 +37,7 @@ restoreEntryProjects(state);
 let route = '', modal = null, lastFocus = null, notifyTimer, searchTimer;
 const freshWizard = () => ({ step: 1, ref: '', instructions: '', choice: defaultTargetChoice(), project: 'Orbital Desktop', version: '2.4.0', dirty: false });
 let wizard = freshWizard();
-const titles = { login: '登录', register: '创建账户', tenants: '工作空间', system: '系统设置', join: '接受邀请', access: '访问权限', overview: '概览', projects: '项目', project: '项目概览', 'project-settings': '项目设置', builds: '构建中心', build: '构建详情', releases: '版本与交付', release: '版本详情', artifacts: '制品库', registry: '镜像仓库', nodes: '构建设备', node: '设备详情', terminal: '设备终端', pools: '节点池', observability: '观测', credentials: '凭据与签名', team: '团队与权限', activity: '审计记录', settings: '设置', notifications: '通知中心', design: '设计语言', onboarding: '开始使用' };
+const titles = { login: '登录', register: '创建账户', workspaces: '工作空间', system: '系统设置', join: '接受邀请', access: '访问权限', overview: '概览', projects: '项目', project: '项目概览', 'project-settings': '项目设置', builds: '构建中心', build: '构建详情', releases: '版本与交付', release: '版本详情', artifacts: '制品库', registry: '镜像仓库', nodes: '构建设备', node: '设备详情', terminal: '设备终端', pools: '节点池', observability: '观测', credentials: '凭据与签名', team: '团队与权限', activity: '审计记录', settings: '设置', notifications: '通知中心', design: '设计语言', onboarding: '开始使用' };
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 let themeIntent = localStorage.getItem('prism-theme') || 'system';
 let currentTheme;
@@ -81,7 +81,7 @@ function go(to) { closeModal(true); if (location.hash.slice(1) === to) {
     render();
     return;
 } location.hash = to; }
-function shell(content) { return `<div class="app-shell">${state.mobileNav ? '<div class="mobile-nav-scrim" data-action="close-nav"></div>' : ''}<aside id="workspace-navigation" class="sidebar ${state.mobileNav ? 'mobile-open' : ''}" aria-label="工作空间导航"><button type="button" class="icon-button mobile-menu entry-nav-close" data-action="close-nav" aria-label="关闭导航">${icon('close',19)}</button><a class="brand" href="#tenants" data-route="tenants"><img src="assets/brand.svg" alt="">Artifactory</a>${entryScope(route, state)}<nav class="nav-scroll">${entryNavigation(route, state).map(g => `<div class="nav-group"><p class="nav-label">${g.group}</p>${g.items.map(([id, glyph, label, count, value]) => `<a class="nav-item ${entryNavActive(id, value, route, state) ? 'active' : ''}" href="#${id}" data-route="${id}" ${value ? `data-project-tab="${value}"` : ''} ${entryNavActive(id, value, route, state) ? 'aria-current="page"' : ''}>${icon(glyph, 17)}<span>${label}</span>${count ? `<span class="nav-count">${count}</span>` : ''}</a>`).join('')}</div>`).join('')}</nav><div class="sidebar-bottom"><details class="entry-prototype-tools"><summary>原型工具</summary><a class="nav-item ${route === 'design' ? 'active' : ''}" href="#design" data-route="design">${icon('spark', 17)}<span>设计语言</span></a><button type="button" class="nav-item" data-action="tour" style="width:100%;background:none;text-align:left">${icon('help', 17)}<span>产品导览</span>${icon('external', 12)}</button></details><button class="sidebar-footer" data-action="account" style="width:100%;text-align:left;background:none">${U.avatar('林', 'purple')}<span><strong>林知远</strong><small class="muted">个人账户</small></span><span class="spacer"></span>${icon('dots', 17)}</button></div></aside><div class="shell-content"><header class="topbar"><button type="button" class="icon-button mobile-menu" data-action="open-nav" aria-controls="workspace-navigation" aria-expanded="${!!state.mobileNav}" aria-label="打开导航">${icon('menu', 19)}</button><div class="breadcrumbs" aria-label="当前位置">${entryBreadcrumb(route, state, titles[route])}</div><div class="topbar-tools"><button class="search-trigger" data-action="search" aria-label="搜索与跳转，快捷键 Command 或 Control K">${icon('search', 17)}<span>搜索与跳转</span><kbd>⌘ K</kbd></button>${renderHeaderTools(state, { mobileAccount: true })}</div></header><main id="main" class="main" tabindex="-1">${content}<footer class="demo-footer"><span class="row"><span>所有数据与操作均为本地演示</span></span><a href="#design" data-route="design">设计系统</a></footer></main></div></div>`; }
+function shell(content) { return `<div class="app-shell">${state.mobileNav ? '<div class="mobile-nav-scrim" data-action="close-nav"></div>' : ''}<aside id="workspace-navigation" class="sidebar ${state.mobileNav ? 'mobile-open' : ''}" aria-label="工作空间导航"><button type="button" class="icon-button mobile-menu entry-nav-close" data-action="close-nav" aria-label="关闭导航">${icon('close',19)}</button><a class="brand" href="#workspaces" data-route="workspaces"><img src="assets/brand.svg" alt="">Artifactory</a>${entryScope(route, state)}<nav class="nav-scroll">${entryNavigation(route, state).map(g => `<div class="nav-group"><p class="nav-label">${g.group}</p>${g.items.map(([id, glyph, label, count, value]) => `<a class="nav-item ${entryNavActive(id, value, route, state) ? 'active' : ''}" href="#${id}" data-route="${id}" ${value ? `data-project-tab="${value}"` : ''} ${entryNavActive(id, value, route, state) ? 'aria-current="page"' : ''}>${icon(glyph, 17)}<span>${label}</span>${count ? `<span class="nav-count">${count}</span>` : ''}</a>`).join('')}</div>`).join('')}</nav><div class="sidebar-bottom"><details class="entry-prototype-tools"><summary>原型工具</summary><a class="nav-item ${route === 'design' ? 'active' : ''}" href="#design" data-route="design">${icon('spark', 17)}<span>设计语言</span></a><button type="button" class="nav-item" data-action="tour" style="width:100%;background:none;text-align:left">${icon('help', 17)}<span>产品导览</span>${icon('external', 12)}</button></details><button class="sidebar-footer" data-action="account" style="width:100%;text-align:left;background:none">${U.avatar('林', 'purple')}<span><strong>林知远</strong><small class="muted">个人账户</small></span><span class="spacer"></span>${icon('dots', 17)}</button></div></aside><div class="shell-content"><header class="topbar"><button type="button" class="icon-button mobile-menu" data-action="open-nav" aria-controls="workspace-navigation" aria-expanded="${!!state.mobileNav}" aria-label="打开导航">${icon('menu', 19)}</button><div class="breadcrumbs" aria-label="当前位置">${entryBreadcrumb(route, state, titles[route])}</div><div class="topbar-tools"><button class="search-trigger" data-action="search" aria-label="搜索与跳转，快捷键 Command 或 Control K">${icon('search', 17)}<span>搜索与跳转</span><kbd>⌘ K</kbd></button>${renderHeaderTools(state, { mobileAccount: true })}</div></header><main id="main" class="main" tabindex="-1">${content}<footer class="demo-footer"><span class="row"><span>所有数据与操作均为本地演示</span></span><a href="#design" data-route="design">设计系统</a></footer></main></div></div>`; }
 function render(focus = false) {
     captureFlowState(root, state);
     const active = document.activeElement;
@@ -111,7 +111,7 @@ function render(focus = false) {
         route = 'not-found';
         page = U.pageHeader('404 / LOST IN SPACE', '这条路径还没有抵达。', '检查地址，或回到工作空间继续。') + U.panel(U.empty('页面不存在', '项目、版本和设备仍在原来的位置。', btn('回到概览', '', 'primary', 'arrow', 'data-route="overview"')));
     }
-    root.innerHTML = ['login', 'register', 'tenants', 'join'].includes(route) ? page : ['notifications', 'verify', 'email-verify', 'unsubscribe'].includes(route) ? renderAccountShell(page, state) : shell(page);
+    root.innerHTML = ['login', 'register', 'workspaces', 'join'].includes(route) ? page : ['notifications', 'verify', 'email-verify', 'unsubscribe'].includes(route) ? renderAccountShell(page, state) : shell(page);
     document.title = `${titles[route] || '欢迎'} · Artifactory`;
     root.inert = !!modal;
     if (focus || focusMain) document.getElementById('main')?.focus({ preventScroll: true });
@@ -209,7 +209,7 @@ function renderCommands(query) {
 const manifest = () => JSON.stringify({ demo: true, schema_version: 2, project: 'orbital-desktop', version: '2.4.0', selected_build: '#1047', source: { ref: 'release/2.4', commit: 'e7a2c91', immutable: true }, targets: 6, files: 4, image: { platforms: ['linux/amd64', 'linux/arm64'], digest: 'sha256:84fb26c7...a102e9d4' }, published: !!state.published }, null, 2);
 function download(name = 'artifactory-demo.json') { const text = /SHA256/.test(name) ? '# Artifactory 演示校验清单，不用于真实文件验证\n6ca9a2b1f82c...  orbital-desktop-2.4.0-macos-arm64.dmg\n' : name.endsWith('.log') ? 'Artifactory demo build #1048\n[PASS] Windows signature verified\n[WAIT] macOS signing\n' : manifest(); const blob = new Blob([text], { type: 'text/plain;charset=utf-8' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = /\.(dmg|exe|AppImage|zip)$/.test(name) ? `${name}.demo.txt` : name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); notify('已下载演示文件。安装包在原型中以说明文本提供。'); }
 const forms = {
-    'new-tenant': () => formModal('new-tenant', '创建你的工作空间', `<p class="muted mb">为团队建立独立的项目、成员和构建资源边界。</p>` + field('工作空间名称', `<input class="input" name="name" placeholder="例如 Northstar" required maxlength="100" autocomplete="organization">`, '创建后直接进入项目目录。工作空间标识由系统生成。'), '创建工作空间'),
+    'new-workspace': () => formModal('new-workspace', '创建你的工作空间', `<p class="muted mb">为团队建立独立的项目、成员和构建资源边界。</p>` + field('工作空间名称', `<input class="input" name="name" placeholder="例如 Northstar" required maxlength="100" autocomplete="organization">`, '创建后直接进入项目目录。工作空间标识由系统生成。'), '创建工作空间'),
     'join': () => formModal('join', '接受工作空间邀请', field('邀请标识', `<input class="input" name="token" placeholder="输入演示邀请标识" required>`) + `<p class="field-help">接受后加入指定工作空间，权限按邀请范围授予。</p>`, '查看邀请')
 };
 async function action(name, el) {
@@ -228,7 +228,7 @@ async function action(name, el) {
             el.setAttribute('aria-pressed', String(visible)); el.setAttribute('aria-label', visible ? '隐藏密码' : '显示密码');
             break;
         }
-        case 'entry-clear-tenants': state.tenantQuery = ''; render(); break;
+        case 'entry-clear-workspaces': state.workspaceQuery = ''; render(); break;
         case 'entry-project-view': state.projectView = el.dataset.value; persist(); render(); break;
         case 'entry-project-tab': state.projectTab = el.dataset.value; go(`project/${state.projectId}${state.projectTab === 'releases' ? '/releases' : ''}`); break;
         case 'entry-switch-project': showModal('project-switch', '选择项目', `<div class="stack">${projectChoices(state)}</div>`, btn('所有项目', '', 'ghost', 'folder', 'data-route="projects"')); break;
@@ -302,7 +302,7 @@ async function action(name, el) {
             closeNavigation();
             break;
         case 'workspace':
-            showModal('workspace', '选择工作空间', `<div class="stack">${getWorkspaces(state).map(w => `<button class="workspace-switch" data-action="choose-workspace" data-name="${esc(w.name)}" data-workspace="${esc(w.id)}" style="margin:0">${U.avatar(w.initial, w.color)}<span><strong>${esc(w.name)}</strong><small>${esc(w.id)} · ${esc(w.role)}</small></span>${icon('arrow', 17)}</button>`).join('')}</div>`, btn('查看全部', '', 'ghost', 'grid', 'data-route="tenants"'));
+            showModal('workspace', '选择工作空间', `<div class="stack">${getWorkspaces(state).map(w => `<button class="workspace-switch" data-action="choose-workspace" data-name="${esc(w.name)}" data-workspace="${esc(w.id)}" style="margin:0">${U.avatar(w.initial, w.color)}<span><strong>${esc(w.name)}</strong><small>${esc(w.id)} · ${esc(w.role)}</small></span>${icon('arrow', 17)}</button>`).join('')}</div>`, btn('查看全部', '', 'ghost', 'grid', 'data-route="workspaces"'));
             break;
         case 'choose-workspace':
             state.workspace = el.dataset.name;
@@ -492,7 +492,7 @@ const to = e.target.closest('[data-route]'); if (to) {
         render();
     }
     if (name === 'overview-range') { state.range = value; render(); }
-    if (['noticeTenant','noticeType','noticeMode','noticeProject','auditRange'].includes(name)) { state[name] = value; state.noticePages = 1; persist(); render(); if (modal === 'notifications') action('notifications', choice); }
+    if (['noticeWorkspace','noticeType','noticeMode','noticeProject','auditRange'].includes(name)) { state[name] = value; state.noticePages = 1; persist(); render(); if (modal === 'notifications') action('notifications', choice); }
     if (name === 'accountTheme' || name === 'authTheme') {
         changeTheme(value === '跟随系统' ? 'system' : value === '深色' ? 'dark' : 'light');
     }
@@ -516,9 +516,9 @@ document.addEventListener('input', e => {
     if (e.target.matches('.ea-form input')) e.target.form.querySelectorAll('input').forEach(input => input.setCustomValidity(''));
     if (e.target.closest('[data-form^="manage-"]')) e.target.form.querySelectorAll('input,textarea').forEach(input => input.setCustomValidity(''));
     if (e.target.closest('[data-form^="account-"]')) { e.target.form.dataset.dirty = 'true'; e.target.form.querySelectorAll('input').forEach(input => input.setCustomValidity('')); }
-    if (!e.target.matches('[data-entry-tenant-search]')) return;
-    const pos = e.target.selectionStart; state.tenantQuery = e.target.value; clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => { render(); const input = root.querySelector('[data-entry-tenant-search]'); input?.focus(); input?.setSelectionRange(pos, pos); }, 160);
+    if (!e.target.matches('[data-entry-workspace-search]')) return;
+    const pos = e.target.selectionStart; state.workspaceQuery = e.target.value; clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { render(); const input = root.querySelector('[data-entry-workspace-search]'); input?.focus(); input?.setSelectionRange(pos, pos); }, 160);
 });
 document.addEventListener('toggle', e => { if (e.target.matches?.('.select'))
     e.target.querySelector('summary').setAttribute('aria-expanded', String(e.target.open)); }, true);
@@ -537,7 +537,7 @@ document.addEventListener('submit', e => { const form = e.target.closest('[data-
         }
     }
     state.demoLoggedOut = false;
-    const destination = state.inviteReturn ? `join/${state.inviteReturn}` : /^(verify|email-verify|unsubscribe)\/[A-Za-z0-9%-]+$/.test(state.emailReturn || '') ? state.emailReturn : 'tenants'; state.inviteReturn = null; state.emailReturn = null; persist();
+    const destination = state.inviteReturn ? `join/${state.inviteReturn}` : /^(verify|email-verify|unsubscribe)\/[A-Za-z0-9%-]+$/.test(state.emailReturn || '') ? state.emailReturn : 'workspaces'; state.inviteReturn = null; state.emailReturn = null; persist();
     go(destination);
     notify('已进入演示账户，未发送或保存登录信息。');
     return;
@@ -564,7 +564,7 @@ document.addEventListener('submit', e => { const form = e.target.closest('[data-
 } if (id === 'enroll-node') {
     showModal('installation', '设备安装与注册', `<div class="notice warning mb">${icon('shield', 20)}<p>演示说明，不包含可用令牌。生产安装令牌通过环境变量传递。</p></div>${kv('设备名称', esc(d.get('name')))}${kv('平台', esc(d.get('platform')))}${kv('固定版本', 'Artifactory 0.2.5')}<pre class="code-block mt"># 从官方入口获取所选平台的签名安装包\n# 注册令牌有效期为 15 分钟\nARTIFACTORY_ENROLLMENT_TOKEN=&lt;一次性令牌&gt;\nartifactory-emissary register --endpoint devices.example</pre><p class="field-help">注册完成 → 身份校验 → 能力上报 → 加入授权构建池。</p>`, btn('完成', 'close-modal', 'primary', 'check'));
     return;
-} if (id === 'new-tenant') {
+} if (id === 'new-workspace') {
     const result = createEntryWorkspace(state, d);
     if (result.error) { const input = form.elements.namedItem(result.field); input.setCustomValidity(result.error); input.reportValidity(); input.addEventListener('input', () => input.setCustomValidity(''), { once: true }); return; }
     state.workspace = result.workspace.name; state.workspaceId = result.workspace.id; state.projectId = null; state.query = ''; state.projectFilter = '全部项目';

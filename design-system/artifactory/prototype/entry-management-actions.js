@@ -6,17 +6,15 @@
  */
 import * as U from './ui.js';
 import { projects } from './data.js';
-import { getWorkspaceProjects, getWorkspaces, parseProjectSourceCredentials } from './entry-data.js';
+import { getWorkspaces, parseProjectSourceCredentials } from './entry-data.js';
 import { projectFields, currentWorkspace } from './entry-management.js';
 const { btn, field, input, esc, select, kv, table } = U;
-const checks = (name, values, checked = []) => `<div class="entry-grants">${values.map(value => `<label><input class="checkbox" type="checkbox" name="${name}" value="${esc(value)}" ${checked.includes(value) ? 'checked' : ''}>${esc(value)}</label>`).join('')}</div>`;
 function form(api, id, title, fields, label = '保存演示') { api.formModal(id, title, fields, label, { wide: true }); }
 export function managementAction(name, el, state, api) {
     if (name === 'new-project') { form(api, 'new-project', '连接下一份源码', `<p class="notice mb">项目属于 ${esc(state.workspace)}。标识由系统生成。</p>${projectFields(state)}`, '连接项目'); return true; }
     if (name === 'manage-invitation' || name === 'invite') { form(api, 'manage-invitation', '创建工作空间邀请', field('工作空间角色', select('role', '成员', ['成员', '管理员'])) + field('有效天数', '<input class="input" name="days" type="number" min="1" max="30" value="7" required>') + '<p class="field-help">创建邀请链接，再由你分享给团队成员。此处不填写邮箱，不自动授予项目权限。</p>', '创建演示邀请链接'); return true; }
     if (name === 'manage-project-member') { form(api, 'manage-project-member', '授权项目成员', field('用户名', input('username', '', '已有工作空间成员的用户名')) + field('项目角色', select('role', '操作员', ['管理员', '操作员', '只读成员'])), '保存项目授权'); return true; }
     if (name === 'manage-webhook') { form(api, 'manage-webhook', '添加 Webhook 端点', `<input type="hidden" name="scope" value="${esc(el.dataset.scope)}">` + field('端点名称', '<input class="input" name="name" maxlength="100" required>') + field('接收地址', '<input class="input" name="url" type="url" placeholder="https://hooks.example/events" required>') + field('事件类型', input('event_types', 'build.status.changed, release.publication.changed')) + '<label class="row"><input class="checkbox" name="enabled" type="checkbox">启用此示例端点</label><p class="field-help">原型不发送请求。一次密钥为无访问能力的示例文本。</p>', '创建演示端点'); return true; }
-    if (name === 'manage-token' || name === 'new-token') { const scoped = getWorkspaceProjects(state); form(api, 'manage-token', '创建项目访问令牌', field('令牌名称', '<input class="input" name="name" maxlength="100" required>') + '<fieldset><legend>项目范围</legend>' + checks('projects', scoped.map(project => project.name)) + '</fieldset><fieldset><legend>权限</legend>' + checks('scopes', ['read', 'build', 'release'], ['read']) + '</fieldset>' + field('有效天数', '<input class="input" name="days" type="number" min="1" max="365" value="30" required>') + '<p class="field-help">未选项目时只保留 read。真实权限以项目角色为上限。</p>', '生成一次示例'); return true; }
     if (name === 'test-connection') { api.notify('原型未连接服务，无法验证连通性。请在真实配置页执行验证。'); return true; }
     return false;
 }

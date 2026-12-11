@@ -21,7 +21,7 @@ emissary_legacy_retention.py: 冻结完整旧程序，围栏真实清扫，读�
 emissary_controlled_refresh.py: 用私有探测夹具和真实事务围栏验证刷新观察确认与启动快照不变。
 check_docs.py: 校验 mdBook 导航覆盖与生成结果中的本地链接。
 compose_acceptance.py: 记录本机中间件容器状态，验证隔离 Compose 的 HTTPS、鉴权与重启。
-compose_probe.py: 从隔离容器验证 HTTPS、会话、租户鉴权和重启。
+compose_probe.py: 从隔离容器验证 HTTPS、会话、工作空间鉴权和重启。
 cross-build-emissary.sh: 构建设备程序。Android ARM64 使用 NDK 和 Android API 28。
 package_emissary_pi.py: 依据固定摘要和 npm 锁文件生成 Pi ACP ZIP。Linux x86_64 构建 Android Node.js。
 emissary-pi/: 固定设备端 Pi ACP 适配器及依赖。

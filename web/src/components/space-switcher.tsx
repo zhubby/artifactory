@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖租户 API、全局错误通知、项目路由及 UI 词条。
+ * [INPUT]: 依赖工作空间 API、全局错误通知、项目路由及 UI 词条。
  * [OUTPUT]: 提供工作空间名称、角色、项目名称及当前选项标记。
  * [POS]: 工作空间进入项目目录；项目切换保留栏目或返回项目概览。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -16,10 +16,10 @@ import {
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useRemote } from "@/lib/api";
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import { projectSwitchPath } from "@/lib/routes";
 import { useUI } from "@/components/providers";
-import type { Tenant, Project } from "@/lib/types";
+import type { Workspace, Project } from "@/lib/types";
 import { ErrorBox } from "@/components/common";
 
 function fitSelectorMenu(selector: HTMLDetailsElement | null) {
@@ -35,7 +35,7 @@ function Selector({
   label,
   children,
 }: {
-  kind: "tenant" | "project";
+  kind: "workspace" | "project";
   label: string;
   children: (query: string) => React.ReactNode;
 }) {
@@ -69,7 +69,7 @@ function Selector({
     <details
       ref={ref}
       name="workspace-selector"
-      className={`space-selector ${kind}`}
+      className={`space-selector ${kind === "workspace" ? "workspace-selector" : kind}`}
       onToggle={(event) => {
         cancelAnimationFrame(focusFrame.current);
         if (event.currentTarget.open) {
@@ -127,10 +127,10 @@ function Selector({
     >
       <summary
         aria-label={t(
-          `workspace.switch${kind === "tenant" ? "Tenant" : "Project"}`,
+          `workspace.switch${kind === "workspace" ? "Workspace" : "Project"}`,
         )}
       >
-        {kind === "tenant" ? <Building2 size={17} /> : <FolderGit2 size={17} />}
+        {kind === "workspace" ? <Building2 size={17} /> : <FolderGit2 size={17} />}
         <span>
           <small>{t(`workspace.${kind}`)}</small>
           <strong>{label}</strong>
@@ -146,7 +146,7 @@ function Selector({
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t("workspace.search")}
             aria-label={t(
-              `workspace.search${kind === "tenant" ? "Tenant" : "Project"}`,
+              `workspace.search${kind === "workspace" ? "Workspace" : "Project"}`,
             )}
           />
         </label>
@@ -163,16 +163,16 @@ function Selector({
     </details>
   );
 }
-export function TenantSwitcher({ tenant }: { tenant: Tenant }) {
+export function WorkspaceSwitcher({ workspace }: { workspace: Workspace }) {
   const { t } = useUI();
-  const tenants = useRemote<Tenant[]>("/tenants", 30000);
+  const workspaces = useRemote<Workspace[]>("/workspaces", 30000);
   return (
     <>
-      <ErrorBox message={tenants.error} />
-      <Selector kind="tenant" label={tenant.name}>
+      <ErrorBox message={workspaces.error} />
+      <Selector kind="workspace" label={workspace.name}>
         {(query) => (
           <>
-            {tenants.data
+            {workspaces.data
               ?.filter(
                 (item) =>
                   item.name.toLowerCase().includes(query.toLowerCase()) ||
@@ -181,22 +181,22 @@ export function TenantSwitcher({ tenant }: { tenant: Tenant }) {
               .map((item) => (
                 <Link
                   key={item.id}
-                  href={`/tenants/${item.slug}/projects`}
+                  href={`/workspaces/${item.slug}/projects`}
                   className="space-option"
-                  aria-current={item.id === tenant.id ? "true" : undefined}
+                  aria-current={item.id === workspace.id ? "true" : undefined}
                 >
                   <Building2 size={16} />
                   <span className="space-option-copy">
                     <span className="space-option-name truncate" title={item.name}>{item.name}</span>
-                    <small className="truncate">{t(`tenants.${item.role}`)}</small>
+                    <small className="truncate">{t(`workspaces.${item.role}`)}</small>
                   </span>
-                  {item.id === tenant.id && <Check size={14} aria-hidden="true" />}
+                  {item.id === workspace.id && <Check size={14} aria-hidden="true" />}
                 </Link>
               ))}
             <div className="space-menu-actions">
-              <Link href="/tenants">
+              <Link href="/workspaces">
                 <ArrowLeft size={15} />
-                {t("workspace.viewAllTenants")}
+                {t("workspace.viewAllWorkspaces")}
               </Link>
             </div>
           </>

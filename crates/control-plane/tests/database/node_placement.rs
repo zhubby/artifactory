@@ -7,7 +7,7 @@ use super::*;
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL and ARTIFACTORY_SERVICE_TOKEN"]
 async fn placement_queries_explain_target_resource_shortfalls() {
-    let mut database = Database::with_tenant().await;
+    let mut database = Database::with_workspace().await;
     let certificates = Certificates::new();
     let (low, _, mut low_sample) = placement_node(&database).await;
     let (stale, _, mut stale_sample) = placement_node(&database).await;
@@ -108,7 +108,7 @@ async fn placement_queries_explain_target_resource_shortfalls() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn superseded_admission_does_not_start_the_unavailable_timer() {
-    let mut database = Database::with_tenant().await;
+    let mut database = Database::with_workspace().await;
     let certificates = Certificates::new();
     let (node, _, resource) = placement_node(&database).await;
     let (_, build, job) = database.fixture_with_goal("test").await;
@@ -175,7 +175,7 @@ async fn superseded_admission_does_not_start_the_unavailable_timer() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ranked_placement_busy_fallback_resource_changes_and_no_unlisted_devices() {
-    let mut database = Database::with_tenant().await;
+    let mut database = Database::with_workspace().await;
     let certificates = Certificates::new();
     let (a, _, resource_a) = placement_node(&database).await;
     let (b, _, resource_b) = placement_node(&database).await;
@@ -252,7 +252,7 @@ async fn ranked_placement_busy_fallback_resource_changes_and_no_unlisted_devices
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ranked_admission_rechecks_identity_permissions_health_and_both_resource_clocks() {
-    let mut database = Database::with_tenant().await;
+    let mut database = Database::with_workspace().await;
     let certificates = Certificates::new();
     let (node, startup, valid) = placement_node(&database).await;
     let resources = Arc::new(RwLock::new(vec![valid.clone()]));
@@ -362,7 +362,7 @@ async fn ranked_admission_rechecks_identity_permissions_health_and_both_resource
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn three_ranked_schedulers_preserve_the_node_slot_limit() {
-    let mut database = Database::with_tenant().await;
+    let mut database = Database::with_workspace().await;
     let certificates = Certificates::new();
     let (node, _, resource) = placement_node(&database).await;
     let (_directory, server) = resource_server(

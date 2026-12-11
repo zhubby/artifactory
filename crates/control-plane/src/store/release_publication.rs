@@ -139,7 +139,7 @@ impl ControlStore {
                     .parse::<Uuid>()?;
                 let repository = format!(
                     "{}/{}/images/{}",
-                    r["tenant_id"].as_str().context("tenant missing")?,
+                    r["workspace_id"].as_str().context("workspace missing")?,
                     r["project_id"].as_str().context("project missing")?,
                     key
                 );

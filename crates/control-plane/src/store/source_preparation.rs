@@ -27,9 +27,9 @@ impl ControlStore {
             params![run],
         )
         .await?;
-        let scope:Value=sql::scalar(&mut tx,"SELECT jsonb_build_object('tenant',tenant_id,'project',project_id,'release',release_id) FROM builds WHERE id=$1",params![build]).await?;
+        let scope:Value=sql::scalar(&mut tx,"SELECT jsonb_build_object('workspace',workspace_id,'project',project_id,'release',release_id) FROM builds WHERE id=$1",params![build]).await?;
         for (table, key, mode) in [
-            ("tenants", "tenant", "SHARE"),
+            ("workspaces", "workspace", "SHARE"),
             ("projects", "project", "SHARE"),
             ("releases", "release", "UPDATE"),
             ("builds", "id", "UPDATE"),
@@ -46,7 +46,7 @@ impl ControlStore {
             )
             .await?;
         }
-        let row:Value=sql::scalar(&mut tx,"SELECT to_jsonb(r)||jsonb_build_object('build',to_jsonb(b),'project_status',p.status,'tenant_status',t.status) FROM planning_runs r JOIN builds b ON b.id=r.build_id JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id WHERE r.id=$1 FOR UPDATE OF r",params![run]).await?;
+        let row:Value=sql::scalar(&mut tx,"SELECT to_jsonb(r)||jsonb_build_object('build',to_jsonb(b),'project_status',p.status,'workspace_status',t.status) FROM planning_runs r JOIN builds b ON b.id=r.build_id JOIN projects p ON p.id=b.project_id JOIN workspaces t ON t.id=b.workspace_id WHERE r.id=$1 FOR UPDATE OF r",params![run]).await?;
         if let Some(prior)=sql::optional_scalar::<Value>(&mut tx,"SELECT jsonb_build_object('hash',input_hash,'result',result) FROM planning_receipts WHERE event_id=$1",params![event]).await?{
    ensure!(prior["hash"]==hash,"event ID reused");return Ok(prior["result"].clone());
   }
@@ -69,7 +69,10 @@ impl ControlStore {
             )
             && matches!(row["state"].as_str(), Some("queued" | "leased"))
             && matches!(row["project_status"].as_str(), Some("active" | "draining"))
-            && matches!(row["tenant_status"].as_str(), Some("active" | "draining"));
+            && matches!(
+                row["workspace_status"].as_str(),
+                Some("active" | "draining")
+            );
         let latest: i64 = sql::scalar(
             &mut tx,
             "SELECT coalesce(max(generation),0) FROM planning_receipts WHERE run_id=$1",
@@ -107,7 +110,7 @@ impl ControlStore {
                 );
             } else {
                 ensure!(b["status"] == "resolving", "source no longer resolving");
-                sql::execute(&mut tx,"INSERT INTO source_manifests(id,tenant_id,project_id,commit_sha,manifest,digest) VALUES($1,$2,$3,$4,$5,$6)",params![manifest.id,Uuid::parse_str(b["tenant_id"].as_str().context("tenant missing")?)?,Uuid::parse_str(b["project_id"].as_str().context("project missing")?)?,&root.commit_sha,serde_json::to_value(&manifest)?,&manifest.digest]).await?;
+                sql::execute(&mut tx,"INSERT INTO source_manifests(id,workspace_id,project_id,commit_sha,manifest,digest) VALUES($1,$2,$3,$4,$5,$6)",params![manifest.id,Uuid::parse_str(b["workspace_id"].as_str().context("workspace missing")?)?,Uuid::parse_str(b["project_id"].as_str().context("project missing")?)?,&root.commit_sha,serde_json::to_value(&manifest)?,&manifest.digest]).await?;
                 sql::execute(
                     &mut tx,
                     "UPDATE builds SET source_manifest_id=$2,status='planning' WHERE id=$1",

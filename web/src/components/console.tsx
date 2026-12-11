@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖工作空间路由、目录筛选栏、租户业务、共享顶栏和品牌标志。
+ * [INPUT]: 依赖工作空间路由、目录筛选栏、工作空间业务、共享顶栏和品牌标志。
  * [OUTPUT]: 提供项目交付目录、版本构建入口与可等待刷新的设置容器。
- * [POS]: 由租户布局持续挂载，按租户与项目隔离状态，非法路径让位于 404。
+ * [POS]: 由工作空间布局持续挂载，按工作空间与项目隔离状态，非法路径让位于 404。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -51,10 +51,10 @@ import {
   Status,
 } from "@/components/common";
 import { useRemote, cancelBusinessRequests } from "@/lib/api";
-import { Link } from "@/lib/tenant";
-import { projectFromPath, tenantFromPath, projectPath, validTenantRoute } from "@/lib/routes";
+import { Link } from "@/lib/workspace";
+import { projectFromPath, workspaceFromPath, projectPath, validWorkspaceRoute } from "@/lib/routes";
 import type {
-  TenantContext,
+  WorkspaceContext,
   User,
   Project,
   Build,
@@ -66,40 +66,40 @@ import { compareReleaseVersions, releaseDisplayStatus } from "@/lib/releases";
 
 export function Console() {
   const pathname = usePathname();
-  const tenant = tenantFromPath(pathname);
+  const workspace = workspaceFromPath(pathname);
   let path: string[];
   try {
     path = pathname.split("/").slice(3).filter(Boolean).map(decodeURIComponent);
   } catch {
     return null;
   }
-  if (!tenant || !validTenantRoute(path)) return null;
+  if (!workspace || !validWorkspaceRoute(path)) return null;
   if (path[0] === "projects" && path[2] === "releases" && path[3] === "new") return null;
   const project = projectFromPath(pathname);
   return (
     <Workspace
-      key={`${tenant}/${project || ""}`}
-      tenant={tenant}
+      key={`${workspace}/${project || ""}`}
+      workspace={workspace}
       projectSlug={project}
     />
   );
 }
 function Workspace({
-  tenant,
+  workspace,
   projectSlug,
 }: {
-  tenant: string;
+  workspace: string;
   projectSlug?: string;
 }) {
   const { t } = useUI();
   const account = useAccount();
   const pathname = usePathname();
-  const relative = pathname.replace(/^\/tenants\/[^/]+/, "") || "/";
+  const relative = pathname.replace(/^\/workspaces\/[^/]+/, "") || "/";
   const pieces = relative.split("/").filter(Boolean);
   const terminalPage = pieces[0] === "nodes" && pieces[2] === "terminal";
   const settingsPage = (projectSlug ? pieces[2] : pieces[0]) === "settings";
-  const context = useRemote<TenantContext>(
-    account.data ? "/tenant" : null,
+  const context = useRemote<WorkspaceContext>(
+    account.data ? "/workspace" : null,
     5000,
   );
   const projects = useRemote<Project[]>(
@@ -113,7 +113,7 @@ function Workspace({
   const [mobile, setMobile] = useState(false);
   const [releaseCreatePath, setReleaseCreatePath] = useState<string>();
   const navigationRef = useRef<HTMLElement>(null);
-  const space = `${tenant}/${projectSlug || ""}`;
+  const space = `${workspace}/${projectSlug || ""}`;
   useEffect(() => () => cancelBusinessRequests(space), [space]);
   useEffect(() => {
     setMobile(false);
@@ -169,9 +169,9 @@ function Workspace({
     account.data && context.data
       ? {
           ...account.data,
-          tenant_role: context.data.tenant.role,
+          workspace_role: context.data.workspace.role,
           project_roles: context.data.project_roles,
-          role: ["owner", "admin"].includes(context.data.tenant.role)
+          role: ["owner", "admin"].includes(context.data.workspace.role)
             ? "admin"
             : Object.values(context.data.project_roles).some(
                   (role) => role !== "viewer",
@@ -182,7 +182,7 @@ function Workspace({
       : undefined;
   const project = detail.data;
   const base = projectSlug ? projectPath(projectSlug) : "";
-  const readOnly = context.data?.tenant.status !== "active";
+  const readOnly = context.data?.workspace.status !== "active";
   const canCreateRelease = !!project && !!projects.data && !readOnly &&
     project.status === "active" && project.effective_role !== "viewer";
   const openReleaseCreate = canCreateRelease ? () => setReleaseCreatePath(pathname) : undefined;
@@ -197,7 +197,7 @@ function Workspace({
     const error = account.error || context.error;
     return <div className="terminal-page">
       <header className="terminal-page-header">
-        <Link href="/tenants" className="brand">
+        <Link href="/workspaces" className="brand">
           <span className="brand-mark"><BrandMark /></span><span className="truncate">Artifactory</span>
         </Link>
         <HeaderTools />
@@ -223,9 +223,9 @@ function Workspace({
       )}
       <WorkspaceSidebar
         navigationRef={navigationRef}
-        tenant={context.data?.tenant}
+        workspace={context.data?.workspace}
         project={project}
-        tenantAdmin={user?.role === "admin"}
+        workspaceAdmin={user?.role === "admin"}
         relativePath={relative}
         projects={projects.data || []}
         ready={!!user && (!projectSlug || !!project)}
@@ -248,13 +248,13 @@ function Workspace({
             {mobile ? <X /> : <Menu />}
           </Button>
           <WorkspaceBreadcrumb
-            tenant={context.data?.tenant}
+            workspace={context.data?.workspace}
             project={project}
-            tenantAdmin={user?.role === "admin"}
+            workspaceAdmin={user?.role === "admin"}
             relativePath={relative}
           />
           <HeaderTools workspace notification={account.data && <NotificationBell />}>
-            {user && <CommandPalette tenantName={context.data?.tenant.name} projects={projects.data || []} project={project} user={user} onCreateRelease={openReleaseCreate} />}
+            {user && <CommandPalette workspaceName={context.data?.workspace.name} projects={projects.data || []} project={project} user={user} onCreateRelease={openReleaseCreate} />}
           </HeaderTools>
         </header>
         <main className={settingsPage ? "main settings-main" : "main"} id="workspace-content">
@@ -270,7 +270,7 @@ function Workspace({
                 <div className="workspace-state" role="status">
                   <Status
                     value={
-                      readOnly ? context.data.tenant.status : project!.status
+                      readOnly ? context.data.workspace.status : project!.status
                     }
                   />
                   <p>{t("workspace.readOnly")}</p>
@@ -326,8 +326,8 @@ function Workspace({
                 />
               ) : (
                 <>
-                  <PageTitle eyebrow={t("workspace.tenantWorkbench")}
-                    title={context.data.tenant.name} description={t("dashboard.tenantDescription")} />
+                  <PageTitle eyebrow={t("workspace.workspaceWorkbench")}
+                    title={context.data.workspace.name} description={t("dashboard.workspaceDescription")} />
                   <Dashboard />
                 </>
               )}
@@ -404,7 +404,7 @@ function ProjectWorkspace({
 }: {
   project: Project;
   user: User;
-  context: TenantContext;
+  context: WorkspaceContext;
   projects: Project[];
   pieces: string[];
   readOnly: boolean;

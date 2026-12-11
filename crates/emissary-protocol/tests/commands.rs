@@ -176,7 +176,7 @@ fn operation_schema_mismatch_is_distinct_from_invalid_input() {
         validate_input(OperationKind::CollectDiagnostics, 1, &json!({"probes":[]})).unwrap();
     let mut envelope = OperationEnvelope {
         operation_id: Uuid::new_v4(),
-        tenant_id: Uuid::new_v4(),
+        workspace_id: Uuid::new_v4(),
         node_id: Uuid::new_v4(),
         startup_id: Uuid::new_v4(),
         control_session: Uuid::new_v4(),
@@ -389,7 +389,7 @@ fn catalog_exposes_executor_authority_and_lifecycle_without_granting_work_to_rep
     assert_eq!(operation.result_schema.unwrap().name, "operation_update");
     assert_eq!(
         operation.authorization,
-        AuthorizationPolicy::TenantAdminSession
+        AuthorizationPolicy::WorkspaceAdminSession
     );
     assert_eq!(
         operation.deadline,
@@ -410,13 +410,13 @@ fn catalog_exposes_executor_authority_and_lifecycle_without_granting_work_to_rep
     let terminal = entry("terminal_open");
     assert_eq!(
         terminal.authorization,
-        AuthorizationPolicy::TenantAdminSessionAndLocalOptIn
+        AuthorizationPolicy::WorkspaceAdminSessionAndLocalOptIn
     );
     assert_eq!(terminal.deadline, DeadlinePolicy::TerminalOpenAndLease);
     let update = entry("emissary_update");
     assert_eq!(
         update.authorization,
-        AuthorizationPolicy::TenantAdminUpdateAndSignedAsset
+        AuthorizationPolicy::WorkspaceAdminUpdateAndSignedAsset
     );
     assert_eq!(
         update.deduplication,

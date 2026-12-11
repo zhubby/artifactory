@@ -34,7 +34,7 @@ body:not(:has(.component-library)) .field .select summary{min-height:44px;paddin
 @media(max-width:1023px),(any-pointer:coarse){body:not(:has(.component-library)) :is(.main,.dialog) :is(.btn,.btn.small,.input,.select summary){min-height:44px}body:not(:has(.component-library)) .search-field .input{min-height:44px}}
 @media(max-width:1023px){.entry-mobile-account{display:inline-flex}.sidebar .sidebar-footer{display:none}.entry-header-tools{gap:2px;padding:4px}.entry-header-tools .icon-button{width:40px;min-width:40px}.topbar-tools{gap:8px}}
 @media(max-width:600px){.entry-account-header{padding:18px 16px;gap:12px}.entry-account-header .brand{font-size:var(--type-section);gap:8px}.entry-account-header .brand sup{display:none}.entry-account-main{padding:20px 16px 32px}.entry-header-tools .icon-button{width:40px;min-width:40px}.topbar .breadcrumbs{min-width:0}.topbar .breadcrumbs>strong{max-width:54px}.topbar .topbar-tools{gap:4px}}
-@media(max-width:600px){.breadcrumbs{gap:4px}.breadcrumbs>a{max-width:100px;font-size:var(--type-caption)}.breadcrumbs>.crumb-tenant+span{display:none}.breadcrumbs>strong{max-width:72px;overflow:hidden;text-overflow:ellipsis}.topbar-tools{flex:none}.entry-scope-back{min-height:44px}}
+@media(max-width:600px){.breadcrumbs{gap:4px}.breadcrumbs>a{max-width:100px;font-size:var(--type-caption)}.breadcrumbs>.crumb-workspace+span{display:none}.breadcrumbs>strong{max-width:72px;overflow:hidden;text-overflow:ellipsis}.topbar-tools{flex:none}.entry-scope-back{min-height:44px}}
 
 /* --- 系统强制颜色使用系统语义，明暗偏好不覆盖系统前景 --- */
 @media(forced-colors:active){

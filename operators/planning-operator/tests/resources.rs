@@ -149,7 +149,7 @@ fn immutable_crd_context_is_enforced_by_the_api_server_schema() {
 fn source_task_contract_accepts_only_current_fields() {
     let mut value = serde_json::json!({
         "taskId": "00000000-0000-0000-0000-000000000001",
-        "tenantId": "00000000-0000-0000-0000-000000000002",
+        "workspaceId": "00000000-0000-0000-0000-000000000002",
         "projectId": "00000000-0000-0000-0000-000000000003",
         "purpose": "resolve", "pool": "default"
     });
@@ -184,7 +184,7 @@ fn configured_pool_proxies_source_and_planning_without_arbitrary_environment() {
     let task: SourceTask = serde_json::from_value(serde_json::json!({
         "metadata":{"name":"source","namespace":"test","uid":"task-uid"},"spec":{
             "taskId":"00000000-0000-0000-0000-000000000002",
-            "tenantId":"tenant","projectId":"project","purpose":"resolve","pool":"default"
+            "workspaceId":"workspace","projectId":"project","purpose":"resolve","pool":"default"
         }
     }))
     .unwrap();

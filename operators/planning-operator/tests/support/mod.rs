@@ -29,7 +29,7 @@ pub fn run() -> Value {
     json!({"apiVersion":"planning.artifactory.dev/v1alpha1","kind":"PlanningRun","metadata":{"name":"run","namespace":"test","uid":"run-owner","resourceVersion":"1","generation":1},"spec":{"runId":RUN,"projectId":RUN,"generation":1,"pool":"default","sourceManifestId":"00000000-0000-4000-8000-000000000003","sourceDigest":"a".repeat(64)}})
 }
 pub fn task() -> Value {
-    json!({"apiVersion":"planning.artifactory.dev/v1alpha1","kind":"SourceTask","metadata":{"name":"task","namespace":"test","uid":"task-owner","resourceVersion":"1","generation":1},"spec":{"taskId":TASK,"tenantId":RUN,"projectId":RUN,"purpose":"resolve","pool":"default","timeoutSeconds":900,"cancelRequested":false}})
+    json!({"apiVersion":"planning.artifactory.dev/v1alpha1","kind":"SourceTask","metadata":{"name":"task","namespace":"test","uid":"task-owner","resourceVersion":"1","generation":1},"spec":{"taskId":TASK,"workspaceId":RUN,"projectId":RUN,"purpose":"resolve","pool":"default","timeoutSeconds":900,"cancelRequested":false}})
 }
 pub struct Stored {
     pub runs: Vec<Value>,

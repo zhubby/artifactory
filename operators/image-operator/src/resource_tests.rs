@@ -8,7 +8,7 @@ use crate::{
 };
 use serde_json::{Value, json};
 fn build() -> ImageBuild {
-    serde_json::from_value(json!({"apiVersion":"images.artifactory.dev/v1alpha1","kind":"ImageBuild","metadata":{"name":"test","namespace":"test","uid":"owner-uid"},"spec":{"executionId":"10000000-0000-4000-8000-000000000001","tenantId":"10000000-0000-4000-8000-000000000002","projectId":"10000000-0000-4000-8000-000000000003","pool":"default","sourceManifestId":"10000000-0000-4000-8000-000000000004","sourceDigest":"a".repeat(64),"taskSecret":"task","platforms":["linux/amd64","linux/arm64"],"allowEmulation":false,"timeoutSeconds":600}})).unwrap()
+    serde_json::from_value(json!({"apiVersion":"images.artifactory.dev/v1alpha1","kind":"ImageBuild","metadata":{"name":"test","namespace":"test","uid":"owner-uid"},"spec":{"executionId":"10000000-0000-4000-8000-000000000001","workspaceId":"10000000-0000-4000-8000-000000000002","projectId":"10000000-0000-4000-8000-000000000003","pool":"default","sourceManifestId":"10000000-0000-4000-8000-000000000004","sourceDigest":"a".repeat(64),"taskSecret":"task","platforms":["linux/amd64","linux/arm64"],"allowEmulation":false,"timeoutSeconds":600}})).unwrap()
 }
 fn pool() -> BuilderPool {
     serde_json::from_value(json!({"metadata":{"name":"default"},"spec":{"workerImage":"worker:1","buildkitImage":"buildkit:1","sourcePreparerImage":"preparer:1","controlUrl":"https://control","maxActive":4,"maxPerProject":2,"emulationNodeSelector":{"build.example.com/binfmt":"ready"},"emulationPlatforms":["linux/arm64"],"buildkitConfigMap":"buildkit-config","caSecret":"ca"}})).unwrap()
@@ -407,7 +407,12 @@ fn crd_uses_typed_source_manifest_identity() {
         properties.get("snapshotId").is_none(),
         "removed snapshot identity must not create an untyped CRD property"
     );
-    for name in ["executionId", "tenantId", "projectId", "sourceManifestId"] {
+    for name in [
+        "executionId",
+        "workspaceId",
+        "projectId",
+        "sourceManifestId",
+    ] {
         assert_eq!(properties[name]["type"], "string", "identity {name}");
         assert_eq!(properties[name]["format"], "uuid", "identity {name}");
     }

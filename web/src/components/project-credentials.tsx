@@ -19,9 +19,9 @@ import { Tabs } from "@/components/ui/tabs";
 import { useRemote } from "@/lib/api";
 import type { Credential, Project } from "@/lib/types";
 
-export function ProjectCredentials({ project, tenantAdmin, readOnly, reload }: {
+export function ProjectCredentials({ project, workspaceAdmin, readOnly, reload }: {
   project: Project;
-  tenantAdmin: boolean;
+  workspaceAdmin: boolean;
   readOnly: boolean;
   reload: () => Promise<void>;
 }) {
@@ -36,16 +36,16 @@ export function ProjectCredentials({ project, tenantAdmin, readOnly, reload }: {
         ]}
       >
         {active => active === "git" ? (
-          <GitCredentials project={project} tenantAdmin={tenantAdmin} readOnly={readOnly} reload={reload} />
+          <GitCredentials project={project} workspaceAdmin={workspaceAdmin} readOnly={readOnly} reload={reload} />
         ) : <ImageCredentials projectId={project.id} editable={!readOnly} />}
       </Tabs>
     </div>
   );
 }
 
-function GitCredentials({ project, tenantAdmin, readOnly, reload }: {
+function GitCredentials({ project, workspaceAdmin, readOnly, reload }: {
   project: Project;
-  tenantAdmin: boolean;
+  workspaceAdmin: boolean;
   readOnly: boolean;
   reload: () => Promise<void>;
 }) {
@@ -53,10 +53,10 @@ function GitCredentials({ project, tenantAdmin, readOnly, reload }: {
   const [dialog, setDialog] = useState<"edit" | "add">();
   const [saving, setSaving] = useState(false);
   const addTrigger = useRef<HTMLButtonElement>(null);
-  const editable = tenantAdmin && !readOnly;
+  const editable = workspaceAdmin && !readOnly;
   const ids = Array.from(projectCredentialIds(project));
-  const directory = useRemote<Credential[]>(tenantAdmin && (ids.length > 0 || dialog === "edit") ? "/credentials" : null, false);
-  const waitingForNames = tenantAdmin && ids.length > 0 && !directory.data && !directory.error;
+  const directory = useRemote<Credential[]>(workspaceAdmin && (ids.length > 0 || dialog === "edit") ? "/credentials" : null, false);
+  const waitingForNames = workspaceAdmin && ids.length > 0 && !directory.data && !directory.error;
   const credentials = new Map(directory.data?.map(credential => [credential.id, credential]));
 
   return (
@@ -89,7 +89,7 @@ function GitCredentials({ project, tenantAdmin, readOnly, reload }: {
           <Button type="button" variant="secondary" onClick={() => void directory.reload()}>{t("common.retry")}</Button>
         </div>
       )}
-      {!tenantAdmin && !readOnly && <p className="settings-git-credential-note">{t("projects.gitCredentialsAdminOnly")}</p>}
+      {!workspaceAdmin && !readOnly && <p className="settings-git-credential-note">{t("projects.gitCredentialsAdminOnly")}</p>}
       <CredentialDialog
         open={editable && dialog === "add"}
         onOpenChange={open => setDialog(open ? "add" : undefined)}

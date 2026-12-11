@@ -1,9 +1,9 @@
-//! [INPUT]: 依赖租户鉴权、Release 聚合和发布调度器。
+//! [INPUT]: 依赖工作空间鉴权、Release 聚合和发布调度器。
 //! [OUTPUT]: 提供版本元数据、独立构建创建、发布和冻结交付下载。
 //! [POS]: Release HTTP 边界；版本创建后固定，说明独立更新，源码由构建接收。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
-    auth::{Auth, TenantState},
+    auth::{Auth, WorkspaceState},
     error::{ApiError, Result},
     scheduler,
     store::{ReleaseBuildInput, ReleaseInput, ReleaseUpdate},
@@ -18,7 +18,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 pub async fn create(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(project): Path<Uuid>,
     Json(input): Json<ReleaseInput>,
@@ -36,7 +36,7 @@ pub async fn create(
     Ok(Json(json!(state.store.release(id).await?)))
 }
 pub async fn project_list(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(project): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -49,7 +49,7 @@ pub async fn project_list(
     )))
 }
 pub async fn update(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<ReleaseUpdate>,
@@ -67,7 +67,7 @@ pub async fn update(
     Ok(Json(json!(state.store.release(id).await?)))
 }
 pub async fn builds(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -75,7 +75,7 @@ pub async fn builds(
     Ok(Json(json!(state.store.release_builds(id).await?)))
 }
 pub async fn create_build(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<ReleaseBuildInput>,
@@ -101,7 +101,7 @@ pub struct PublishInput {
     build_id: Uuid,
 }
 pub async fn publish(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<PublishInput>,
@@ -153,7 +153,7 @@ fn attachment(body: String, name: String, content_type: &str) -> Result<Response
     Ok((headers, body).into_response())
 }
 pub async fn manifest(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
@@ -166,7 +166,7 @@ pub async fn manifest(
     )
 }
 pub async fn checksums(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Response> {

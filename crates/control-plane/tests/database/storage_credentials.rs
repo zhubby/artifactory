@@ -1,5 +1,5 @@
-//! [INPUT]: 依赖租户会话、隔离 PostgreSQL 与控制平面凭据接口。
-//! [OUTPUT]: 验证对象存储凭据的租户权限、密钥轮换与停用。
+//! [INPUT]: 依赖工作空间会话、隔离 PostgreSQL 与控制平面凭据接口。
+//! [OUTPUT]: 验证对象存储凭据的工作空间权限、密钥轮换与停用。
 //! [POS]: 覆盖 HTTP 响应、事务写入和持久化密文的回归验收。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -11,8 +11,8 @@ async fn storage_credentials_require_admin_and_keep_material_private() {
     let (_, owner) = account(&db, "storage-owner", "viewer").await;
     let (_, outsider) = account(&db, "storage-outsider", "viewer").await;
     let (_, member) = account(&db, "storage-member", "viewer").await;
-    let team = tenant(&db, &owner, "Storage team").await;
-    let other = tenant(&db, &outsider, "Other team").await;
+    let team = create_workspace(&db, &owner, "Storage team").await;
+    let other = create_workspace(&db, &outsider, "Other team").await;
     let collection = "/storage-credentials";
     let input = json!({
         "name":"Primary storage",
@@ -28,7 +28,7 @@ async fn storage_credentials_require_admin_and_keep_material_private() {
             &owner,
             Some(team),
             "POST",
-            "/tenant/members",
+            "/workspace/members",
             json!({"username":"storage-member","role":"member"})
         )
         .await
@@ -139,7 +139,7 @@ async fn storage_credentials_require_admin_and_keep_material_private() {
     );
     sql::execute(
         &mut db.pool.clone(),
-        "UPDATE tenants SET status='archived' WHERE id=$1",
+        "UPDATE workspaces SET status='archived' WHERE id=$1",
         params![team],
     )
     .await
@@ -158,7 +158,7 @@ async fn storage_credentials_require_admin_and_keep_material_private() {
     );
     sql::execute(
         &mut db.pool.clone(),
-        "UPDATE tenants SET status='active' WHERE id=$1",
+        "UPDATE workspaces SET status='active' WHERE id=$1",
         params![team],
     )
     .await

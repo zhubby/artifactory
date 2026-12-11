@@ -167,24 +167,24 @@ spec:
                 type: string
               taskId:
                 type: string
-              tenantId:
-                type: string
               timeoutSeconds:
                 default: 900
                 format: uint32
                 maximum: 900.0
                 minimum: 1.0
                 type: integer
+              workspaceId:
+                type: string
             required:
             - pool
             - projectId
             - purpose
             - taskId
-            - tenantId
+            - workspaceId
             type: object
             x-kubernetes-validations:
             - message: source task context is immutable
-              rule: self.taskId == oldSelf.taskId && self.tenantId == oldSelf.tenantId && self.projectId == oldSelf.projectId && self.purpose == oldSelf.purpose && self.pool == oldSelf.pool && self.timeoutSeconds == oldSelf.timeoutSeconds
+              rule: self.taskId == oldSelf.taskId && self.workspaceId == oldSelf.workspaceId && self.projectId == oldSelf.projectId && self.purpose == oldSelf.purpose && self.pool == oldSelf.pool && self.timeoutSeconds == oldSelf.timeoutSeconds
             - message: cancellation is irreversible
               rule: '!oldSelf.cancelRequested || self.cancelRequested'
           status:

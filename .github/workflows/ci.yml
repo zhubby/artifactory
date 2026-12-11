@@ -568,7 +568,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Compose service health, HTTPS and tenant authentication
+      - name: Compose service health, HTTPS and workspace authentication
         run: python3 -u scripts/compose_acceptance.py
       - name: Preserve Compose diagnostics without private deployment files
         if: always()

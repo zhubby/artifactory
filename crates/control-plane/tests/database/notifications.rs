@@ -25,7 +25,7 @@ async fn event(db: &Database, user: Uuid, aggregate: &str, version: i64, attenti
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn notification_aggregation_preserves_newer_attention_and_read_watermark() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let uid = user(&db).await;
     sql::execute(
         &mut db.pool.clone(),
@@ -67,7 +67,7 @@ async fn notification_aggregation_preserves_newer_attention_and_read_watermark()
             ReadAllInput {
                 watermark: first.watermark,
                 category: None,
-                tenant_id: None,
+                workspace_id: None,
                 project_id: None,
             },
         )
@@ -112,11 +112,11 @@ async fn notification_aggregation_preserves_newer_attention_and_read_watermark()
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn notification_candidates_never_override_current_project_acl() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let uid = user(&db).await;
     let (project, build, _) = db.fixture().await;
-    sql::execute(&mut db.pool.clone(),"INSERT INTO tenant_members(tenant_id,user_id,role) SELECT tenant_id,$2,'member' FROM projects WHERE id=$1 ON CONFLICT(tenant_id,user_id) DO UPDATE SET role='member'",params![project,uid]).await.unwrap();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO project_members(tenant_id,project_id,user_id,role) SELECT tenant_id,id,$2,'viewer' FROM projects WHERE id=$1",params![project,uid]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO workspace_members(workspace_id,user_id,role) SELECT workspace_id,$2,'member' FROM projects WHERE id=$1 ON CONFLICT(workspace_id,user_id) DO UPDATE SET role='member'",params![project,uid]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO project_members(workspace_id,project_id,user_id,role) SELECT workspace_id,id,$2,'viewer' FROM projects WHERE id=$1",params![project,uid]).await.unwrap();
     sql::execute(
         &mut db.pool.clone(),
         "DELETE FROM notification_events",
@@ -124,7 +124,7 @@ async fn notification_candidates_never_override_current_project_acl() {
     )
     .await
     .unwrap();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO notification_events(event_key,event_type,category,severity,tenant_id,project_id,resource_type,resource_id,aggregate_key,aggregate_version,candidate_user_ids,attention) SELECT $1,'build.status.changed','build','success',tenant_id,id,'build',$2,$1,1,$3,true FROM projects WHERE id=$4",params![build.to_string(),build,vec![uid],project]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO notification_events(event_key,event_type,category,severity,workspace_id,project_id,resource_type,resource_id,aggregate_key,aggregate_version,candidate_user_ids,attention) SELECT $1,'build.status.changed','build','success',workspace_id,id,'build',$2,$1,1,$3,true FROM projects WHERE id=$4",params![build.to_string(),build,vec![uid],project]).await.unwrap();
     db.state.store.project_notifications(100).await.unwrap();
     let inbox = db
         .state
@@ -203,7 +203,7 @@ async fn notification_candidates_never_override_current_project_acl() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn notification_http_uses_account_sessions_and_rejects_csrf_mutations() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let uid = user(&db).await;
     sql::execute(
         &mut db.pool.clone(),
@@ -236,7 +236,7 @@ async fn notification_http_uses_account_sessions_and_rejects_csrf_mutations() {
     assert_eq!(
         response.status(),
         StatusCode::OK,
-        "personal inbox needs no selected tenant"
+        "personal inbox needs no selected workspace"
     );
     let body = axum::body::to_bytes(response.into_body(), 128 * 1024)
         .await
@@ -287,7 +287,7 @@ async fn notification_http_uses_account_sessions_and_rejects_csrf_mutations() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn notification_old_events_cannot_rewind_content_or_reopen_attention() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let uid = user(&db).await;
     sql::execute(
         &mut db.pool.clone(),
@@ -347,7 +347,7 @@ async fn notification_old_events_cannot_rewind_content_or_reopen_attention() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn notification_unsupported_event_is_quarantined_and_personal_notice_is_mandatory() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let uid = user(&db).await;
     sql::execute(
         &mut db.pool.clone(),
@@ -391,7 +391,7 @@ async fn notification_unsupported_event_is_quarantined_and_personal_notice_is_ma
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn notification_phase_resolves_action_without_creating_new_attention() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let uid = user(&db).await;
     sql::execute(
         &mut db.pool.clone(),
@@ -440,11 +440,11 @@ async fn notification_phase_resolves_action_without_creating_new_attention() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn notification_admin_downgrade_hides_administrative_history() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let uid = user(&db).await;
     let (project, _, _) = db.fixture().await;
-    sql::execute(&mut db.pool.clone(),"INSERT INTO tenant_members(tenant_id,user_id,role) SELECT tenant_id,$2,'member' FROM projects WHERE id=$1 ON CONFLICT(tenant_id,user_id) DO UPDATE SET role='member'",params![project,uid]).await.unwrap();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO project_members(tenant_id,project_id,user_id,role) SELECT tenant_id,id,$2,'admin' FROM projects WHERE id=$1",params![project,uid]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO workspace_members(workspace_id,user_id,role) SELECT workspace_id,$2,'member' FROM projects WHERE id=$1 ON CONFLICT(workspace_id,user_id) DO UPDATE SET role='member'",params![project,uid]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO project_members(workspace_id,project_id,user_id,role) SELECT workspace_id,id,$2,'admin' FROM projects WHERE id=$1",params![project,uid]).await.unwrap();
     sql::execute(
         &mut db.pool.clone(),
         "DELETE FROM notification_events",
@@ -452,7 +452,7 @@ async fn notification_admin_downgrade_hides_administrative_history() {
     )
     .await
     .unwrap();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO notification_events(event_key,event_type,category,severity,tenant_id,project_id,resource_type,resource_id,aggregate_key,aggregate_version,candidate_user_ids,attention) SELECT 'admin-test','permission.resources.changed','permission','info',tenant_id,id,'project_admin',id,'admin-test',1,$2,true FROM projects WHERE id=$1",params![project,vec![uid]]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO notification_events(event_key,event_type,category,severity,workspace_id,project_id,resource_type,resource_id,aggregate_key,aggregate_version,candidate_user_ids,attention) SELECT 'admin-test','permission.resources.changed','permission','info',workspace_id,id,'project_admin',id,'admin-test',1,$2,true FROM projects WHERE id=$1",params![project,vec![uid]]).await.unwrap();
     db.state.store.project_notifications(100).await.unwrap();
     let page = db
         .state
@@ -500,23 +500,23 @@ async fn notification_admin_downgrade_hides_administrative_history() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn notification_scopes_include_old_pages_and_exclude_revoked_admin_scopes() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let uid = user(&db).await;
     let (old, _, _) = db.fixture().await;
     let (recent, _, _) = db.fixture().await;
     let other = user(&db).await;
-    let tenant = Uuid::new_v4();
+    let workspace = Uuid::new_v4();
     let admin = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(),"WITH new_tenant AS (INSERT INTO tenants(id,name,owner_id,created_by,creation_key) VALUES($1,'Private scope',$2,$2,$3) RETURNING id) INSERT INTO tenant_members(tenant_id,user_id,role) SELECT id,$2,'owner' FROM new_tenant",params![tenant,other,Uuid::new_v4()]).await.unwrap();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO projects(id,tenant_id,name,repository_url) VALUES($1,$2,'Private admin project','https://example.com/test')",params![admin,tenant]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"WITH new_workspace AS (INSERT INTO workspaces(id,name,owner_id,created_by,creation_key) VALUES($1,'Private scope',$2,$2,$3) RETURNING id) INSERT INTO workspace_members(workspace_id,user_id,role) SELECT id,$2,'owner' FROM new_workspace",params![workspace,other,Uuid::new_v4()]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO projects(id,workspace_id,name,repository_url) VALUES($1,$2,'Private admin project','https://example.com/test')",params![admin,workspace]).await.unwrap();
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'member')",
-        params![tenant, uid],
+        "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,'member')",
+        params![workspace, uid],
     )
     .await
     .unwrap();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO project_members(tenant_id,project_id,user_id,role) SELECT tenant_id,id,$1,CASE WHEN id=$3 THEN 'admin' ELSE 'viewer' END FROM projects WHERE id=ANY($2)",params![uid,vec![old,recent,admin],admin]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO project_members(workspace_id,project_id,user_id,role) SELECT workspace_id,id,$1,CASE WHEN id=$3 THEN 'admin' ELSE 'viewer' END FROM projects WHERE id=ANY($2)",params![uid,vec![old,recent,admin],admin]).await.unwrap();
     sql::execute(
         &mut db.pool.clone(),
         "DELETE FROM notification_events",
@@ -529,7 +529,7 @@ async fn notification_scopes_include_old_pages_and_exclude_revoked_admin_scopes(
         (recent, "project", 0),
         (admin, "project_admin", 1),
     ] {
-        sql::execute(&mut db.pool.clone(),"INSERT INTO notification_events(event_key,event_type,category,severity,tenant_id,project_id,resource_type,resource_id,aggregate_key,aggregate_version,candidate_user_ids,attention,occurred_at) SELECT id::text,'permission.resources.changed','permission','info',tenant_id,id,$3,id,id::text,1,$2,true,now()-make_interval(days=>$4::integer) FROM projects WHERE id=$1",params![project,vec![uid],kind,age as i32]).await.unwrap();
+        sql::execute(&mut db.pool.clone(),"INSERT INTO notification_events(event_key,event_type,category,severity,workspace_id,project_id,resource_type,resource_id,aggregate_key,aggregate_version,candidate_user_ids,attention,occurred_at) SELECT id::text,'permission.resources.changed','permission','info',workspace_id,id,$3,id,id::text,1,$2,true,now()-make_interval(days=>$4::integer) FROM projects WHERE id=$1",params![project,vec![uid],kind,age as i32]).await.unwrap();
     }
     db.state.store.project_notifications(100).await.unwrap();
     let first = db
@@ -572,12 +572,12 @@ async fn notification_scopes_include_old_pages_and_exclude_revoked_admin_scopes(
     let scopes = notification_scopes_http(&db).await;
     assert_eq!(scopes["projects"].as_array().unwrap().len(), 2);
     assert!(
-        !scopes["tenants"]
+        !scopes["workspaces"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|t| t["id"] == tenant.to_string()),
-        "a tenant with only hidden administrative notifications is excluded"
+            .any(|t| t["id"] == workspace.to_string()),
+        "a workspace with only hidden administrative notifications is excluded"
     );
     sql::execute(
         &mut db.pool.clone(),
@@ -614,7 +614,7 @@ async fn notification_scopes_http(db: &Database) -> serde_json::Value {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn notification_personal_delivery_action_is_visible_without_resource_context() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let uid = user(&db).await;
     sql::execute(
         &mut db.pool.clone(),
@@ -644,7 +644,7 @@ async fn notification_personal_delivery_action_is_visible_without_resource_conte
     assert!(page.items[0].needs_action);
     assert_eq!(page.items[0].category, "delivery");
     assert!(
-        page.items[0].tenant_id.is_none()
+        page.items[0].workspace_id.is_none()
             && page.items[0].project_id.is_none()
             && page.items[0].resource_id.is_none()
     );
@@ -667,7 +667,7 @@ async fn notification_personal_delivery_action_is_visible_without_resource_conte
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn notification_in_app_optout_updates_content_without_new_attention() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let uid = user(&db).await;
     sql::execute(
         &mut db.pool.clone(),

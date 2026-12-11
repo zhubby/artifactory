@@ -20,7 +20,7 @@ const VIEW: &str = "jsonb_build_object('id',id,'name',name,'url_display',split_p
 
 pub async fn list(state: &AppState, auth: &Auth, project: Option<Uuid>) -> Result<Value> {
     authorize(auth, project)?;
-    let rows:Vec<Value>=sql::scalars(&mut db(state),&format!("SELECT {VIEW} FROM notification_webhooks WHERE tenant_id=$1 AND project_id IS NOT DISTINCT FROM $2 ORDER BY created_at,id"),params![auth.tenant_id,project]).await?;
+    let rows:Vec<Value>=sql::scalars(&mut db(state),&format!("SELECT {VIEW} FROM notification_webhooks WHERE workspace_id=$1 AND project_id IS NOT DISTINCT FROM $2 ORDER BY created_at,id"),params![auth.workspace_id,project]).await?;
     Ok(json!(rows))
 }
 
@@ -54,12 +54,12 @@ pub async fn write(
     let mut tx = conn.transaction().await?;
     sql::execute(
         &mut tx,
-        "SELECT id FROM tenants WHERE id=$1 FOR UPDATE",
-        params![auth.tenant_id],
+        "SELECT id FROM workspaces WHERE id=$1 FOR UPDATE",
+        params![auth.workspace_id],
     )
     .await?;
     if id.is_some() {
-        let exists:Option<Uuid>=sql::optional_scalar(&mut tx,"SELECT id FROM notification_webhooks WHERE id=$1 AND tenant_id=$2 AND project_id IS NOT DISTINCT FROM $3 FOR UPDATE",params![endpoint,auth.tenant_id,project]).await?;
+        let exists:Option<Uuid>=sql::optional_scalar(&mut tx,"SELECT id FROM notification_webhooks WHERE id=$1 AND workspace_id=$2 AND project_id IS NOT DISTINCT FROM $3 FOR UPDATE",params![endpoint,auth.workspace_id,project]).await?;
         if exists.is_none() {
             return Err(ApiError::NotFound);
         }
@@ -71,14 +71,14 @@ pub async fn write(
         let url = input.url.ok_or_else(|| bad("webhook URL is required"))?;
         let count: i64 = sql::scalar(
             &mut tx,
-            "SELECT count(*) FROM notification_webhooks WHERE tenant_id=$1",
-            params![auth.tenant_id],
+            "SELECT count(*) FROM notification_webhooks WHERE workspace_id=$1",
+            params![auth.workspace_id],
         )
         .await?;
         if count >= 100 {
-            return Err(bad("tenant webhook limit reached"));
+            return Err(bad("workspace webhook limit reached"));
         }
-        sql::execute(&mut tx,"INSERT INTO notification_webhooks(id,tenant_id,project_id,created_by,name,url,enabled,event_types,secret_encrypted) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",params![endpoint,auth.tenant_id,project,auth.user_id,name,url,input.enabled.unwrap_or(false),input.event_types.unwrap_or_default(),crypto::seal_context(&state.settings.master_key,secret.as_bytes(),endpoint.as_bytes())?]).await?;
+        sql::execute(&mut tx,"INSERT INTO notification_webhooks(id,workspace_id,project_id,created_by,name,url,enabled,event_types,secret_encrypted) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",params![endpoint,auth.workspace_id,project,auth.user_id,name,url,input.enabled.unwrap_or(false),input.event_types.unwrap_or_default(),crypto::seal_context(&state.settings.master_key,secret.as_bytes(),endpoint.as_bytes())?]).await?;
     }
     let mut result: Value = sql::scalar(
         &mut tx,
@@ -104,7 +104,7 @@ pub async fn mutate(
     authorize(auth, project)?;
     let mut conn = db(state);
     let mut tx = conn.transaction().await?;
-    let generation:Option<i64>=sql::optional_scalar(&mut tx,"SELECT generation FROM notification_webhooks WHERE id=$1 AND tenant_id=$2 AND project_id IS NOT DISTINCT FROM $3 FOR UPDATE",params![endpoint,auth.tenant_id,project]).await?;
+    let generation:Option<i64>=sql::optional_scalar(&mut tx,"SELECT generation FROM notification_webhooks WHERE id=$1 AND workspace_id=$2 AND project_id IS NOT DISTINCT FROM $3 FOR UPDATE",params![endpoint,auth.workspace_id,project]).await?;
     let generation = generation.ok_or(ApiError::NotFound)?;
     let mut result = json!({"ok":true});
     match action {
@@ -151,7 +151,7 @@ pub async fn deliveries(
     endpoint: Uuid,
 ) -> Result<Value> {
     authorize(auth, project)?;
-    let exists:bool=sql::scalar(&mut db(state),"SELECT EXISTS(SELECT 1 FROM notification_webhooks WHERE id=$1 AND tenant_id=$2 AND project_id IS NOT DISTINCT FROM $3)",params![endpoint,auth.tenant_id,project]).await?;
+    let exists:bool=sql::scalar(&mut db(state),"SELECT EXISTS(SELECT 1 FROM notification_webhooks WHERE id=$1 AND workspace_id=$2 AND project_id IS NOT DISTINCT FROM $3)",params![endpoint,auth.workspace_id,project]).await?;
     if !exists {
         return Err(ApiError::NotFound);
     }

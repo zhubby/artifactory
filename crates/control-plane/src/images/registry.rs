@@ -114,12 +114,15 @@ pub async fn token(
             if actions.iter().any(|action| *action != "pull") {
                 return Err(ApiError::Forbidden);
             }
-            let (tenant, project) = personal_repository_ids(repo)?;
-            let auth = match authorizations.entry(tenant) {
+            let (workspace, project) = personal_repository_ids(repo)?;
+            let auth = match authorizations.entry(workspace) {
                 std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::hash_map::Entry::Vacant(entry) => {
-                    let mut auth = Auth::for_personal_token(&identity, &hash, tenant);
-                    state.store.authorize_tenant(&mut auth, tenant).await?;
+                    let mut auth = Auth::for_personal_token(&identity, &hash, workspace);
+                    state
+                        .store
+                        .authorize_workspace(&mut auth, workspace)
+                        .await?;
                     entry.insert(auth)
                 }
             };
@@ -166,7 +169,7 @@ fn personal_registry_expiry(now: i64, token_expiry: i64) -> Option<i64> {
 
 fn personal_repository_ids(repository: &str) -> Result<(Uuid, Uuid)> {
     let mut parts = repository.split('/');
-    let (Some(tenant), Some(project), Some("images"), Some(_), None) = (
+    let (Some(workspace), Some(project), Some("images"), Some(_), None) = (
         parts.next(),
         parts.next(),
         parts.next(),
@@ -175,12 +178,12 @@ fn personal_repository_ids(repository: &str) -> Result<(Uuid, Uuid)> {
     ) else {
         return Err(ApiError::Forbidden);
     };
-    let tenant_id = Uuid::parse_str(tenant).map_err(|_| ApiError::Forbidden)?;
+    let workspace_id = Uuid::parse_str(workspace).map_err(|_| ApiError::Forbidden)?;
     let project_id = Uuid::parse_str(project).map_err(|_| ApiError::Forbidden)?;
-    if tenant_id.to_string() != tenant || project_id.to_string() != project {
+    if workspace_id.to_string() != workspace || project_id.to_string() != project {
         return Err(ApiError::Forbidden);
     }
-    Ok((tenant_id, project_id))
+    Ok((workspace_id, project_id))
 }
 
 pub(crate) fn verify_release_registry_token(token: &str) -> Result<Option<(Uuid, i64)>> {
@@ -309,14 +312,16 @@ mod tests {
     use super::*;
     #[test]
     fn personal_registry_limits_access_to_formal_repositories_and_token_expiry() {
-        let tenant = Uuid::new_v4();
+        let workspace = Uuid::new_v4();
         let project = Uuid::new_v4();
         assert_eq!(
-            personal_repository_ids(&format!("{tenant}/{project}/images/app")).unwrap(),
-            (tenant, project),
+            personal_repository_ids(&format!("{workspace}/{project}/images/app")).unwrap(),
+            (workspace, project),
         );
-        assert!(personal_repository_ids(&format!("{tenant}/{project}/candidates/app")).is_err());
-        assert!(personal_repository_ids(&format!("{tenant}/{project}/images/app/extra")).is_err());
+        assert!(personal_repository_ids(&format!("{workspace}/{project}/candidates/app")).is_err());
+        assert!(
+            personal_repository_ids(&format!("{workspace}/{project}/images/app/extra")).is_err()
+        );
         assert_eq!(personal_registry_expiry(1_000, 1_090), Some(1_060));
         assert_eq!(personal_registry_expiry(1_000, 1_015), Some(1_015));
         assert_eq!(personal_registry_expiry(1_000, 1_000), None);
@@ -420,7 +425,7 @@ mod tests {
         let public = command(&["x509", "-in", "signing.crt", "-pubkey", "-noout"]);
         let decoding = jsonwebtoken::DecodingKey::from_rsa_pem(&public).unwrap();
         let now = chrono::Utc::now().timestamp();
-        let claims = json!({"iss":"artifactory-test","sub":"execution","aud":"registry-test","exp":now+60,"nbf":now-5,"iat":now,"jti":Uuid::new_v4(),"access":[{"type":"repository","name":"tenant/project/images/app","actions":["pull","push"]}]});
+        let claims = json!({"iss":"artifactory-test","sub":"execution","aud":"registry-test","exp":now+60,"nbf":now-5,"iat":now,"jti":Uuid::new_v4(),"access":[{"type":"repository","name":"workspace/project/images/app","actions":["pull","push"]}]});
         let token = sign(&claims, &key, &cert).unwrap();
         let mut validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::RS256);
         validation.set_audience(&["registry-test"]);

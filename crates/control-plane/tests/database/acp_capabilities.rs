@@ -119,7 +119,7 @@ async fn planning_run(database: &Database, build: Uuid) -> Uuid {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn node_acp_details_expose_only_the_authorized_summary() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let (_, authorized_build, _) = database.fixture().await;
     let (unrelated, _, _) = database.fixture().await;
     sql::execute(
@@ -145,7 +145,7 @@ async fn node_acp_details_expose_only_the_authorized_summary() {
         connect_acp(&mut device, &snapshot, Some(health("ready", 1))).await;
     let viewer = Uuid::new_v4();
     let token = "node-acp-summary-viewer";
-    let tenant = "00000000-0000-0000-0000-000000000001";
+    let workspace = "00000000-0000-0000-0000-000000000001";
     sql::execute(&mut database.pool.clone(), "INSERT INTO users(id,username,password_hash,role) VALUES($1,'acp-viewer','unused','viewer')",params![viewer]).await.unwrap();
     sql::execute(
         &mut database.pool.clone(),
@@ -155,17 +155,17 @@ async fn node_acp_details_expose_only_the_authorized_summary() {
     .await
     .unwrap();
     let router = api::router(database.state.clone());
-    let read = |tenant: &str| {
+    let read = |workspace: &str| {
         router.clone().oneshot(
             Request::builder()
                 .uri(format!("/api/v1/nodes/{}/metadata", device.id))
                 .header("cookie", format!("artifactory_session={token}"))
-                .header("x-artifactory-tenant", tenant)
+                .header("x-artifactory-workspace", workspace)
                 .body(Body::empty())
                 .unwrap(),
         )
     };
-    let response = read(tenant).await.unwrap();
+    let response = read(workspace).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let body: Value = serde_json::from_slice(
         &axum::body::to_bytes(response.into_body(), 131072)
@@ -186,7 +186,10 @@ async fn node_acp_details_expose_only_the_authorized_summary() {
     sql::execute(&mut database.pool.clone(),
         "DELETE FROM project_members WHERE user_id=$1 AND project_id=(SELECT project_id FROM builds WHERE id=$2)",
         params![viewer,authorized_build]).await.unwrap();
-    assert_eq!(read(tenant).await.unwrap().status(), StatusCode::FORBIDDEN);
+    assert_eq!(
+        read(workspace).await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
     replica.stop().await;
     database.close().await;
 }
@@ -194,7 +197,7 @@ async fn node_acp_details_expose_only_the_authorized_summary() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL and ARTIFACTORY_SERVICE_TOKEN"]
 async fn acp_capabilities_are_fenced_by_session_freshness_and_project() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let (_, build, _) = database.fixture().await;
     let run = planning_run(&database, build).await;
     let (private_project, private_build, _) = database.fixture().await;

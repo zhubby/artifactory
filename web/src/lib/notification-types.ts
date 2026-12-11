@@ -23,9 +23,9 @@ export type NotificationItem = {
   severity: string;
   title: LocalizedText;
   summary: LocalizedText;
-  tenant_id: string | null;
-  tenant_name: string | null;
-  tenant_slug: string | null;
+  workspace_id: string | null;
+  workspace_name: string | null;
+  workspace_slug: string | null;
   project_id: string | null;
   project_name: string | null;
   project_slug: string | null;
@@ -88,6 +88,6 @@ export type WebhookDelivery = {
 };
 
 export type NotificationScopes = {
-  tenants: { id: string; name: string; slug: string }[];
-  projects: { id: string; name: string; slug: string; tenant_id: string }[];
+  workspaces: { id: string; name: string; slug: string }[];
+  projects: { id: string; name: string; slug: string; workspace_id: string }[];
 };

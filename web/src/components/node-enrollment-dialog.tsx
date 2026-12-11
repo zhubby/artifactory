@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
 import { api, useRemote } from "@/lib/api";
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import { asError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
 import { installationCommand, registrationCommand, type InstallationArch, type InstallationOS,

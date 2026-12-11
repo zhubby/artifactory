@@ -104,11 +104,11 @@ fn source_fixture() -> (Pod, DynamicObject, Value) {
         "artifactory.dev/attempt".into(),
         "1".into(),
     )]));
-    let task = json!({"id":id,"tenant_id":Uuid::from_u128(2),"project_id":Uuid::from_u128(3),"purpose":"resolve","source_task_uid":"source-current"});
+    let task = json!({"id":id,"workspace_id":Uuid::from_u128(2),"project_id":Uuid::from_u128(3),"purpose":"resolve","source_task_uid":"source-current"});
     let resource=serde_json::from_value(json!({
         "apiVersion":"planning.artifactory.dev/v1alpha1","kind":"SourceTask",
         "metadata":{"name":cr_name,"namespace":"test","uid":"source-current","generation":1},
-        "spec":{"taskId":id,"tenantId":task["tenant_id"],"projectId":task["project_id"],"purpose":"resolve","pool":std::env::var("ARTIFACTORY_PLANNING_POOL").unwrap_or_else(|_|"default".into()),"timeoutSeconds":900,"cancelRequested":false},
+        "spec":{"taskId":id,"workspaceId":task["workspace_id"],"projectId":task["project_id"],"purpose":"resolve","pool":std::env::var("ARTIFACTORY_PLANNING_POOL").unwrap_or_else(|_|"default".into()),"timeoutSeconds":900,"cancelRequested":false},
         "status":{"phase":"Running","observedGeneration":1,"execution":{"name":name,"uid":"pod-current","attempt":1,"deadlineMs":chrono::Utc::now().timestamp_millis()+60000}}
     })).unwrap();
     (pod, resource, task)
@@ -241,7 +241,7 @@ fn source_authorization_requires_direct_owner_pinned_cr_and_current_attempt_uid(
         "same-name replacement must not acquire an existing task"
     );
     for (path, value) in [
-        ("/spec/tenantId", json!(Uuid::from_u128(4))),
+        ("/spec/workspaceId", json!(Uuid::from_u128(4))),
         ("/spec/projectId", json!(Uuid::from_u128(4))),
         ("/spec/taskId", json!(Uuid::from_u128(4))),
         ("/spec/purpose", json!("refs")),
@@ -292,7 +292,7 @@ fn image_source_authorization_checks_full_spec_and_recorded_platform_pod() {
         "artifactory.dev/platform".into(),
         "amd64".into(),
     )]));
-    let expected = json!({"executionId":id,"tenantId":Uuid::from_u128(2),"projectId":Uuid::from_u128(3),"pool":"default","sourceManifestId":Uuid::from_u128(4),"sourceDigest":"a".repeat(64),"taskSecret":format!("{name}-task"),"platforms":["linux/amd64"],"allowEmulation":false,"publishOnly":false,"timeoutSeconds":300,"cancelRequested":false});
+    let expected = json!({"executionId":id,"workspaceId":Uuid::from_u128(2),"projectId":Uuid::from_u128(3),"pool":"default","sourceManifestId":Uuid::from_u128(4),"sourceDigest":"a".repeat(64),"taskSecret":format!("{name}-task"),"platforms":["linux/amd64"],"allowEmulation":false,"publishOnly":false,"timeoutSeconds":300,"cancelRequested":false});
     let resource:DynamicObject=serde_json::from_value(json!({
         "apiVersion":"images.artifactory.dev/v1alpha1","kind":"ImageBuild",
         "metadata":{"name":name,"namespace":"test","uid":"image-current","generation":1},"spec":expected,

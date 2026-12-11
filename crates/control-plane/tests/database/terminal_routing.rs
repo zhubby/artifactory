@@ -116,7 +116,7 @@ async fn terminal_delayed_old_authorization_snapshot_cannot_renew_revoked_grant(
 }
 
 async fn exercise(ending: End, direct: bool) {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let owner_state = database.state.clone();
     let browser_state = if direct {
         owner_state.clone()
@@ -186,7 +186,7 @@ async fn exercise(ending: End, direct: bool) {
         artifactory_control_plane::auth::CredentialKind::Session,
     );
     auth.role = "owner".into();
-    auth.tenant_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
+    auth.workspace_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
     // 通过真实 HTTP 提取器取得原 Session 身份，测试不能伪造 credential_hash。
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let http_address = listener.local_addr().unwrap();
@@ -199,7 +199,7 @@ async fn exercise(ending: End, direct: bool) {
     let client = reqwest::Client::new();
     let renderer = Uuid::new_v4();
     let created:Value=client.post(format!("http://{http_address}/api/v1/nodes/{}/terminal-sessions",device.id))
-        .header("cookie",cookie).header("x-artifactory-tenant",auth.tenant_id.to_string()).header("x-artifactory-csrf","1")
+        .header("cookie",cookie).header("x-artifactory-workspace",auth.workspace_id.to_string()).header("x-artifactory-csrf","1")
         .json(&json!({"idempotency_key":Uuid::new_v4(),"renderer_id":renderer,"profile":"default","columns":80,"rows":24,"term":"xterm-256color"}))
         .send().await.unwrap().error_for_status().unwrap().json().await.unwrap();
     let id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
@@ -209,7 +209,7 @@ async fn exercise(ending: End, direct: bool) {
             "http://{http_address}/api/v1/terminal-sessions/{id}/attach"
         ))
         .header("cookie", cookie)
-        .header("x-artifactory-tenant", auth.tenant_id.to_string())
+        .header("x-artifactory-workspace", auth.workspace_id.to_string())
         .header("x-artifactory-csrf", "1")
         .json(&json!({"renderer_id":renderer,"offset":0}))
         .send()
@@ -366,7 +366,7 @@ async fn exercise(ending: End, direct: bool) {
             http_address,
             id,
             cookie,
-            auth.tenant_id,
+            auth.workspace_id,
             renderer,
             end,
         )
@@ -428,7 +428,7 @@ async fn exercise(ending: End, direct: bool) {
             http_address,
             id,
             cookie,
-            auth.tenant_id,
+            auth.workspace_id,
             renderer,
             output.len(),
         )
@@ -446,7 +446,7 @@ async fn exercise(ending: End, direct: bool) {
             http_address,
             id,
             cookie,
-            auth.tenant_id,
+            auth.workspace_id,
             renderer,
             output.len(),
         )
@@ -465,7 +465,7 @@ async fn exercise(ending: End, direct: bool) {
             http_address,
             id,
             cookie,
-            auth.tenant_id,
+            auth.workspace_id,
             renderer,
             output.len(),
         )
@@ -484,7 +484,7 @@ async fn exercise(ending: End, direct: bool) {
             http_address,
             id,
             cookie,
-            auth.tenant_id,
+            auth.workspace_id,
             renderer,
             output.len(),
         )
@@ -546,7 +546,7 @@ async fn exercise(ending: End, direct: bool) {
             http_address,
             id,
             cookie,
-            auth.tenant_id,
+            auth.workspace_id,
             renderer,
             output.len(),
         )

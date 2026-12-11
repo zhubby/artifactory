@@ -172,7 +172,7 @@ async fn preflight_uses_authorized_native_node_and_persists_probe_results() -> R
         );
     }
     for statement in [
-        "UPDATE tenants SET acp_policy=jsonb_set(acp_policy,'{model_origins}','[]') WHERE id=(SELECT tenant_id FROM projects WHERE id=$1)",
+        "UPDATE workspaces SET acp_policy=jsonb_set(acp_policy,'{model_origins}','[]') WHERE id=(SELECT workspace_id FROM projects WHERE id=$1)",
         "UPDATE projects SET pool_ids='{}' WHERE id=$1",
     ] {
         let mut savepoint = transaction.transaction().await?;

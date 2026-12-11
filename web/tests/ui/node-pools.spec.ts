@@ -6,9 +6,9 @@
  */
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { fixtureAPI, nodes, openNavigation, tenantURL } from "./fixtures";
+import { fixtureAPI, nodes, openNavigation, workspaceURL } from "./fixtures";
 
-test("tenant sidebar opens node pools and administrators create, rename and delete a pool", async ({ page }) => {
+test("workspace sidebar opens node pools and administrators create, rename and delete a pool", async ({ page }) => {
   await fixtureAPI(page);
   let pools = [{ id: "pool-main", name: "default", is_default: true, node_count: 2, online_count: 1 }];
   await page.route("**/api/v1/pools{,/*}", async route => {
@@ -20,10 +20,10 @@ test("tenant sidebar opens node pools and administrators create, rename and dele
     if (method === "DELETE") pools = pools.filter(pool => pool.id !== id);
     return route.fulfill({ json: { id: "pool-new", ok: true } });
   });
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   await openNavigation(page);
   await page.locator(".sidebar").getByRole("link", { name: "节点池", exact: true }).click();
-  await expect(page).toHaveURL(tenantURL("/pools"));
+  await expect(page).toHaveURL(workspaceURL("/pools"));
   await expect(page.getByRole("heading", { name: "节点池", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "创建节点池", exact: true }).click();
   let dialog = page.getByRole("dialog");
@@ -48,11 +48,11 @@ test("tenant sidebar opens node pools and administrators create, rename and dele
 
 test("members can inspect pools and follow an exact device filter without administrative actions", async ({ page }) => {
   const events = await fixtureAPI(page, "viewer");
-  await page.goto(tenantURL("/pools"));
+  await page.goto(workspaceURL("/pools"));
   await expect(page.getByRole("heading", { name: "节点池", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /创建节点池|重命名|^删除$/ })).toHaveCount(0);
   await page.getByRole("link", { name: "查看设备", exact: true }).click();
-  await expect(page).toHaveURL(tenantURL("/nodes?pool=pool-main"));
+  await expect(page).toHaveURL(workspaceURL("/nodes?pool=pool-main"));
   await expect(page.getByRole("article", { name: nodes[0].name, exact: true })).toBeVisible();
   const requests: string[] = [];
   page.on("request", request => { if (request.url().includes("/api/v1/nodes?")) requests.push(request.url()); });
@@ -67,7 +67,7 @@ test("pool cards count visible devices and keep deletion blocked by revoked reco
     { id: "pool-main", name: "Default", is_default: true, node_count: 3, visible_node_count: 2, online_count: 2 },
     { id: "pool-revoked", name: "Retired", is_default: false, node_count: 1, visible_node_count: 0, online_count: 0 },
   ] }));
-  await page.goto(tenantURL("/pools"));
+  await page.goto(workspaceURL("/pools"));
   const current = page.getByRole("article", { name: "Default", exact: true });
   const retired = page.getByRole("article", { name: "Retired", exact: true });
   await expect(current.locator("dd")).toHaveText(["2", "2"]);
@@ -82,7 +82,7 @@ test("pool search matches partial names and IDs in both views", async ({ page })
     { id: "pool-mixed-02", name: "Mixed Builders", is_default: false, node_count: 2, online_count: 2 },
     { id: "pool-empty", name: "Empty Builders", is_default: false, node_count: 0, online_count: 0 },
   ] }));
-  await page.goto(tenantURL("/pools"));
+  await page.goto(workspaceURL("/pools"));
   const list = page.getByRole("button", { name: "列表视图", exact: true });
   const grid = page.getByRole("button", { name: "卡片视图", exact: true });
   const cards = page.getByRole("article");
@@ -105,7 +105,7 @@ test("pool search matches partial names and IDs in both views", async ({ page })
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toHaveAccessibleName("Mixed Builders");
   const devices = cards.first().getByRole("link", { name: "查看设备", exact: true });
-  await expect(devices).toHaveAttribute("href", tenantURL("/nodes?pool=pool-mixed-02"));
+  await expect(devices).toHaveAttribute("href", workspaceURL("/nodes?pool=pool-mixed-02"));
 
   await search.fill("no-match");
   await expect(cards).toHaveCount(0);
@@ -120,7 +120,7 @@ test("failed pool writes preserve drafts and failed first reads offer retry", as
   await page.route("**/api/v1/pools", route => route.fulfill(failed || route.request().method() !== "GET"
     ? { status: 503, json: { error: "Pool service unavailable" } }
     : { json: [] }));
-  await page.goto(tenantURL("/pools"));
+  await page.goto(workspaceURL("/pools"));
   await page.getByRole("button", { name: "重试", exact: true }).click();
   failed = false;
   await page.getByRole("button", { name: "重试", exact: true }).click();
@@ -141,7 +141,7 @@ test("pool names and actions remain accessible at narrow widths in both language
     await page.route("**/api/v1/pools", route => route.fulfill({ json: [{
       id: "pool-main", name: "Linux构建设备池".repeat(5), is_default: true, node_count: 1501, online_count: 1200,
     }] }));
-    await page.goto(tenantURL("/pools"));
+    await page.goto(workspaceURL("/pools"));
     await expect(page.getByRole("heading", { name: locale === "en" ? "Node pools" : "节点池", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: locale === "en" ? "View devices" : "查看设备", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);

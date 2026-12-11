@@ -1,4 +1,4 @@
-//! Global profile and credential changes must not depend on tenant authority.
+//! Global profile and credential changes must not depend on workspace authority.
 use super::*;
 
 #[tokio::test]

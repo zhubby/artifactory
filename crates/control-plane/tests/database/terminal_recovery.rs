@@ -9,7 +9,7 @@ pub(super) async fn reconnect(
     address: std::net::SocketAddr,
     id: Uuid,
     cookie: &str,
-    tenant: Uuid,
+    workspace: Uuid,
     renderer: Uuid,
     offset: usize,
 ) -> WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>> {
@@ -18,7 +18,7 @@ pub(super) async fn reconnect(
             "http://{address}/api/v1/terminal-sessions/{id}/attach"
         ))
         .header("cookie", cookie)
-        .header("x-artifactory-tenant", tenant.to_string())
+        .header("x-artifactory-workspace", workspace.to_string())
         .header("x-artifactory-csrf", "1")
         .json(&json!({"renderer_id":renderer,"offset":offset}))
         .send()

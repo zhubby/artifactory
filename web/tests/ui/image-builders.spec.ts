@@ -1,12 +1,12 @@
 /**
- * [INPUT]: 依赖租户 HTTP 夹具和 Kubernetes 镜像构建器契约。
+ * [INPUT]: 依赖工作空间 HTTP 夹具和 Kubernetes 镜像构建器契约。
  * [OUTPUT]: 验证 ImageBuild 列表、Pod 详情、权限请求头、错误恢复与窄屏显示。
  * [POS]: 通过模拟 API 验证镜像构建器交互。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 import type { ImageBuilder, ImageBuilderDetail, ImageBuilderPage } from "../../src/lib/types";
-import { fixtureAPI, openNavigation, tenantId, tenantURL } from "./fixtures";
+import { fixtureAPI, openNavigation, workspaceId, workspaceURL } from "./fixtures";
 
 const resource: ImageBuilder = {
   name: "image-8bb011babac947a5951595c6243e6343",
@@ -61,25 +61,25 @@ const detail: ImageBuilderDetail = {
   }],
 };
 
-test("tenant member opens a Kubernetes ImageBuild and inspects its Pod", async ({ page }, testInfo) => {
+test("workspace member opens a Kubernetes ImageBuild and inspects its Pod", async ({ page }, testInfo) => {
   const events = await fixtureAPI(page, "viewer");
   await page.route("**/api/v1/image-builders", async route => {
     expect(route.request().method()).toBe("GET");
-    expect(route.request().headers()["x-artifactory-tenant"]).toBe(tenantId);
+    expect(route.request().headers()["x-artifactory-workspace"]).toBe(workspaceId);
     await route.fulfill({ json: response });
   });
   let detailReads = 0;
   await page.route(detailPath, async route => {
     expect(route.request().method()).toBe("GET");
-    expect(route.request().headers()["x-artifactory-tenant"]).toBe(tenantId);
+    expect(route.request().headers()["x-artifactory-workspace"]).toBe(workspaceId);
     expect(new URL(route.request().url()).searchParams.get("uid")).toBe(resource.uid);
     detailReads += 1;
     await route.fulfill({ json: detail });
   });
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   await openNavigation(page);
   await page.locator(".sidebar").getByRole("link", { name: "镜像构建器", exact: true }).click();
-  await expect(page).toHaveURL(tenantURL("/image-builders"));
+  await expect(page).toHaveURL(workspaceURL("/image-builders"));
   const list = page.getByRole("list", { name: "镜像构建器" });
   const trigger = list.getByRole("button", { name: resource.name });
   await expect(trigger).toBeVisible();
@@ -138,7 +138,7 @@ test("Kubernetes read failures allow separate list and Pod retries", async ({ pa
     status: detailStatus,
     json: detailStatus === 200 ? podResponse : { error: "resource not found" },
   }));
-  await page.goto(tenantURL("/image-builders"));
+  await page.goto(workspaceURL("/image-builders"));
   await expect(page.getByText("Kubernetes API unavailable")).toBeVisible();
   listStatus = 200;
   await page.getByRole("button", { name: "重试", exact: true }).click();

@@ -361,27 +361,27 @@ pub async fn seed_business(
 ) -> Result<()> {
     artifactory_database::migrate(business, &BUSINESS).await?;
     let user = Uuid::new_v4();
-    let tenant = Uuid::new_v4();
+    let workspace = Uuid::new_v4();
     let pool = Uuid::new_v4();
     let node = Uuid::parse_str(&cfg.emissary_id)?;
     let mut writer = business.clone();
     let mut tx = writer.transaction().await?;
     sql::execute(&mut tx,"INSERT INTO users(id,username,password_hash,role,display_name) VALUES($1,'durable-fixture','unused','admin','fixture')",params![user]).await?;
-    sql::execute(&mut tx,"INSERT INTO tenants(id,name,owner_id,created_by,creation_key,slug) VALUES($1,'fixture',$2,$2,$3,'fixture')",params![tenant,user,Uuid::new_v4()]).await?;
+    sql::execute(&mut tx,"INSERT INTO workspaces(id,name,owner_id,created_by,creation_key,slug) VALUES($1,'fixture',$2,$2,$3,'fixture')",params![workspace,user,Uuid::new_v4()]).await?;
     sql::execute(
         &mut tx,
-        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'owner')",
-        params![tenant, user],
+        "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,'owner')",
+        params![workspace, user],
     )
     .await?;
     sql::execute(
         &mut tx,
-        "INSERT INTO node_pools(id,name,tenant_id) VALUES($1,'fixture',$2)",
-        params![pool, tenant],
+        "INSERT INTO node_pools(id,name,workspace_id) VALUES($1,'fixture',$2)",
+        params![pool, workspace],
     )
     .await?;
     let (os, arch) = artifactory_emissary::platform();
-    sql::execute(&mut tx,"INSERT INTO nodes(id,name,os,arch,pool_id,tenant_id,certificate_hash,certificate_expires_at,startup_id) VALUES($1,'fixture',$2,$3,$4,$5,$6,now()+interval '1 day',$7)",params![node,os,arch,pool,tenant,certificate_hash,current]).await?;
+    sql::execute(&mut tx,"INSERT INTO nodes(id,name,os,arch,pool_id,workspace_id,certificate_hash,certificate_expires_at,startup_id) VALUES($1,'fixture',$2,$3,$4,$5,$6,now()+interval '1 day',$7)",params![node,os,arch,pool,workspace,certificate_hash,current]).await?;
     for startup in startups {
         let digest = artifactory_emissary_protocol::nodes::MetadataSnapshot::new(
             *startup,

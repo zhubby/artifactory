@@ -3,7 +3,7 @@
 //! [POS]: 由管理员配置设备委派、模型来源、适配器和制品核验。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
-    auth::{Auth, TenantState},
+    auth::{Auth, WorkspaceState},
     error::{ApiError, Result},
     store::acp_policy::AcpPolicyScope,
 };
@@ -49,7 +49,7 @@ pub(super) struct DevicePolicy {
 }
 
 pub(super) async fn update_device(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(policy): Json<DevicePolicy>,
@@ -59,7 +59,10 @@ pub(super) async fn update_device(
     Ok(Json(policy))
 }
 
-pub(super) async fn workspace(TenantState(state): TenantState, auth: Auth) -> Result<Json<Value>> {
+pub(super) async fn workspace(
+    WorkspaceState(state): WorkspaceState,
+    auth: Auth,
+) -> Result<Json<Value>> {
     auth.session_role("admin")?;
     Ok(Json(
         state
@@ -73,7 +76,7 @@ pub(super) async fn workspace(TenantState(state): TenantState, auth: Auth) -> Re
 }
 
 pub(super) async fn update_workspace(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Json(update): Json<PolicyUpdate<WorkspacePolicy>>,
 ) -> Result<Json<Value>> {
@@ -96,7 +99,7 @@ pub(super) async fn update_workspace(
 }
 
 pub(super) async fn project(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -114,7 +117,7 @@ pub(super) async fn project(
 }
 
 pub(super) async fn update_project(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(update): Json<PolicyUpdate<ProjectPolicy>>,

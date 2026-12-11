@@ -434,6 +434,6 @@ mod tests {
         for p in ["host/app:tag", "a/../b", "User/app", "a//b"] {
             assert!(!repository(p));
         }
-        assert!(repository("tenant/project/images/app"));
+        assert!(repository("workspace/project/images/app"));
     }
 }

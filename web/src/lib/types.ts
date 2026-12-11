@@ -12,7 +12,7 @@ export interface Account {
 export type WorkspaceStatus = "active" | "draining" | "archived" | "deleting";
 export interface LifecycleOperation {
   id: string;
-  tenant_id: string;
+  workspace_id: string;
   project_id: string | null;
   slug: string;
   action: "archive" | "restore" | "delete";
@@ -23,7 +23,7 @@ export interface LifecycleOperation {
         kind: "build";
         id: string;
         status: string;
-        tenant_slug: string;
+        workspace_slug: string;
         project_slug: string;
         number: number;
       }
@@ -44,27 +44,27 @@ export interface LifecycleOperation {
   created_at: string;
   updated_at: string;
 }
-export type TenantRole = "owner" | "admin" | "member";
+export type WorkspaceRole = "owner" | "admin" | "member";
 export type ProjectRole = "admin" | "operator" | "viewer";
-export interface Tenant {
+export interface Workspace {
   id: string;
   slug: string;
   name: string;
-  role: TenantRole;
+  role: WorkspaceRole;
   owner_id: string;
   status: WorkspaceStatus;
   archived_at: string | null;
   created_at: string;
 }
-export interface TenantContext {
-  tenant: Tenant;
+export interface WorkspaceContext {
+  workspace: Workspace;
   project_roles: Record<string, ProjectRole>;
 }
-export interface TenantMember {
+export interface WorkspaceMember {
   id: string;
   user_id: string;
   username: string;
-  role: TenantRole;
+  role: WorkspaceRole;
   created_at: string;
 }
 export interface ProjectMember {
@@ -90,7 +90,7 @@ export interface User {
   id: string;
   username: string;
   role: "admin" | "operator" | "viewer";
-  tenant_role?: TenantRole;
+  workspace_role?: WorkspaceRole;
   project_roles?: Record<string, ProjectRole>;
 }
 export interface AuthConfig {
@@ -100,7 +100,7 @@ export interface Project {
   status: WorkspaceStatus;
   archived_at: string | null;
   node_ids?: string[];
-  tenant_id?: string;
+  workspace_id?: string;
   node_access?: NodeAccess;
   effective_role?: ProjectRole;
   model_profile_id?: string | null;

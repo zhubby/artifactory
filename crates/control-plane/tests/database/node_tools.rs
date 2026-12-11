@@ -1,4 +1,4 @@
-//! [INPUT]: node_metadata 的租户、规划租约和 mTLS 夹具。
+//! [INPUT]: node_metadata 的工作空间、规划租约和 mTLS 夹具。
 //! [OUTPUT]: 验证 Coordinator 节点工具及真实 MCP SDK 授权。
 //! [POS]: 分别验证 Control 与 Coordinator 的租约和项目范围。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,7 +7,7 @@ use super::*;
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL and ARTIFACTORY_SERVICE_TOKEN"]
 async fn planning_node_tools_authenticate_and_intersect_current_project_scope() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let (_, build, _) = database.fixture().await;
     let node = database.node().await;
     let run = Uuid::new_v4();
@@ -126,7 +126,7 @@ async fn official_mcp_sdk_queries_over_real_planning_and_rejects_stale_leases() 
     use artifactory_planning_coordinator::{server, store::PlanningStore};
     use artifactory_planning_protocol::{Execution, ModelConfiguration, RunIntent};
     use artifactory_service_transport::service::Client;
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let (project, build, _) = database.fixture().await;
     let node = database.node().await;
     let run = Uuid::new_v4();
@@ -200,7 +200,7 @@ async fn official_mcp_sdk_queries_over_real_planning_and_rejects_stale_leases() 
     .unwrap();
     let intent = RunIntent {
         source_resolution: None,
-        tenant_id: Uuid::from_u128(1),
+        workspace_id: Uuid::from_u128(1),
         run_id: run,
         build_id: build,
         project_id: project,

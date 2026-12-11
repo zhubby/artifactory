@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test, type Page } from "@playwright/test";
-import { fixtureAPI, tenantURL } from "./fixtures";
+import { fixtureAPI, workspaceURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
 import AxeBuilder from "@axe-core/playwright";
 
@@ -34,7 +34,7 @@ test("installation stays in one dialog with commands, locked selection and clear
     const input = route.request().postDataJSON(); writes.push(input);
     await route.fulfill({ json: material(input.os, input.arch) });
   });
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.getByRole("button", { name: "Register new node", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByTestId("installation-product-version")).toHaveText("0.2.0");
@@ -66,11 +66,11 @@ test("missing endpoint guides settings without issuing a token", async ({ page }
   page.on("request", request => {
     if (request.method() === "POST" && new URL(request.url()).pathname.startsWith("/api/v1/")) writes.push(request.url());
   });
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.getByRole("button", { name: "Register new node", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Configure the public device address in system settings first.");
-  await expect(dialog.getByRole("link", { name: "Open node settings" })).toHaveAttribute("href", tenantURL("/settings/emissary"));
+  await expect(dialog.getByRole("link", { name: "Open node settings" })).toHaveAttribute("href", workspaceURL("/settings/emissary"));
   await expect(dialog.getByRole("button", { name: "Generate installation command" })).toBeDisabled();
   expect(writes).toEqual([]);
 });
@@ -83,7 +83,7 @@ test("Android installation selects ARM64 and generates a Termux command", async 
     writes.push(input);
     await route.fulfill({ json: material(input.os, input.arch) });
   });
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.getByRole("button", { name: "Register new node", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await chooseOption(dialog.getByRole("combobox", { name: "Target system" }), "android");
@@ -100,7 +100,7 @@ test("failed generation retains choices and expired material cannot be copied", 
   await page.route("**/api/v1/node-installation", route => failed
     ? route.fulfill({ status: 503, json: { error: "Installation material unavailable" } })
     : route.fulfill({ json: material("darwin", "arm64", new Date(Date.now() - 1000).toISOString()) }));
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.getByRole("button", { name: "Register new node", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await chooseOption(dialog.getByRole("combobox", { name: "Target system" }), "darwin");
@@ -122,7 +122,7 @@ test("system node address saves only for an authorized system administrator", as
     if (route.request().method() === "PATCH") writes.push(route.request().postDataJSON());
     return route.fulfill({ json: { device_endpoint: writes.length ? "new-agents.example.com:8443" : "agents.example.com:31443", can_edit: true } });
   });
-  await page.goto(tenantURL("/settings/emissary"));
+  await page.goto(workspaceURL("/settings/emissary"));
   const settings = page.getByTestId("node-installation-settings");
   const edit = settings.getByRole("button", { name: "Edit public address" });
   await expect(settings.getByText("agents.example.com:31443", { exact: true })).toBeVisible();
@@ -162,7 +162,7 @@ test("missing release and a failed options read offer recovery without generatio
   await page.route("**/api/v1/node-installation/options", route => failed
     ? route.fulfill({ status: 503, json: { error: "Options unavailable" } })
     : route.fulfill({ json: { product_version: "0.2.0", device_endpoint: "agents.example.com:8443", releases: [] } }));
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.getByRole("button", { name: "Register new node", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("Options unavailable");
@@ -185,7 +185,7 @@ test("a response arriving after close cannot restore a token and 320px commands 
     const input = route.request().postDataJSON();
     await route.fulfill({ json: material(input.os, input.arch) });
   });
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.getByRole("button", { name: "Register new node", exact: true }).click();
   let dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Generate installation command" }).click();
@@ -206,7 +206,7 @@ test("server expiration disables command and token copies without closing the di
   await installationAPI(page);
   await page.clock.install();
   await page.route("**/api/v1/node-installation", route => route.fulfill({ json: material("linux", "amd64", new Date(Date.now() + 2000).toISOString()) }));
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.getByRole("button", { name: "Register new node", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Generate installation command" }).click();
@@ -227,7 +227,7 @@ test("regeneration blocks stale copies and changing options clears the previous 
     if (calls > 1) await new Promise<void>(resolve => { complete = resolve; });
     await route.fulfill({ json: material("linux", "amd64") });
   });
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.getByRole("button", { name: "Register new node", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Generate installation command", exact: true }).click();
@@ -248,7 +248,7 @@ for (const locale of ["en", "zh-CN"] as const) for (const theme of ["light", "da
     await page.context().addCookies([{ name: "artifactory-locale", value: locale, url: "http://127.0.0.1:3100" }]);
     await page.addInitScript(value => localStorage.setItem("artifactory-theme", value), theme);
     await page.route("**/api/v1/node-installation", route => route.fulfill({ json: material("linux", "amd64") }));
-    await page.goto(tenantURL("/nodes"));
+    await page.goto(workspaceURL("/nodes"));
     await page.getByRole("button", { name: locale === "en" ? "Register new node" : "注册新节点", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: locale === "en" ? "Generate installation command" : "生成安装命令", exact: true }).click();

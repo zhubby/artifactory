@@ -27,11 +27,11 @@ select-helpers.ts: 通过可见触发器和选项执行共享下拉选择。
 filter-layout.spec.ts: 验证目录筛选断点、长文本下的交付表格行高与对齐、下拉焦点。
 workspace-audit.spec.ts: 验证审计名称、列序、组合筛选、分页、详情及窄屏布局。
 fixtures.ts: 提供审计分页、Release、构建目标、节点池计数、镜像构建器、节点安装、设备平台与概览 HTTP 夹具。
-personal-tokens.spec.ts: 验证账户令牌创建、复制、明文清除、吊销重试与旧入口焦点恢复。
+personal-tokens.spec.ts: 验证账户令牌创建、复制、明文清除、吊销重试与个人菜单焦点恢复。
 image-builders.spec.ts: 验证 ImageBuild 搜索、Pod 详情、错误恢复和窄屏宽度。
 interaction-visual.spec.ts: 验证导航焦点与短屏滚动。项目向导验证 Git 凭据和 Markdown 预览、草稿恢复及源码提交。
 lifecycle-controls.spec.ts: 验证 HTTP 操作入口、幂等键、隐藏操作历史、范围恢复与终态停止轮询。
-loading-progress.spec.ts: 验证前台并发结束、失败释放、租户解析取消、轮询静默与未保存导航保护。
+loading-progress.spec.ts: 验证前台并发结束、失败释放、工作空间解析取消、轮询静默与未保存导航保护。
 loading-motion.spec.ts: 采样骨架与进度条动画帧，验证系统减少动态效果、快速请求防闪及 SSE 静默。
 images.spec.ts: 验证正式镜像分发、候选只读、工作空间凭据项目切换、弹窗秘密清空、完整引用和增量日志阅读。
 monochrome-workspace.spec.ts: 验证快捷导航、平台切换时保留目标要求、草稿保护与日志状态。
@@ -40,7 +40,7 @@ planning-feedback.spec.ts: 验证主体规划的实时与已确认统计、终�
 planning-audit.spec.ts: 验证连续审计顺序、跨会话调用隔离、分页、搜索、摘要截断和阅读状态。
 planning-audit-data.spec.ts: 验证调用和提案身份、完整分片、原文保留与预算提示分类。
 motion.spec.ts: 验证默认动效、系统减少动态适配、历史开关忽略及偏好界面无动效控制。
-node-evolution.spec.ts: 验证控制连接的离线状态、心跳确认与零值，双语窄屏队列进展、持久清单冲突、永久拒收、采样裁剪、队列和磁盘未知与零值、OTA门禁、请求恢复、取消确认和结果权限。
+node-evolution.spec.ts: 验证控制连接的离线状态、心跳确认与零值，双语窄屏队列进展、持久清单冲突、永久拒收、采样裁剪、队列和磁盘未知与零值、OTA 门禁与环状进度、请求恢复、取消确认和结果权限。
 node-details.spec.ts: 验证设备详情、接口流量图、工具探测和智能委派开关。覆盖保存失败、设备吊销与智能体角标。
 terminal.spec.ts: 验证新标签直连、品牌、焦点与滚动、会话重开、字节 ACK、重连、清屏及粘贴。
 node-detail-design.spec.ts: 验证设备摘要、图形设备型号、分钟趋势配色、断点、范围、重试和窄屏布局。
@@ -54,13 +54,13 @@ peripheral-visual.spec.ts: 验证认证顶栏账户不遮挡说明、邀请页�
 design-system.spec.ts: 验证工作台顶部分割线、项目双视图、分页、目录对齐和窄屏布局。
 neutral-theme.spec.ts: 验证明暗主题与实体浮层，并覆盖关闭与焦点恢复。
 preferences.spec.ts: 验证语言与主题持久化、登录草稿、笔记本控件对齐。
-readable-routes.spec.ts: 验证项目目录、概览构建深链接、slug 导航和作用域切换。
+readable-routes.spec.ts: 验证项目深链接、作用域切换与停用的访问令牌页面返回 404。
 registration.spec.ts: 验证注册交互。
 signing.spec.ts: 验证新增签名弹窗导入与清空秘密、异步默认选择、不可用方案和验签状态。
 skeleton-loading.spec.ts: 比对目录骨架与真实行高、交付表格列和概览布局。验证失败退出与日志分页保留。
-tenant-chooser.spec.ts: 验证匿名首页与构建流程联动、失效会话跳转、工作空间目录、创建幂等和读取重试。
-tenancy.spec.ts: 验证租户隔离、项目权限、接入向导的默认节点池及成员和邀请弹窗。
-workspace-hierarchy.spec.ts: 验证项目导航、目录、节点标题入口、状态顺序、设置底栏及长凭据弹窗。
+workspace-chooser.spec.ts: 验证匿名首页、失效会话跳转、目录首读布局、创建幂等和读取重试。
+workspace-isolation.spec.ts: 验证工作空间隔离、项目权限、接入向导的默认节点池及成员和邀请弹窗。
+workspace-hierarchy.spec.ts: 验证项目导航、目录、节点入口、设置权限及长凭据弹窗。
 
 navigation-actions.spec.ts: 验证正文动作、账户就绪后的全局工具顺序、320px边界和星标失败恢复。
 navigation-followup.spec.ts: 验证大厅品牌区对齐、账户菜单层级、跨断点焦点与草稿、星标重试及骨架截图。

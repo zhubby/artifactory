@@ -310,12 +310,12 @@ async fn registered_account_requires_membership_then_project_viewer_can_only_rea
         .next()
         .unwrap()
         .to_owned();
-    for tenant in [None, Some("00000000-0000-0000-0000-000000000001")] {
+    for workspace in [None, Some("00000000-0000-0000-0000-000000000001")] {
         let mut req = Request::builder()
             .uri("/api/v1/projects")
             .header("cookie", &cookie);
-        if let Some(tenant) = tenant {
-            req = req.header("X-Artifactory-Tenant", tenant);
+        if let Some(workspace) = workspace {
+            req = req.header("X-Artifactory-Workspace", workspace);
         }
         let status = router
             .clone()
@@ -325,15 +325,15 @@ async fn registered_account_requires_membership_then_project_viewer_can_only_rea
             .status();
         assert_eq!(
             status,
-            if tenant.is_some() {
+            if workspace.is_some() {
                 StatusCode::FORBIDDEN
             } else {
                 StatusCode::BAD_REQUEST
             }
         );
     }
-    sql::execute(&mut database.pool.clone(), "INSERT INTO tenant_members(tenant_id,user_id,role) SELECT '00000000-0000-0000-0000-000000000001',id,'member' FROM users WHERE username='reader'",params![]).await.unwrap();
-    sql::execute(&mut database.pool.clone(), "INSERT INTO project_members(tenant_id,project_id,user_id,role) SELECT '00000000-0000-0000-0000-000000000001',$1,id,'viewer' FROM users WHERE username='reader'",params![project]).await.unwrap();
+    sql::execute(&mut database.pool.clone(), "INSERT INTO workspace_members(workspace_id,user_id,role) SELECT '00000000-0000-0000-0000-000000000001',id,'member' FROM users WHERE username='reader'",params![]).await.unwrap();
+    sql::execute(&mut database.pool.clone(), "INSERT INTO project_members(workspace_id,project_id,user_id,role) SELECT '00000000-0000-0000-0000-000000000001',$1,id,'viewer' FROM users WHERE username='reader'",params![project]).await.unwrap();
     for path in ["/projects", "/builds", "/artifacts", "/nodes", "/overview"] {
         let response = router
             .clone()
@@ -341,7 +341,7 @@ async fn registered_account_requires_membership_then_project_viewer_can_only_rea
                 Request::builder()
                     .uri(format!("/api/v1{path}"))
                     .header(
-                        "X-Artifactory-Tenant",
+                        "X-Artifactory-Workspace",
                         "00000000-0000-0000-0000-000000000001",
                     )
                     .header("cookie", &cookie)
@@ -358,7 +358,7 @@ async fn registered_account_requires_membership_then_project_viewer_can_only_rea
             Request::builder()
                 .uri(format!("/api/v1/artifacts/{artifact}/download"))
                 .header(
-                    "X-Artifactory-Tenant",
+                    "X-Artifactory-Workspace",
                     "00000000-0000-0000-0000-000000000001",
                 )
                 .header("cookie", &cookie)
@@ -406,7 +406,7 @@ async fn registered_account_requires_membership_then_project_viewer_can_only_rea
             .method("POST")
             .uri(format!("/api/v1{path}"))
             .header(
-                "X-Artifactory-Tenant",
+                "X-Artifactory-Workspace",
                 "00000000-0000-0000-0000-000000000001",
             )
             .header("cookie", &cookie)
@@ -427,7 +427,7 @@ async fn registered_account_requires_membership_then_project_viewer_can_only_rea
                 Request::builder()
                     .uri(format!("/api/v1{path}"))
                     .header(
-                        "X-Artifactory-Tenant",
+                        "X-Artifactory-Workspace",
                         "00000000-0000-0000-0000-000000000001",
                     )
                     .header("cookie", &cookie)

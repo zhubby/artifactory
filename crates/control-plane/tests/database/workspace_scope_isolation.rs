@@ -1,19 +1,19 @@
-//! [INPUT]: 依赖隔离 PostgreSQL、租户会话和本地 Kubernetes API 夹具。
-//! [OUTPUT]: 验证 ImageBuild 及 Pod 归属、制品和源码计划引用的租户隔离。
-//! [POS]: 租户验收中的对象访问隔离回归。
+//! [INPUT]: 依赖隔离 PostgreSQL、工作空间会话和本地 Kubernetes API 夹具。
+//! [OUTPUT]: 验证 ImageBuild 及 Pod 归属、制品和源码计划引用的工作空间隔离。
+//! [POS]: 工作空间验收中的对象访问隔离回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
 use std::{path::PathBuf, time::Duration};
 
 const IMAGE_BUILD_API: &str = "/apis/images.artifactory.dev/v1alpha1/namespaces/images/imagebuilds";
 
-fn fixture_image_build(name: &str, tenant: Uuid, project: Uuid) -> Value {
+fn fixture_image_build(name: &str, workspace: Uuid, project: Uuid) -> Value {
     json!({
         "apiVersion": "images.artifactory.dev/v1alpha1",
         "kind": "ImageBuild",
         "metadata": {"name":name, "namespace":"images", "uid":Uuid::new_v4(), "generation":2},
         "spec": {
-            "executionId":Uuid::new_v4(), "tenantId":tenant, "projectId":project,
+            "executionId":Uuid::new_v4(), "workspaceId":workspace, "projectId":project,
             "pool":"image-pool", "platforms":["linux/arm64"], "allowEmulation":false,
             "timeoutSeconds":900, "taskSecret":"private-task"
         },
@@ -115,7 +115,7 @@ async fn image_builders_scope_live_resources_and_verify_pod_ownership() {
         tokio::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "tenancy::isolation::image_builders_scope_live_resources_and_verify_pod_ownership",
+                "workspace_scope::isolation::image_builders_scope_live_resources_and_verify_pod_ownership",
                 "--ignored",
                 "--nocapture",
             ])
@@ -144,21 +144,21 @@ async fn assert_image_builder_authorization(fixture_path: PathBuf) {
     let (_, owner) = account(&db, "image-owner", "viewer").await;
     let (member_id, member) = account(&db, "image-member", "viewer").await;
     let (_, outsider) = account(&db, "image-outsider", "viewer").await;
-    let a = tenant(&db, &owner, "Alpha images").await;
-    let b = tenant(&db, &outsider, "Beta images").await;
+    let a = create_workspace(&db, &owner, "Alpha images").await;
+    let b = create_workspace(&db, &outsider, "Beta images").await;
     let visible = project(&db, &owner, a, "Visible images").await;
     let hidden = project(&db, &owner, a, "Hidden images").await;
     let foreign = project(&db, &outsider, b, "Foreign images").await;
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'member')",
+        "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,'member')",
         params![a, member_id],
     )
     .await
     .unwrap();
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO project_members(tenant_id,project_id,user_id,role) VALUES($1,$2,$3,'viewer')",
+        "INSERT INTO project_members(workspace_id,project_id,user_id,role) VALUES($1,$2,$3,'viewer')",
         params![a, visible, member_id],
     )
     .await
@@ -224,7 +224,7 @@ async fn assert_image_builder_authorization(fixture_path: PathBuf) {
     let (unassigned, _) = account(&db, "image-unassigned", "viewer").await;
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'member')",
+        "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,'member')",
         params![a, unassigned],
     )
     .await
@@ -236,7 +236,7 @@ async fn assert_image_builder_authorization(fixture_path: PathBuf) {
             Request::builder()
                 .uri("/api/v1/image-builders")
                 .header("authorization", format!("Bearer {token}"))
-                .header("X-Artifactory-Tenant", a.to_string())
+                .header("X-Artifactory-Workspace", a.to_string())
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -253,12 +253,12 @@ async fn assert_image_builder_authorization(fixture_path: PathBuf) {
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn cross_tenant_history_artifacts_streams_and_operations_are_rejected() {
+async fn cross_workspace_history_artifacts_streams_and_operations_are_rejected() {
     let db = Database::new().await;
     let (_, alice) = account(&db, "alice", "viewer").await;
     let (_, bob) = account(&db, "bob", "viewer").await;
-    let a = tenant(&db, &alice, "A").await;
-    let b = tenant(&db, &bob, "B").await;
+    let a = create_workspace(&db, &alice, "A").await;
+    let b = create_workspace(&db, &bob, "B").await;
     let p = project(&db, &bob, b, "Private").await;
     let node = device(&db, b).await;
     let build = Uuid::new_v4();
@@ -334,14 +334,14 @@ async fn cross_tenant_history_artifacts_streams_and_operations_are_rejected() {
         &alice,
         Some(a),
         "POST",
-        "/tenant/invitations",
+        "/workspace/invitations",
         json!({"role":"member"}),
     )
     .await;
     let id = Uuid::parse_str(invite["id"].as_str().unwrap()).unwrap();
     sql::execute(
         &mut db.pool.clone(),
-        "UPDATE tenant_invitations SET expires_at=now()-interval '1 second' WHERE id=$1",
+        "UPDATE workspace_invitations SET expires_at=now()-interval '1 second' WHERE id=$1",
         params![id],
     )
     .await
@@ -364,16 +364,16 @@ async fn cross_tenant_history_artifacts_streams_and_operations_are_rejected() {
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn source_and_plan_references_cannot_cross_tenant_boundaries() {
+async fn source_and_plan_references_cannot_cross_workspace_boundaries() {
     let db = Database::new().await;
     let (_, alice) = account(&db, "alice", "viewer").await;
     let (_, bob) = account(&db, "bob", "viewer").await;
-    let a = tenant(&db, &alice, "A").await;
-    let b = tenant(&db, &bob, "B").await;
+    let a = create_workspace(&db, &alice, "A").await;
+    let b = create_workspace(&db, &bob, "B").await;
     let pa = project(&db, &alice, a, "A").await;
     let pb = project(&db, &bob, b, "B").await;
     let manifest = Uuid::new_v4();
-    assert!(sql::execute(&mut db.pool.clone(),"INSERT INTO source_manifests(id,tenant_id,project_id,commit_sha,manifest,digest) VALUES($1,$2,$3,$4,'{}',$5)",params![manifest,b,pa,"0".repeat(40),"a".repeat(64)]).await.is_err());
+    assert!(sql::execute(&mut db.pool.clone(),"INSERT INTO source_manifests(id,workspace_id,project_id,commit_sha,manifest,digest) VALUES($1,$2,$3,$4,'{}',$5)",params![manifest,b,pa,"0".repeat(40),"a".repeat(64)]).await.is_err());
     db.source(pb, manifest).await;
     let build = Uuid::new_v4();
     sql::execute(&mut db.pool.clone(), "WITH fixture_release AS (INSERT INTO releases(id,project_id,version) VALUES(gen_random_uuid(),$2,'0.0.0-test.'||replace($1::text,'-','')) RETURNING id,version) INSERT INTO builds(id,project_id,requested_ref,source_repository_url,release_id,release_version) VALUES($1,$2,'main','https://example.com/repo.git', (SELECT id FROM fixture_release),(SELECT version FROM fixture_release))", params![build,pa]).await.unwrap();

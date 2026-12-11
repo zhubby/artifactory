@@ -11,7 +11,7 @@ import {
   release,
   openPreferences,
   closePreferences,
-  tenantURL,
+  workspaceURL,
 } from "./fixtures";
 
 test("local network failures translate live without clearing the login draft", async ({
@@ -19,7 +19,7 @@ test("local network failures translate live without clearing the login draft", a
 }) => {
   await fixtureAPI(page);
   await page.route("**/api/v1/auth/login", (route) => route.abort("failed"));
-  await page.goto(tenantURL("/login"));
+  await page.goto(workspaceURL("/login"));
   await page.locator('input[name="username"]').fill("network-draft");
   await page.locator('input[name="password"]').fill("retained-password");
   await page.getByRole("button", { name: "进入工作空间", exact: true }).click();
@@ -47,7 +47,7 @@ test("server error details remain verbatim when changing language", async ({
       json: { error: "账户已停用 · account locked [E403]" },
     }),
   );
-  await page.goto(tenantURL("/login"));
+  await page.goto(workspaceURL("/login"));
   await page.locator('input[name="username"]').fill("locked-user");
   await page.locator('input[name="password"]').fill("retained-password");
   await page.getByRole("button", { name: "进入工作空间", exact: true }).click();
@@ -69,7 +69,7 @@ test("oversized build instructions show a localized error and retain the draft",
   page,
 }) => {
   const events = await fixtureAPI(page);
-  await page.goto(tenantURL(`/projects/desktop-client/releases/${release.id}`));
+  await page.goto(workspaceURL(`/projects/desktop-client/releases/${release.id}`));
   await page.getByRole("button",{name:"发起构建",exact:true}).click();
   const dialog=page.getByRole("dialog");
   const source = dialog.locator('input[name="ref"]');

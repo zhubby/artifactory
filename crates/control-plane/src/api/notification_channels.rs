@@ -1,6 +1,6 @@
-//! [INPUT]: 依赖个人会话、租户项目权限和通知渠道服务。
+//! [INPUT]: 依赖个人会话、工作空间项目权限和通知渠道服务。
 //! [OUTPUT]: 提供个人邮件设置和管理员 Webhook 路由。
-//! [POS]: 外部渠道 HTTP 边界；个人设置不要求当前租户。
+//! [POS]: 外部渠道 HTTP 边界；个人设置不要求当前工作空间。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
     auth::{AccountAuth, Auth},
@@ -38,28 +38,28 @@ pub fn routes() -> Router<AppState> {
         .route("/notifications/email/unsubscribe", post(unsubscribe))
         .route("/notifications/email/one-click", post(one_click))
         .route(
-            "/tenant/notification-webhooks",
-            get(tenant_list).post(tenant_create),
+            "/workspace/notification-webhooks",
+            get(workspace_list).post(workspace_create),
         )
         .route(
-            "/tenant/notification-webhooks/{endpoint}",
-            patch(tenant_patch).delete(tenant_delete),
+            "/workspace/notification-webhooks/{endpoint}",
+            patch(workspace_patch).delete(workspace_delete),
         )
         .route(
-            "/tenant/notification-webhooks/{endpoint}/rotate",
-            post(tenant_rotate),
+            "/workspace/notification-webhooks/{endpoint}/rotate",
+            post(workspace_rotate),
         )
         .route(
-            "/tenant/notification-webhooks/{endpoint}/test",
-            post(tenant_test),
+            "/workspace/notification-webhooks/{endpoint}/test",
+            post(workspace_test),
         )
         .route(
-            "/tenant/notification-webhooks/{endpoint}/deliveries",
-            get(tenant_deliveries),
+            "/workspace/notification-webhooks/{endpoint}/deliveries",
+            get(workspace_deliveries),
         )
         .route(
-            "/tenant/notification-webhooks/{endpoint}/deliveries/{delivery}/retry",
-            post(tenant_retry),
+            "/workspace/notification-webhooks/{endpoint}/deliveries/{delivery}/retry",
+            post(workspace_retry),
         )
         .route(
             "/projects/{id}/notification-webhooks",
@@ -119,17 +119,17 @@ async fn retire(State(s): State<AppState>, a: AccountAuth) -> Result<Json<Value>
 async fn unsubscribe(State(s): State<AppState>, Json(v): Json<Token>) -> Result<Json<Value>> {
     Ok(Json(email::unsubscribe(&s, &v.token).await?))
 }
-async fn tenant_list(State(s): State<AppState>, a: Auth) -> Result<Json<Value>> {
+async fn workspace_list(State(s): State<AppState>, a: Auth) -> Result<Json<Value>> {
     Ok(Json(webhook::list(&s, &a, None).await?))
 }
-async fn tenant_create(
+async fn workspace_create(
     State(s): State<AppState>,
     a: Auth,
     Json(v): Json<webhook::Input>,
 ) -> Result<Json<Value>> {
     Ok(Json(webhook::write(&s, &a, None, None, v).await?))
 }
-async fn tenant_patch(
+async fn workspace_patch(
     State(s): State<AppState>,
     a: Auth,
     Path(e): Path<Uuid>,
@@ -137,7 +137,7 @@ async fn tenant_patch(
 ) -> Result<Json<Value>> {
     Ok(Json(webhook::write(&s, &a, None, Some(e), v).await?))
 }
-async fn tenant_delete(
+async fn workspace_delete(
     State(s): State<AppState>,
     a: Auth,
     Path(e): Path<Uuid>,
@@ -146,7 +146,7 @@ async fn tenant_delete(
         webhook::mutate(&s, &a, None, e, "delete", None).await?,
     ))
 }
-async fn tenant_rotate(
+async fn workspace_rotate(
     State(s): State<AppState>,
     a: Auth,
     Path(e): Path<Uuid>,
@@ -155,21 +155,21 @@ async fn tenant_rotate(
         webhook::mutate(&s, &a, None, e, "rotate", None).await?,
     ))
 }
-async fn tenant_test(
+async fn workspace_test(
     State(s): State<AppState>,
     a: Auth,
     Path(e): Path<Uuid>,
 ) -> Result<Json<Value>> {
     Ok(Json(webhook::mutate(&s, &a, None, e, "test", None).await?))
 }
-async fn tenant_deliveries(
+async fn workspace_deliveries(
     State(s): State<AppState>,
     a: Auth,
     Path(e): Path<Uuid>,
 ) -> Result<Json<Value>> {
     Ok(Json(webhook::deliveries(&s, &a, None, e).await?))
 }
-async fn tenant_retry(
+async fn workspace_retry(
     State(s): State<AppState>,
     a: Auth,
     Path((e, d)): Path<(Uuid, Uuid)>,

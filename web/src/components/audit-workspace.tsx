@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖租户审计分页 API、双语词条、共享筛选栏与弹窗。
+ * [INPUT]: 依赖工作空间审计分页 API、双语词条、共享筛选栏与弹窗。
  * [OUTPUT]: 提供可读审计目录、组合筛选、分页和原始标识详情。
  * [POS]: 工作空间管理员的只读审计入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md

@@ -27,7 +27,7 @@ pub type InventorySink = Arc<
 >;
 #[derive(Clone, Debug)]
 pub struct Identity {
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     pub node_id: Uuid,
     pub startup_id: Uuid,
     pub control_session: Uuid,
@@ -105,7 +105,7 @@ impl Runtime {
             .validate()
             .map_err(|_| OperationReason::InvalidInput)?;
         if self.startup_id != identity.startup_id
-            || envelope.tenant_id != identity.tenant_id
+            || envelope.workspace_id != identity.workspace_id
             || envelope.node_id != identity.node_id
             || envelope.startup_id != identity.startup_id
             || envelope.control_session != identity.control_session
@@ -226,7 +226,7 @@ impl Runtime {
         resume.validate()?;
         ensure!(
             resume.node_id == identity.node_id
-                && resume.tenant_id == identity.tenant_id
+                && resume.workspace_id == identity.workspace_id
                 && resume.current_startup_id == identity.startup_id
                 && resume.control_session == identity.control_session
                 && identity.startup_id == self.startup_id,
@@ -276,7 +276,7 @@ impl Runtime {
             .get(cancel.operation_id)
             .context("operation missing")?;
         ensure!(
-            entry.envelope.tenant_id == identity.tenant_id
+            entry.envelope.workspace_id == identity.workspace_id
                 && entry.envelope.node_id == identity.node_id
                 && entry.envelope.startup_id == identity.startup_id
                 && entry.envelope.control_session == identity.control_session,

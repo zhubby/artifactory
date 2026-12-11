@@ -6,11 +6,11 @@
  */
 import { chooseOption } from "./select-helpers";
 import { expect, test } from "@playwright/test";
-import { fixtureAPI, build, project, tenantURL, openPreferences, closePreferences } from "./fixtures";
+import { fixtureAPI, build, project, workspaceURL, openPreferences, closePreferences } from "./fixtures";
 
 test("keyboard quick navigation searches authorized projects and restores focus on Escape", async ({ page }) => {
   const events = await fixtureAPI(page);
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   const trigger = page.getByRole("button", { name: "快捷导航", exact: true });
   await trigger.focus();
   await page.keyboard.press("Control+k");
@@ -27,13 +27,13 @@ test("keyboard quick navigation searches authorized projects and restores focus 
   await trigger.click();
   await search.fill("原生节点");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(tenantURL("/nodes"));
+  await expect(page).toHaveURL(workspaceURL("/nodes"));
   expect(events.writes).toEqual([]);
 });
 
 test("quick navigation leaves an unsaved workspace dialog focused", async ({ page }) => {
   const events = await fixtureAPI(page);
-  const settings = tenantURL("/settings/general");
+  const settings = workspaceURL("/settings/general");
   await page.goto(settings);
   await page.getByRole("button", { name: "修改工作空间资料", exact: true }).click();
   const draft = page.getByRole("dialog", { name: "修改工作空间资料" }).locator('input[name="name"]');
@@ -48,7 +48,7 @@ test("quick navigation leaves an unsaved workspace dialog focused", async ({ pag
 
 test("quick navigation shortcuts preserve the active modal and still toggle the palette itself", async ({ page }) => {
   await fixtureAPI(page);
-  await page.goto(tenantURL("/projects/desktop-client"));
+  await page.goto(workspaceURL("/projects/desktop-client"));
   await openPreferences(page);
   const theme = page.getByRole("combobox", { name: "主题", exact: true });
   await theme.focus();
@@ -63,7 +63,7 @@ test("quick navigation shortcuts preserve the active modal and still toggle the 
   await page.keyboard.press("Control+k");
   await expect(page.locator(".command-input")).toHaveCount(0);
 
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.getByRole("button", { name: "查看 Mac Studio 的详情", exact: true }).click();
   const close = page.getByRole("button", { name: "关闭对话框", exact: true });
   await close.focus();
@@ -79,7 +79,7 @@ test("native platform selection preserves the target instructions", async ({page
    {os:"darwin",arch:"arm64",device_count:1,online_count:0},
    {os:"darwin",arch:"amd64",device_count:1,online_count:0},
  ]}));
- await page.goto(tenantURL(`/projects/desktop-client/releases/${build.release_id}`));
+ await page.goto(workspaceURL(`/projects/desktop-client/releases/${build.release_id}`));
  await page.getByRole("button",{name:"发起构建",exact:true}).click();
  const dialog=page.getByRole("dialog");
  const source = dialog.locator('input[name="ref"]');
@@ -111,7 +111,7 @@ test("detail tabs and preferences preserve the live subscription and the log pos
       body: "retry: 600000\nevent: snapshot\ndata: " + JSON.stringify(build) + "\n\nevent: log\ndata: " +
         JSON.stringify({ id: 1, attempt_id: "attempt-main", step: "compile", text: "native compilation complete\n".repeat(300) }) + "\n\n" });
   });
-  await page.goto(tenantURL("/projects/desktop-client/builds/128"));
+  await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
   await page.getByRole("tab", { name: "执行", exact: true }).click();
   const log = page.getByRole("log");
   await expect(log).toContainText("native compilation complete");
@@ -157,7 +157,7 @@ test("returning to execution follows background log updates while paused readers
       return original(...args);
     };
   }, build);
-  await page.goto(tenantURL("/projects/desktop-client/builds/128"));
+  await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
   await page.getByRole("tab", { name: "执行", exact: true }).click();
   const log = page.locator('[role="log"]');
   const distanceFromEnd = () => log.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop);
@@ -181,7 +181,7 @@ test("returning to execution follows background log updates while paused readers
 
 test("status and text filters compose, and the empty result does not hide the toolbar", async ({ page }) => {
   await fixtureAPI(page);
-  await page.goto(tenantURL("/projects/desktop-client/builds"));
+  await page.goto(workspaceURL("/projects/desktop-client/builds"));
   await chooseOption(page.getByRole("combobox", { name: "按状态筛选", exact: true }), "succeeded");
   await expect(page.locator("tbody tr")).toHaveCount(1);
   await expect(page.locator("tbody")).toContainText("#127");
@@ -194,14 +194,14 @@ test("status and text filters compose, and the empty result does not hide the to
 
 test("viewer quick navigation exposes no administrative or create-build actions", async ({ page }) => {
   await fixtureAPI(page, "viewer");
-  await page.goto(tenantURL("/projects/desktop-client"));
+  await page.goto(workspaceURL("/projects/desktop-client"));
   await page.getByRole("button", { name: "快捷导航", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByRole("option").filter({ hasText: "新建版本" })).toHaveCount(0);
   await expect(page.getByRole("option").filter({ hasText: "工作空间设置" })).toHaveCount(0);
   await expect(page.getByRole("option").filter({ hasText: project.name }).first()).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.goto(tenantURL("/settings/credentials"));
+  await page.goto(workspaceURL("/settings/credentials"));
   await expect(page.locator(".management-content")).toContainText("此页面需要管理员权限");
   await expect(page.locator(".management-content button")).toHaveCount(0);
 });

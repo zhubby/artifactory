@@ -119,7 +119,7 @@ Fresh同样只在明确缺失时报告零。
 目录同步恢复后，健康空队列恢复ready。
 本地恢复不更新ACK或最后进展时间。
 
-租户owner/admin使用原登录Session发起`collect_diagnostics`或`refresh_inventory`。刷新新增独立清单revision，不修改启动metadata、capabilities或已固定计划。结果有授权、截止、去重、取消、重启与摘要确认边界，见[运维](operations.md)与[协议](protocol.md)。
+工作空间owner/admin使用原登录Session发起`collect_diagnostics`或`refresh_inventory`。刷新新增独立清单revision，不修改启动metadata、capabilities或已固定计划。结果有授权、截止、去重、取消、重启与摘要确认边界，见[运维](operations.md)与[协议](protocol.md)。
 
 ## 部署与本地开发
 

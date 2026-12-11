@@ -1,6 +1,6 @@
-//! [INPUT]: 依赖隔离数据库、授权设备和租户 HTTP 会话。
-//! [OUTPUT]: 验证概览、节点池、多租户、成员、审计分页、对象存储凭据、设备安装和终端排空边界。
-//! [POS]: 数据库验收中的租户与终端生命周期入口。
+//! [INPUT]: 依赖隔离数据库、授权设备和工作空间 HTTP 会话。
+//! [OUTPUT]: 验证概览、节点池、多工作空间、成员、审计分页、对象存储凭据、设备安装和终端排空边界。
+//! [POS]: 数据库验收中的工作空间与终端生命周期入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Real PostgreSQL and HTTP authorization tests. Accounts start with no membership.
 #[path = "build_logs.rs"]
@@ -10,11 +10,11 @@ mod signing;
 use super::*;
 use serde_json::{Value, json};
 
-#[path = "tenancy_isolation.rs"]
+#[path = "workspace_scope_isolation.rs"]
 mod isolation;
-#[path = "tenancy_locks.rs"]
+#[path = "workspace_scope_locks.rs"]
 mod locks;
-#[path = "tenancy_regressions.rs"]
+#[path = "workspace_scope_regressions.rs"]
 mod regressions;
 #[path = "storage_credentials.rs"]
 mod storage_credentials;
@@ -83,7 +83,7 @@ async fn account(db: &Database, name: &str, legacy_role: &str) -> (Uuid, String)
 async fn request(
     db: &Database,
     cookie: &str,
-    tenant: Option<Uuid>,
+    workspace: Option<Uuid>,
     method: &str,
     path: &str,
     body: Value,
@@ -98,8 +98,8 @@ async fn request(
         .header("cookie", cookie)
         .header("x-artifactory-csrf", "1")
         .header("content-type", "application/json");
-    if let Some(tenant) = tenant {
-        req = req.header("X-Artifactory-Tenant", tenant.to_string());
+    if let Some(workspace) = workspace {
+        req = req.header("X-Artifactory-Workspace", workspace.to_string());
     }
     let response = api::router(db.state.clone())
         .oneshot(req.body(Body::from(body.to_string())).unwrap())
@@ -111,24 +111,24 @@ async fn request(
         .unwrap();
     (status, serde_json::from_slice(&data).unwrap_or(Value::Null))
 }
-async fn tenant(db: &Database, cookie: &str, name: &str) -> Uuid {
+async fn create_workspace(db: &Database, cookie: &str, name: &str) -> Uuid {
     let (status, value) = request(
         db,
         cookie,
         None,
         "POST",
-        "/tenants",
+        "/workspaces",
         json!({"name":name,"idempotency_key":Uuid::new_v4()}),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{value}");
     Uuid::parse_str(value["id"].as_str().unwrap()).unwrap()
 }
-async fn project(db: &Database, cookie: &str, tenant: Uuid, name: &str) -> Uuid {
+async fn project(db: &Database, cookie: &str, workspace: Uuid, name: &str) -> Uuid {
     let (status, value) = request(
         db,
         cookie,
-        Some(tenant),
+        Some(workspace),
         "POST",
         "/projects",
         json!({"name":name,"repository_url":"https://example.com/repository.git"}),
@@ -137,11 +137,11 @@ async fn project(db: &Database, cookie: &str, tenant: Uuid, name: &str) -> Uuid 
     assert_eq!(status, StatusCode::OK, "{value}");
     Uuid::parse_str(value["id"].as_str().unwrap()).unwrap()
 }
-async fn device(db: &Database, tenant: Uuid) -> Uuid {
+async fn device(db: &Database, workspace: Uuid) -> Uuid {
     let pool: Uuid = sql::scalar(
         &mut db.pool.clone(),
-        "SELECT id FROM node_pools WHERE tenant_id=$1 AND is_default",
-        params![tenant],
+        "SELECT id FROM node_pools WHERE workspace_id=$1 AND is_default",
+        params![workspace],
     )
     .await
     .unwrap();
@@ -152,25 +152,25 @@ async fn device(db: &Database, tenant: Uuid) -> Uuid {
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn tenant_creation_is_atomic_idempotent_and_context_is_mandatory() {
+async fn workspace_creation_is_atomic_idempotent_and_context_is_mandatory() {
     let db = Database::new().await;
     let (owner, cookie) = account(&db, "owner", "viewer").await;
     let (_, identity) = request(&db, &cookie, None, "GET", "/auth/me", json!({})).await;
     assert!(identity.get("role").is_none());
-    let (_, memberships) = request(&db, &cookie, None, "GET", "/tenants", json!({})).await;
+    let (_, memberships) = request(&db, &cookie, None, "GET", "/workspaces", json!({})).await;
     assert_eq!(memberships, json!([]));
     let (status, error) = request(&db, &cookie, None, "GET", "/projects", json!({})).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(error["code"], "tenant_required");
+    assert_eq!(error["code"], "workspace_required");
     let input = json!({"name":"Workspace","idempotency_key":Uuid::new_v4()});
     let (first, second) = tokio::join!(
-        request(&db, &cookie, None, "POST", "/tenants", input.clone()),
-        request(&db, &cookie, None, "POST", "/tenants", input)
+        request(&db, &cookie, None, "POST", "/workspaces", input.clone()),
+        request(&db, &cookie, None, "POST", "/workspaces", input)
     );
     assert_eq!(first.0, StatusCode::OK, "{}", first.1);
     assert_eq!(first.1, second.1);
     let id = Uuid::parse_str(first.1["id"].as_str().unwrap()).unwrap();
-    let counts:(i64,i64)=sql::tuple(&mut db.pool.clone(),"SELECT (SELECT count(*) FROM tenant_members WHERE tenant_id=$1 AND user_id=$2 AND role='owner'),(SELECT count(*) FROM node_pools WHERE tenant_id=$1 AND is_default)",params![id,owner]).await.unwrap();
+    let counts:(i64,i64)=sql::tuple(&mut db.pool.clone(),"SELECT (SELECT count(*) FROM workspace_members WHERE workspace_id=$1 AND user_id=$2 AND role='owner'),(SELECT count(*) FROM node_pools WHERE workspace_id=$1 AND is_default)",params![id,owner]).await.unwrap();
     assert_eq!(counts, (1, 1));
     let project = project(&db, &cookie, id, "project").await;
     let (_, value) = request(
@@ -190,13 +190,13 @@ async fn tenant_creation_is_atomic_idempotent_and_context_is_mandatory() {
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn tenant_and_project_permissions_cover_direct_ids_lists_and_references() {
+async fn workspace_and_project_permissions_cover_direct_ids_lists_and_references() {
     let db = Database::new().await;
     let (_, alice) = account(&db, "alice", "viewer").await;
     let (_, bob) = account(&db, "bob", "admin").await;
     let (reader_id, reader) = account(&db, "reader", "admin").await;
-    let a = tenant(&db, &alice, "A").await;
-    let b = tenant(&db, &bob, "B").await;
+    let a = create_workspace(&db, &alice, "A").await;
+    let b = create_workspace(&db, &bob, "B").await;
     let pa = project(&db, &alice, a, "A project").await;
     let hidden = project(&db, &alice, a, "Hidden").await;
     let pb = project(&db, &bob, b, "B project").await;
@@ -215,7 +215,7 @@ async fn tenant_and_project_permissions_cover_direct_ids_lists_and_references() 
         &alice,
         Some(a),
         "POST",
-        "/tenant/members",
+        "/workspace/members",
         json!({"username":"reader","role":"member"}),
     )
     .await;
@@ -235,7 +235,7 @@ async fn tenant_and_project_permissions_cover_direct_ids_lists_and_references() 
     let (_, list) = request(&db, &reader, Some(a), "GET", "/projects", json!({})).await;
     assert_eq!(list.as_array().unwrap().len(), 1);
     assert_eq!(list[0]["id"], pa.to_string());
-    for (cookie, tenant, paths) in [
+    for (cookie, workspace, paths) in [
         (
             &alice,
             a,
@@ -253,7 +253,7 @@ async fn tenant_and_project_permissions_cover_direct_ids_lists_and_references() 
         ),
     ] {
         for path in paths {
-            let (status, _) = request(&db, cookie, Some(tenant), "GET", &path, json!({})).await;
+            let (status, _) = request(&db, cookie, Some(workspace), "GET", &path, json!({})).await;
             assert!(
                 [StatusCode::NOT_FOUND, StatusCode::FORBIDDEN].contains(&status),
                 "{path}: {status}"
@@ -305,21 +305,21 @@ async fn invitations_single_use_owner_transfer_and_token_revocation_are_live() {
     let (owner, alice) = account(&db, "alice", "viewer").await;
     let (member, bob) = account(&db, "bob", "viewer").await;
     let (_, carol) = account(&db, "carol", "viewer").await;
-    let t = tenant(&db, &alice, "Team").await;
+    let t = create_workspace(&db, &alice, "Team").await;
     project(&db, &alice, t, "App").await;
     let (_, invite) = request(
         &db,
         &alice,
         Some(t),
         "POST",
-        "/tenant/invitations",
+        "/workspace/invitations",
         json!({"role":"member"}),
     )
     .await;
     let token = invite["token"].as_str().unwrap();
     let stored: String = sql::scalar(
         &mut db.pool.clone(),
-        "SELECT token_hash FROM tenant_invitations WHERE id=$1",
+        "SELECT token_hash FROM workspace_invitations WHERE id=$1",
         params![Uuid::parse_str(invite["id"].as_str().unwrap()).unwrap()],
     )
     .await
@@ -343,7 +343,7 @@ async fn invitations_single_use_owner_transfer_and_token_revocation_are_live() {
         &alice,
         Some(t),
         "POST",
-        "/tenant/members",
+        "/workspace/members",
         json!({"username":"bob","role":"admin"}),
     )
     .await;
@@ -352,7 +352,7 @@ async fn invitations_single_use_owner_transfer_and_token_revocation_are_live() {
         &alice,
         Some(t),
         "PATCH",
-        &format!("/tenant/members/{member}"),
+        &format!("/workspace/members/{member}"),
         json!({"role":"admin"}),
     )
     .await;
@@ -362,7 +362,7 @@ async fn invitations_single_use_owner_transfer_and_token_revocation_are_live() {
             &bob,
             Some(t),
             "DELETE",
-            &format!("/tenant/members/{owner}"),
+            &format!("/workspace/members/{owner}"),
             json!({})
         )
         .await
@@ -375,7 +375,7 @@ async fn invitations_single_use_owner_transfer_and_token_revocation_are_live() {
             &alice,
             Some(t),
             "POST",
-            "/tenant/owner",
+            "/workspace/owner",
             json!({"user_id":member})
         )
         .await
@@ -392,13 +392,13 @@ async fn invitations_single_use_owner_transfer_and_token_revocation_are_live() {
     )
     .await;
     let bearer = issued["token"].as_str().unwrap();
-    async fn token_request(db: &Database, tenant: Uuid, bearer: &str) -> StatusCode {
+    async fn token_request(db: &Database, workspace: Uuid, bearer: &str) -> StatusCode {
         api::router(db.state.clone())
             .oneshot(
                 Request::builder()
                     .uri("/api/v1/projects")
                     .header("authorization", format!("Bearer {bearer}"))
-                    .header("X-Artifactory-Tenant", tenant.to_string())
+                    .header("X-Artifactory-Workspace", workspace.to_string())
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -414,7 +414,7 @@ async fn invitations_single_use_owner_transfer_and_token_revocation_are_live() {
             &bob,
             Some(t),
             "POST",
-            "/tenant/owner",
+            "/workspace/owner",
             json!({"user_id":owner})
         )
         .await
@@ -427,7 +427,7 @@ async fn invitations_single_use_owner_transfer_and_token_revocation_are_live() {
             &alice,
             Some(t),
             "DELETE",
-            &format!("/tenant/members/{member}"),
+            &format!("/workspace/members/{member}"),
             json!({})
         )
         .await
@@ -449,7 +449,7 @@ async fn invitations_single_use_owner_transfer_and_token_revocation_are_live() {
 async fn shared_devices_intersect_frozen_grants_and_serialize_three_replicas() {
     let db = Database::new().await;
     let (_, cookie) = account(&db, "owner", "viewer").await;
-    let t = tenant(&db, &cookie, "Shared").await;
+    let t = create_workspace(&db, &cookie, "Shared").await;
     let n = device(&db, t).await;
     let projects = [
         project(&db, &cookie, t, "A").await,
@@ -490,7 +490,7 @@ async fn shared_devices_intersect_frozen_grants_and_serialize_three_replicas() {
     let new_pool = Uuid::new_v4();
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO node_pools(id,tenant_id,name) VALUES($1,$2,'Moved')",
+        "INSERT INTO node_pools(id,workspace_id,name) VALUES($1,$2,'Moved')",
         params![new_pool, t],
     )
     .await
@@ -509,7 +509,7 @@ async fn shared_devices_intersect_frozen_grants_and_serialize_three_replicas() {
     )
     .await
     .unwrap();
-    assert!(permitted, "direct grants survive same-tenant pool moves");
+    assert!(permitted, "direct grants survive same-workspace pool moves");
     let second = AppState {
         coordination: Default::default(),
         ..db.state.clone()
@@ -575,7 +575,7 @@ async fn project_administrators_cannot_expand_resources_and_role_changes_revoke_
     let (admin_id, admin) = account(&db, "project-admin", "admin").await;
     let (member_id, _) = account(&db, "member", "viewer").await;
     let (outsider_id, _) = account(&db, "outsider", "admin").await;
-    let t = tenant(&db, &owner, "Team").await;
+    let t = create_workspace(&db, &owner, "Team").await;
     let p = project(&db, &owner, t, "App").await;
     device(&db, t).await;
     for name in ["project-admin", "member"] {
@@ -585,7 +585,7 @@ async fn project_administrators_cannot_expand_resources_and_role_changes_revoke_
                 &owner,
                 Some(t),
                 "POST",
-                "/tenant/members",
+                "/workspace/members",
                 json!({"username":name,"role":"member"})
             )
             .await
@@ -693,7 +693,7 @@ async fn project_administrators_cannot_expand_resources_and_role_changes_revoke_
             .method("POST")
             .uri(format!("/api/v1{release_build_path}"))
             .header("authorization", format!("Bearer {bearer}"))
-            .header("X-Artifactory-Tenant", t.to_string())
+            .header("X-Artifactory-Workspace", t.to_string())
             .header("content-type", "application/json")
             .body(Body::from(crate::fixture::build_input().to_string()))
             .unwrap()

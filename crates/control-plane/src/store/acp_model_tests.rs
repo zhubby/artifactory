@@ -60,15 +60,15 @@ async fn exercise(db: &Database) -> Result<()> {
     assert!(!db.store.acp_candidates(run, Some(attempt)).await?[0].adapter_allowed(MANAGED_PI_ID));
     sql::execute(
         &mut pool,
-        "INSERT INTO model_profiles(id,tenant_id,name,api,base_url,model,key_ciphertext,is_default,max_calls)
+        "INSERT INTO model_profiles(id,workspace_id,name,api,base_url,model,key_ciphertext,is_default,max_calls)
          VALUES($1,$2,'default','openai-completions',$3,'workspace-model','fixture',true,1)",
-        params![Uuid::new_v4(), current.tenant_id, MODEL_ORIGIN],
+        params![Uuid::new_v4(), current.workspace_id, MODEL_ORIGIN],
     )
     .await?;
     sql::execute(
         &mut pool,
-        "UPDATE tenants SET acp_policy='{}' WHERE id=$1",
-        params![current.tenant_id],
+        "UPDATE workspaces SET acp_policy='{}' WHERE id=$1",
+        params![current.workspace_id],
     )
     .await?;
     let profile = db

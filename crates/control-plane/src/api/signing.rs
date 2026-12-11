@@ -1,9 +1,9 @@
-//! [INPUT]: 依赖租户 Session、签名密钥环与签名存储。
+//! [INPUT]: 依赖工作空间 Session、签名密钥环与签名存储。
 //! [OUTPUT]: 提供签名凭据、版本、方案和项目默认方案 HTTP 接口。
 //! [POS]: 控制台签名管理入口；所有响应均不返回秘密材料。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
-    auth::{Auth, TenantState},
+    auth::{Auth, WorkspaceState},
     error::{ApiError, Result},
     signing::{self, Material},
 };
@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-pub async fn credentials(TenantState(state): TenantState, auth: Auth) -> Result<Json<Value>> {
+pub async fn credentials(WorkspaceState(state): WorkspaceState, auth: Auth) -> Result<Json<Value>> {
     auth.session_role("admin")?;
     Ok(Json(
         json!({"configured":state.settings.signing_keys.is_some(),"credentials":state.store.signing_credentials().await?}),
@@ -27,7 +27,7 @@ pub struct NewCredential {
     material: Material,
 }
 pub async fn create(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Json(input): Json<NewCredential>,
 ) -> Result<Json<Value>> {
@@ -39,7 +39,7 @@ pub async fn create(
     }
     save(
         &state,
-        auth.tenant_id,
+        auth.workspace_id,
         Uuid::new_v4(),
         Some(input.name),
         input.material,
@@ -52,17 +52,17 @@ pub struct NewVersion {
     material: Material,
 }
 pub async fn version(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<NewVersion>,
 ) -> Result<Json<Value>> {
     auth.session_role("admin")?;
-    save(&state, auth.tenant_id, id, None, input.material).await
+    save(&state, auth.workspace_id, id, None, input.material).await
 }
 async fn save(
     state: &crate::state::AppState,
-    tenant: Uuid,
+    workspace: Uuid,
     id: Uuid,
     name: Option<String>,
     material: Material,
@@ -77,7 +77,7 @@ async fn save(
     let (material, metadata) = material;
     let version = Uuid::new_v4();
     let plaintext = Zeroizing::new(serde_json::to_vec(&material).map_err(anyhow::Error::from)?);
-    let envelope = keys.seal(tenant, id, version, &plaintext)?;
+    let envelope = keys.seal(workspace, id, version, &plaintext)?;
     state
         .store
         .save_signing_version(
@@ -99,7 +99,7 @@ pub struct Enabled {
     enabled: bool,
 }
 pub async fn enabled(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path((resource, id)): Path<(String, String)>,
     Json(input): Json<Enabled>,
@@ -111,7 +111,10 @@ pub async fn enabled(
         .await?;
     Ok(Json(json!({"ok":true})))
 }
-pub async fn profiles(TenantState(state): TenantState, auth: Auth) -> Result<Json<Vec<Value>>> {
+pub async fn profiles(
+    WorkspaceState(state): WorkspaceState,
+    auth: Auth,
+) -> Result<Json<Vec<Value>>> {
     auth.session_role("admin")?;
     Ok(Json(state.store.signing_profiles().await?))
 }
@@ -124,7 +127,7 @@ pub struct Profile {
     notarize: bool,
 }
 pub async fn create_profile(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Json(input): Json<Profile>,
 ) -> Result<Json<Value>> {
@@ -148,7 +151,7 @@ pub async fn create_profile(
     Ok(Json(json!({"name":name})))
 }
 pub async fn defaults(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -156,7 +159,7 @@ pub async fn defaults(
     Ok(Json(state.store.project_signing_defaults(id).await?))
 }
 pub async fn set_defaults(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<BTreeMap<String, String>>,
@@ -176,7 +179,7 @@ pub async fn set_defaults(
 }
 
 pub async fn preview(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Value>>> {

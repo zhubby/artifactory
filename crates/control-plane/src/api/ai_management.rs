@@ -1,8 +1,8 @@
-//! [INPUT]: 依赖租户鉴权、模型配置存储与规划状态。
+//! [INPUT]: 依赖工作空间鉴权、模型配置存储与规划状态。
 //! [OUTPUT]: 提供模型配置、兼容校验、澄清与安全规划运行摘要。
 //! [POS]: AI 规划的管理入口；构建执行由独立节点负责。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
-use crate::auth::TenantState;
+use crate::auth::WorkspaceState;
 pub use crate::store::ProfileInput;
 use crate::store::dto;
 use crate::{
@@ -105,7 +105,7 @@ fn valid_chat_compatibility(api: &str, value: &Value) -> bool {
 }
 
 pub async fn profiles(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
 ) -> Result<Json<Vec<dto::ModelProfile>>> {
     auth.session_role("admin")?;
@@ -113,14 +113,14 @@ pub async fn profiles(
 }
 
 pub async fn model_options(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
 ) -> Result<Json<Vec<dto::ModelOption>>> {
     auth.session_role("viewer")?;
     Ok(Json(state.store.model_options().await?))
 }
 pub async fn create_profile(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Json(input): Json<ProfileInput>,
 ) -> Result<Json<Value>> {
@@ -140,7 +140,7 @@ pub async fn create_profile(
     Ok(Json(json!({"id":id})))
 }
 pub async fn update_profile(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<ProfileInput>,
@@ -157,7 +157,7 @@ pub async fn update_profile(
     Ok(Json(json!({"ok":true})))
 }
 pub async fn delete_profile(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -170,7 +170,7 @@ pub async fn delete_profile(
 }
 
 pub async fn clarify(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<Value>,
@@ -187,7 +187,7 @@ pub async fn clarify(
     Ok(Json(json!({"ok":true})))
 }
 pub async fn plans(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<dto::BuildPlans>> {
@@ -202,7 +202,7 @@ pub async fn plans(
 }
 
 pub async fn conversations(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(build): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -218,7 +218,7 @@ pub async fn conversations(
         let result: Value = crate::planning_bridge::coordinator()?
             .post(
                 "/v1/conversations",
-                &json!({"run_id":run["run_id"],"tenant_id":auth.tenant_id,"project_id":project}),
+                &json!({"run_id":run["run_id"],"workspace_id":auth.workspace_id,"project_id":project}),
             )
             .await?;
         if let Some(items) = result["conversations"].as_array() {
@@ -238,7 +238,7 @@ pub struct MessagePage {
     limit: Option<usize>,
 }
 pub async fn messages(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path((build, run, generation)): Path<(Uuid, Uuid, i64)>,
     Query(page): Query<MessagePage>,
@@ -257,7 +257,7 @@ pub async fn messages(
     {
         return Err(ApiError::NotFound);
     }
-    Ok(Json(crate::planning_bridge::coordinator()?.post("/v1/conversation/messages",&json!({"run_id":run,"tenant_id":auth.tenant_id,"project_id":project,"generation":generation,"after":page.after.unwrap_or(0),"limit":page.limit.unwrap_or(50).min(100)})).await?))
+    Ok(Json(crate::planning_bridge::coordinator()?.post("/v1/conversation/messages",&json!({"run_id":run,"workspace_id":auth.workspace_id,"project_id":project,"generation":generation,"after":page.after.unwrap_or(0),"limit":page.limit.unwrap_or(50).min(100)})).await?))
 }
 
 #[cfg(test)]

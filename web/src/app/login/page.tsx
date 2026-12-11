@@ -6,7 +6,7 @@
  */
 "use client";
 
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import { useEffect, useState, type FormEvent } from "react";
 import { AuthShell } from "@/components/auth-shell";
 import { useUI } from "@/components/providers";
@@ -45,7 +45,7 @@ export default function Login() {
       );
       const destination = invite
         ? `/join/${encodeURIComponent(invite)}`
-        : returnTo || "/tenants";
+        : returnTo || "/workspaces";
       if (returnTo && !invite) window.location.replace(destination);
       else window.location.assign(destination);
     } catch (error) {

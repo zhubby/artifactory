@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖私有原子文件、操作身份与结果摘要。
+//! [INPUT]: 依赖私有原子文件、操作身份与结果摘要。读取历史工作空间字段。
 //! [OUTPUT]: 耐久保存操作记录；销毁时显式释放日志独占权。
 //! [POS]: 操作执行前的落盘边界；满额时拒绝准入。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -6,7 +6,7 @@ use crate::config::{atomic_json, private_dir, private_write};
 use anyhow::{Context, Result, ensure};
 use artifactory_emissary_protocol::operations::*;
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de::Error};
 use std::{fs, path::PathBuf};
 use uuid::Uuid;
 const MAX_RECORDS: usize = 64;
@@ -14,12 +14,29 @@ const MAX_BYTES: u64 = 8 << 20;
 const RETENTION_SECONDS: i64 = 7 * 24 * 3600;
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Entry {
+    #[serde(deserialize_with = "read_envelope")]
     pub envelope: OperationEnvelope,
     pub update: OperationUpdate,
     pub created_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
     pub acknowledged: bool,
 }
+
+fn read_envelope<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<OperationEnvelope, D::Error> {
+    let mut value = serde_json::Value::deserialize(deserializer)?;
+    if let Some(fields) = value.as_object_mut()
+        && let Some(previous) = fields.remove("tenant_id")
+        && fields.insert("workspace_id".into(), previous).is_some()
+    {
+        return Err(D::Error::custom(
+            "duplicate workspace identity in operation journal",
+        ));
+    }
+    serde_json::from_value(value).map_err(D::Error::custom)
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct State {
     entries: Vec<Entry>,
@@ -126,7 +143,7 @@ impl Journal {
         if let Some(entry) = self.get(envelope.operation_id) {
             if entry.envelope.input_digest != envelope.input_digest
                 || entry.envelope.node_id != envelope.node_id
-                || entry.envelope.tenant_id != envelope.tenant_id
+                || entry.envelope.workspace_id != envelope.workspace_id
                 || entry.envelope.startup_id != envelope.startup_id
                 || entry.envelope.actor_id != envelope.actor_id
                 || entry.envelope.issued_at_ms != envelope.issued_at_ms
@@ -182,7 +199,7 @@ impl Journal {
             .find(|entry| entry.envelope.operation_id == resume.operation_id)
             .context("operation missing")?;
         ensure!(
-            entry.envelope.tenant_id == resume.tenant_id
+            entry.envelope.workspace_id == resume.workspace_id
                 && entry.envelope.node_id == resume.node_id
                 && entry.envelope.startup_id == resume.original_startup_id
                 && entry.envelope.input_digest == resume.input_digest,

@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖 kube CRD、不可变项目身份与序列化。
+//! [INPUT]: 依赖 kube CRD、工作空间与项目身份、序列化。
 //! [OUTPUT]: 提供规划运行、空值安全的不可变约束与执行台账。
 //! [POS]: Planning Operator 的资源契约。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -88,7 +88,7 @@ pub enum SourcePurpose {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SourceTaskSpec {
     pub task_id: String,
-    pub tenant_id: String,
+    pub workspace_id: String,
     pub project_id: String,
     pub purpose: SourcePurpose,
     pub pool: String,
@@ -143,7 +143,7 @@ pub fn crds()
                 ), "message":"execution context is immutable"}])
             }
             "SourceTask" => serde_json::json!([
-                {"rule":"self.taskId == oldSelf.taskId && self.tenantId == oldSelf.tenantId && self.projectId == oldSelf.projectId && self.purpose == oldSelf.purpose && self.pool == oldSelf.pool && self.timeoutSeconds == oldSelf.timeoutSeconds","message":"source task context is immutable"},
+                {"rule":"self.taskId == oldSelf.taskId && self.workspaceId == oldSelf.workspaceId && self.projectId == oldSelf.projectId && self.purpose == oldSelf.purpose && self.pool == oldSelf.pool && self.timeoutSeconds == oldSelf.timeoutSeconds","message":"source task context is immutable"},
                 {"rule":"!oldSelf.cancelRequested || self.cancelRequested","message":"cancellation is irreversible"}
             ]),
             _ => continue,

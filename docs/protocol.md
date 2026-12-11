@@ -94,7 +94,7 @@ Emissary 在租约内断线保持 Worker，重连后补报；无续租则本地�
 
 协议主版本仍为 1。启动快照的 capabilities（旧节点为 hello 的 capabilities）包含 `emissary-ota-v1` 才调度升级。心跳的独立 `ota` 对象报告持久化阶段；`emissary_update` 命令使用 Command.payload_json（新增字段 10），没有 attempt_id / lease_token；`emissary_health` 引用当前心跳 command_id。所有状态及确认继续验证节点 mTLS 身份、当前 session、吊销和证书期限。升级确认没有收到时不提交候选版本。
 
-版本差异只提示可用升级。租户管理员在控制台发起后，控制平面创建持久化更新并调度命令。节点重连、签名发行导入和调度轮询均不创建新更新。进行中的更新固定原签名清单，重连只恢复同一执行。
+版本差异只提示可用升级。工作空间管理员在控制台发起后，控制平面创建持久化更新并调度命令。节点重连、签名发行导入和调度轮询均不创建新更新。进行中的更新固定原签名清单，重连只恢复同一执行。
 
 ## 设备交互终端
 
@@ -116,9 +116,9 @@ Assignment 使用 `source_manifest_json` 传递固定元数据，包含仓库路
 
 ## 有限只读操作
 
-`node-operations-v1` 只接受 `collect_diagnostics` 和 `refresh_inventory`。操作输入采用 schema 1，最大 8 KiB。诊断只选择共享目录中的 28 个工具 ID，不接受 Shell、可执行路径或 URL。每设备同时执行一个操作，总预算 30 秒，单探测最多 3 秒，最多 8 路并发。工具输出只提取数字版本；结果不包含路径、环境、原始日志或完整命令行。
+`node-operations-v2` 只接受 `collect_diagnostics` 和 `refresh_inventory`。操作输入采用 schema 1，最大 8 KiB。诊断只选择共享目录中的 28 个工具 ID，不接受 Shell、可执行路径或 URL。每设备同时执行一个操作，总预算 30 秒，单探测最多 3 秒，最多 8 路并发。工具输出只提取数字版本；结果不包含路径、环境、原始日志或完整命令行。
 
-`node_operation` 绑定租户、节点、startup、当前 Control session、操作者、输入摘要和 30 秒接收窗口。设备使用认证能力握手的服务器时刻与本地单调经过时间判断截止。设备先同步保存 accepted，再发送接受状态，最后启动探测。断线继续有界执行；重启把未终态记录改为 interrupted，不重新采样。
+`node_operation` 绑定工作空间、节点、startup、当前 Control session、操作者、输入摘要和 30 秒接收窗口。设备使用认证能力握手的服务器时刻与本地单调经过时间判断截止。设备先同步保存 accepted，再发送接受状态，最后启动探测。断线继续有界执行；重启把未终态记录改为 interrupted，不重新采样。
 
 `node_operation_resume` 只授权已有操作的状态续传。它固定原 startup 和输入摘要，并绑定当前 startup 与 session；不会执行操作或延长截止。新连接先恢复授权，再发送持久结果。服务端要求当前节点证书与再授权 session。`node_operation_cancel` 请求取消；取消清扫完成后设备才报告 canceled。清扫失败明确报告 failed，阻止新操作。
 

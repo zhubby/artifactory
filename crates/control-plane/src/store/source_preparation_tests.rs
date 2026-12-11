@@ -211,7 +211,8 @@ async fn preparation_terminal_receipts_keep_earlier_facts_without_changing_busin
             let (build,run,manifest)=pending(&db).await?;
             let ex=pod(run,1);
             db.store.commit_preparation_event(Uuid::new_v4(),run,"fixed-manifest","source_ready",&json!({"execution":ex,"manifest":manifest})).await?;
-            let at=chrono::Utc::now();
+            let at: chrono::DateTime<chrono::Utc> =
+                sql::scalar(&mut db.pool.clone(), "SELECT clock_timestamp()", params![]).await?;
             sql::execute(&mut db.pool.clone(),"UPDATE builds SET status=$2,cancel_requested=$3,finished_at=clock_timestamp() WHERE id=$1",params![build,terminal,terminal=="canceled"]).await?;
             sql::execute(&mut db.pool.clone(),"UPDATE planning_runs SET state=$2,finished_at=clock_timestamp() WHERE id=$1",params![run,terminal]).await?;
             for (kind,payload) in [

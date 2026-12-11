@@ -188,7 +188,7 @@ impl Database {
     ) -> Result<(Uuid, SourceManifest)> {
         let project = Uuid::new_v4();
         let build = Uuid::new_v4();
-        sql::execute(&mut self.pool.clone(),"INSERT INTO projects(id,tenant_id,name,repository_url) VALUES($1,'00000000-0000-0000-0000-000000000001','source-test','https://example.invalid/source.git')",params![project]).await?;
+        sql::execute(&mut self.pool.clone(),"INSERT INTO projects(id,workspace_id,name,repository_url) VALUES($1,'00000000-0000-0000-0000-000000000001','source-test','https://example.invalid/source.git')",params![project]).await?;
         sql::execute(&mut self.pool.clone(),r#"WITH fixture_release AS (INSERT INTO releases(id,project_id,version) VALUES(gen_random_uuid(),$2,'0.0.0-test.'||replace($1::text,'-','')) RETURNING id,version) INSERT INTO builds(id,project_id,requested_ref,status,source_repository_url,model_config_snapshot,planning_context,release_id,release_version,selected_targets,target_requirements) VALUES($1,$2,'main','resolving','https://example.invalid/source.git','{}','{"source_credentials":[]}', (SELECT id FROM fixture_release),(SELECT version FROM fixture_release),ARRAY(SELECT jsonb_array_elements_text($3)),$4)"#,params![build,project,targets,requirements]).await?;
         self.store.enqueue_source_resolutions().await?;
         let manifest = SourceManifest::new(
@@ -311,7 +311,7 @@ async fn image_source_material_rechecks_lock_waits() -> Result<()> {
             let job = Uuid::new_v4();
             let execution = Uuid::new_v4();
             sql::execute(&mut db.pool.clone(), "INSERT INTO jobs(id,build_id,target,target_config,status) VALUES($1,$2,'image','{}','running')", params![job,build]).await?;
-            sql::execute(&mut db.pool.clone(), "INSERT INTO image_executions(id,tenant_id,project_id,job_id,source_manifest_id,build_token_hash,publish_token_hash,spec,candidate_repository,destination_repository,tags,deadline_at) SELECT $1,b.tenant_id,b.project_id,$2,$3,'unused','unused','{\"platforms\":[\"linux/amd64\"]}','candidate','destination','{}',clock_timestamp()+interval '1 day' FROM builds b WHERE b.id=$3", params![execution,job,build]).await?;
+            sql::execute(&mut db.pool.clone(), "INSERT INTO image_executions(id,workspace_id,project_id,job_id,source_manifest_id,build_token_hash,publish_token_hash,spec,candidate_repository,destination_repository,tags,deadline_at) SELECT $1,b.workspace_id,b.project_id,$2,$3,'unused','unused','{\"platforms\":[\"linux/amd64\"]}','candidate','destination','{}',clock_timestamp()+interval '1 day' FROM builds b WHERE b.id=$3", params![execution,job,build]).await?;
             db.store.image_source_material(&[7;32],execution,"linux/amd64").await?;
             ensure!(db.store.image_source_material(&[7;32],execution,"linux/arm64").await.is_err(),"unassigned platform received source material");
             let mut connection = db.pool.clone();
@@ -420,7 +420,7 @@ async fn completed_source_material_does_not_reissue_credentials() -> Result<()> 
         let material=db.store.source_task_material(&[7;32],build,&execution()).await?;
         ensure!(material.credentials.is_empty() && material.completed_result.is_some(),"completed task reissued credentials instead of a receipt");
         let unused=Uuid::new_v4();
-        sql::execute(&mut db.pool.clone(),"INSERT INTO credentials(id,tenant_id,name,kind,ciphertext) VALUES($1,'00000000-0000-0000-0000-000000000001','unused','https','deliberately not decryptable')",params![unused]).await?;
+        sql::execute(&mut db.pool.clone(),"INSERT INTO credentials(id,workspace_id,name,kind,ciphertext) VALUES($1,'00000000-0000-0000-0000-000000000001','unused','https','deliberately not decryptable')",params![unused]).await?;
         let bound=Uuid::new_v4();
         sql::execute(&mut db.pool.clone(),"INSERT INTO builds(id,project_id,release_id,release_version,requested_ref,status,source_repository_url,source_manifest_id,commit_sha,model_config_snapshot,planning_context) SELECT $2,project_id,release_id,release_version,requested_ref,status,source_repository_url,source_manifest_id,commit_sha,model_config_snapshot,jsonb_set(planning_context,'{source_credentials}',$3) FROM builds WHERE id=$1",params![build,bound,json!([{"repository_url":"https://elsewhere.invalid/unused.git","credential_id":unused}])]).await?;
         let material=db.store.build_source_material(&[7;32],bound).await?;
@@ -553,18 +553,18 @@ async fn source_commit_rechecks_cancellation_after_build_lock() -> Result<()> {
 }
 
 #[tokio::test]
-#[ignore = "requires isolated PostgreSQL; verifies task-bound credential lookup cannot cross tenants"]
-async fn source_credentials_require_the_bound_tenant() -> Result<()> {
+#[ignore = "requires isolated PostgreSQL; verifies task-bound credential lookup cannot cross workspaces"]
+async fn source_credentials_require_the_bound_workspace() -> Result<()> {
     let db = Database::new().await?;
     let result=async {
-        let tenant:Uuid="00000000-0000-0000-0000-000000000001".parse()?;
+        let workspace:Uuid="00000000-0000-0000-0000-000000000001".parse()?;
         let credential=GitCredential{kind:"https".into(),username:"git".into(),secret:"fixture-only".into(),known_hosts:String::new()};
         let ciphertext=crate::crypto::seal(&[7;32],&serde_json::to_vec(&credential)?)?;
         let id=Uuid::new_v4();
-        sql::execute(&mut db.pool.clone(),"INSERT INTO credentials(id,tenant_id,name,kind,ciphertext) VALUES($1,$2,'source-test','https',$3)",params![id,tenant,ciphertext]).await?;
-        let material=source_credentials_with(&mut db.pool.clone(),&[7;32],tenant,"https://example.invalid/source.git",Some(id),json!([]),CredentialScope::Root).await?;
+        sql::execute(&mut db.pool.clone(),"INSERT INTO credentials(id,workspace_id,name,kind,ciphertext) VALUES($1,$2,'source-test','https',$3)",params![id,workspace,ciphertext]).await?;
+        let material=source_credentials_with(&mut db.pool.clone(),&[7;32],workspace,"https://example.invalid/source.git",Some(id),json!([]),CredentialScope::Root).await?;
         ensure!(material.len()==1 && material[0].credential.secret=="fixture-only","bound credential unavailable");
-        ensure!(source_credentials_with(&mut db.pool.clone(),&[7;32],Uuid::new_v4(),"https://example.invalid/source.git",Some(id),json!([]),CredentialScope::Root).await.is_err(),"credential crossed tenant boundary");
+        ensure!(source_credentials_with(&mut db.pool.clone(),&[7;32],Uuid::new_v4(),"https://example.invalid/source.git",Some(id),json!([]),CredentialScope::Root).await.is_err(),"credential crossed workspace boundary");
         Ok(())
     }.await;
     let cleanup = db.close().await;
@@ -577,7 +577,7 @@ async fn scoped_source_material_matches_repositories_and_preserves_explicit_bind
 {
     let db = Database::new().await?;
     let result = async {
-        let tenant: Uuid = "00000000-0000-0000-0000-000000000001".parse()?;
+        let workspace: Uuid = "00000000-0000-0000-0000-000000000001".parse()?;
         let root = "https://example.invalid/app.git";
         let child = "https://other.invalid/private.git";
         let exact = Uuid::new_v4();
@@ -603,8 +603,8 @@ async fn scoped_source_material_matches_repositories_and_preserves_explicit_bind
             let ciphertext = crate::crypto::seal(&[7; 32], &serde_json::to_vec(&credential)?)?;
             sql::execute(
                 &mut db.pool.clone(),
-                "INSERT INTO credentials(id,tenant_id,name,kind,ciphertext,source_origin) VALUES($1,$2,$3,'https',$4,$5)",
-                params![id, tenant, name, ciphertext, origin],
+                "INSERT INTO credentials(id,workspace_id,name,kind,ciphertext,source_origin) VALUES($1,$2,$3,'https',$4,$5)",
+                params![id, workspace, name, ciphertext, origin],
             ).await?;
         }
         let bindings = json!([
@@ -615,7 +615,7 @@ async fn scoped_source_material_matches_repositories_and_preserves_explicit_bind
             {"credential_id": unrelated}
         ]);
         let refs = source_credentials_with(
-            &mut db.pool.clone(), &[7; 32], tenant, root, None, bindings.clone(),
+            &mut db.pool.clone(), &[7; 32], workspace, root, None, bindings.clone(),
             CredentialScope::Root,
         ).await?;
         let pairs = |material: Vec<artifactory_source_checkout::SourceCredential>| {
@@ -632,7 +632,7 @@ async fn scoped_source_material_matches_repositories_and_preserves_explicit_bind
         };
         ensure!(pairs(refs) == expected(&[(root, "root"), (root, "unscoped"), (root, "root fallback")]));
         let discover = source_credentials_with(
-            &mut db.pool.clone(), &[7; 32], tenant, root, None, bindings.clone(),
+            &mut db.pool.clone(), &[7; 32], workspace, root, None, bindings.clone(),
             CredentialScope::Discover,
         ).await?;
         ensure!(pairs(discover) == expected(&[
@@ -644,7 +644,7 @@ async fn scoped_source_material_matches_repositories_and_preserves_explicit_bind
         ]));
         let http_root = "http://example.invalid/app.git";
         let http_refs = source_credentials_with(
-            &mut db.pool.clone(), &[7; 32], tenant, http_root, None, bindings.clone(),
+            &mut db.pool.clone(), &[7; 32], workspace, http_root, None, bindings.clone(),
             CredentialScope::Root,
         ).await?;
         ensure!(pairs(http_refs) == expected(&[(http_root, "unscoped")]));
@@ -662,7 +662,7 @@ async fn scoped_source_material_matches_repositories_and_preserves_explicit_bind
                 .collect(),
         )?;
         let frozen = source_credentials_with(
-            &mut db.pool.clone(), &[7; 32], tenant, root, Some(exact), bindings,
+            &mut db.pool.clone(), &[7; 32], workspace, root, Some(exact), bindings,
             CredentialScope::Manifest(&manifest),
         ).await?;
         ensure!(pairs(frozen) == expected(&[
@@ -679,7 +679,7 @@ async fn scoped_source_material_matches_repositories_and_preserves_explicit_bind
         ).await?;
         let outdated_bindings = json!([{"repository_url":root,"credential_id":exact}]);
         let outdated = source_credentials_with(
-            &mut db.pool.clone(), &[7; 32], tenant, root, Some(exact), outdated_bindings,
+            &mut db.pool.clone(), &[7; 32], workspace, root, Some(exact), outdated_bindings,
             CredentialScope::Discover,
         ).await?;
         ensure!(outdated.is_empty(), "explicit binding crossed the credential source");

@@ -22,13 +22,13 @@ control-ha.md: 定义控制平面多副本和容量验证。
 emissary-ota.md: 定义签名目标、内置 Pi 交付、手动升级和六平台启动器迁移。
 emissary-native-acceptance.md: 定义专用宿主、Linux原生满盘补报、文件系统门禁及阶段读回。
 frontend-experience.md: 定义导航首读、草稿、偏好、日志与连续审计阅读体验。
-helm.md: 定义 Kubernetes 1.28 安装、接单排空、个人令牌切换、双库协议切换与持久身份保留。
-image-builds.md: 定义镜像平台与变体、池准入、租户实例查询、生命周期与仓库授权。
+helm.md: 定义 Kubernetes 1.28 安装、接单排空、个人令牌切换、双库协议与工作空间命名切换。
+image-builds.md: 定义镜像平台与变体、池准入、工作空间实例查询、生命周期与仓库授权。
 image-builds-kubernetes-acceptance-2026-11-17.md: 记录镜像、独立 Operator、网关迁移与空闲连接验收。
 image-builds-kubernetes-128-acceptance-2026-11-18.md: 记录 1.28 生命周期、正式部署与原生设备验收。
 local-macmini-acceptance-2026-11-11.md: 记录本机和 Mac mini 的验收。
 module-layout.md: 定义模块命名和依赖边界。
-multitenancy.md: 定义工作空间选择、设备归属和账户当前角色授权。
+workspace-access.md: 定义工作空间选择、设备归属和账户当前角色授权。
 node-placement.md: 定义节点身份与虚拟化摘要、网络诊断、ACP 注册、MCP 选路和 AI 选机。
 node-installation.md: 定义设备空间归属、安装命令、签名材料和内置 Pi 交付。
 notifications.md: 定义顶栏收件箱、项目星标、事务事件、渠道订阅和通知运维。
@@ -46,7 +46,7 @@ terminals.md: 定义设备终端交互、权限、配置、输入背压、字节
 toasty-acceptance-2026-11-13.md: 记录 Toasty 数据迁移验收。
 versioning.md: 定义平台与 Emissary 独立升版、标签与交付检查。
 release-delivery.md: 定义版本元数据、联合构建、平台与 ABI 选择、制品核验和单次不可变交付。
-workspaces.md: 定义项目分页、项目接入、个人令牌设置、凭据目录、草稿保护、设备 ACP 与模型配置。
+workspaces.md: 定义项目接入、个人令牌、凭据目录、设备配置和工作空间切换入口。
 acceptance/: 保存子系统在真实环境中的验收记录。
 brand/: 保存品牌规范和视觉资源。
 fonts/: 保存文档构建生成的字体资产。

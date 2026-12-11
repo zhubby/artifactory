@@ -67,8 +67,8 @@ impl Fixture {
         let build = Uuid::new_v4();
         let run = Uuid::new_v4();
         let source = Uuid::new_v4();
-        let tenant = Uuid::from_u128(1);
-        sql::execute(&mut pool.clone(), "INSERT INTO projects(id,tenant_id,name,repository_url) VALUES($1,$2,'runtime','https://example.com/repo.git')", params![project,tenant]).await?;
+        let workspace = Uuid::from_u128(1);
+        sql::execute(&mut pool.clone(), "INSERT INTO projects(id,workspace_id,name,repository_url) VALUES($1,$2,'runtime','https://example.com/repo.git')", params![project,workspace]).await?;
         sql::execute(&mut pool.clone(), "WITH fixture_release AS (INSERT INTO releases(id,project_id,version) VALUES(gen_random_uuid(),$2,'0.0.0-test.'||replace($1::text,'-','')) RETURNING id,version) INSERT INTO builds(id,project_id,requested_ref,status,source_repository_url,release_id,release_version) VALUES($1,$2,'main','planning','https://example.com/repo.git',(SELECT id FROM fixture_release),(SELECT version FROM fixture_release))", params![build,project]).await?;
         sql::execute(&mut pool.clone(), "INSERT INTO planning_runs(id,build_id,purpose,model_config) VALUES($1,$2,'initial','{}')", params![run,build]).await?;
         let manifest = artifactory_source_checkout::SourceManifest::new(
@@ -83,7 +83,7 @@ impl Fixture {
         )?;
         let intent = RunIntent {
             source_resolution: None,
-            tenant_id: tenant,
+            workspace_id: workspace,
             run_id: run,
             build_id: build,
             project_id: project,
@@ -160,7 +160,7 @@ impl Fixture {
             vec![project],
             crate::auth::CredentialKind::PersonalToken,
         );
-        auth.tenant_id = tenant;
+        auth.workspace_id = workspace;
         Ok(Self {
             admin,
             pool,

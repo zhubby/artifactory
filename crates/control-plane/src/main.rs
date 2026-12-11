@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖租户、项目和业务状态。
+//! [INPUT]: 依赖工作空间、项目和业务状态。
 //! [OUTPUT]: 首次创建管理员，启动业务、设备终端、规划与调度服务。
 //! [POS]: 控制平面启动边界；已有账号不受初始密码配置影响。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md

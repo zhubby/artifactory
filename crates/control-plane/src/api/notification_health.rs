@@ -1,5 +1,5 @@
-//! [INPUT]: 依赖租户管理员会话和通知队列状态。
-//! [OUTPUT]: 提供租户隔离的通知健康摘要和 Prometheus 指标。
+//! [INPUT]: 依赖工作空间管理员会话和通知队列状态。
+//! [OUTPUT]: 提供工作空间隔离的通知健康摘要和 Prometheus 指标。
 //! [POS]: 通知运维读取边界；指标不包含业务身份标签或正文。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{auth::Auth, error::Result, state::AppState};
@@ -8,7 +8,7 @@ use serde_json::Value;
 
 async fn snapshot(state: &AppState, auth: &Auth) -> Result<Value> {
     auth.session_role("admin")?;
-    Ok(state.store.notification_health(auth.tenant_id).await?)
+    Ok(state.store.notification_health(auth.workspace_id).await?)
 }
 
 pub(super) async fn health(State(state): State<AppState>, auth: Auth) -> Result<Json<Value>> {

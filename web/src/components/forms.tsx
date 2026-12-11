@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖共享 Select、MarkdownEditor、租户链接、业务 API、全局通知和 UI 词条。
+ * [INPUT]: 依赖共享 Select、MarkdownEditor、工作空间链接、业务 API、全局通知和 UI 词条。
  * [OUTPUT]: 提供业务表单、Git 凭据授权索引和一次性明文弹窗。
  * [POS]: 收集业务输入；提交反馈不占用表单布局。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -20,7 +20,7 @@ import { Modal, ModalClose } from "@/components/ui/dialog";
 import { mutation, useRemote } from "@/lib/api";
 import { asError, LocalizedError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import type {
   Credential,
   ModelProfile,
@@ -396,8 +396,8 @@ export function ProjectForm({
   const resourceFields = (
     <>
       <Field
-        label={t("tenants.deviceMode")}
-        hint={creating ? t("tenants.deviceDetail") : undefined}
+        label={t("workspaces.deviceMode")}
+        hint={creating ? t("workspaces.deviceDetail") : undefined}
       >
         <Select
           className="input"
@@ -465,7 +465,7 @@ export function ProjectForm({
       {accessMode === "nodes" && (
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
           <span>
-            {t("tenants.selectedDevices", { count: grants.nodes.length })}
+            {t("workspaces.selectedDevices", { count: grants.nodes.length })}
           </span>
           <div className="flex gap-2">
             <Button
@@ -543,7 +543,7 @@ export function ProjectForm({
       <ErrorBox message={models.error} />
       {resources && <fieldset disabled={!grantsEditable} className="form-stack">{resourceFields}</fieldset>}
       {sourceCredentials && credentialFields}
-      {(resources || sourceCredentials) && !canManageResources && <p className="notice">{t("tenants.resourcesAdminOnly")}</p>}
+      {(resources || sourceCredentials) && !canManageResources && <p className="notice">{t("workspaces.resourcesAdminOnly")}</p>}
       {general && modelFields}
     </SubmitForm>
   );
@@ -560,7 +560,7 @@ export function ProjectForm({
       .join(", ") || t("projects.anonymous")],
     [t("projects.name"), review.name],
     [t(review.node_access?.mode === "nodes" ? "navigation.nodes" : "projects.pools"), review.node_access?.mode === "nodes"
-      ? t("tenants.selectedDevices", { count: review.node_access.ids.length })
+      ? t("workspaces.selectedDevices", { count: review.node_access.ids.length })
       : pools.filter(pool => review.node_access?.ids.includes(pool.id)).map(pool => pool.name).join(", ") || t("common.none")],
     [t("projects.signing"), review.signing_profiles?.join(", ") || t("common.none")],
     [t("ai.modelProfile"), models.data?.find(profile => profile.id === review.model_profile_id)?.name ?? (review.model_profile_id || t("ai.platformDefault"))],

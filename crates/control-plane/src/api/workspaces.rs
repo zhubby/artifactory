@@ -1,5 +1,5 @@
 use crate::{
-    auth::{AccountAuth, Auth, TenantState},
+    auth::{AccountAuth, Auth, WorkspaceState},
     error::{ApiError, Result},
     state::AppState,
 };
@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct NewTenant {
+pub struct NewWorkspace {
     name: String,
     idempotency_key: Uuid,
 }
@@ -40,19 +40,19 @@ pub struct Rename {
     name: String,
 }
 pub async fn rename(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Json(input): Json<Rename>,
 ) -> Result<Json<Value>> {
     auth.session_role("admin")?;
     let name = input.name.trim();
     if name.is_empty() || name.chars().count() > 100 || name.chars().any(char::is_control) {
-        return Err(ApiError::BadRequest("invalid tenant name".into()));
+        return Err(ApiError::BadRequest("invalid workspace name".into()));
     }
-    Ok(Json(s.store.rename_tenant(name).await?))
+    Ok(Json(s.store.rename_workspace(name).await?))
 }
 
-fn tenant_role(role: &str) -> Result<()> {
+fn workspace_role(role: &str) -> Result<()> {
     if !matches!(role, "admin" | "member") {
         return Err(ApiError::BadRequest("role must be admin or member".into()));
     }
@@ -66,60 +66,64 @@ fn project_role(role: &str) -> Result<()> {
 }
 
 pub async fn list(State(s): State<AppState>, account: AccountAuth) -> Result<Json<Vec<Value>>> {
-    Ok(Json(s.store.tenants(account.user_id).await?))
+    Ok(Json(s.store.workspaces(account.user_id).await?))
 }
 pub async fn resolve(
     State(s): State<AppState>,
     account: AccountAuth,
     Path(slug): Path<String>,
 ) -> Result<Json<Value>> {
-    Ok(Json(s.store.tenant_by_slug(account.user_id, &slug).await?))
+    Ok(Json(
+        s.store.workspace_by_slug(account.user_id, &slug).await?,
+    ))
 }
 pub async fn create(
     State(s): State<AppState>,
     account: AccountAuth,
-    Json(input): Json<NewTenant>,
+    Json(input): Json<NewWorkspace>,
 ) -> Result<Json<Value>> {
     let name = input.name.trim();
     if name.is_empty() || name.len() > 100 {
-        return Err(ApiError::BadRequest("invalid tenant name".into()));
+        return Err(ApiError::BadRequest("invalid workspace name".into()));
     }
     let id = s
         .store
-        .create_tenant(account.user_id, name, input.idempotency_key)
+        .create_workspace(account.user_id, name, input.idempotency_key)
         .await?;
-    Ok(Json(json!({"id":id,"slug":s.store.tenant_slug(id).await?})))
-}
-pub async fn context(TenantState(s): TenantState, auth: Auth) -> Result<Json<Value>> {
-    let tenant = s
-        .store
-        .tenants(auth.user_id)
-        .await?
-        .into_iter()
-        .find(|t| t["id"] == auth.tenant_id.to_string())
-        .ok_or(ApiError::NotFound)?;
     Ok(Json(
-        json!({"tenant":tenant,"project_roles":auth.project_roles}),
+        json!({"id":id,"slug":s.store.workspace_slug(id).await?}),
     ))
 }
-pub async fn members(TenantState(s): TenantState, auth: Auth) -> Result<Json<Vec<Value>>> {
+pub async fn context(WorkspaceState(s): WorkspaceState, auth: Auth) -> Result<Json<Value>> {
+    let workspace = s
+        .store
+        .workspaces(auth.user_id)
+        .await?
+        .into_iter()
+        .find(|t| t["id"] == auth.workspace_id.to_string())
+        .ok_or(ApiError::NotFound)?;
+    Ok(Json(
+        json!({"workspace":workspace,"project_roles":auth.project_roles}),
+    ))
+}
+pub async fn members(WorkspaceState(s): WorkspaceState, auth: Auth) -> Result<Json<Vec<Value>>> {
     auth.session_role("admin")?;
-    Ok(Json(s.store.tenant_members().await?))
+    Ok(Json(s.store.workspace_members().await?))
 }
 pub async fn add_member(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Json(input): Json<Member>,
 ) -> Result<Json<Value>> {
     auth.session_role("admin")?;
-    tenant_role(&input.role)?;
+    workspace_role(&input.role)?;
     if input.username.is_empty() || input.username.len() > 100 {
         return Err(ApiError::BadRequest("invalid username".into()));
     }
     let id = s.store.add_member(&input.username, &input.role).await?;
     s.audit(
         auth.user_id,
-        "tenant_member_added",
+        "workspace_member_added",
         id,
         json!({"role":input.role}),
     )
@@ -127,17 +131,17 @@ pub async fn add_member(
     Ok(Json(json!({"id":id})))
 }
 pub async fn change_member(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<Role>,
 ) -> Result<Json<Value>> {
     auth.session_role("admin")?;
-    tenant_role(&input.role)?;
+    workspace_role(&input.role)?;
     s.store.change_member(id, Some(&input.role)).await?;
     s.audit(
         auth.user_id,
-        "tenant_member_role_changed",
+        "workspace_member_role_changed",
         id,
         json!({"role":input.role}),
     )
@@ -145,18 +149,18 @@ pub async fn change_member(
     Ok(Json(json!({"ok":true})))
 }
 pub async fn remove_member(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
     auth.session_role("admin")?;
     s.store.change_member(id, None).await?;
-    s.audit(auth.user_id, "tenant_member_removed", id, json!({}))
+    s.audit(auth.user_id, "workspace_member_removed", id, json!({}))
         .await?;
     Ok(Json(json!({"ok":true})))
 }
 pub async fn transfer(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Json(input): Json<Owner>,
 ) -> Result<Json<Value>> {
@@ -164,28 +168,31 @@ pub async fn transfer(
     s.store.transfer_owner(input.user_id).await?;
     s.audit(
         auth.user_id,
-        "tenant_owner_transferred",
+        "workspace_owner_transferred",
         input.user_id,
         json!({}),
     )
     .await?;
     Ok(Json(json!({"ok":true})))
 }
-pub async fn invitations(TenantState(s): TenantState, auth: Auth) -> Result<Json<Vec<Value>>> {
+pub async fn invitations(
+    WorkspaceState(s): WorkspaceState,
+    auth: Auth,
+) -> Result<Json<Vec<Value>>> {
     auth.session_role("admin")?;
     Ok(Json(s.store.invitations().await?))
 }
 pub async fn invite(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Json(input): Json<Role>,
 ) -> Result<Json<Value>> {
     auth.session_role("admin")?;
-    tenant_role(&input.role)?;
+    workspace_role(&input.role)?;
     Ok(Json(s.store.invite(&input.role).await?))
 }
 pub async fn revoke_invite(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -207,13 +214,13 @@ pub async fn accept(
     if token.len() > 256 {
         return Err(ApiError::NotFound);
     }
-    let tenant = s.store.accept_invitation(&token, account.user_id).await?;
+    let workspace = s.store.accept_invitation(&token, account.user_id).await?;
     Ok(Json(
-        json!({"tenant_id":tenant,"tenant_slug":s.store.tenant_slug(tenant).await?}),
+        json!({"workspace_id":workspace,"workspace_slug":s.store.workspace_slug(workspace).await?}),
     ))
 }
 pub async fn project_members(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Value>>> {
@@ -221,15 +228,15 @@ pub async fn project_members(
     Ok(Json(s.store.project_members(id).await?))
 }
 pub async fn member_options(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Value>>> {
     auth.project(id, "admin")?;
-    Ok(Json(s.store.tenant_members().await?))
+    Ok(Json(s.store.workspace_members().await?))
 }
 pub async fn set_project_member(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Path((id, user)): Path<(Uuid, Uuid)>,
     Json(input): Json<Role>,
@@ -242,7 +249,7 @@ pub async fn set_project_member(
     Ok(Json(json!({"ok":true})))
 }
 pub async fn remove_project_member(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Path((id, user)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<Value>> {
@@ -251,7 +258,7 @@ pub async fn remove_project_member(
     Ok(Json(json!({"ok":true})))
 }
 pub async fn node_access(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<crate::store::NodeAccess>,

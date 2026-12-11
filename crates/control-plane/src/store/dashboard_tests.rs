@@ -47,7 +47,7 @@ impl Fixture {
         let project = Uuid::new_v4();
         sql::execute(
             &mut self.db.clone(),
-            "INSERT INTO projects(id,tenant_id,name,repository_url) VALUES($1,$2,$3,'https://example.com/repo.git')",
+            "INSERT INTO projects(id,workspace_id,name,repository_url) VALUES($1,$2,$3,'https://example.com/repo.git')",
             params![project, Uuid::from_u128(1), name],
         ).await?;
         sql::execute(
@@ -84,7 +84,7 @@ impl Fixture {
             projects,
             crate::auth::CredentialKind::PersonalToken,
         );
-        auth.tenant_id = Uuid::from_u128(1);
+        auth.workspace_id = Uuid::from_u128(1);
         self.store.for_auth(&auth)
     }
 

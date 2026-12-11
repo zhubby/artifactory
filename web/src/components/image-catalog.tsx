@@ -7,7 +7,7 @@
 "use client";
 import { useUI } from "@/components/providers";
 import { CopyButton, Empty, TableSkeleton } from "@/components/common";
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import { buildPath, releasePath } from "@/lib/routes";
 import type { ImageArtifact } from "@/lib/types";
 

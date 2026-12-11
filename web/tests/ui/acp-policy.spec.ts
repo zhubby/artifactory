@@ -5,16 +5,16 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { fixtureAPI, project, tenantURL } from "./fixtures";
+import { fixtureAPI, project, workspaceURL } from "./fixtures";
 
 test("device agents inherit the platform default model without separate source settings", async ({ page }) => {
   await fixtureAPI(page);
   const requests: string[] = [];
-  await page.route("**/api/v1/tenant/acp-policy", route => {
+  await page.route("**/api/v1/workspace/acp-policy", route => {
     requests.push(route.request().method());
     return route.fulfill({ json: { model_origins: [] } });
   });
-  await page.goto(tenantURL("/settings/ai"));
+  await page.goto(workspaceURL("/settings/ai"));
   await expect(page.getByRole("heading", { name: "智能体供应商", exact: true, level: 1 })).toBeVisible();
   await expect(page.getByText("设备智能体自动使用已启用的平台默认模型。", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "修改模型来源" })).toHaveCount(0);
@@ -35,7 +35,7 @@ test("project resources save adapter order and the artifact verification rule", 
     current = update.policy;
     return route.fulfill({ json: current });
   });
-  await page.goto(tenantURL(`/projects/${project.slug}/settings/resources`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/settings/resources`));
   const summary = page.locator(".management-section").filter({ has: page.getByRole("heading", { name: "智能体优先级与制品核验", exact: true }) });
   await expect(summary.getByText("自动选择", { exact: true })).toBeVisible();
   await expect(summary.locator("form")).toHaveCount(0);
@@ -90,7 +90,7 @@ test("project policy rejects a stale draft and waits for a fresh read before edi
     }
     return route.fulfill({ json: current });
   });
-  await page.goto(tenantURL(`/projects/${project.slug}/settings/resources`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/settings/resources`));
   const edit = page.getByRole("button", { name: "修改智能体与制品核验", exact: true });
   await edit.click();
   const dialog = page.getByRole("dialog", { name: "修改智能体与制品核验", exact: true });

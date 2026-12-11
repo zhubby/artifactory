@@ -1,8 +1,8 @@
-//! [INPUT]: 依赖租户鉴权、共享名称与来源校验、凭据加密。
+//! [INPUT]: 依赖工作空间鉴权、共享名称与来源校验、凭据加密。
 //! [OUTPUT]: 提供节点池管理、设备分页筛选与改名、Git 凭据编辑、来源登记及审计分页筛选。
 //! [POS]: 管理写入先验证权限，再进入业务存储。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
-use crate::auth::TenantState;
+use crate::auth::WorkspaceState;
 pub use crate::store::NodeUpdate;
 use crate::store::audit::AuditQuery;
 use crate::store::dto;
@@ -21,14 +21,17 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-pub async fn overview(TenantState(state): TenantState, auth: Auth) -> Result<Json<dto::Overview>> {
+pub async fn overview(
+    WorkspaceState(state): WorkspaceState,
+    auth: Auth,
+) -> Result<Json<dto::Overview>> {
     auth.session_role("viewer")?;
     let value = state.store.overview().await?;
     Ok(Json(value))
 }
 
 pub async fn pools(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
 ) -> Result<Json<Vec<dto::PoolSummary>>> {
     auth.session_role("viewer")?;
@@ -42,7 +45,7 @@ pub struct Name {
 }
 
 pub async fn create_pool(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Json(input): Json<Name>,
 ) -> Result<Json<Value>> {
@@ -65,7 +68,7 @@ fn pool_name(name: &str) -> Result<&str> {
 }
 
 pub async fn rename_pool(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<Name>,
@@ -76,7 +79,7 @@ pub async fn rename_pool(
 }
 
 pub async fn delete_pool(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -92,7 +95,7 @@ pub struct NewEnrollment {
 }
 
 pub async fn enrollment_token(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Json(input): Json<NewEnrollment>,
 ) -> Result<Json<Value>> {
@@ -132,7 +135,7 @@ fn node_page_size() -> i64 {
 }
 
 pub async fn nodes(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Query(query): Query<NodeQuery>,
 ) -> Result<Json<Vec<dto::NodeSummary>>> {
@@ -166,7 +169,7 @@ pub async fn nodes(
 }
 
 pub async fn update_node(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<NodeUpdate>,
@@ -192,7 +195,7 @@ pub async fn update_node(
 }
 
 pub async fn rename_node(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<Name>,
@@ -205,7 +208,7 @@ pub async fn rename_node(
 }
 
 pub async fn credentials(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
 ) -> Result<Json<Vec<dto::CredentialSummary>>> {
     auth.session_role("admin")?;
@@ -226,7 +229,7 @@ pub struct NewCredential {
 }
 
 pub async fn create_credential(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     actor: Auth,
     Json(input): Json<NewCredential>,
 ) -> Result<Json<Value>> {
@@ -258,7 +261,7 @@ pub struct CredentialOrigin {
 }
 
 pub async fn register_credential_origin(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<CredentialOrigin>,
@@ -273,7 +276,7 @@ pub async fn register_credential_origin(
 
 /// 保存当前工作空间的 Git 凭据。
 pub async fn update_credential(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<UpdateCredential>,
@@ -287,7 +290,7 @@ pub async fn update_credential(
 }
 
 pub async fn delete_credential(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -297,7 +300,7 @@ pub async fn delete_credential(
 }
 
 pub async fn audit(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Query(query): Query<AuditQuery>,
 ) -> Result<Json<Value>> {
@@ -310,7 +313,7 @@ pub async fn audit(
 }
 
 pub async fn node_metadata(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {

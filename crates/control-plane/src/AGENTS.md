@@ -1,7 +1,7 @@
 # control-plane/src/
 > L2 | Parent: ../AGENTS.md
 
-api/: 提供按租户和项目鉴权的 HTTP 接口。
+api/: 提供按工作空间和项目鉴权的 HTTP 接口。
 acp.rs: 复核规划授权，派发原生工单并校验回执。Control 持有已受理的维护租约。
 acp_model.rs: 校验已授权设备与工单，通过当前工作空间默认模型转发推理流。
 installation/: 校验固定版本首次安装。Android 使用用户目录。维护入口保留设备身份。
@@ -16,7 +16,7 @@ grpc.rs: 校验注册平台，认证设备会话，协商能力，确认心跳�
 grpc_capabilities.rs: 验证启动 ACP 目录和当前心跳，构造含心跳确认能力的设备能力确认。
 grpc_tests.rs: 验证完整 hello 的组合预算、心跳能力协商、重连与超额拒绝。
 lib.rs: 导出控制平面模块、统一版本与协议。
-lifecycle.rs: 按游标执行工作区清理并清扫镜像日志前缀。
+lifecycle.rs: 按游标执行工作空间清理并清扫镜像日志前缀。
 main.rs: 首次创建默认管理员，启动 HTTP、gRPC、规划运行时、通知和后台协调。
 node_query.rs: 按项目查询节点资源、ACP 就绪状态与本次核验适用的配方。
 notifications/: 投影事务事件，隔离邮件与 Webhook 投递，扫描持久异常。

@@ -12,6 +12,7 @@ scheduling.rs: 验证授权节点和调度约束。
 storage_errors.rs: 验证对象存储故障。
 storage_tls.rs: 验证 HTTPS 存储证书。
 
-baseline.rs: 验证初始化、镜像平台迁移与历史数据保留；误连未知历史时无损拒绝。
+baseline.rs: 验证初始化、镜像平台迁移与工作空间身份保留。对未知历史拒绝启动。
+workspace_vocabulary.rs: 验证旧库改名保留构建、通知权限和历史投递来源。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

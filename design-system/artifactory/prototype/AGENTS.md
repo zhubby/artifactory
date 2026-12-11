@@ -29,7 +29,7 @@ entry-invitation.js: 呈现邀请预览、失效与登录恢复入口。
 entry-actions.js: 分发账户和通知动作，恢复未保存任务草稿。
 entry-lifecycle.js: 演示紧凑影响列表、归档删除确认、等待取消与同一操作重试。
 entry-trust.js: 演示固定虚构材料、公开元数据、版本停用与默认方案。
-entry-webhooks.js: 演示令牌密钥一次清理、端点投递、测试与同一投递重试。
+entry-webhooks.js: 演示 Webhook 密钥一次清理、端点投递、测试与同一投递重试。
 entry-management.js: 使用侧栏分区标题，分别呈现项目资源授权与凭据表单。
 entry-management-actions.js: 验证管理表单、范围隔离与本地状态写入。
 entry-management.css: 定义账户、设置、订阅、通知和生命周期影响布局。
@@ -52,8 +52,8 @@ entry-header.js: 提供大厅、工作空间与账户页共用的顶栏操作。
 entry-shell.css: 定义范围返回、单层头工具、业务控件与移动层级。
 entry-auth.js: 呈现登录、注册开关、确认密码和主题控件。
 entry-auth.css: 定义认证表单、字段对齐与响应布局。
-entry-tenants.js: 按名称或标识搜索工作空间，提供创建与进入操作。
-entry-tenants.css: 定义大厅卡片、目录工具和搜索空态。
+entry-workspaces.js: 按名称或标识搜索工作空间，提供创建与进入操作。
+entry-workspaces.css: 定义大厅卡片、目录工具和搜索空态。
 entry-projects.js: 分发项目目录、概览和交付列表。
 entry-release-create.js: 呈现版本创建弹窗，校验 SemVer 并保护未保存草稿。
 entry-projects.css: 定义项目目录、概览与版本列表布局。

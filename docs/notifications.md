@@ -6,9 +6,9 @@
 -->
 # 通知中心
 
-通知中心是账户级基础设施。个人收件箱汇总当前有权访问的全部租户。
+通知中心是账户级基础设施。个人收件箱汇总当前有权访问的全部工作空间。
 顶栏铃铛显示未读数量。账户入口在顶栏时，铃铛位于账户入口左侧。桌面打开 440px 抽屉，移动端打开全屏面板。
-`/notifications` 提供分类、租户、项目、未读和待处理筛选。
+`/notifications` 提供分类、工作空间、项目、未读和待处理筛选。
 通知详情展示同一事项的时间线，并跳转到业务页面。
 即时操作反馈继续使用顶部居中的短暂通知。
 
@@ -17,11 +17,11 @@
 | 类别 | 接收对象与行为 |
 | --- | --- |
 | 构建、发布 | 构建发起人和显式关注该项目的成员。所有阶段按构建聚合；阶段推进更新正文，待确认和终态增加未读提醒。 |
-| 成员与权限 | 受影响成员及当前范围管理员。撤权后只保留不含租户名、项目名和业务链接的个人提示。 |
-| 设备 | 租户管理员接收离线、证书和升级失败。受影响构建的接收者只收到构建摘要。 |
-| 凭据 | 租户管理员接收停用、删除和证书到期提醒。使用当前签名默认方案的项目管理员接收项目预警。 |
+| 成员与权限 | 受影响成员及当前范围管理员。撤权后只保留不含工作空间名、项目名和业务链接的个人提示。 |
+| 设备 | 工作空间管理员接收离线、证书和升级失败。受影响构建的接收者只收到构建摘要。 |
+| 凭据 | 工作空间管理员接收停用、删除和证书到期提醒。使用当前签名默认方案的项目管理员接收项目预警。 |
 | 账户 | 本人接收改密与个人令牌变更。 |
-| 工作区 | 操作发起人及当前管理员接收归档、删除等操作结果。删除成功后本人只保留最小结果。 |
+| 工作空间 | 操作发起人及当前管理员接收归档、删除等操作结果。删除成功后本人只保留最小结果。 |
 | 渠道 | 本人或对应管理员在站内接收投递失败及恢复。此类别不再次外发。 |
 
 站内通知默认开启。项目关注默认关闭。
@@ -29,9 +29,9 @@
 空心表示未关注，实心表示已关注。
 首次读取和保存期间禁用星标。读取失败提供重试，保存失败保留原状态。
 成员通知明确显示加入、角色变更或访问权限撤销。
-角色只使用工作区和项目的固定角色文案。
+角色只使用工作空间和项目的固定角色文案。
 资源授权通知明确提示检查项目可用资源。
-撤权摘要不包含工作区名、项目名、成员身份和业务链接。
+撤权摘要不包含工作空间名、项目名、成员身份和业务链接。
 邮件类别订阅、Webhook 端点和事件订阅均默认关闭，必须显式启用。
 首次启用或重新绑定渠道仅接收之后发生的事件，不补发历史消息。
 关闭订阅不会改变业务事件，也不会删除现有时间线。
@@ -39,7 +39,7 @@
 时间线保留首次接收后的变化，不展示关注前的历史。
 
 设备超过 120 秒未上报才进入离线周期，连续两次健康扫描后恢复。
-首次未连接、排空、升级排空、撤销和非活动租户不产生离线告警。
+首次未连接、排空、升级排空、撤销和非活动工作空间不产生离线告警。
 签名证书在 7 天、1 天和过期时各提醒一次；替换或停用后关闭旧版本提醒。
 
 ## 数据流与可靠性
@@ -81,7 +81,7 @@ Webhook 发送前复核创建者当前管理员身份、端点范围和绑定代
 自动重试最多 10 次，且不超过创建后 24 小时；退避上限 1 小时。
 Webhook 网络错误、429 和 5xx 重试，其余非 2xx 失败。
 端点连续失败 5 次后暂停 1 小时。
-邮件保持固定 Message-ID；Webhook 重试保持固定投递 ID 和事件 ID。
+邮件保持固定 Message-ID。Webhook 重试沿用投递 ID、事件 ID 和切换前的 `source` 路径。
 较新的终态或恢复事件会取消排队中的过时待确认、离线和凭据告警。
 普通邮件只发送重要变化与恢复，不逐条发送构建阶段。
 
@@ -117,7 +117,7 @@ Compose 从运行环境读取相同变量。
 
 ## Webhook 配置与验签
 
-租户设置和项目设置的「集成」分区提供 Webhook 配置。
+工作空间设置和项目设置的「集成」分区提供 Webhook 配置。
 只有对应管理员会话可创建、测试、查询诊断和重试；API Token 不具备此权限。
 端点创建与轮换时只返回一次密钥，保存时使用平台主密钥加密。
 诊断只展示 URL 的来源和安全错误代码，不回显路径、查询参数或响应正文。
@@ -137,7 +137,7 @@ Helm 对应 `notifications.webhookPrivateAllowlist`。
 `permission.resources.changed`、`device.status.changed`、
 `device.update.changed`、`credential.status.changed`、
 `account.security.changed` 和 `workspace.lifecycle.changed`。
-个人账户事件没有租户范围，因此不会发送给租户 Webhook。
+个人账户事件没有工作空间范围，因此不会发送给工作空间 Webhook。
 
 请求头：
 
@@ -155,17 +155,17 @@ Helm 对应 `notifications.webhookPrivateAllowlist`。
 ## HTTP 接口
 
 以下路径均位于 `/api/v1`。
-个人通知使用账户会话，不要求当前租户头；写请求沿用 CSRF 校验。
-管理接口要求 `X-Artifactory-Tenant` 和对应权限。
+个人通知使用账户会话，不要求当前工作空间头；写请求沿用 CSRF 校验。
+管理接口要求 `X-Artifactory-Workspace` 和对应权限。
 
 | 接口 | 用途 |
 | --- | --- |
-| `GET /notifications` | 游标分页；支持 category、tenant_id、project_id、unread、needs_action、limit。 |
+| `GET /notifications` | 游标分页；支持 category、workspace_id、project_id、unread、needs_action、limit。 |
 | `GET /notifications/summary` | 未读、待处理数量及账户水位。 |
 | `GET /notifications/scopes` | 全部当前可见收件范围，用于筛选项。 |
 | `GET /notifications/{id}` | 聚合详情与时间线；使用 cursor 继续读取。 |
 | `POST /notifications/{id}/read` | `{attention_revision}`。 |
-| `POST /notifications/read-all` | `{watermark,category?,tenant_id?,project_id?}`。 |
+| `POST /notifications/read-all` | `{watermark,category?,workspace_id?,project_id?}`。 |
 | `GET /notifications/events` | SSE 失效信号。 |
 | `GET/PUT /projects/{id}/notification-subscription` | 查询或设置 `{following}`。 |
 | `GET/PUT /notifications/preferences` | 站内、邮件类别及语言偏好。 |
@@ -175,7 +175,7 @@ Helm 对应 `notifications.webhookPrivateAllowlist`。
 | `POST /notifications/email/unsubscribe` | 使用邮件中的 `{token}` 退订邮件。 |
 | `POST /notifications/email/one-click?token=…` | RFC 8058 退订入口。 |
 
-Webhook 集合路径为 `/tenant/notification-webhooks` 或
+Webhook 集合路径为 `/workspace/notification-webhooks` 或
 `/projects/{id}/notification-webhooks`。
 集合支持 GET 和 POST；`/{endpoint}` 支持 PATCH 和 DELETE。
 `/{endpoint}/test` 与 `/rotate` 支持 POST，`/deliveries` 支持 GET，
@@ -184,9 +184,9 @@ Webhook 集合路径为 `/tenant/notification-webhooks` 或
 
 ## 运维与扩展
 
-租户管理员可读取 `/tenant/notification-health`，查看待投影、隔离、最旧事件年龄、
+工作空间管理员可读取 `/workspace/notification-health`，查看待投影、隔离、最旧事件年龄、
 邮件队列、Webhook 队列、重试、失败及暂停端点数量。
-`/tenant/notification-metrics` 提供相同范围的 Prometheus gauge，不包含用户和正文标签。
+`/workspace/notification-metrics` 提供相同范围的 Prometheus gauge，不包含用户和正文标签。
 这两个接口要求管理员会话，不是匿名监控出口。
 持续增长的待投影数量或最旧年龄表示消费停滞；隔离事件表示目录或 schema 不匹配。
 

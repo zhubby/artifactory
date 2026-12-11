@@ -16,7 +16,7 @@ fn envelope() -> OperationEnvelope {
     let now = chrono::Utc::now().timestamp_millis();
     OperationEnvelope {
         operation_id: Uuid::new_v4(),
-        tenant_id: Uuid::new_v4(),
+        workspace_id: Uuid::new_v4(),
         node_id: Uuid::new_v4(),
         startup_id: Uuid::new_v4(),
         control_session: Uuid::new_v4(),
@@ -147,7 +147,7 @@ async fn full_accepted_outbound_then_resume_never_starts_the_probe() {
     let mut output = connect(&input, original.control_session).await;
     let resume = OperationResume {
         operation_id: original.operation_id,
-        tenant_id: original.tenant_id,
+        workspace_id: original.workspace_id,
         node_id: original.node_id,
         original_startup_id: original.startup_id,
         current_startup_id: original.startup_id,
@@ -364,7 +364,7 @@ async fn reconnect_requires_exact_authorization_before_result_replay_or_ack() {
     let root = tempfile::tempdir().unwrap();
     let original = envelope();
     let identity = Identity {
-        tenant_id: original.tenant_id,
+        workspace_id: original.workspace_id,
         node_id: original.node_id,
         startup_id: original.startup_id,
         control_session: original.control_session,
@@ -437,7 +437,7 @@ async fn reconnect_requires_exact_authorization_before_result_replay_or_ack() {
     command(&input, "node_operation_result_ack", &ack).await;
     let mut resume = OperationResume {
         operation_id: original.operation_id,
-        tenant_id: original.tenant_id,
+        workspace_id: original.workspace_id,
         node_id: original.node_id,
         original_startup_id: original.startup_id,
         current_startup_id: original.startup_id,

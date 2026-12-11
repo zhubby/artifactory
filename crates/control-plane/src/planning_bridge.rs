@@ -487,7 +487,7 @@ pub async fn deliver_intents(s: &AppState) -> Result<()> {
                 let sealed = crypto::seal(&s.settings.master_key, &serde_json::to_vec(&intent)?)?;
                 s.store.save_planning_payload(event, sealed).await?
             };
-            serde_json::from_slice(&crypto::open(&s.settings.master_key, &ciphertext)?)?
+            RunIntent::persisted_value(&crypto::open(&s.settings.master_key, &ciphertext)?)?
         };
         let _: Value = coordinator()?.post("/v1/intent", &value).await?;
         s.store.planning_delivered(event).await?;
@@ -508,7 +508,7 @@ async fn make_intent(s: &AppState, run: Uuid) -> Result<RunIntent> {
     let context = input.context;
     Ok(RunIntent {
         source_resolution: input.source_resolution,
-        tenant_id: input.tenant_id,
+        workspace_id: input.workspace_id,
         run_id: run,
         build_id: build,
         project_id: input.project_id,

@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { fixtureAPI, project, tenantId, tenantURL } from "./fixtures";
+import { fixtureAPI, project, workspaceId, workspaceURL } from "./fixtures";
 
 test("creation actions stay in main page titles and never enter the global topbar", async ({ page }) => {
   await fixtureAPI(page);
@@ -15,7 +15,7 @@ test("creation actions stay in main page titles and never enter the global topba
     ["/projects/desktop-client/releases", "新建版本", "button"],
     ["/nodes", "注册新节点", "button"],
   ] as const) {
-    await page.goto(tenantURL(path));
+    await page.goto(workspaceURL(path));
     await expect(page.locator("main .page-title").getByRole(role, { name, exact: true })).toBeVisible();
     await expect(page.locator(".workspace-topbar").getByRole(role, { name, exact: true })).toHaveCount(0);
     await expect(page.locator("#workspace-page-actions")).toHaveCount(0);
@@ -30,13 +30,13 @@ for (const theme of ["dark", "light"]) {
     const widths = info.project.name === "mobile" ? [390, 320] : [page.viewportSize()!.width];
     for (const width of widths) {
       await page.setViewportSize({ width, height: 844 });
-      for (const path of ["/tenants", tenantURL("/projects/desktop-client"), "/notifications"]) {
+      for (const path of ["/workspaces", workspaceURL("/projects/desktop-client"), "/notifications"]) {
         await page.goto(path);
         const tools = page.locator(".header-tools");
         const bell = tools.getByRole("button", { name: /通知中心/ });
         const docs = tools.getByRole("link", { name: "文档", exact: true });
         const account = tools.locator(".account-trigger");
-        const hasTopbarAccount = width < 1024 || path !== tenantURL("/projects/desktop-client");
+        const hasTopbarAccount = width < 1024 || path !== workspaceURL("/projects/desktop-client");
         await expect(bell).toBeVisible();
         await expect(docs).toBeVisible();
         // 账户首读会填入工具组；等插槽就绪后读取同一布局的坐标。
@@ -90,7 +90,7 @@ test("project follow is a title star, stays stable after a failed write and retr
   const writes: unknown[] = [];
   let following = false;
   await page.route(`**/api/v1/projects/${project.id}/notification-subscription`, async route => {
-    expect(route.request().headers()["x-artifactory-tenant"]).toBe(tenantId);
+    expect(route.request().headers()["x-artifactory-workspace"]).toBe(workspaceId);
     if (route.request().method() === "GET") await reading;
     else {
       writes.push(route.request().postDataJSON());
@@ -103,7 +103,7 @@ test("project follow is a title star, stays stable after a failed write and retr
     return route.fulfill({ json: { following } });
   });
   try {
-    await page.goto(tenantURL(`/projects/${project.slug}`));
+    await page.goto(workspaceURL(`/projects/${project.slug}`));
     const star = page.getByRole("button", { name: "关注项目", exact: true });
     await expect(star).toBeDisabled();
     releaseRead();
@@ -126,7 +126,7 @@ test("project follow is a title star, stays stable after a failed write and retr
     await expect(followed.locator("svg")).toHaveAttribute("fill", "currentColor");
     expect(writes).toEqual([{ following: true }, { following: true }]);
     for (const suffix of ["/releases", "/settings/general"]) {
-      await page.goto(tenantURL(`/projects/${project.slug}${suffix}`));
+      await page.goto(workspaceURL(`/projects/${project.slug}${suffix}`));
       await expect(page.locator("main h1")).toBeVisible();
       await expect(page.getByRole("button", { name: /^(关注项目|取消关注项目)$/ })).toHaveCount(0);
     }

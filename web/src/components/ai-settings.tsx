@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖共享 Select、本地供应商品牌标志、租户模型配置和表单。
+ * [INPUT]: 依赖共享 Select、本地供应商品牌标志、工作空间模型配置和表单。
  * [OUTPUT]: 在模型名称及弹窗接口选项前显示对应的 API 品牌标志。
  * [POS]: 兼容字段独立于模型名称；Worker 由 Operator 调度。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md

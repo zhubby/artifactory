@@ -1,9 +1,9 @@
-//! [INPUT]: 依赖租户鉴权、构建存储与私有制品存储。
+//! [INPUT]: 依赖工作空间鉴权、构建存储与私有制品存储。
 //! [OUTPUT]: 提供构建过程、规划、发布和制品下载接口。
 //! [POS]: HTTP 输入边界，权限检查后调用业务与存储层。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::auth::TenantState;
+use crate::auth::WorkspaceState;
 use crate::store::dto;
 use crate::{
     auth::Auth,
@@ -26,7 +26,7 @@ pub struct Filter {
 }
 
 pub async fn list(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Query(filter): Query<Filter>,
 ) -> Result<Json<Vec<dto::BuildSummary>>> {
@@ -42,7 +42,7 @@ pub async fn list(
 }
 
 pub async fn project_list(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(project): Path<Uuid>,
 ) -> Result<Json<Vec<dto::BuildSummary>>> {
@@ -68,7 +68,7 @@ pub async fn build_detail(state: &AppState, id: Uuid) -> Result<Value> {
 }
 
 pub async fn detail(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -77,7 +77,7 @@ pub async fn detail(
 }
 
 pub async fn activity(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -97,7 +97,7 @@ pub async fn activity(
 }
 
 pub(super) async fn retry_artifact_verification(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path((id, verification)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<Value>> {
@@ -111,7 +111,7 @@ pub(super) async fn retry_artifact_verification(
 }
 
 pub async fn resolve(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path((slug, number)): Path<(String, i64)>,
 ) -> Result<Json<Value>> {
@@ -125,7 +125,7 @@ pub async fn resolve(
 }
 
 pub async fn cancel(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -138,7 +138,7 @@ pub async fn cancel(
 }
 
 pub async fn retry(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
@@ -150,7 +150,7 @@ pub async fn retry(
 }
 
 pub async fn artifacts(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Query(filter): Query<Filter>,
 ) -> Result<Json<Vec<dto::ArtifactSummary>>> {
@@ -166,7 +166,7 @@ pub async fn artifacts(
 }
 
 pub async fn download(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     headers: HeaderMap,
@@ -193,7 +193,7 @@ pub async fn download(
 }
 
 pub async fn releases(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Query(filter): Query<Filter>,
 ) -> Result<Json<Vec<dto::ReleaseSummary>>> {
@@ -209,7 +209,7 @@ pub async fn releases(
 }
 
 pub async fn release_detail(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {

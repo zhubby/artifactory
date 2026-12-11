@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作区 URL、Next 导航状态、未保存保护和前台进度计数。
- * [OUTPUT]: 提供租户请求头、账户与租户链接与带加载反馈的路由操作。
+ * [OUTPUT]: 提供工作空间请求头、账户与工作空间链接与带加载反馈的路由操作。
  * [POS]: 连接工作区地址、授权请求与导航生命周期。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,42 +11,42 @@ import { confirmLeave } from "@/lib/unsaved";
 import { usePathname, useRouter as useNextRouter } from "next/navigation";
 import { useEffect, useTransition, type ComponentProps } from "react";
 import { LocalizedError } from "@/lib/errors";
-import { tenantFromPath } from "@/lib/routes";
+import { workspaceFromPath } from "@/lib/routes";
 import { beginProgress } from "@/lib/progress";
 
-export { tenantFromPath } from "@/lib/routes";
-export function currentTenant() {
+export { workspaceFromPath } from "@/lib/routes";
+export function currentWorkspace() {
   return typeof window === "undefined"
     ? undefined
-    : tenantFromPath(window.location.pathname);
+    : workspaceFromPath(window.location.pathname);
 }
-export function tenantPath(path: string, tenant = currentTenant()) {
+export function workspacePath(path: string, workspace = currentWorkspace()) {
   if (
-    !tenant ||
+    !workspace ||
     !path.startsWith("/") ||
-    /^\/(?:tenants|join|login|register|api|docs|notifications)(?:\/|\?|$)/.test(path)
+    /^\/(?:workspaces|join|login|register|api|docs|notifications)(?:\/|\?|$)/.test(path)
   )
     return path;
-  return `/tenants/${tenant}${path === "/" ? "" : path}`;
+  return `/workspaces/${workspace}${path === "/" ? "" : path}`;
 }
 
-export function assertTenant(
-  tenant: string | undefined,
+export function assertWorkspace(
+  workspace: string | undefined,
   signal?: AbortSignal | null,
 ) {
-  if (signal?.aborted || tenant !== currentTenant())
-    throw new DOMException("Tenant changed or request aborted", "AbortError");
+  if (signal?.aborted || workspace !== currentWorkspace())
+    throw new DOMException("Workspace changed or request aborted", "AbortError");
 }
 
 // Cache only the immutable slug-to-ID mapping. Every business request rechecks authority.
-const tenantIds = new Map<string, Promise<string>>();
-async function resolveTenant(slug: string): Promise<string> {
-  let pending = tenantIds.get(slug);
+const workspaceIds = new Map<string, Promise<string>>();
+async function resolveWorkspace(slug: string): Promise<string> {
+  let pending = workspaceIds.get(slug);
   if (!pending) {
     pending = (async () => {
       let response: Response;
       try {
-        response = await fetch(`/api/v1/tenants/${encodeURIComponent(slug)}`, {
+        response = await fetch(`/api/v1/workspaces/${encodeURIComponent(slug)}`, {
           credentials: "same-origin",
           cache: "no-store",
           headers: { Accept: "application/json" },
@@ -55,7 +55,7 @@ async function resolveTenant(slug: string): Promise<string> {
         throw new LocalizedError("common.networkFailed");
       }
       const body = await response.json().catch(() => undefined);
-      assertTenant(slug);
+      assertWorkspace(slug);
       if (!response.ok) {
         if (response.status === 401) window.location.replace("/login");
         if (typeof body?.error === "string") throw new Error(body.error);
@@ -67,21 +67,21 @@ async function resolveTenant(slug: string): Promise<string> {
         throw new LocalizedError("common.requestFailed");
       return body.id;
     })();
-    tenantIds.set(slug, pending);
+    workspaceIds.set(slug, pending);
     void pending.catch(() => {
-      if (tenantIds.get(slug) === pending) tenantIds.delete(slug);
+      if (workspaceIds.get(slug) === pending) workspaceIds.delete(slug);
     });
   }
   return pending;
 }
 
-export async function tenantHeaders(
-  tenant = currentTenant(),
+export async function workspaceHeaders(
+  workspace = currentWorkspace(),
   signal?: AbortSignal | null,
 ): Promise<Record<string, string>> {
-  assertTenant(tenant, signal);
-  if (!tenant) return {};
-  const lookup = resolveTenant(tenant);
+  assertWorkspace(workspace, signal);
+  if (!workspace) return {};
+  const lookup = resolveWorkspace(workspace);
   // 共享解析仍供其他请求复用，单个调用方取消后立即结束自己的等待。
   const id = await (signal ? new Promise<string>((resolve, reject) => {
     const abort = () => reject(signal.reason);
@@ -94,8 +94,8 @@ export async function tenantHeaders(
       reject(error);
     });
   }) : lookup);
-  assertTenant(tenant, signal);
-  return { "X-Artifactory-Tenant": id };
+  assertWorkspace(workspace, signal);
+  return { "X-Artifactory-Workspace": id };
 }
 function useNavigationProgress(pending: boolean) {
   useEffect(() => pending ? beginProgress() : undefined, [pending]);
@@ -105,11 +105,11 @@ function LinkProgress() {
   return null;
 }
 export function Link({ href, children, ...props }: ComponentProps<typeof NextLink>) {
-  const tenant = tenantFromPath(usePathname());
+  const workspace = workspaceFromPath(usePathname());
   return (
     <NextLink
       {...props}
-      href={typeof href === "string" ? tenantPath(href, tenant) : href}
+      href={typeof href === "string" ? workspacePath(href, workspace) : href}
     >
       {children}
       <LinkProgress />
@@ -118,16 +118,16 @@ export function Link({ href, children, ...props }: ComponentProps<typeof NextLin
 }
 export function useRouter() {
   const router = useNextRouter();
-  const tenant = tenantFromPath(usePathname());
+  const workspace = workspaceFromPath(usePathname());
   const [pending, startTransition] = useTransition();
   useNavigationProgress(pending);
   return {
     ...router,
     push: (path: string, options?: Parameters<typeof router.push>[1]) => {
-      confirmLeave(() => startTransition(() => router.push(tenantPath(path, tenant), options)));
+      confirmLeave(() => startTransition(() => router.push(workspacePath(path, workspace), options)));
     },
     replace: (path: string, options?: Parameters<typeof router.replace>[1]) => {
-      confirmLeave(() => startTransition(() => router.replace(tenantPath(path, tenant), options)));
+      confirmLeave(() => startTransition(() => router.replace(workspacePath(path, workspace), options)));
     },
   };
 }

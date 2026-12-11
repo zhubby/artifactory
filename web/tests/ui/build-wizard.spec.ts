@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { build, fixtureAPI, project, release, tenantURL, openNavigation } from "./fixtures";
+import { build, fixtureAPI, project, release, workspaceURL, openNavigation } from "./fixtures";
 import { compareReleaseVersions, isReleaseVersion } from "../../src/lib/releases";
 import { validBuildTargets } from "../../src/lib/build-targets";
 import type { Release } from "../../src/lib/types";
@@ -36,14 +36,14 @@ test("project overview creates a Release in place using version and multiline no
   await page.route(`**/api/v1/projects/${project.id}/releases`, async route => {
     payload = route.request().postDataJSON(); await route.fulfill({json:release});
   });
-  await page.goto(tenantURL(`/projects/${project.slug}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}`));
   await openNavigation(page);
   await expect(page.locator(".sidebar").getByRole("group", { name: "构建与交付" }).getByRole("link")).toHaveText(["构建", "原生制品", "镜像"]);
   if (page.viewportSize()!.width < 1024) await page.keyboard.press("Escape");
   await page.getByRole("button",{name:"新建版本",exact:true}).click();
   const dialog = page.getByRole("dialog", { name: "新建版本", exact: true });
   await expect(dialog).toBeVisible();
-  await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}`));
+  await expect(page).toHaveURL(workspaceURL(`/projects/${project.slug}`));
   await dialog.locator('input[name="version"]').fill("v1.2.0");
   await dialog.locator('textarea[name="notes"]').fill("Changes\nDelivery notes");
   await dialog.getByRole("button",{name:"新建版本",exact:true}).click();
@@ -51,7 +51,7 @@ test("project overview creates a Release in place using version and multiline no
   expect(payload).toBeUndefined();
   await dialog.locator('input[name="version"]').fill("1.2.0-rc.1");
   await dialog.getByRole("button",{name:"新建版本",exact:true}).click();
-  await expect(page).toHaveURL(tenantURL(path));
+  await expect(page).toHaveURL(workspaceURL(path));
   await expect(dialog).toHaveCount(0);
   expect(payload).toEqual({version:"1.2.0-rc.1",notes:"Changes\nDelivery notes"});
   expect(events.writes).toEqual([]);
@@ -65,7 +65,7 @@ for (const status of ["draft", "publishing", "published", "publish_failed"] as c
     if(route.request().method()==="PATCH") { const body=route.request().postDataJSON(); writes.push(body); saved={...saved,...body}; }
     await route.fulfill({json:saved});
   });
-  await page.goto(tenantURL(path));
+  await page.goto(workspaceURL(path));
   await page.getByRole("button",{name:"编辑说明",exact:true}).click();
   const dialog=page.getByRole("dialog");
   await expect(dialog.locator('input[name="version"]')).toHaveAttribute("readonly","");
@@ -85,7 +85,7 @@ test("polling preserves unsaved notes and a failed save retains the input",async
     if(route.request().method()==="PATCH") { writes.push(route.request().postDataJSON()); return route.fulfill({status:503,json:{error:"notes temporarily unavailable"}}); }
     await route.fulfill({json:saved});
   });
-  await page.goto(tenantURL(path));
+  await page.goto(workspaceURL(path));
   await page.getByRole("button",{name:"编辑说明",exact:true}).click();
   const dialog=page.getByRole("dialog");
   await dialog.locator('textarea[name="notes"]').fill("Keep my unsaved notes");
@@ -104,7 +104,7 @@ test("a build submits its own tag, targets and natural-language requirements",as
     if(route.request().method()==="POST") { writes.push(route.request().postDataJSON()); return route.fulfill({json:build}); }
     return route.fulfill({json:[build]});
   });
-  await page.goto(tenantURL(path));
+  await page.goto(workspaceURL(path));
   await page.getByRole("button",{name:"发起构建",exact:true}).click();
   const dialog=page.getByRole("dialog");
   await expect(dialog.locator('textarea[name="goal"]')).toHaveCount(0);
@@ -115,7 +115,7 @@ test("a build submits its own tag, targets and natural-language requirements",as
   const instructions = "使用生产配置构建。\n只收集最终发布文件。";
   await dialog.getByRole("textbox", { name: "补充构建要求", exact: true }).fill(instructions);
   await dialog.getByRole("button",{name:"确认发起构建",exact:true}).click();
-  await expect(page).toHaveURL(tenantURL(`${path}/builds/${build.number}`));
+  await expect(page).toHaveURL(workspaceURL(`${path}/builds/${build.number}`));
   expect(writes).toEqual([{
     ref: "refs/tags/v1.2.0",
     goal: `构建本项目，并收集所选平台的可分发产物。\n\n补充要求\n${instructions}`,
@@ -134,7 +134,7 @@ test("publication selects one successful build across independent source and tar
   await page.route(`**/api/v1/releases/${release.id}`,route=>route.fulfill({json:saved}));
   await page.route(`**/api/v1/releases/${release.id}/builds`,route=>route.fulfill({json:[current,previous,{...build,id:"failed-current",number:132,status:"failed"}]}));
   await page.route(`**/api/v1/releases/${release.id}/publish`,async route=>{writes.push(route.request().postDataJSON());saved={...saved,status:"published",selected_build_id:previous.id};await route.fulfill({json:saved});});
-  await page.goto(tenantURL(path));
+  await page.goto(workspaceURL(path));
   await page.getByRole("button",{name:"正式发布",exact:true}).click();
   const dialog=page.getByRole("dialog");
   await dialog.getByRole("combobox").click();
@@ -155,7 +155,7 @@ test("failed publication retries the same selected delivery",async({page})=>{
   let failed: Release={...release,status:"publish_failed",selected_build_id:"build-frozen",publish_error:"registry temporarily unavailable"};
   await page.route(`**/api/v1/releases/${release.id}`,route=>route.fulfill({json:failed}));
   await page.route(`**/api/v1/releases/${release.id}/publish`,async route=>{writes.push(route.request().postDataJSON());failed={...failed,status:"publishing"};await route.fulfill({json:failed});});
-  await page.goto(tenantURL(path));
+  await page.goto(workspaceURL(path));
   await page.getByRole("button",{name:"重试正式发布",exact:true}).click();
   await expect(page.getByRole("dialog").getByRole("combobox")).toHaveCount(0);
   await page.getByRole("button",{name:"确认正式发布",exact:true}).click();
@@ -166,7 +166,7 @@ test("failed publication retries the same selected delivery",async({page})=>{
 test("Release list searches notes and sorts SemVer",async({page})=>{
   await fixtureAPI(page);
   await page.route("**/api/v1/releases?*",route=>route.fulfill({json:[{...release,id:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",version:"1.2.0-rc.10",notes:"older candidate"},{...release,id:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",version:"1.2.0",notes:"needle notes"},{...release,version:"1.2.0-rc.2"}]}));
-  await page.goto(tenantURL(`/projects/${project.slug}/releases`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases`));
   const versions = page.getByRole("region", { name: "版本", exact: true }).locator("tbody a");
   await expect(versions).toHaveText(["1.2.0","1.2.0-rc.10","1.2.0-rc.2"]);
   await page.locator('.workspace-filter input').fill("needle");
@@ -175,7 +175,7 @@ test("Release list searches notes and sorts SemVer",async({page})=>{
 
 test("the version list starts a build for the selected pre-release", async ({ page }) => {
   const events = await fixtureAPI(page);
-  const listURL = tenantURL(`/projects/${project.slug}/releases`);
+  const listURL = workspaceURL(`/projects/${project.slug}/releases`);
   const otherDraft: Release = { ...release, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", version: "1.3.0" };
   const publishing: Release = { ...release, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", version: "1.1.0", status: "publishing" };
   const failed: Release = { ...release, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", version: "1.0.0", status: "publish_failed" };
@@ -224,7 +224,7 @@ test("the version list starts a build for the selected pre-release", async ({ pa
   await dialog.getByRole("button", { name: "继续", exact: true }).click();
   await dialog.getByRole("button", { name: "继续", exact: true }).click();
   await dialog.getByRole("button", { name: "确认发起构建", exact: true }).click();
-  await expect(page).toHaveURL(tenantURL(`${path}/builds/${build.number}`));
+  await expect(page).toHaveURL(workspaceURL(`${path}/builds/${build.number}`));
   expect(writes).toEqual([expect.objectContaining({ ref: "refs/heads/main", target_requirements: defaultTargets })]);
   expect(events.writes).toEqual([]);
 });
@@ -233,7 +233,7 @@ test("Release notes expand with the keyboard without resizing the version row", 
   await fixtureAPI(page);
   const notes = "Release summary\n" + "Delivery detail with full evidence. ".repeat(70) + "\nFinal retained note.";
   await page.route("**/api/v1/releases?*", route => route.fulfill({ json: [{ ...release, notes }] }));
-  await page.goto(tenantURL(`/projects/${project.slug}/releases`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases`));
   const table = page.getByRole("region", { name: "版本", exact: true });
   await expect(table).toHaveAttribute("tabindex", "0");
   const row = table.locator("tbody tr:not(.record-detail)");
@@ -260,10 +260,10 @@ test("Release notes expand with the keyboard without resizing the version row", 
 for (const role of ["viewer","archived"] as const) test(`${role} contexts expose no release mutation`,async({page})=>{
   const events=await fixtureAPI(page,role === "viewer" ? "viewer" : "admin");
   if(role === "archived") await page.route(`**/api/v1/projects/by-slug/${project.slug}`,route=>route.fulfill({json:{...project,status:"archived"}}));
-  await page.goto(tenantURL(path));
+  await page.goto(workspaceURL(path));
   for(const name of ["编辑说明","发起构建","正式发布"]) await expect(page.getByRole("button",{name,exact:true})).toHaveCount(0);
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/new`));
-  await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}/releases`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/new`));
+  await expect(page).toHaveURL(workspaceURL(`/projects/${project.slug}/releases`));
   await expect(page.getByRole("heading", { name: "版本", level: 1, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "新建版本", exact: true })).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "新建版本", exact: true })).toHaveCount(0);
@@ -275,7 +275,7 @@ for (const role of ["viewer","archived"] as const) test(`${role} contexts expose
 });
 test("versions list opens a focused Release form with version and notes only", async ({ page }) => {
   const events = await fixtureAPI(page);
-  const list = tenantURL(`/projects/${project.slug}/releases`);
+  const list = workspaceURL(`/projects/${project.slug}/releases`);
   await page.goto(list);
   const trigger = page.locator("main .page-title").getByRole("button", { name: "新建版本", exact: true });
   await trigger.click();
@@ -305,7 +305,7 @@ test("versions list opens a focused Release form with version and notes only", a
 
 test("each build chooses its own source and target contract", async ({ page }) => {
   await fixtureAPI(page);
-  await page.goto(tenantURL(path));
+  await page.goto(workspaceURL(path));
   await page.getByRole("button", { name: "发起构建", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.locator('input[name="ref"]').fill("refs/heads/main");
@@ -318,7 +318,7 @@ test("each build chooses its own source and target contract", async ({ page }) =
 test("published Release notes remain editable", async ({ page }) => {
   await fixtureAPI(page);
   await page.route(`**/api/v1/releases/${release.id}`, route => route.fulfill({ json: { ...release, status: "published" } }));
-  await page.goto(tenantURL(path));
+  await page.goto(workspaceURL(path));
   await expect(page.getByRole("button", { name: "编辑说明", exact: true })).toBeVisible();
 });
 
@@ -328,7 +328,7 @@ for (const status of ["draft", "publishing", "published", "publish_failed"] as c
   const failed = {...build, status:"failed", jobs:build.jobs?.map(job => ({...job,status:"failed"}))};
   await page.route(`**/api/v1/releases/${release.id}`, route => route.fulfill({json:{...release,status}}));
   await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({json:failed}));
-  await page.goto(tenantURL(`${path}/builds/${build.number}`));
+  await page.goto(workspaceURL(`${path}/builds/${build.number}`));
   await page.getByRole("tab", {name:"执行",exact:true}).click();
   const metadata = page.locator(".build-detail-meta");
   await expect(metadata).toContainText(build.requested_ref);
@@ -353,7 +353,7 @@ for (const invalidates of [false, true]) test(`publication polling ${invalidates
     writes.push(route.request().postDataJSON());
     return route.fulfill({json:{...release,status:"published",selected_build_id:first.id}});
   });
-  await page.goto(tenantURL(path));
+  await page.goto(workspaceURL(path));
   await page.getByRole("button", {name:"正式发布",exact:true}).click();
   const dialog = page.getByRole("dialog");
   const selection = dialog.getByRole("combobox");

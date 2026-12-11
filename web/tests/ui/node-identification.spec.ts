@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test, type Page } from "@playwright/test";
-import { fixtureAPI, nodes, nodeTelemetry, tenantURL, tenantId, tenantSlug } from "./fixtures";
+import { fixtureAPI, nodes, nodeTelemetry, workspaceURL, workspaceId, workspaceSlug } from "./fixtures";
 import { themeStorage } from "../../src/lib/preferences";
 
 async function setup(page: Page, role: "admin" | "viewer" | "operator" = "admin") {
@@ -34,7 +34,7 @@ async function setup(page: Page, role: "admin" | "viewer" | "operator" = "admin"
 }
 
 async function open(page: Page) {
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.getByRole("button", { name: "View details for Mac Studio", exact: true }).click();
   return page.getByRole("dialog").first();
 }
@@ -123,10 +123,10 @@ for (const role of ["viewer", "operator"] as const) {
   });
 }
 
-test("archived tenant is read only for an administrator", async ({ page }) => {
+test("archived workspace is read only for an administrator", async ({ page }) => {
   await setup(page);
-  await page.route("**/api/v1/tenant", route => route.fulfill({ json: {
-    tenant: { id: tenantId, slug: tenantSlug, name: "Build Team", role: "owner", status: "archived", owner_id: "user-main" }, project_roles: {},
+  await page.route("**/api/v1/workspace", route => route.fulfill({ json: {
+    workspace: { id: workspaceId, slug: workspaceSlug, name: "Build Team", role: "owner", status: "archived", owner_id: "user-main" }, project_roles: {},
   } }));
   const dialog = await open(page);
   await expect(dialog.getByRole("button", { name: "Rename node", exact: true })).toHaveCount(0);
@@ -134,7 +134,7 @@ test("archived tenant is read only for an administrator", async ({ page }) => {
 
 test("renaming out of the current search closes the selected detail", async ({ page }) => {
   await setup(page);
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.getByRole("textbox", { name: "Filter current list" }).fill("Mac Studio");
   await page.getByRole("button", { name: "View details for Mac Studio", exact: true }).click();
   const dialog = page.getByRole("dialog").first();
@@ -151,7 +151,7 @@ for (const theme of ["light", "dark"]) {
     await page.addInitScript(({ themeStorage, theme }) => localStorage.setItem(themeStorage, theme), { themeStorage, theme });
     const requests: string[] = [];
     page.on("request", request => { if (/\/nodes\/[^/?]+\//.test(request.url())) requests.push(request.url()); });
-    await page.goto(tenantURL("/nodes"));
+    await page.goto(workspaceURL("/nodes"));
     const card = page.locator(".node-card").first();
     await expect(card).toContainText("build-mac.local");
     await expect(card).toContainText("node-mai");
@@ -184,7 +184,7 @@ test("old nodes disable hostname copy; duplicate names and long hardware remain 
     { ...nodes[1], id: "87654321-bbbb", name: "Shared name", diagnostics: { hostname: "legacy-host" } },
   ] }));
   await page.route("**/api/v1/nodes/12345678-aaaa/telemetry", route => route.fulfill({ json: { host: null, inventory: null } }));
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   const cards = page.locator(".node-card");
   await expect(cards.nth(0)).toContainText("12345678");
   await expect(cards.nth(1)).toContainText("87654321");
@@ -205,7 +205,7 @@ test("Chinese copy and offline last network snapshot remain available", async ({
   const state = await setup(page);
   await page.context().addCookies([{ name: "artifactory-locale", value: "zh-CN", url: "http://127.0.0.1" }]);
   await page.route("**/api/v1/nodes?*", route => route.fulfill({ json: [{ ...state.node(), online: false }] }));
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.locator(".node-card").first().getByRole("button").click();
   const dialog = page.getByRole("dialog").first();
   await expect(dialog).toContainText("192.168.11.10");
@@ -229,7 +229,7 @@ for (const locale of ["en", "zh-CN"]) {
     page.on("request", request => {
       if (/\/nodes\/[^/?]+\//.test(request.url())) deviceRequests.push(request.url());
     });
-    await page.goto(tenantURL("/nodes"));
+    await page.goto(workspaceURL("/nodes"));
     const card = page.locator(".node-card");
     const badge = card.locator(".node-title-row .node-virtualization-badge");
     await expect(badge).toHaveText("Virtualization");

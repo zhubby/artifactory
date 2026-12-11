@@ -1,16 +1,16 @@
 /**
  * [INPUT]: 依赖 WebhookEndpoint、WebhookDelivery 合同与当前本地范围。
- * [OUTPUT]: 导出端点和令牌提交、一次示例清理与投递重试任务。
+ * [OUTPUT]: 导出端点提交、一次示例清理与投递重试任务。
  * [POS]: Webhook 本地交互适配；不发送请求，示例密钥不进入存储。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import * as U from './ui.js';
 const { btn, esc, kv, badge, table } = U;
-let transientSecret = null, secretTitle = '示例密钥';
+let transientSecret = null;
 export function clearWebhookSecret() { transientSecret = null; }
 function secretView(api, visible = false) {
     if (!transientSecret) { api.showModal('webhook-secret', '示例已清理', '<p>一次示例已经移除。历史记录不再显示完整值。</p>', btn('完成', 'close-modal', 'primary')); return; }
-    api.showModal('webhook-secret', `仅此一次的${secretTitle}`, `<p>此字符串没有访问能力，不是服务端密钥。关闭或确认后从内存清理。</p><pre class="code-block mt">${visible ? esc(transientSecret) : '••••••••••••••••••••••••'}</pre><div class="row wrap">${btn(visible ? '隐藏示例' : '显示一次示例', visible ? 'webhook-hide' : 'webhook-reveal', 'secondary', 'eye')}</div>`, btn('已记录并清理', 'webhook-clear', 'primary', 'check'));
+    api.showModal('webhook-secret', `仅此一次的示例密钥`, `<p>此字符串没有访问能力，不是服务端密钥。关闭或确认后从内存清理。</p><pre class="code-block mt">${visible ? esc(transientSecret) : '••••••••••••••••••••••••'}</pre><div class="row wrap">${btn(visible ? '隐藏示例' : '显示一次示例', visible ? 'webhook-hide' : 'webhook-reveal', 'secondary', 'eye')}</div>`, btn('已记录并清理', 'webhook-clear', 'primary', 'check'));
 }
 function openHistory(state, api, id) {
     const endpoint = state.demoWebhooks?.find(item => item.id === id); if (!endpoint) return;
@@ -31,12 +31,11 @@ export function handleWebhookAction(name, el, state, api) {
     api.persist(); openHistory(state, api, id); return true;
 }
 export function submitWebhook(id, values, state, api, form) {
-    if (id === 'manage-token') { const data = Object.fromEntries(values), selected = values.getAll('projects'), scopes = selected.length ? values.getAll('scopes') : ['read']; state.demoTokens = [...(state.demoTokens || []), { name: data.name, days: data.days, workspaceId: state.workspaceId, projects: selected, scopes }]; api.persist(); secretTitle = '示例令牌'; transientSecret = `demo_only_no_service_access_${crypto.randomUUID()}`; secretView(api); return true; }
     if (id !== 'manage-webhook') return false;
     const data = Object.fromEntries(values); let url;
     try { url = new URL(data.url); if (!['https:','http:'].includes(url.protocol) || url.username || url.password) throw Error(); }
     catch { const input = form.elements.namedItem('url'); input.setCustomValidity('请输入不含访问凭据的 HTTP 或 HTTPS 地址。'); input.reportValidity(); input.addEventListener('input',()=>input.setCustomValidity(''),{once:true}); return true; }
     const endpoint = { ...data, id: `hook-${crypto.randomUUID()}`, enabled: values.has('enabled'), generation: 1, event_types: data.event_types.split(',').map(value => value.trim()).filter(Boolean), url_display: data.url, last_status: null, created_at: new Date().toISOString() };
     state.demoWebhooks = [...(state.demoWebhooks || []), endpoint]; api.persist();
-    secretTitle = '示例密钥'; transientSecret = `demo_only_no_service_access_${crypto.randomUUID()}`; secretView(api); return true;
+    transientSecret = `demo_only_no_service_access_${crypto.randomUUID()}`; secretView(api); return true;
 }

@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { fixtureAPI, tenantURL } from "./fixtures";
+import { fixtureAPI, workspaceURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
 
 const actor = { id: "bc63edab-8353-42bf-9189-cf250b990123", name: "Alex Chen" };
@@ -43,7 +43,7 @@ test("workspace audit names, paging, filters and responsive layout", async ({ pa
       actions: ["project_created", "project_updated"], actors: [actor], resource_types: ["project"],
     } });
   });
-  await page.goto(tenantURL("/settings/audit"));
+  await page.goto(workspaceURL("/settings/audit"));
   const audit = page.locator(".workspace-audit");
   const rows = audit.locator("tbody tr");
   await expect(rows).toHaveCount(20);

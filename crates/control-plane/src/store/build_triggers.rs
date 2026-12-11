@@ -16,16 +16,16 @@ impl ControlStore {
     pub async fn release_version_exists(&self, project: Uuid, version: &str) -> Result<bool> {
         Ok(sql::scalar(
             &mut self.pool.clone(),
-            "SELECT EXISTS(SELECT 1 FROM releases WHERE project_id=$1 AND tenant_id=$2 AND version=$3)",
-            params![project, self.tenant()?, version],
+            "SELECT EXISTS(SELECT 1 FROM releases WHERE project_id=$1 AND workspace_id=$2 AND version=$3)",
+            params![project, self.workspace()?, version],
         )
         .await?)
     }
 
     pub async fn build_trigger_settings(&self, project: Uuid, public_url: &str) -> Result<Value> {
         let row: Option<Value> = sql::optional_scalar(&mut self.pool.clone(),
-            "SELECT jsonb_build_object('revision',revision,'endpoint',jsonb_build_object('id',endpoint_id,'provider',provider,'repository_url',repository_url,'repository_id',repository_id,'enabled',enabled,'secret_configured',true),'rules',config->'rules') FROM project_build_triggers WHERE project_id=$1 AND tenant_id=$2",
-            params![project,self.tenant()?]).await?;
+            "SELECT jsonb_build_object('revision',revision,'endpoint',jsonb_build_object('id',endpoint_id,'provider',provider,'repository_url',repository_url,'repository_id',repository_id,'enabled',enabled,'secret_configured',true),'rules',config->'rules') FROM project_build_triggers WHERE project_id=$1 AND workspace_id=$2",
+            params![project,self.workspace()?]).await?;
         let mut value = row.unwrap_or_else(|| json!({"revision":0,"endpoint":null,"rules":[]}));
         if let Some(id) = value["endpoint"]["id"].as_str() {
             let url = format!("{}/hooks/v1/{id}", public_url.trim_end_matches('/'));
@@ -115,10 +115,10 @@ impl ControlStore {
                 .to_owned()
         };
         let config = json!({"rules":input.rules});
-        sql::execute(&mut tx,"INSERT INTO project_build_triggers(project_id,tenant_id,endpoint_id,revision,provider,repository_url,repository_id,enabled,secret_ciphertext,config,updated_by) VALUES($1,$2,$3,1,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(project_id) DO UPDATE SET revision=project_build_triggers.revision+1,provider=excluded.provider,repository_url=excluded.repository_url,repository_id=excluded.repository_id,enabled=excluded.enabled,secret_ciphertext=excluded.secret_ciphertext,secret_version=project_build_triggers.secret_version+CASE WHEN $11 THEN 1 ELSE 0 END,binding_generation=project_build_triggers.binding_generation+CASE WHEN (project_build_triggers.provider,project_build_triggers.repository_url,project_build_triggers.repository_id) IS DISTINCT FROM (excluded.provider,excluded.repository_url,excluded.repository_id) THEN 1 ELSE 0 END,authorization_generation=project_build_triggers.authorization_generation+CASE WHEN project_build_triggers.updated_by<>excluded.updated_by THEN 1 ELSE 0 END,config=excluded.config,updated_by=excluded.updated_by,updated_at=now()",
-            params![project,self.tenant()?,endpoint,&input.endpoint.provider,&input.endpoint.repository_url,&input.endpoint.repository_id,input.endpoint.enabled,encrypted,&config,actor,input.endpoint.secret.is_some()]).await?;
-        sql::execute(&mut tx,"INSERT INTO build_trigger_rule_revisions(project_id,tenant_id,revision,config,actor_id) VALUES($1,$2,$3,$4,$5)",params![project,self.tenant()?,revision+1,config,actor]).await?;
-        sql::execute(&mut tx,"INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,'project_build_triggers_updated',$3,$4)",params![self.tenant()?,actor.to_string(),project.to_string(),json!({"revision":revision+1,"endpoint_id":endpoint,"rule_count":input.rules.len()})]).await?;
+        sql::execute(&mut tx,"INSERT INTO project_build_triggers(project_id,workspace_id,endpoint_id,revision,provider,repository_url,repository_id,enabled,secret_ciphertext,config,updated_by) VALUES($1,$2,$3,1,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(project_id) DO UPDATE SET revision=project_build_triggers.revision+1,provider=excluded.provider,repository_url=excluded.repository_url,repository_id=excluded.repository_id,enabled=excluded.enabled,secret_ciphertext=excluded.secret_ciphertext,secret_version=project_build_triggers.secret_version+CASE WHEN $11 THEN 1 ELSE 0 END,binding_generation=project_build_triggers.binding_generation+CASE WHEN (project_build_triggers.provider,project_build_triggers.repository_url,project_build_triggers.repository_id) IS DISTINCT FROM (excluded.provider,excluded.repository_url,excluded.repository_id) THEN 1 ELSE 0 END,authorization_generation=project_build_triggers.authorization_generation+CASE WHEN project_build_triggers.updated_by<>excluded.updated_by THEN 1 ELSE 0 END,config=excluded.config,updated_by=excluded.updated_by,updated_at=now()",
+            params![project,self.workspace()?,endpoint,&input.endpoint.provider,&input.endpoint.repository_url,&input.endpoint.repository_id,input.endpoint.enabled,encrypted,&config,actor,input.endpoint.secret.is_some()]).await?;
+        sql::execute(&mut tx,"INSERT INTO build_trigger_rule_revisions(project_id,workspace_id,revision,config,actor_id) VALUES($1,$2,$3,$4,$5)",params![project,self.workspace()?,revision+1,config,actor]).await?;
+        sql::execute(&mut tx,"INSERT INTO audit_events(workspace_id,actor,action,resource_id,details) VALUES($1,$2,'project_build_triggers_updated',$3,$4)",params![self.workspace()?,actor.to_string(),project.to_string(),json!({"revision":revision+1,"endpoint_id":endpoint,"rule_count":input.rules.len()})]).await?;
         tx.commit().await?;
         Ok(())
     }

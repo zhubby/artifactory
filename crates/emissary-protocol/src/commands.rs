@@ -44,9 +44,9 @@ pub struct SchemaDescriptor {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthorizationPolicy {
     ProjectAttemptLease,
-    TenantAdminUpdateAndSignedAsset,
-    TenantAdminSessionAndLocalOptIn,
-    TenantAdminSession,
+    WorkspaceAdminUpdateAndSignedAsset,
+    WorkspaceAdminSessionAndLocalOptIn,
+    WorkspaceAdminSession,
     NodeControlSession,
     AcpTaskGrant,
 }
@@ -284,7 +284,7 @@ const fn descriptor(
             CancellationPolicy::None,
         ),
         DeliveryPolicy::UpdateGeneration if executes_work => (
-            AuthorizationPolicy::TenantAdminUpdateAndSignedAsset,
+            AuthorizationPolicy::WorkspaceAdminUpdateAndSignedAsset,
             DeadlinePolicy::UpdateDownloadAndHealth,
             DeduplicationPolicy::UpdateGenerationAndId,
             CancellationPolicy::UpdateGenerationAndId,
@@ -296,7 +296,7 @@ const fn descriptor(
             CancellationPolicy::None,
         ),
         DeliveryPolicy::TerminalSession => (
-            AuthorizationPolicy::TenantAdminSessionAndLocalOptIn,
+            AuthorizationPolicy::WorkspaceAdminSessionAndLocalOptIn,
             if executes_work {
                 DeadlinePolicy::TerminalOpenAndLease
             } else {
@@ -306,7 +306,7 @@ const fn descriptor(
             CancellationPolicy::TerminalCloseOrLeaseExpiry,
         ),
         DeliveryPolicy::NodeOperation => (
-            AuthorizationPolicy::TenantAdminSession,
+            AuthorizationPolicy::WorkspaceAdminSession,
             if executes_work {
                 DeadlinePolicy::OperationReceiveAndExecution
             } else {
@@ -316,13 +316,13 @@ const fn descriptor(
             CancellationPolicy::OperationIdWithDurableTerminal,
         ),
         DeliveryPolicy::NodeOperationResume => (
-            AuthorizationPolicy::TenantAdminSession,
+            AuthorizationPolicy::WorkspaceAdminSession,
             DeadlinePolicy::CurrentConnection,
             DeduplicationPolicy::OperationIdAndInputDigest,
             CancellationPolicy::None,
         ),
         DeliveryPolicy::NodeOperationResultAck => (
-            AuthorizationPolicy::TenantAdminSession,
+            AuthorizationPolicy::WorkspaceAdminSession,
             DeadlinePolicy::CurrentConnection,
             DeduplicationPolicy::OperationIdAndResultDigest,
             CancellationPolicy::None,

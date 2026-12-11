@@ -20,7 +20,7 @@ telemetry_inventory_conflict.rs: 真实Service/store产生身份冲突，验证�
 telemetry_durable_receiver.rs: 重开真实队列，验证mTLS接收事务确认、原字节保留与幂等入库。
 telemetry_runner_recovery.rs: 重启真实Runner，验证Hello先登记、原字节保留与当前存储事务ACK。
 telemetry_current_main.rs: 验证完整Telemetry、双库授权、Runner重启与可选积压新鲜度。
-live_protocol.rs: 复用隔离租户夹具，验证会话、租约、事件与存储协议。
+live_protocol.rs: 复用隔离工作空间夹具，验证会话、租约、事件与存储协议。
 process_tree.rs: 验证前台与服务入口在配置缺失时退出。
 native_service.rs: 隔离账户验证维护、生命周期与持久补报；Linux私有ext4场景验证原生满盘恢复。
 native_service/: 共享有界命令、签名候选、冻结源队列、维护及补报断言。
@@ -28,6 +28,6 @@ runtime.rs: 验证 EOF、租约、SIGTERM 回收和 OTA 邮箱锁竞争，可用
 connection_health.rs: 通过真实 mTLS 验证握手及心跳确认超时重连与启动身份保留。
 ota_runtime_health.rs: 验证真实Runner的会话、健康及排空保存故障保持进程与mTLS连接，恢复后再确认。
 terminal_protocol.rs: 通过真实 Emissary、mTLS 和 PTY 验证默认 Shell、输入突发、locale、租约与退出码。
-support/: 共享平台证书夹具、首连超时诊断与真实租户协议夹具。
+support/: 共享平台证书夹具、首连超时诊断与真实工作空间协议夹具。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

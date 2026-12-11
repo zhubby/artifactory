@@ -1,5 +1,5 @@
 use crate::{
-    auth::{self, AccountAuth, Auth, TenantState},
+    auth::{self, AccountAuth, Auth, WorkspaceState},
     error::{ApiError, Result},
     state::AppState,
 };
@@ -56,32 +56,34 @@ async fn start(
         .await?;
     Ok((StatusCode::ACCEPTED, Json(operation)))
 }
-pub async fn tenant(
-    TenantState(s): TenantState,
+pub async fn workspace(
+    WorkspaceState(s): WorkspaceState,
     a: Auth,
     Json(input): Json<Input>,
 ) -> Result<(StatusCode, Json<Value>)> {
     start(s, a, None, input).await
 }
 pub async fn project(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     a: Auth,
     Path(id): Path<Uuid>,
     Json(input): Json<Input>,
 ) -> Result<(StatusCode, Json<Value>)> {
     start(s, a, Some(id), input).await
 }
-pub async fn tenant_impact(TenantState(s): TenantState, a: Auth) -> Result<Json<Value>> {
+pub async fn workspace_impact(WorkspaceState(s): WorkspaceState, a: Auth) -> Result<Json<Value>> {
     a.session_role("admin")?;
-    Ok(Json(s.store.lifecycle_impact(a.tenant_id, None).await?))
+    Ok(Json(s.store.lifecycle_impact(a.workspace_id, None).await?))
 }
 pub async fn project_impact(
-    TenantState(s): TenantState,
+    WorkspaceState(s): WorkspaceState,
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>> {
     a.project(id, "admin")?;
-    Ok(Json(s.store.lifecycle_impact(a.tenant_id, Some(id)).await?))
+    Ok(Json(
+        s.store.lifecycle_impact(a.workspace_id, Some(id)).await?,
+    ))
 }
 pub async fn list(State(s): State<AppState>, a: AccountAuth) -> Result<Json<Vec<Value>>> {
     Ok(Json(s.store.lifecycle_operations(a.user_id).await?))

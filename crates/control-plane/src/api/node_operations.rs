@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖当前租户管理员 Session 与固定操作输入。
+//! [INPUT]: 依赖当前工作空间管理员 Session 与固定操作输入。
 //! [OUTPUT]: 提供节点操作创建、分页、结果读取和请求取消。
 //! [POS]: 只读诊断 HTTP 边界；CSRF 与 Origin 由统一认证中间件校验。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md

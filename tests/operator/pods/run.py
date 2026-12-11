@@ -216,7 +216,7 @@ class Harness:
     def source(self):
         name = 'source-retry'
         self.apply({'apiVersion': 'planning.artifactory.dev/v1alpha1', 'kind': 'SourceTask', 'metadata': {'name': name},
-                    'spec': {'taskId': execution_id(), 'tenantId': str(uuid.uuid4()), 'projectId': str(uuid.uuid4()),
+                    'spec': {'taskId': execution_id(), 'workspaceId': str(uuid.uuid4()), 'projectId': str(uuid.uuid4()),
                              'purpose': 'resolve', 'pool': 'lifecycle', 'timeoutSeconds': 240}})
         seen = {}
 
@@ -288,7 +288,7 @@ class Harness:
     def source_cancel(self):
         name = 'source-cancel'
         self.apply({'apiVersion': 'planning.artifactory.dev/v1alpha1', 'kind': 'SourceTask', 'metadata': {'name': name},
-                    'spec': {'taskId': execution_id(4), 'tenantId': str(uuid.uuid4()), 'projectId': str(uuid.uuid4()),
+                    'spec': {'taskId': execution_id(4), 'workspaceId': str(uuid.uuid4()), 'projectId': str(uuid.uuid4()),
                              'purpose': 'resolve', 'pool': 'lifecycle', 'timeoutSeconds': 700}})
 
         def running():
@@ -342,7 +342,7 @@ class Harness:
                                    'publish.json': json.dumps({'sleepSeconds': 4})}})
         return self.apply({'apiVersion': 'images.artifactory.dev/v1alpha1', 'kind': 'ImageBuild',
                            'metadata': {'name': name}, 'spec': {
-                               'executionId': execution, 'tenantId': str(uuid.uuid4()), 'projectId': str(uuid.uuid4()),
+                               'executionId': execution, 'workspaceId': str(uuid.uuid4()), 'projectId': str(uuid.uuid4()),
                                'pool': 'lifecycle', 'sourceManifestId': str(uuid.uuid4()), 'sourceDigest': 'a' * 64,
                                'taskSecret': name, 'platforms': ['linux/' + self.arch], 'allowEmulation': False,
                                'publishOnly': False, 'timeoutSeconds': 750}})

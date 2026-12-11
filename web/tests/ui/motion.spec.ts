@@ -6,7 +6,7 @@
  */
 import { chooseOption } from "./select-helpers";
 import { expect, test, type Locator } from "@playwright/test";
-import { fixtureAPI, openPreferences, closePreferences, tenantURL } from "./fixtures";
+import { fixtureAPI, openPreferences, closePreferences, workspaceURL } from "./fixtures";
 
 async function entranceFrames(panel: Locator) {
   return panel.evaluate(element => {
@@ -31,7 +31,7 @@ for (const kind of ["quick navigation", "personal settings"]) {
   test(`${kind} stays centered throughout its entrance without a final jump`, async ({ page }) => {
     await fixtureAPI(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.goto(tenantURL("/projects/desktop-client"));
+    await page.goto(workspaceURL("/projects/desktop-client"));
     await expect(page.locator("html")).toHaveAttribute("data-motion", "on");
     // Pause only the playback so first-frame geometry remains observable even
     // when automation reaches the dialog after its short entrance would end.
@@ -61,7 +61,7 @@ for (const kind of ["quick navigation", "personal settings"]) {
 test("device drawers keep their right edge and vertical position during entrance", async ({ page }) => {
   await fixtureAPI(page);
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await expect(page.locator("html")).toHaveAttribute("data-motion", "on");
   await page.addStyleTag({ content: ".modal-panel { animation-play-state: paused !important; }" });
   const trigger = page.getByRole("button", { name: "查看 Mac Studio 的详情", exact: true });
@@ -82,7 +82,7 @@ test("device drawers keep their right edge and vertical position during entrance
 test("enabling reduced motion during an entrance leaves the dialog centered and usable", async ({ page }) => {
   await fixtureAPI(page);
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto(tenantURL("/projects/desktop-client"));
+  await page.goto(workspaceURL("/projects/desktop-client"));
   await expect(page.locator("html")).toHaveAttribute("data-motion", "on");
   const pause = await page.addStyleTag({ content: ".modal-panel { animation-play-state: paused !important; }" });
   const trigger = page.getByRole("button", { name: "快捷导航", exact: true });
@@ -109,7 +109,7 @@ test("legacy manual preferences are ignored while system reduced motion preserve
   await fixtureAPI(page);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.addInitScript(() => localStorage.setItem("artifactory-effects", "off"));
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   await expect(page.locator("html")).toHaveAttribute("data-motion", "on");
   await expect(page.locator("canvas,.atmosphere,.spotlight-card")).toHaveCount(0);
   await openPreferences(page);
@@ -122,7 +122,7 @@ test("legacy manual preferences are ignored while system reduced motion preserve
   await openPreferences(page);
   await expect(page.getByText(/减少动态效果|reduced motion/i)).toHaveCount(0);
   await closePreferences(page);
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.getByRole("button", { name: "查看 Mac Studio 的详情", exact: true }).click();
   const drawer = page.locator(".drawer-panel");
   const geometry = await drawer.evaluate(element => {
@@ -165,7 +165,7 @@ test("the login form works without graphics contexts and retains its draft acros
 test("polling and locale updates preserve the title element without an entrance animation", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await fixtureAPI(page);
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   const title = page.locator(".page-title");
   await expect(page.getByRole("heading", { name: "Build Team", exact: true })).toBeVisible();
   const original = await title.elementHandle();

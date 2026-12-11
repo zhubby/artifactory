@@ -69,7 +69,7 @@ pub(super) async fn enable_acp(db: &Database, project: Uuid, attempt: Uuid) -> R
     let mut connection = db.pool.clone();
     let pool = Uuid::from_u128(1);
     sql::execute(&mut connection, "
-                UPDATE tenants SET acp_policy='{\"model_origins\":[\"https://model.example\"]}' WHERE id=$1",
+                UPDATE workspaces SET acp_policy='{\"model_origins\":[\"https://model.example\"]}' WHERE id=$1",
         params![pool]).await?;
     sql::execute(
         &mut connection,
@@ -156,8 +156,8 @@ async fn acp_rechecks_authorization_after_policy_lock_wait() -> Result<()> {
         };
         let (waited, reply) = revoke_during(
             &db,
-            "UPDATE tenants SET acp_policy='{}' WHERE id=$1",
-            candidate.tenant_id,
+            "UPDATE workspaces SET acp_policy='{}' WHERE id=$1",
+            candidate.workspace_id,
             db.store.admit_acp(admission()),
         )
         .await?;

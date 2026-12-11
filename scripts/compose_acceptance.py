@@ -225,7 +225,7 @@ def main():
                     raise TimeoutError('Compose traffic probe exceeded six minutes')
                 time.sleep(1)
         evidence['probe'] = json.loads((probe / 'probe-evidence.json').read_text()) if (probe / 'probe-evidence.json').is_file() else {}
-        check('HTTPS, CSRF, tenant authentication and restart probe passed', worker.returncode == 0 and evidence['probe'].get('passed') and restarted)
+        check('HTTPS, CSRF, workspace authentication and restart probe passed', worker.returncode == 0 and evidence['probe'].get('passed') and restarted)
     except BaseException as error:
         evidence['failure'] = str(error)
         raise

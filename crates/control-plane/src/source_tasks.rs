@@ -123,7 +123,7 @@ pub async fn reconcile(state: &AppState) -> Result<()> {
         let name = format!("source-{}", task_id.simple());
         let stopped = matches!(task["status"].as_str(), Some("failed" | "canceled"));
         let desired: DynamicObject = serde_json::from_value(
-            json!({"apiVersion":"planning.artifactory.dev/v1alpha1","kind":"SourceTask","metadata":{"name":name,"namespace":namespace,"labels":{"artifactory.dev/source-task-id":task_id.to_string()}},"spec":{"taskId":task_id,"tenantId":task["tenant_id"],"projectId":task["project_id"],"purpose":task["purpose"],"pool":std::env::var("ARTIFACTORY_PLANNING_POOL").unwrap_or_else(|_|"default".into()),"timeoutSeconds":if task["purpose"]=="refs"{30}else{900},"cancelRequested":false}}),
+            json!({"apiVersion":"planning.artifactory.dev/v1alpha1","kind":"SourceTask","metadata":{"name":name,"namespace":namespace,"labels":{"artifactory.dev/source-task-id":task_id.to_string()}},"spec":{"taskId":task_id,"workspaceId":task["workspace_id"],"projectId":task["project_id"],"purpose":task["purpose"],"pool":std::env::var("ARTIFACTORY_PLANNING_POOL").unwrap_or_else(|_|"default".into()),"timeoutSeconds":if task["purpose"]=="refs"{30}else{900},"cancelRequested":false}}),
         )?;
         let existing = match api.get_opt(&name).await? {
             Some(value) => value,
@@ -145,7 +145,7 @@ pub async fn reconcile(state: &AppState) -> Result<()> {
         };
         for field in [
             "taskId",
-            "tenantId",
+            "workspaceId",
             "projectId",
             "purpose",
             "pool",
@@ -385,7 +385,7 @@ fn validate_source_contract(pod: &Pod, resource: &DynamicObject, task: &Value) -
     ensure!(
         resource.data["spec"]["taskId"] == task_id.to_string()
             && resource.data["spec"]["projectId"] == task["project_id"]
-            && resource.data["spec"]["tenantId"] == task["tenant_id"]
+            && resource.data["spec"]["workspaceId"] == task["workspace_id"]
             && resource.data["spec"]["purpose"] == task["purpose"]
             && resource.data["spec"]["pool"] == pool
             && resource.data["spec"]["timeoutSeconds"]
@@ -514,7 +514,7 @@ async fn authorize_image(
         .store
         .source_manifest_digest(record.source_manifest_id)
         .await?;
-    let expected = json!({"executionId":record.id,"tenantId":record.tenant_id,"projectId":record.project_id,"pool":record.spec.pool,"sourceManifestId":record.source_manifest_id,"sourceDigest":digest,"taskSecret":format!("image-{}-task",record.id.simple()),"platforms":record.spec.platforms,"allowEmulation":record.spec.allow_emulation,"publishOnly":record.operation=="publish","timeoutSeconds":record.task_timeout_seconds,"cancelRequested":false});
+    let expected = json!({"executionId":record.id,"workspaceId":record.workspace_id,"projectId":record.project_id,"pool":record.spec.pool,"sourceManifestId":record.source_manifest_id,"sourceDigest":digest,"taskSecret":format!("image-{}-task",record.id.simple()),"platforms":record.spec.platforms,"allowEmulation":record.spec.allow_emulation,"publishOnly":record.operation=="publish","timeoutSeconds":record.task_timeout_seconds,"cancelRequested":false});
     validate_image_contract(&identity.pod, &build, &expected, platform)?;
     Ok((execution, platform.to_owned(), build))
 }

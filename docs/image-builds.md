@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 独立镜像 Operator、池代理、监督型 BuildKit 与私有仓库。
-[OUTPUT]: 定义 OCI 平台与变体、镜像池准入、租户实例查询和交付授权。
+[OUTPUT]: 定义 OCI 平台与变体、镜像池准入、工作空间实例查询和交付授权。
 [POS]: 镜像构建与统一网关的部署入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -12,7 +12,7 @@ Image Operator 在 Kubernetes 中启动 BuildKit。平台固定源码清单后�
 
 ## 查看镜像构建器
 
-在租户工作台侧栏打开「镜像构建器」。列表读取当前集群的 `ImageBuild` 自定义资源，数据范围为 Control 配置的镜像任务命名空间与当前租户内可读的项目。实例按创建时间倒序排列，资源删除后会从列表移除。
+在工作空间工作台侧栏打开「镜像构建器」。列表读取当前集群的 `ImageBuild` 自定义资源，数据范围为 Control 配置的镜像任务命名空间与当前工作空间内可读的项目。实例按创建时间倒序排列，资源删除后会从列表移除。
 
 点击实例查看 UID、资源代次、Operator 已观测代次、平台、构建池与超时配置。Pod 按控制器引用的 UID 确认归属，详情展示调度节点、阶段、条件、容器状态、重启次数、退出码与资源请求和上限。Kubernetes 查询失败时页面提供重试，Pod 查询失败时仍可查看实例详情。
 
@@ -46,13 +46,13 @@ HTTP 上游连接回池后最多空闲三十秒。该时限不终止活动中的
 
 原生制品的上传、下载、Range 和 HEAD 均通过 `/artifacts/object`。Control 生成绑定对象、方法和期限的加密票据。正式交付票据还绑定不可变交付文件名。Gateway 通过内部认证接口换取私有 S3 签名地址，并流式转发字节。GET、HEAD 和 Range 成功响应使用相同的 `Content-Disposition`。文件名只改变下载名称，签名后的制品字节保持原样。浏览器、Emissary 和外部客户端不取得 S3 地址或凭据。网关拒绝公开访问 `/internal/*`。
 
-正式仓库路径为 `{tenantUUID}/{projectUUID}/images/{component_key}`。Gateway 先缓冲完整 Manifest，正文上限为四 MiB，每个监听最多并行缓冲八个正文。它计算实际 SHA256，再向 Control 请求单次授权。Control 校验仓库 JWT、当前发布租约与递增代次。冻结清单规定唯一版本标签、根摘要和完整子 Manifest 摘要集合。版本标签只能写入根摘要，摘要引用必须等于正文摘要并位于白名单。失败或过期租约不解除永久版本绑定。镜像层继续流式传输。
+正式仓库路径为 `{workspaceUUID}/{projectUUID}/images/{component_key}`。Gateway 先缓冲完整 Manifest，正文上限为四 MiB，每个监听最多并行缓冲八个正文。它计算实际 SHA256，再向 Control 请求单次授权。Control 校验仓库 JWT、当前发布租约与递增代次。冻结清单规定唯一版本标签、根摘要和完整子 Manifest 摘要集合。版本标签只能写入根摘要，摘要引用必须等于正文摘要并位于白名单。失败或过期租约不解除永久版本绑定。镜像层继续流式传输。
 
 Registry Chart 的 NetworkPolicy 只允许同命名空间 Gateway Pod 访问 Distribution 5000 端口。默认 Gateway 标签为 `app.kubernetes.io/name=artifactory` 和 `app.kubernetes.io/component=gateway`；使用自定义标签时同步设置 `networkPolicy.gatewaySelector`。集群 CNI 必须执行 NetworkPolicy。所有选中 Registry Pod 的入站策略权限相加，命名空间全放行策略会使围栏失效。试用清单将通用入站策略排除 Registry；部署时同步替换已有宽策略，并验证普通 Pod 不能直接连接 Registry。
 
 ## 安装顺序
 
-部署前准备 Kubernetes 1.28 及以上版本、StorageClass、业务 PostgreSQL、制品 S3、仓库 S3 和可达的 HTTPS 网关。主 Chart 的内建制品 S3 使用私有 ClusterIP HTTP；外部私有 HTTP 端点须显式设置 `s3.allowHttp=true`。构建使用两个普通应用容器，无原生 sidecar 或版本分支。任务使用 rootless user namespace、Unconfined seccomp/AppArmor，以及 `--oci-worker-no-process-sandbox`。节点和准入策略必须允许这些设置。任务只运行可信项目源码；rootless 不能替代租户安全沙箱。
+部署前准备 Kubernetes 1.28 及以上版本、StorageClass、业务 PostgreSQL、制品 S3、仓库 S3 和可达的 HTTPS 网关。主 Chart 的内建制品 S3 使用私有 ClusterIP HTTP；外部私有 HTTP 端点须显式设置 `s3.allowHttp=true`。构建使用两个普通应用容器，无原生 sidecar 或版本分支。任务使用 rootless user namespace、Unconfined seccomp/AppArmor，以及 `--oci-worker-no-process-sandbox`。节点和准入策略必须允许这些设置。任务只运行可信项目源码；rootless 不能替代工作空间安全沙箱。
 
 1. 按 [Helm 指南](helm.md) 准备主部署 Secret。设备 CA 与仓库 RSA 签名身份独立。仓库签名私钥只挂载到 Control；Distribution 只挂载公开证书。
 2. 预先创建仓库 Bucket。使用独立 S3 身份，仅授权该 Bucket。Distribution 3 写对象时设置私有 ACL，身份须具备 `s3:PutObjectAcl`。SeaweedFS 除读写、列举与标签权限外，还须授予 `WriteAcp:<bucket>`。不要改用全局 `Admin` 权限。不要复用原生制品 Bucket。保持 Bucket 私有，并限制网络入口。
@@ -237,7 +237,7 @@ targets:
 
 取消或截止期限使执行令牌和源码授权失效。超时记为失败；所有平台结果完整时记为候选 Index 失败，草稿 Release 可重试目标构建。显式取消与旧计划执行禁止重试。已签发的仓库 JWT 最长保留 60 秒权限。Image Operator 按 Pod UID 删除，避免删除同名替换资源。终态任务 Secret 被清理。每个 Pod 直接归属 ImageBuild，使用 `restartPolicy: Never`，并带停止确认 finalizer。Operator 将全部容器停止的证据写入 `status.podOwnership.pods[].stopped` 后，才移除 Pod finalizer并等待对象消失。节点失联或 Pod 无故消失且未保存停止证据时，保留 `CleanupPending` 和容量，不在原 execution 中重建 Pod。ImageBuild 作为执行审计记录保留；不要将 CRD 终态当作 Registry 内容回收信号。
 
-日志存入原生制品 Bucket，执行与发布元数据存入业务数据库。最终镜像 manifest 和 blob 存入独立仓库 Bucket。项目删除等待至少五分钟的在途日志写入宽限期，再清理已登记对象及租户、项目作用域的镜像日志前缀。清扫包含拒绝回执留下的孤立对象，并以持久化游标从存储故障中恢复。项目删除不自动删除仓库 blob。当前关闭在线 Registry 删除与自动 GC；按组织保留策略安排停写备份、离线 GC 和容量告警。不能根据业务记录删除数推断 S3 空间已释放。
+日志存入原生制品 Bucket，执行与发布元数据存入业务数据库。最终镜像 manifest 和 blob 存入独立仓库 Bucket。项目删除等待至少五分钟的在途日志写入宽限期，再清理已登记对象及工作空间、项目作用域的镜像日志前缀。清扫包含拒绝回执留下的孤立对象，并以持久化游标从存储故障中恢复。项目删除不自动删除仓库 blob。当前关闭在线 Registry 删除与自动 GC；按组织保留策略安排停写备份、离线 GC 和容量告警。不能根据业务记录删除数推断 S3 空间已释放。
 
 协调备份业务数据库、主密钥、两个 Bucket、Registry `http-secret` 和仓库签名身份。签名证书到期前轮换：先让 Distribution 信任新旧公开证书，再切换全部 Control 签名私钥；等待现有 60 秒仓库令牌过期后移除旧证书。设备 CA 不参与此次轮换。Gateway token 轮换须协调所有 Gateway 与 Control 副本，避免制品票据解析暂时失败。
 
@@ -251,6 +251,6 @@ helm lint charts/artifactory-image-operator --strict
 helm lint charts/artifactory-registry --strict
 ```
 
-本机网关验收覆盖 8 MiB 上传、Range/HEAD、方法票据、固定上游、仓库分段上传、内部 TLS 入口和真实客户端证书透传。独立服务 CA 与系统 CA 同时生效。它不证明 Kubernetes rootless、双原生架构构建或外部仓库供应商已验收。部署验收须额外执行双平台 Dockerfile、合成 Index 后按 digest 拉取、外部复制失败重试、跨租户拒绝、运行中取消和控制器切主，并保存实际集群版本与镜像 digest。
+本机网关验收覆盖 8 MiB 上传、Range/HEAD、方法票据、固定上游、仓库分段上传、内部 TLS 入口和真实客户端证书透传。独立服务 CA 与系统 CA 同时生效。它不证明 Kubernetes rootless、双原生架构构建或外部仓库供应商已验收。部署验收须额外执行双平台 Dockerfile、合成 Index 后按 digest 拉取、外部复制失败重试、跨工作空间拒绝、运行中取消和控制器切主，并保存实际集群版本与镜像 digest。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

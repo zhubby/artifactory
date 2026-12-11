@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖独立 Emissary 目标版本、租户发行目录和节点池锁。
+//! [INPUT]: 依赖独立 Emissary 目标版本、工作空间发行目录和节点池锁。
 //! [OUTPUT]: 读取唯一目标发行，原子接受手动升级、重试和取消。
 //! [POS]: 手动升级授权边界；版本差异和池恢复不创建更新。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -85,7 +85,7 @@ impl ControlStore {
         )
         .await?;
         super::models::AuditEvent::create()
-            .tenant_id(self.scope.as_ref().map(|s| s.tenant_id))
+            .workspace_id(self.scope.as_ref().map(|s| s.workspace_id))
             .actor(actor.to_string())
             .action("emissary_node_target_changed")
             .resource_id(id.to_string())
@@ -113,7 +113,7 @@ impl ControlStore {
         if changed == 0 {
             return Err(ApiError::NotFound);
         }
-        super::models::AuditEvent::create().tenant_id(self.scope.as_ref().map(|s|s.tenant_id)).actor(actor.to_string()).action("emissary_pool_policy_changed").resource_id(id.to_string()).details(toasty::Json((json!({"release_id":input.release_id,"concurrency":input.concurrency,"paused":input.paused})).clone())).exec(&mut tx).await?;
+        super::models::AuditEvent::create().workspace_id(self.scope.as_ref().map(|s|s.workspace_id)).actor(actor.to_string()).action("emissary_pool_policy_changed").resource_id(id.to_string()).details(toasty::Json((json!({"release_id":input.release_id,"concurrency":input.concurrency,"paused":input.paused})).clone())).exec(&mut tx).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -132,8 +132,8 @@ impl ControlStore {
     pub(crate) async fn retry_update(&self, id: Uuid, actor: Uuid, target: &str) -> Result<Uuid> {
         let prior = sql::optional_record(
             &mut self.pool.clone(),
-            "SELECT node_id,release_id,status FROM emissary_updates WHERE id=$1 AND tenant_id=$2",
-            params![id, self.tenant()?],
+            "SELECT node_id,release_id,status FROM emissary_updates WHERE id=$1 AND workspace_id=$2",
+            params![id, self.workspace()?],
             &[
                 ("node_id", Type::Uuid),
                 ("release_id", Type::Uuid),
@@ -167,32 +167,32 @@ impl ControlStore {
         retry: Option<(Uuid, Uuid)>,
         target_version: &str,
     ) -> Result<Uuid> {
-        let auth = self.scope.as_ref().ok_or(ApiError::TenantRequired)?;
+        let auth = self.scope.as_ref().ok_or(ApiError::WorkspaceRequired)?;
         auth.session_role("admin")?;
         if actor != auth.user_id {
             return Err(ApiError::Forbidden);
         }
-        let tenant = self.tenant()?;
+        let workspace = self.workspace()?;
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
-        // 发行目录使用独立租户互斥锁；共享租户行锁不反转节点写入触发器锁序。
+        // 发行目录使用独立工作空间互斥锁；共享工作空间行锁不反转节点写入触发器锁序。
         sql::execute(
             &mut tx,
             "SELECT pg_advisory_xact_lock(hashtextextended($1,105))",
-            params![tenant.to_string()],
+            params![workspace.to_string()],
         )
         .await?;
         let active: Option<Uuid> = sql::optional_scalar(
             &mut tx,
-            "SELECT id FROM tenants WHERE id=$1 AND status='active' FOR SHARE",
-            params![tenant],
+            "SELECT id FROM workspaces WHERE id=$1 AND status='active' FOR SHARE",
+            params![workspace],
         )
         .await?;
         if active.is_none() {
-            return Err(ApiError::Conflict("tenant is not active".into()));
+            return Err(ApiError::Conflict("workspace is not active".into()));
         }
         let member: Option<Uuid> = sql::optional_scalar(&mut tx,
-            "SELECT user_id FROM tenant_members WHERE tenant_id=$1 AND user_id=$2 AND role IN ('owner','admin') FOR SHARE", params![tenant,actor]).await?;
+            "SELECT user_id FROM workspace_members WHERE workspace_id=$1 AND user_id=$2 AND role IN ('owner','admin') FOR SHARE", params![workspace,actor]).await?;
         if member.is_none() {
             return Err(ApiError::Forbidden);
         }
@@ -204,8 +204,8 @@ impl ControlStore {
         }
         let pool: Uuid = sql::optional_scalar(
             &mut tx,
-            "SELECT pool_id FROM nodes WHERE id=$1 AND tenant_id=$2",
-            params![node, tenant],
+            "SELECT pool_id FROM nodes WHERE id=$1 AND workspace_id=$2",
+            params![node, workspace],
         )
         .await?
         .ok_or(ApiError::NotFound)?;
@@ -216,11 +216,11 @@ impl ControlStore {
         )
         .await?;
         let policy = sql::optional_record(&mut tx,
-            "SELECT emissary_updates_paused,emissary_update_concurrency FROM node_pools WHERE id=$1 AND tenant_id=$2 FOR SHARE",
-            params![pool,tenant], &[("emissary_updates_paused",Type::Bool),("emissary_update_concurrency",Type::I32)]).await?.ok_or(ApiError::NotFound)?;
+            "SELECT emissary_updates_paused,emissary_update_concurrency FROM node_pools WHERE id=$1 AND workspace_id=$2 FOR SHARE",
+            params![pool,workspace], &[("emissary_updates_paused",Type::Bool),("emissary_update_concurrency",Type::I32)]).await?.ok_or(ApiError::NotFound)?;
         let n = sql::optional_record(&mut tx,
-            "SELECT pool_id,emissary_current_version FROM nodes WHERE id=$1 AND tenant_id=$2 FOR UPDATE",
-            params![node,tenant], &[("pool_id",Type::Uuid),("emissary_current_version",Type::String)]).await?.ok_or(ApiError::NotFound)?;
+            "SELECT pool_id,emissary_current_version FROM nodes WHERE id=$1 AND workspace_id=$2 FOR UPDATE",
+            params![node,workspace], &[("pool_id",Type::Uuid),("emissary_current_version",Type::String)]).await?.ok_or(ApiError::NotFound)?;
         if n.decode::<Uuid>("pool_id")? != pool {
             return Err(ApiError::Conflict(
                 "node changed pools; retry the request".into(),
@@ -228,13 +228,16 @@ impl ControlStore {
         }
         let releases: Vec<Uuid> = sql::scalars(
             &mut tx,
-            "SELECT id FROM emissary_releases WHERE tenant_id=$1 AND version=ANY($2) FOR SHARE",
-            params![tenant, crate::ota::target_release_versions(target_version)],
+            "SELECT id FROM emissary_releases WHERE workspace_id=$1 AND version=ANY($2) FOR SHARE",
+            params![
+                workspace,
+                crate::ota::target_release_versions(target_version)
+            ],
         )
         .await?;
         let authorized: bool = sql::scalar(&mut tx,
-            "SELECT EXISTS(SELECT 1 FROM sessions s JOIN tenant_members m ON m.user_id=s.user_id JOIN tenants t ON t.id=m.tenant_id WHERE s.token_hash=$1 AND s.user_id=$2 AND s.expires_at>clock_timestamp() AND m.tenant_id=$3 AND m.role IN ('owner','admin') AND t.status='active')",
-            params![&auth.credential_hash,actor,tenant]).await?;
+            "SELECT EXISTS(SELECT 1 FROM sessions s JOIN workspace_members m ON m.user_id=s.user_id JOIN workspaces t ON t.id=m.workspace_id WHERE s.token_hash=$1 AND s.user_id=$2 AND s.expires_at>clock_timestamp() AND m.workspace_id=$3 AND m.role IN ('owner','admin') AND t.status='active')",
+            params![&auth.credential_hash,actor,workspace]).await?;
         if !authorized {
             return Err(ApiError::Forbidden);
         }
@@ -318,7 +321,7 @@ impl ControlStore {
         )
         .await?;
         super::models::AuditEvent::create()
-            .tenant_id(tenant)
+            .workspace_id(workspace)
             .actor(actor.to_string())
             .action(if retry.is_some() {
                 "emissary_update_retried"
@@ -333,8 +336,8 @@ impl ControlStore {
             .await?;
         // 写入和审计触发器也能等待；提交前再次校验原会话和设备时钟。
         let still_authorized: bool = sql::scalar(&mut tx,
-            "SELECT EXISTS(SELECT 1 FROM sessions s JOIN tenant_members m ON m.user_id=s.user_id JOIN tenants t ON t.id=m.tenant_id WHERE s.token_hash=$1 AND s.user_id=$2 AND s.expires_at>clock_timestamp() AND m.tenant_id=$3 AND m.role IN ('owner','admin') AND t.status='active')",
-            params![&auth.credential_hash,actor,tenant]).await?;
+            "SELECT EXISTS(SELECT 1 FROM sessions s JOIN workspace_members m ON m.user_id=s.user_id JOIN workspaces t ON t.id=m.workspace_id WHERE s.token_hash=$1 AND s.user_id=$2 AND s.expires_at>clock_timestamp() AND m.workspace_id=$3 AND m.role IN ('owner','admin') AND t.status='active')",
+            params![&auth.credential_hash,actor,workspace]).await?;
         if !still_authorized {
             return Err(ApiError::Forbidden);
         }
@@ -385,7 +388,7 @@ impl ControlStore {
             .await?;
         }
         super::models::AuditEvent::create()
-            .tenant_id(self.scope.as_ref().map(|s| s.tenant_id))
+            .workspace_id(self.scope.as_ref().map(|s| s.workspace_id))
             .actor(actor.to_string())
             .action("emissary_update_cancel_requested")
             .resource_id(id.to_string())
@@ -399,13 +402,13 @@ impl ControlStore {
     pub async fn emissary_releases(&self) -> Result<Vec<dto::EmissaryRelease>> {
         Ok(sql::scalars(
             &mut self.pool.clone(),
-            "SELECT to_jsonb(r) FROM emissary_releases r WHERE r.tenant_id=$1 ORDER BY created_at DESC",
-            params![self.tenant()?],
+            "SELECT to_jsonb(r) FROM emissary_releases r WHERE r.workspace_id=$1 ORDER BY created_at DESC",
+            params![self.workspace()?],
         )
         .await?)
     }
 
     pub async fn emissary_updates(&self) -> Result<Vec<dto::EmissaryUpdate>> {
-        Ok(sql::scalars(&mut self.pool.clone(), "SELECT to_jsonb(u)||jsonb_build_object('version',r.version,'node_name',n.name) FROM emissary_updates u JOIN emissary_releases r ON r.id=u.release_id JOIN nodes n ON n.id=u.node_id WHERE u.tenant_id=$1 AND ($2 OR EXISTS(SELECT 1 FROM projects p WHERE p.id=ANY($3) AND project_node_allowed(p.id,n.id))) ORDER BY u.created_at DESC LIMIT 500", params![self.tenant()?,self.scoped_admin(),self.scoped_projects().unwrap_or_default()]).await?)
+        Ok(sql::scalars(&mut self.pool.clone(), "SELECT to_jsonb(u)||jsonb_build_object('version',r.version,'node_name',n.name) FROM emissary_updates u JOIN emissary_releases r ON r.id=u.release_id JOIN nodes n ON n.id=u.node_id WHERE u.workspace_id=$1 AND ($2 OR EXISTS(SELECT 1 FROM projects p WHERE p.id=ANY($3) AND project_node_allowed(p.id,n.id))) ORDER BY u.created_at DESC LIMIT 500", params![self.workspace()?,self.scoped_admin(),self.scoped_projects().unwrap_or_default()]).await?)
     }
 }

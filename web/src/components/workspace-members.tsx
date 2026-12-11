@@ -32,7 +32,7 @@ import type {
   Invitation,
   Project,
   ProjectMember,
-  TenantMember,
+  WorkspaceMember,
   User,
 } from "@/lib/types";
 
@@ -47,19 +47,19 @@ function MemberRowsSkeleton({ invitation = false }: { invitation?: boolean }) {
     </ul>
   </Loading>;
 }
-export function TenantMembers({ user, readOnly = false }: { user: User; readOnly?: boolean }) {
+export function WorkspaceMembers({ user, readOnly = false }: { user: User; readOnly?: boolean }) {
   const { t, date } = useUI();
-  const members = useRemote<TenantMember[]>("/tenant/members");
-  const invites = useRemote<Invitation[]>("/tenant/invitations");
+  const members = useRemote<WorkspaceMember[]>("/workspace/members");
+  const invites = useRemote<Invitation[]>("/workspace/invitations");
   const [error, setError] = useState<Error>();
   const [dialog, setDialog] = useState<"add" | "invite">();
-  const [editing, setEditing] = useState<TenantMember>();
+  const [editing, setEditing] = useState<WorkspaceMember>();
   const [link, setLink] = useState<string>();
   const linkResult = useRef<HTMLDivElement>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirm, setConfirm] = useState<{
     kind: "remove" | "transfer";
-    member: TenantMember;
+    member: WorkspaceMember;
   }>();
   useEffect(() => {
     if (link) linkResult.current?.focus();
@@ -89,15 +89,15 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
       )}
       <section className="panel settings-member-section">
         <SectionTitle
-          title={t("tenants.members")}
-          detail={t("tenants.memberDetail")}
+          title={t("workspaces.members")}
+          detail={t("workspaces.memberDetail")}
           live
         >
-          {!readOnly && <Button onClick={() => setDialog("add")}>{t("tenants.add")}</Button>}
+          {!readOnly && <Button onClick={() => setDialog("add")}>{t("workspaces.add")}</Button>}
         </SectionTitle>
         {!members.data ? (
           !members.error && <MemberRowsSkeleton />
-        ) : !members.data.length ? <Empty title={t("security.empty")} detail={t("tenants.memberDetail")} /> : (
+        ) : !members.data.length ? <Empty title={t("security.empty")} detail={t("workspaces.memberDetail")} /> : (
           <ul className="settings-member-list">
             {members.data.map((member) => (
               <li
@@ -107,40 +107,40 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
                 <span className="settings-member-name" title={member.username}>
                   {member.username}
                 </span>
-                <span className="tag">{t(`tenants.${member.role}`)}</span>
+                <span className="tag">{t(`workspaces.${member.role}`)}</span>
                 {!readOnly && member.role !== "owner" && (
                   <>
                     <Button
                       variant="ghost"
                       className="settings-member-action"
                       aria-haspopup="dialog"
-                      aria-label={t("tenants.editRole")}
-                      title={t("tenants.editRole")}
+                      aria-label={t("workspaces.editRole")}
+                      title={t("workspaces.editRole")}
                       onClick={() => setEditing(member)}
                     >
                       <Pencil aria-hidden="true" />
-                      <span>{t("tenants.editRole")}</span>
+                      <span>{t("workspaces.editRole")}</span>
                     </Button>
                     <Button
                       variant="ghost"
                       className="settings-member-action"
-                      aria-label={t("tenants.remove")}
-                      title={t("tenants.remove")}
+                      aria-label={t("workspaces.remove")}
+                      title={t("workspaces.remove")}
                       onClick={() => setConfirm({ kind: "remove", member })}
                     >
                       <UserMinus aria-hidden="true" />
-                      <span>{t("tenants.remove")}</span>
+                      <span>{t("workspaces.remove")}</span>
                     </Button>
-                    {user.tenant_role === "owner" && (
+                    {user.workspace_role === "owner" && (
                       <Button
                         variant="secondary"
                         className="settings-member-action"
-                        aria-label={t("tenants.transfer")}
-                        title={t("tenants.transfer")}
+                        aria-label={t("workspaces.transfer")}
+                        title={t("workspaces.transfer")}
                         onClick={() => setConfirm({ kind: "transfer", member })}
                       >
                         <UserRoundCog aria-hidden="true" />
-                        <span>{t("tenants.transfer")}</span>
+                        <span>{t("workspaces.transfer")}</span>
                       </Button>
                     )}
                   </>
@@ -152,33 +152,33 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
       </section>
       <section className="panel settings-member-section">
         <SectionTitle
-          title={t("tenants.invitations")}
-          detail={t("tenants.inviteDetail")}
+          title={t("workspaces.invitations")}
+          detail={t("workspaces.inviteDetail")}
           live
         >
-          {!readOnly && <Button onClick={() => setDialog("invite")}>{t("tenants.generateInvite")}</Button>}
+          {!readOnly && <Button onClick={() => setDialog("invite")}>{t("workspaces.generateInvite")}</Button>}
         </SectionTitle>
         {!invites.data ? (
           !invites.error && <MemberRowsSkeleton invitation />
-        ) : !invites.data.length ? <Empty title={t("security.empty")} detail={t("tenants.inviteDetail")} /> : <ul className="settings-member-list settings-invitation-list">
+        ) : !invites.data.length ? <Empty title={t("security.empty")} detail={t("workspaces.inviteDetail")} /> : <ul className="settings-member-list settings-invitation-list">
           {invites.data.map((invite) => {
             const status = invite.accepted_at ? "used"
               : invite.revoked_at ? "revoked"
               : Date.parse(invite.expires_at) <= Date.now() ? "expired" : "valid";
             return (
               <li key={invite.id} className="settings-member-row">
-                <span className="settings-member-name" title={`${t(`tenants.${invite.role}`)} · ${date(invite.expires_at)}`}>
-                  {t(`tenants.${invite.role}`)} · {date(invite.expires_at)}
+                <span className="settings-member-name" title={`${t(`workspaces.${invite.role}`)} · ${date(invite.expires_at)}`}>
+                  {t(`workspaces.${invite.role}`)} · {date(invite.expires_at)}
                 </span>
-                <Status value={status} label={t(status === "used" ? "tenants.used" : `status.${status}`)} small />
+                <Status value={status} label={t(status === "used" ? "workspaces.used" : `status.${status}`)} small />
                 {status === "valid" && (
                   <Button
                     variant="ghost"
                     onClick={() =>
-                      void act(`/tenant/invitations/${invite.id}`, {}, "DELETE")
+                      void act(`/workspace/invitations/${invite.id}`, {}, "DELETE")
                     }
                   >
-                    {t("tenants.revoke")}
+                    {t("workspaces.revoke")}
                   </Button>
                 )}
               </li>
@@ -195,8 +195,8 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
             setDialog(undefined);
             setLink(undefined);
           }}
-          title={t(dialog === "add" ? "tenants.add" : "tenants.generateInvite")}
-          description={t(dialog === "add" ? "tenants.memberDetail" : "tenants.inviteDetail")}
+          title={t(dialog === "add" ? "workspaces.add" : "workspaces.generateInvite")}
+          description={t(dialog === "add" ? "workspaces.memberDetail" : "workspaces.inviteDetail")}
         >
           {link ? (
             <div className="notice settings-invitation-link" ref={linkResult} tabIndex={-1}>
@@ -206,13 +206,13 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
           ) : (
             <SubmitForm
               modalCancel
-              label={t(dialog === "add" ? "tenants.add" : "tenants.generateInvite")}
+              label={t(dialog === "add" ? "workspaces.add" : "workspaces.generateInvite")}
               onSubmit={async (form, markSaved) => {
                 const role = form.get("role");
                 setSubmitting(true);
                 try {
                   if (dialog === "add") {
-                    await mutation("/tenant/members", {
+                    await mutation("/workspace/members", {
                       username: form.get("username"),
                       role,
                     });
@@ -220,7 +220,7 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
                     setDialog(undefined);
                     void members.reload();
                   } else {
-                    const result = await mutation<{ token: string }>("/tenant/invitations", { role });
+                    const result = await mutation<{ token: string }>("/workspace/invitations", { role });
                     markSaved();
                     setLink(`${window.location.origin}/join/${result.token}`);
                     void invites.reload();
@@ -237,8 +237,8 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
               )}
               <Field label={t("common.role")}>
                 <Select className="input" name="role">
-                  <option value="member">{t("tenants.member")}</option>
-                  <option value="admin">{t("tenants.admin")}</option>
+                  <option value="member">{t("workspaces.member")}</option>
+                  <option value="admin">{t("workspaces.admin")}</option>
                 </Select>
               </Field>
             </SubmitForm>
@@ -247,12 +247,12 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
       )}
       {!readOnly && editing && (
         <Modal open onOpenChange={open => { if (!open) setEditing(undefined); }}
-          dismissible={!submitting} title={t("tenants.editRole")} description={editing.username}
+          dismissible={!submitting} title={t("workspaces.editRole")} description={editing.username}
         >
           <SubmitForm modalCancel disabled={submitting} onSubmit={async (form, markSaved) => {
             setSubmitting(true);
             try {
-              await mutation(`/tenant/members/${editing.id}`, { role: form.get("role") }, "PATCH");
+              await mutation(`/workspace/members/${editing.id}`, { role: form.get("role") }, "PATCH");
               markSaved();
               setEditing(undefined);
               await members.reload();
@@ -262,28 +262,28 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
           }}>
             <Field label={t("common.role")}>
               <Select name="role" defaultValue={editing.role}>
-                <option value="member">{t("tenants.member")}</option>
-                <option value="admin">{t("tenants.admin")}</option>
+                <option value="member">{t("workspaces.member")}</option>
+                <option value="admin">{t("workspaces.admin")}</option>
               </Select>
             </Field>
           </SubmitForm>
         </Modal>
       )}
       <Modal
-        description={t("tenants.memberDetail")}
+        description={t("workspaces.memberDetail")}
         open={!readOnly && !!confirm}
         onOpenChange={(open) => {
           if (!open) setConfirm(undefined);
         }}
         title={t(
-          confirm?.kind === "transfer" ? "tenants.transfer" : "tenants.remove",
+          confirm?.kind === "transfer" ? "workspaces.transfer" : "workspaces.remove",
         )}
       >
         <p className="mb-5 break-words text-sm">
           {t(
             confirm?.kind === "transfer"
-              ? "tenants.transferConfirm"
-              : "tenants.removeConfirm",
+              ? "workspaces.transferConfirm"
+              : "workspaces.removeConfirm",
             { name: confirm?.member.username || "" },
           )}
         </p>
@@ -295,12 +295,12 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
           onSubmit={async () => {
             if (readOnly || !confirm) return;
             if (confirm.kind === "transfer") {
-              await mutation("/tenant/owner", { user_id: confirm.member.id });
+              await mutation("/workspace/owner", { user_id: confirm.member.id });
               notify.success(t("common.operationSucceeded"), { persist: true });
               window.location.reload();
             } else {
               await mutation(
-                `/tenant/members/${confirm.member.id}`,
+                `/workspace/members/${confirm.member.id}`,
                 {},
                 "DELETE",
               );
@@ -317,7 +317,7 @@ export function TenantMembers({ user, readOnly = false }: { user: User; readOnly
 export function ProjectMembers({ project, readOnly = false }: { project: Project; user: User; readOnly?: boolean }) {
   const { t } = useUI();
   const members = useRemote<ProjectMember[]>(`/projects/${project.id}/members`);
-  const options = useRemote<TenantMember[]>(
+  const options = useRemote<WorkspaceMember[]>(
     readOnly ? null : `/projects/${project.id}/member-options`,
   );
   const [adding, setAdding] = useState(false);
@@ -328,11 +328,11 @@ export function ProjectMembers({ project, readOnly = false }: { project: Project
   return (
     <section className="panel settings-member-section">
       <SectionTitle
-        title={t("tenants.projectMembers")}
-        detail={t("tenants.projectMemberDetail")}
+        title={t("workspaces.projectMembers")}
+        detail={t("workspaces.projectMemberDetail")}
         live
       >
-        {!readOnly && <Button onClick={() => setAdding(true)}>{t("tenants.add")}</Button>}
+        {!readOnly && <Button onClick={() => setAdding(true)}>{t("workspaces.add")}</Button>}
       </SectionTitle>
       <ErrorBox message={members.error || options.error} />
       {(members.error || options.error) && (
@@ -345,7 +345,7 @@ export function ProjectMembers({ project, readOnly = false }: { project: Project
       )}
       {!members.data ? (
         !members.error && <MemberRowsSkeleton />
-      ) : !members.data.length ? <Empty title={t("security.empty")} detail={t("tenants.projectMemberDetail")} /> : (
+      ) : !members.data.length ? <Empty title={t("security.empty")} detail={t("workspaces.projectMemberDetail")} /> : (
         <ul className="settings-member-list">
           {members.data.map((member) => (
             <li
@@ -358,15 +358,15 @@ export function ProjectMembers({ project, readOnly = false }: { project: Project
               <span className="tag">{t(`security.${member.role}`)}</span>
               {!readOnly && <>
                 <Button variant="ghost" className="settings-member-action" aria-haspopup="dialog"
-                  aria-label={t("tenants.editRole")} title={t("tenants.editRole")}
+                  aria-label={t("workspaces.editRole")} title={t("workspaces.editRole")}
                   onClick={() => setEditing(member)}>
-                  <Pencil aria-hidden="true" /><span>{t("tenants.editRole")}</span>
+                  <Pencil aria-hidden="true" /><span>{t("workspaces.editRole")}</span>
                 </Button>
                 <Button variant="ghost" className="settings-member-action"
-                  aria-haspopup="dialog" aria-label={t("tenants.remove")} title={t("tenants.remove")}
+                  aria-haspopup="dialog" aria-label={t("workspaces.remove")} title={t("workspaces.remove")}
                   onClick={() => setRemoving(member)}
                 >
-                  <UserMinus aria-hidden="true" /><span>{t("tenants.remove")}</span>
+                  <UserMinus aria-hidden="true" /><span>{t("workspaces.remove")}</span>
                 </Button>
               </>}
             </li>
@@ -378,8 +378,8 @@ export function ProjectMembers({ project, readOnly = false }: { project: Project
           open
           dismissible={!submitting}
           onOpenChange={open => { if (!open) { setAdding(false); setEditing(undefined); } }}
-          title={t(editing ? "tenants.editRole" : "tenants.add")}
-          description={editing?.username ?? t("tenants.projectMemberDetail")}
+          title={t(editing ? "workspaces.editRole" : "workspaces.add")}
+          description={editing?.username ?? t("workspaces.projectMemberDetail")}
         >
           {!editing && <ErrorBox message={options.error} />}
           {!editing && options.error && (
@@ -390,7 +390,7 @@ export function ProjectMembers({ project, readOnly = false }: { project: Project
           <SubmitForm
             modalCancel
             disabled={submitting}
-            label={editing ? undefined : t("tenants.add")}
+            label={editing ? undefined : t("workspaces.add")}
             onSubmit={async (form, markSaved) => {
               setSubmitting(true);
               try {
@@ -408,7 +408,7 @@ export function ProjectMembers({ project, readOnly = false }: { project: Project
               }
             }}
           >
-            {!editing && <Field label={t("tenants.members")}>
+            {!editing && <Field label={t("workspaces.members")}>
               <Select className="input" name="user" required>
                 <option value="">{t("common.select")}</option>
                 {options.data?.map((member) => (
@@ -430,8 +430,8 @@ export function ProjectMembers({ project, readOnly = false }: { project: Project
       )}
       {!readOnly && removing && (
         <Modal open onOpenChange={open => { if (!open) setRemoving(undefined); }}
-          dismissible={!submitting} title={t("tenants.remove")}
-          description={t("tenants.removeConfirm", { name: removing.username })}
+          dismissible={!submitting} title={t("workspaces.remove")}
+          description={t("workspaces.removeConfirm", { name: removing.username })}
         >
           <SubmitForm modalCancel disabled={submitting} label={t("common.confirm")}
             onSubmit={async () => {

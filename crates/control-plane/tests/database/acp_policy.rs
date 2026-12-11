@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖真实 PostgreSQL、浏览器会话与租户授权夹具。
+//! [INPUT]: 依赖真实 PostgreSQL、浏览器会话与工作空间授权夹具。
 //! [OUTPUT]: 验证设备开关授权、撤权和策略兼容写入。
 //! [POS]: ACP 策略 HTTP 回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,21 +11,21 @@ async fn acp_policy_settings_are_scoped_and_reject_stale_writes() {
     let (_, owner) = account(&db, "workspace-owner", "viewer").await;
     let (member_id, member) = account(&db, "project-admin", "viewer").await;
     let (_, outsider) = account(&db, "other-workspace-owner", "viewer").await;
-    let workspace = tenant(&db, &owner, "First workspace").await;
-    let other = tenant(&db, &outsider, "Second workspace").await;
+    let workspace = create_workspace(&db, &owner, "First workspace").await;
+    let other = create_workspace(&db, &outsider, "Second workspace").await;
     let project = project(&db, &owner, workspace, "Native builds").await;
     let project_path = format!("/projects/{project}/acp-policy");
-    let workspace_path = "/tenant/acp-policy";
+    let workspace_path = "/workspace/acp-policy";
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'member')",
+        "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,'member')",
         params![workspace, member_id],
     )
     .await
     .unwrap();
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO project_members(tenant_id,project_id,user_id,role) VALUES($1,$2,$3,'admin')",
+        "INSERT INTO project_members(workspace_id,project_id,user_id,role) VALUES($1,$2,$3,'admin')",
         params![workspace, project, member_id],
     )
     .await
@@ -33,7 +33,7 @@ async fn acp_policy_settings_are_scoped_and_reject_stale_writes() {
 
     sql::execute(
         &mut db.pool.clone(),
-        "UPDATE tenants SET acp_policy='{\"enabled\":true}' WHERE id=$1",
+        "UPDATE workspaces SET acp_policy='{\"enabled\":true}' WHERE id=$1",
         params![workspace],
     )
     .await
@@ -199,7 +199,7 @@ async fn acp_policy_settings_are_scoped_and_reject_stale_writes() {
     );
     let audit_count: i64 = sql::scalar(
         &mut db.pool.clone(),
-        "SELECT count(*) FROM audit_events WHERE tenant_id=$1 AND action='project_acp_policy_updated'",
+        "SELECT count(*) FROM audit_events WHERE workspace_id=$1 AND action='project_acp_policy_updated'",
         params![workspace],
     )
     .await
@@ -214,8 +214,8 @@ async fn device_acp_policy_is_scoped_and_cancels_work_when_disabled() {
     let db = Database::new().await;
     let (_, owner) = account(&db, "device-owner", "viewer").await;
     let (member_id, member) = account(&db, "device-project-admin", "viewer").await;
-    let workspace = tenant(&db, &owner, "Device workspace").await;
-    let other = tenant(&db, &owner, "Other device workspace").await;
+    let workspace = create_workspace(&db, &owner, "Device workspace").await;
+    let other = create_workspace(&db, &owner, "Other device workspace").await;
     let project = project(&db, &owner, workspace, "Native devices").await;
     let node = device(&db, workspace).await;
     let queued_node = device(&db, workspace).await;
@@ -224,14 +224,14 @@ async fn device_acp_policy_is_scoped_and_cancels_work_when_disabled() {
     let queued_path = format!("/nodes/{queued_node}/acp-policy");
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'member')",
+        "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,'member')",
         params![workspace, member_id],
     )
     .await
     .unwrap();
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO project_members(tenant_id,project_id,user_id,role) VALUES($1,$2,$3,'admin')",
+        "INSERT INTO project_members(workspace_id,project_id,user_id,role) VALUES($1,$2,$3,'admin')",
         params![workspace, project, member_id],
     )
     .await
@@ -314,7 +314,7 @@ async fn device_acp_policy_is_scoped_and_cancels_work_when_disabled() {
              SELECT gen_random_uuid(),id,'initial','{}' FROM build RETURNING id,build_id
          )
          INSERT INTO acp_diagnostic_tasks(
-             id,tenant_id,run_id,build_id,node_id,startup_id,control_session,grant_id,
+             id,workspace_id,run_id,build_id,node_id,startup_id,control_session,grant_id,
              generation,execution_uid,request_id,request_digest,adapter_id,source_digest,input_digest,
              input_ciphertext,state,preflight_target,deadline_ms,expires_at_ms)
          SELECT task.id,$2,run.id,run.build_id,task.node_id,gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),
@@ -366,7 +366,7 @@ async fn device_acp_policy_is_scoped_and_cancels_work_when_disabled() {
     let audit: Value = sql::scalar(
         &mut db.pool.clone(),
         "SELECT jsonb_agg(details ORDER BY id) FROM audit_events
-         WHERE tenant_id=$1 AND resource_id=$2 AND action='node_acp_policy_updated'",
+         WHERE workspace_id=$1 AND resource_id=$2 AND action='node_acp_policy_updated'",
         params![workspace, node.to_string()],
     )
     .await

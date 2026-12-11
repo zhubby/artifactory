@@ -75,7 +75,7 @@ export function ProjectResources({ project, editable, reload }: {
         )}
       </div>
       <dl className="settings-readout">
-        <div><dt>{t("tenants.deviceMode")}</dt><dd>{modeLabel}</dd></div>
+        <div><dt>{t("workspaces.deviceMode")}</dt><dd>{modeLabel}</dd></div>
         <div>
           <dt>{modeLabel}</dt>
           <dd>
@@ -105,12 +105,12 @@ export function ProjectResources({ project, editable, reload }: {
           }
         }}>{t("common.retry")}</Button>
       </>}
-      {!editable && project.status === "active" && <p className="mt-4 text-sm text-muted-foreground">{t("tenants.resourcesAdminOnly")}</p>}
+      {!editable && project.status === "active" && <p className="mt-4 text-sm text-muted-foreground">{t("workspaces.resourcesAdminOnly")}</p>}
       <Modal
         open={editable && open}
         onOpenChange={setOpen}
         title={t("workspace.editResources")}
-        description={t("tenants.deviceDetail")}
+        description={t("workspaces.deviceDetail")}
         size="wizard"
         dismissible={!saving}
       >

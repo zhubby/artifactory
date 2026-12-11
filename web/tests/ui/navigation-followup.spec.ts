@@ -5,13 +5,13 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { fixtureAPI, openNavigation, project, tenantId, tenantSlug, tenantURL } from "./fixtures";
+import { fixtureAPI, openNavigation, project, workspaceId, workspaceSlug, workspaceURL } from "./fixtures";
 
 test("hall and workspace share the desktop brand dimensions", async ({ page }, info) => {
   await fixtureAPI(page);
   for (const width of [1024, 1440, 1600]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/tenants");
+    await page.goto("/workspaces");
     const hall = page.locator(".hall-header");
     const brand = hall.locator(".brand");
     await expect(brand).toBeVisible();
@@ -23,7 +23,7 @@ test("hall and workspace share the desktop brand dimensions", async ({ page }, i
     await expect(brand).toHaveCSS("border-bottom-width", "1px");
     expect(brandBounds.height).toBe(56);
     expect(hallBounds.height).toBe(56);
-    await page.goto(tenantURL("/"));
+    await page.goto(workspaceURL("/"));
     const sidebar = page.locator(".sidebar");
     const workspaceBrand = sidebar.locator(".brand");
     await expect(workspaceBrand).toBeVisible();
@@ -32,7 +32,7 @@ test("hall and workspace share the desktop brand dimensions", async ({ page }, i
     expect((await page.locator(".workspace-topbar").boundingBox())!.height).toBe(hallBounds.height);
     await expect(workspaceBrand).toHaveCSS("font-size", "15px");
   }
-  await page.goto("/tenants");
+  await page.goto("/workspaces");
   await page.locator(".hall-header").screenshot({ path: info.outputPath("hall-brand.png") });
   await page.setViewportSize({ width: 320, height: 700 });
   await expect(page.locator(".hall-header .brand")).toBeVisible();
@@ -41,7 +41,7 @@ test("hall and workspace share the desktop brand dimensions", async ({ page }, i
 
 test("hall account menu stays above the workspace directory", async ({ page }, info) => {
   await fixtureAPI(page);
-  await page.goto("/tenants");
+  await page.goto("/workspaces");
   const trigger = page.getByRole("button", { name: "个人菜单", exact: true });
   await trigger.click();
   const menu = page.getByRole("menu", { name: "个人菜单", exact: true });
@@ -61,7 +61,7 @@ test("hall account menu stays above the workspace directory", async ({ page }, i
 test("account menu keeps the focused menu item while its host crosses 1023 and 1024px", async ({ page }) => {
   await page.setViewportSize({ width: 1023, height: 900 });
   await fixtureAPI(page);
-  await page.goto(tenantURL(`/projects/${project.slug}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}`));
   const trigger = page.locator(".account-trigger");
   await expect(page.locator(".account-slot-header").locator(".account-trigger")).toBeVisible();
   await trigger.click();
@@ -90,7 +90,7 @@ test("account menu keeps the focused menu item while its host crosses 1023 and 1
 test("dirty account profile survives breakpoint changes and returns focus after a confirmed close", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 900 });
   const events = await fixtureAPI(page);
-  await page.goto(tenantURL(`/projects/${project.slug}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}`));
   await page.locator(".account-trigger").click();
   await page.getByRole("menuitem", { name: "个人设置", exact: true }).click();
   const panel = page.locator(".account-panel");
@@ -134,7 +134,7 @@ test("project follow first-read failure offers a retry and enables the unchanged
     return route.fulfill({ json: { following: false } });
   });
   try {
-    await page.goto(tenantURL(`/projects/${project.slug}`));
+    await page.goto(workspaceURL(`/projects/${project.slug}`));
     await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("关注状态暂不可用");
     const retry = page.getByRole("button", { name: "重试读取项目关注状态", exact: true });
     await expect(retry).toBeEnabled();
@@ -160,7 +160,7 @@ for (const theme of ["dark", "light"]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.addInitScript(value => localStorage.setItem("artifactory-theme", value), theme);
     await fixtureAPI(page);
-    await page.goto(tenantURL(`/projects/${project.slug}`));
+    await page.goto(workspaceURL(`/projects/${project.slug}`));
     await expect(page.getByRole("heading", { name: project.name, level: 1, exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "关注项目", exact: true })).toBeEnabled();
     await expect(page.locator("main .loading-state")).toHaveCount(0);
@@ -171,9 +171,9 @@ for (const theme of ["dark", "light"]) {
     await page.screenshot({ path: info.outputPath(`overview-${theme}-${width}.png`), fullPage: true });
     let release!: () => void;
     const pending = new Promise<void>(resolve => { release = resolve; });
-    await page.route("**/api/v1/tenant", async route => {
+    await page.route("**/api/v1/workspace", async route => {
       await pending;
-      await route.fulfill({ json: { tenant: { id: tenantId, slug: tenantSlug, name: "Build Team", role: "owner", status: "active", archived_at: null, owner_id: "user-main", created_at: "2026-11-10T08:30:00Z" }, project_roles: { [project.id]: "admin" } } });
+      await route.fulfill({ json: { workspace: { id: workspaceId, slug: workspaceSlug, name: "Build Team", role: "owner", status: "active", archived_at: null, owner_id: "user-main", created_at: "2026-11-10T08:30:00Z" }, project_roles: { [project.id]: "admin" } } });
     });
     try {
       await page.reload();
@@ -189,9 +189,9 @@ for (const theme of ["dark", "light"]) {
 }
 
 
-test("an invalid tenant workspace route renders only the 404 page", async ({ page }) => {
+test("an invalid workspace route renders only the 404 page", async ({ page }) => {
   await fixtureAPI(page);
-  await page.goto("/tenants/build-team/unknown");
+  await page.goto("/workspaces/build-team/unknown");
   await expect(page.getByRole("heading", { name: "页面不存在", level: 1, exact: true })).toBeVisible();
   await expect(page.locator(".workspace-shell")).toHaveCount(0);
   await expect(page.locator(".header-tools")).toHaveCount(0);

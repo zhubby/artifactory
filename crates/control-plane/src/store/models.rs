@@ -30,7 +30,7 @@ pub(super) struct Session {
 #[derive(Debug, toasty::Model)]
 #[table = "projects"]
 pub(super) struct Project {
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     #[key]
     pub id: Uuid,
     pub name: String,
@@ -50,7 +50,7 @@ pub(super) struct Project {
 #[derive(Debug, toasty::Model)]
 #[table = "node_pools"]
 pub(super) struct NodePool {
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     #[key]
     pub id: Uuid,
     pub name: String,
@@ -69,7 +69,7 @@ pub(super) struct EnrollmentToken {
 #[derive(Debug, toasty::Model)]
 #[table = "model_profiles"]
 pub(super) struct ModelProfile {
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     #[key]
     pub id: Uuid,
     pub name: String,
@@ -236,7 +236,7 @@ pub(super) struct EmissaryUpdate {
 #[table = "emissary_releases"]
 #[key(id)]
 pub(super) struct EmissaryRelease {
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     pub id: Uuid,
     #[unique]
     pub version: String,
@@ -261,7 +261,7 @@ pub(super) struct PlanningReceipt {
 #[table = "audit_events"]
 #[key(id)]
 pub(super) struct AuditEvent {
-    pub tenant_id: Option<Uuid>,
+    pub workspace_id: Option<Uuid>,
     #[auto]
     pub id: i64,
     pub actor: String,
@@ -273,8 +273,8 @@ pub(super) struct AuditEvent {
 }
 
 #[derive(Debug, toasty::Model)]
-#[table = "tenants"]
-pub(super) struct Tenant {
+#[table = "workspaces"]
+pub(super) struct Workspace {
     #[key]
     pub id: Uuid,
     pub name: String,
@@ -286,10 +286,10 @@ pub(super) struct Tenant {
     pub creation_key: Uuid,
 }
 #[derive(Debug, toasty::Model)]
-#[table = "tenant_members"]
-#[key(tenant_id, user_id)]
-pub(super) struct TenantMember {
-    pub tenant_id: Uuid,
+#[table = "workspace_members"]
+#[key(workspace_id, user_id)]
+pub(super) struct WorkspaceMember {
+    pub workspace_id: Uuid,
     pub user_id: Uuid,
     pub role: String,
 }
@@ -297,17 +297,17 @@ pub(super) struct TenantMember {
 #[table = "project_members"]
 #[key(project_id, user_id)]
 pub(super) struct ProjectMember {
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     pub project_id: Uuid,
     pub user_id: Uuid,
     pub role: String,
 }
 #[derive(Debug, toasty::Model)]
-#[table = "tenant_invitations"]
-pub(super) struct TenantInvitation {
+#[table = "workspace_invitations"]
+pub(super) struct WorkspaceInvitation {
     #[key]
     pub id: Uuid,
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     pub token_hash: String,
     pub role: String,
     pub created_by: Uuid,
@@ -320,7 +320,7 @@ pub(super) struct TenantInvitation {
 #[table = "project_node_grants"]
 #[key(project_id, node_id)]
 pub(super) struct ProjectNodeGrant {
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     pub project_id: Uuid,
     pub node_id: Uuid,
 }
@@ -328,7 +328,7 @@ pub(super) struct ProjectNodeGrant {
 #[table = "project_pool_grants"]
 #[key(project_id, pool_id)]
 pub(super) struct ProjectPoolGrant {
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     pub project_id: Uuid,
     pub pool_id: Uuid,
 }

@@ -52,8 +52,8 @@ impl ControlStore {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         let releases:Vec<Uuid>=sql::scalars(&mut tx,"SELECT r.id FROM releases r WHERE EXISTS(SELECT 1 FROM builds b WHERE b.release_id=r.id AND b.status='resolving') OR EXISTS(SELECT 1 FROM source_tasks s JOIN builds b ON b.id=s.build_id WHERE b.release_id=r.id AND s.status IN ('queued','running')) ORDER BY r.id FOR UPDATE SKIP LOCKED",params![]).await?;
-        sql::execute(&mut tx,"INSERT INTO source_tasks(id,tenant_id,project_id,build_id,purpose,repository_url,reference,credential_id,bindings,deadline_at) SELECT b.id,b.tenant_id,b.project_id,b.id,'resolve',b.source_repository_url,b.requested_ref,b.source_credential_id,coalesce(b.planning_context->'source_credentials','[]'),now()+interval '15 minutes' FROM builds b JOIN releases r ON r.id=b.release_id JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id WHERE b.release_id=ANY($1) AND b.status='resolving' AND NOT b.cancel_requested AND r.status='draft' AND p.status='active' AND t.status='active' ON CONFLICT(id) DO NOTHING",params![&releases]).await?;
-        sql::execute(&mut tx, "UPDATE source_tasks s SET status='canceled' WHERE (s.build_id IS NULL OR EXISTS(SELECT 1 FROM builds b WHERE b.id=s.build_id AND b.release_id=ANY($1))) AND s.status IN ('queued','running') AND ((s.purpose='resolve' AND NOT EXISTS(SELECT 1 FROM builds b WHERE b.id=s.build_id AND b.status='resolving' AND NOT b.cancel_requested)) OR NOT EXISTS(SELECT 1 FROM projects p JOIN tenants t ON t.id=p.tenant_id WHERE p.id=s.project_id AND p.status IN ('active','draining') AND t.status IN ('active','draining')))", params![&releases]).await?;
+        sql::execute(&mut tx,"INSERT INTO source_tasks(id,workspace_id,project_id,build_id,purpose,repository_url,reference,credential_id,bindings,deadline_at) SELECT b.id,b.workspace_id,b.project_id,b.id,'resolve',b.source_repository_url,b.requested_ref,b.source_credential_id,coalesce(b.planning_context->'source_credentials','[]'),now()+interval '15 minutes' FROM builds b JOIN releases r ON r.id=b.release_id JOIN projects p ON p.id=b.project_id JOIN workspaces t ON t.id=b.workspace_id WHERE b.release_id=ANY($1) AND b.status='resolving' AND NOT b.cancel_requested AND r.status='draft' AND p.status='active' AND t.status='active' ON CONFLICT(id) DO NOTHING",params![&releases]).await?;
+        sql::execute(&mut tx, "UPDATE source_tasks s SET status='canceled' WHERE (s.build_id IS NULL OR EXISTS(SELECT 1 FROM builds b WHERE b.id=s.build_id AND b.release_id=ANY($1))) AND s.status IN ('queued','running') AND ((s.purpose='resolve' AND NOT EXISTS(SELECT 1 FROM builds b WHERE b.id=s.build_id AND b.status='resolving' AND NOT b.cancel_requested)) OR NOT EXISTS(SELECT 1 FROM projects p JOIN workspaces t ON t.id=p.workspace_id WHERE p.id=s.project_id AND p.status IN ('active','draining') AND t.status IN ('active','draining')))", params![&releases]).await?;
         sql::execute(&mut tx, "UPDATE source_tasks s SET status='failed',error='source preparation deadline reached' WHERE (s.build_id IS NULL OR EXISTS(SELECT 1 FROM builds b WHERE b.id=s.build_id AND b.release_id=ANY($1))) AND s.status IN ('queued','running') AND s.deadline_at<=clock_timestamp()", params![&releases]).await?;
         sql::execute(&mut tx, "UPDATE builds b SET status='failed',error=t.error,finished_at=now() FROM source_tasks t WHERE b.release_id=ANY($1) AND t.build_id=b.id AND t.status IN ('failed','canceled') AND b.status='resolving' AND NOT b.cancel_requested", params![&releases]).await?;
         tx.commit().await?;
@@ -91,7 +91,7 @@ impl ControlStore {
             params![project],
         )
         .await?;
-        let count=sql::execute(&mut tx, "INSERT INTO source_tasks(id,tenant_id,project_id,purpose,repository_url,reference,credential_id,bindings,deadline_at) SELECT $1,tenant_id,id,'refs',repository_url,'HEAD',credential_id,source_credentials,now()+interval '30 seconds' FROM projects WHERE id=$2 AND tenant_id=$3 AND status='active'", params![id,project,self.tenant()?]).await?;
+        let count=sql::execute(&mut tx, "INSERT INTO source_tasks(id,workspace_id,project_id,purpose,repository_url,reference,credential_id,bindings,deadline_at) SELECT $1,workspace_id,id,'refs',repository_url,'HEAD',credential_id,source_credentials,now()+interval '30 seconds' FROM projects WHERE id=$2 AND workspace_id=$3 AND status='active'", params![id,project,self.workspace()?]).await?;
         ensure!(count == 1, "project unavailable");
         tx.commit().await?;
         Ok(id)
@@ -102,7 +102,7 @@ impl ControlStore {
     }
 
     pub(crate) async fn source_task_context(&self, id: Uuid) -> Result<Value> {
-        Ok(sql::scalar(&mut self.pool.clone(), "SELECT to_jsonb(s) FROM source_tasks s JOIN projects p ON p.id=s.project_id JOIN tenants t ON t.id=s.tenant_id WHERE s.id=$1 AND p.status IN ('active','draining') AND t.status IN ('active','draining') AND (s.status='succeeded' OR (s.status IN ('queued','running') AND s.deadline_at>clock_timestamp() AND (s.purpose='refs' OR EXISTS(SELECT 1 FROM builds b WHERE b.id=s.build_id AND NOT b.cancel_requested AND b.status='resolving'))))", params![id]).await?)
+        Ok(sql::scalar(&mut self.pool.clone(), "SELECT to_jsonb(s) FROM source_tasks s JOIN projects p ON p.id=s.project_id JOIN workspaces t ON t.id=s.workspace_id WHERE s.id=$1 AND p.status IN ('active','draining') AND t.status IN ('active','draining') AND (s.status='succeeded' OR (s.status IN ('queued','running') AND s.deadline_at>clock_timestamp() AND (s.purpose='refs' OR EXISTS(SELECT 1 FROM builds b WHERE b.id=s.build_id AND NOT b.cancel_requested AND b.status='resolving'))))", params![id]).await?)
     }
 
     pub(crate) async fn pin_source(
@@ -271,7 +271,7 @@ impl ControlStore {
                 build["model_config_snapshot"].is_object(),
                 "configure an enabled model profile before building"
             );
-            sql::execute(&mut tx,"INSERT INTO source_manifests(id,tenant_id,project_id,commit_sha,manifest,digest) VALUES($1,$2,$3,$4,$5,$6)",params![id,task["tenant_id"].as_str().context("tenant missing")?.parse::<Uuid>()?,task["project_id"].as_str().context("project missing")?.parse::<Uuid>()?,&root.commit_sha,serde_json::to_value(&manifest)?,&manifest.digest]).await?;
+            sql::execute(&mut tx,"INSERT INTO source_manifests(id,workspace_id,project_id,commit_sha,manifest,digest) VALUES($1,$2,$3,$4,$5,$6)",params![id,task["workspace_id"].as_str().context("workspace missing")?.parse::<Uuid>()?,task["project_id"].as_str().context("project missing")?.parse::<Uuid>()?,&root.commit_sha,serde_json::to_value(&manifest)?,&manifest.digest]).await?;
             let changed = sql::execute(&mut tx,"UPDATE builds SET commit_sha=$2,source_manifest_id=$3,status='planning' WHERE id=$1 AND status='resolving' AND NOT cancel_requested AND source_manifest_id IS NULL",params![build_id,&root.commit_sha,id]).await?;
             ensure!(changed == 1, "build source resolution superseded");
             super::models::PlanningRun::create()
@@ -341,14 +341,14 @@ impl ControlStore {
                 params![task_id, serde_json::to_value(execution)?],
             )
             .await?;
-            let tenant = task["tenant_id"]
+            let workspace = task["workspace_id"]
                 .as_str()
-                .context("tenant missing")?
+                .context("workspace missing")?
                 .parse::<Uuid>()?;
             let credentials = source_credentials_with(
                 &mut tx,
                 master,
-                tenant,
+                workspace,
                 repository,
                 task["credential_id"]
                     .as_str()
@@ -505,10 +505,10 @@ impl ControlStore {
 }
 
 pub(super) async fn lock_source_task(tx: &mut dyn toasty::Executor, id: Uuid) -> Result<Value> {
-    let scope:Value=sql::scalar(tx,"SELECT jsonb_build_object('tenant',s.tenant_id,'project',s.project_id,'build',s.build_id,'release',b.release_id) FROM source_tasks s LEFT JOIN builds b ON b.id=s.build_id WHERE s.id=$1",params![id]).await?;
-    let tenant = scope["tenant"]
+    let scope:Value=sql::scalar(tx,"SELECT jsonb_build_object('workspace',s.workspace_id,'project',s.project_id,'build',s.build_id,'release',b.release_id) FROM source_tasks s LEFT JOIN builds b ON b.id=s.build_id WHERE s.id=$1",params![id]).await?;
+    let workspace = scope["workspace"]
         .as_str()
-        .context("source tenant missing")?
+        .context("source workspace missing")?
         .parse::<Uuid>()?;
     let project = scope["project"]
         .as_str()
@@ -516,8 +516,8 @@ pub(super) async fn lock_source_task(tx: &mut dyn toasty::Executor, id: Uuid) ->
         .parse::<Uuid>()?;
     sql::execute(
         tx,
-        "SELECT id FROM tenants WHERE id=$1 FOR SHARE",
-        params![tenant],
+        "SELECT id FROM workspaces WHERE id=$1 FOR SHARE",
+        params![workspace],
     )
     .await?;
     sql::execute(
@@ -559,7 +559,7 @@ pub(super) async fn ensure_live_source_task(
         matches!(task["status"].as_str(), Some("queued" | "running")),
         "source task stopped"
     );
-    let live:bool=sql::scalar(tx,"SELECT s.deadline_at>clock_timestamp() AND p.status IN ('active','draining') AND t.status IN ('active','draining') AND (s.purpose='refs' OR EXISTS(SELECT 1 FROM builds b WHERE b.id=s.build_id AND NOT b.cancel_requested AND b.status='resolving')) FROM source_tasks s JOIN projects p ON p.id=s.project_id JOIN tenants t ON t.id=s.tenant_id WHERE s.id=$1",params![id]).await?;
+    let live:bool=sql::scalar(tx,"SELECT s.deadline_at>clock_timestamp() AND p.status IN ('active','draining') AND t.status IN ('active','draining') AND (s.purpose='refs' OR EXISTS(SELECT 1 FROM builds b WHERE b.id=s.build_id AND NOT b.cancel_requested AND b.status='resolving')) FROM source_tasks s JOIN projects p ON p.id=s.project_id JOIN workspaces t ON t.id=s.workspace_id WHERE s.id=$1",params![id]).await?;
     ensure!(live, "source task canceled or expired");
     Ok(())
 }
@@ -573,7 +573,7 @@ pub(super) enum CredentialScope<'a> {
 pub(super) async fn source_credentials_with(
     tx: &mut dyn toasty::Executor,
     master: &[u8; 32],
-    tenant: Uuid,
+    workspace: Uuid,
     repository: &str,
     primary: Option<Uuid>,
     bindings: Value,
@@ -587,8 +587,8 @@ pub(super) async fn source_credentials_with(
     // 在同一次读取中固定来源与密文。
     let stored_credentials = sql::records(
         tx,
-        "SELECT id,kind,source_origin,ciphertext FROM credentials WHERE tenant_id=$1 AND id=ANY($2)",
-        params![tenant, ids],
+        "SELECT id,kind,source_origin,ciphertext FROM credentials WHERE workspace_id=$1 AND id=ANY($2)",
+        params![workspace, ids],
         &[
             ("id", toasty::stmt::Type::Uuid),
             ("kind", toasty::stmt::Type::String),
@@ -703,7 +703,7 @@ async fn build_source_material_with(
     master: &[u8; 32],
     build: Uuid,
 ) -> Result<PrepareResponse> {
-    let row:Value=sql::scalar(tx,"SELECT to_jsonb(b) FROM builds b JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id WHERE b.id=$1 AND NOT b.cancel_requested AND b.status IN ('resolving','planning','replanning','queued','running') AND p.status IN ('active','draining') AND t.status IN ('active','draining')",params![build]).await?;
+    let row:Value=sql::scalar(tx,"SELECT to_jsonb(b) FROM builds b JOIN projects p ON p.id=b.project_id JOIN workspaces t ON t.id=b.workspace_id WHERE b.id=$1 AND NOT b.cancel_requested AND b.status IN ('resolving','planning','replanning','queued','running') AND p.status IN ('active','draining') AND t.status IN ('active','draining')",params![build]).await?;
     let manifest = if let Some(id) = row["source_manifest_id"].as_str() {
         let manifest: Value = sql::scalar(
             tx,
@@ -729,9 +729,9 @@ async fn build_source_material_with(
     let credentials = source_credentials_with(
         tx,
         master,
-        row["tenant_id"]
+        row["workspace_id"]
             .as_str()
-            .context("tenant missing")?
+            .context("workspace missing")?
             .parse()?,
         repository,
         row["source_credential_id"]
@@ -763,7 +763,7 @@ async fn native_source_build(
     token: &str,
     digest: &str,
 ) -> Result<Uuid> {
-    let build:Uuid=sql::scalar(tx,"SELECT b.id FROM attempts a JOIN nodes n ON n.id=a.node_id JOIN jobs j ON j.id=a.job_id JOIN builds b ON b.id=j.build_id JOIN source_manifests s ON s.id=b.source_manifest_id WHERE a.id=$1 AND a.node_id=$2 AND a.lease_token=$3 AND a.status IN ('leased','running') AND a.lease_expires_at>clock_timestamp() AND NOT n.revoked AND n.certificate_expires_at>clock_timestamp() AND NOT b.cancel_requested AND j.status IN ('leased','running') AND a.source_manifest_id=b.source_manifest_id AND a.plan_revision_id IS NOT DISTINCT FROM j.plan_revision_id AND build_node_allowed(b.id,n.id) AND s.digest=$4 AND s.tenant_id=n.tenant_id",params![attempt,node,token,digest]).await?;
+    let build:Uuid=sql::scalar(tx,"SELECT b.id FROM attempts a JOIN nodes n ON n.id=a.node_id JOIN jobs j ON j.id=a.job_id JOIN builds b ON b.id=j.build_id JOIN source_manifests s ON s.id=b.source_manifest_id WHERE a.id=$1 AND a.node_id=$2 AND a.lease_token=$3 AND a.status IN ('leased','running') AND a.lease_expires_at>clock_timestamp() AND NOT n.revoked AND n.certificate_expires_at>clock_timestamp() AND NOT b.cancel_requested AND j.status IN ('leased','running') AND a.source_manifest_id=b.source_manifest_id AND a.plan_revision_id IS NOT DISTINCT FROM j.plan_revision_id AND build_node_allowed(b.id,n.id) AND s.digest=$4 AND s.workspace_id=n.workspace_id",params![attempt,node,token,digest]).await?;
     Ok(build)
 }
 
@@ -775,9 +775,12 @@ async fn image_source_build(
     Ok(sql::scalar(tx,"SELECT b.id FROM image_executions e JOIN jobs j ON j.id=e.job_id JOIN builds b ON b.id=j.build_id WHERE e.id=$1 AND e.operation='build' AND e.status IN ('preparing','running') AND NOT e.cancel_requested AND NOT b.cancel_requested AND e.deadline_at>clock_timestamp() AND b.source_manifest_id=e.source_manifest_id AND j.plan_revision_id IS NOT DISTINCT FROM e.plan_revision_id AND e.spec->'platforms' ? $2",params![execution,platform]).await?)
 }
 async fn lock_build_source(tx: &mut dyn toasty::Executor, build: Uuid) -> Result<()> {
-    let scope:Value=sql::scalar(tx,"SELECT jsonb_build_object('tenant',tenant_id,'project',project_id) FROM builds WHERE id=$1",params![build]).await?;
+    let scope:Value=sql::scalar(tx,"SELECT jsonb_build_object('workspace',workspace_id,'project',project_id) FROM builds WHERE id=$1",params![build]).await?;
     for (query, key) in [
-        ("SELECT id FROM tenants WHERE id=$1 FOR SHARE", "tenant"),
+        (
+            "SELECT id FROM workspaces WHERE id=$1 FOR SHARE",
+            "workspace",
+        ),
         ("SELECT id FROM projects WHERE id=$1 FOR SHARE", "project"),
     ] {
         let id = scope[key]

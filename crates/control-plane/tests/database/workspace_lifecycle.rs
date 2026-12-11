@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖租户设备夹具、构建请求、工作区租约和个人令牌。
+//! [INPUT]: 依赖工作空间设备夹具、构建请求、工作区租约和个人令牌。
 //! [OUTPUT]: 验证工作区准入、归档、凭据清理、删除隔离和恢复。
 //! [POS]: 工作区生命周期的数据库与 HTTP 回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,12 +11,12 @@ use std::time::Duration;
 async fn production_scheduler_consumes_durable_lifecycle_operations() {
     let db = Database::new().await;
     let (_, owner) = account(&db, "background-owner", "viewer").await;
-    let tenant = tenant(&db, &owner, "Background").await;
-    let project = project(&db, &owner, tenant, "Desktop").await;
+    let workspace = create_workspace(&db, &owner, "Background").await;
+    let project = project(&db, &owner, workspace, "Desktop").await;
     let (status, operation) = request(
         &db,
         &owner,
-        Some(tenant),
+        Some(workspace),
         "POST",
         &format!("/projects/{project}/lifecycle"),
         json!({"action":"archive","idempotency_key":Uuid::new_v4()}),
@@ -45,7 +45,7 @@ async fn project_archive_fences_admission_and_restore_preserves_the_route() {
     let db = Database::new().await;
     let (_, owner) = account(&db, "lifecycle-owner", "viewer").await;
     let (_, other) = account(&db, "other-owner", "viewer").await;
-    let t = tenant(&db, &owner, "Studio").await;
+    let t = create_workspace(&db, &owner, "Studio").await;
     let p = project(&db, &owner, t, "Desktop").await;
     let input = json!({"action":"archive","idempotency_key":Uuid::new_v4()});
     let (status, op) = request(
@@ -135,7 +135,7 @@ async fn project_archive_fences_admission_and_restore_preserves_the_route() {
 async fn draining_waits_for_existing_work_and_can_be_cancelled() {
     let db = Database::new().await;
     let (_, owner) = account(&db, "drain-owner", "viewer").await;
-    let t = tenant(&db, &owner, "Waiting").await;
+    let t = create_workspace(&db, &owner, "Waiting").await;
     let p = project(&db, &owner, t, "Desktop").await;
     device(&db, t).await;
     let (status, build) = request(
@@ -153,7 +153,7 @@ async fn draining_waits_for_existing_work_and_can_be_cancelled() {
         &owner,
         Some(t),
         "POST",
-        "/tenant/lifecycle",
+        "/workspace/lifecycle",
         json!({"action":"archive","idempotency_key":Uuid::new_v4()}),
     )
     .await;
@@ -183,9 +183,9 @@ async fn draining_waits_for_existing_work_and_can_be_cancelled() {
         StatusCode::OK
     );
     assert_eq!(
-        request(&db, &owner, Some(t), "GET", "/tenant", json!({}))
+        request(&db, &owner, Some(t), "GET", "/workspace", json!({}))
             .await
-            .1["tenant"]["status"],
+            .1["workspace"]["status"],
         "active"
     );
     db.close().await;
@@ -194,14 +194,14 @@ async fn draining_waits_for_existing_work_and_can_be_cancelled() {
 async fn deletion(
     db: &Database,
     owner: &str,
-    tenant: Uuid,
+    workspace: Uuid,
     project: Option<Uuid>,
     slug: &str,
 ) -> Value {
     let path = project
         .map(|id| format!("/projects/{id}/lifecycle"))
-        .unwrap_or("/tenant/lifecycle".into());
-    let (status,op)=request(db,owner,Some(tenant),"POST",&path,json!({"action":"delete","idempotency_key":Uuid::new_v4(),"slug":slug,"current_password":"deletion-password"})).await;
+        .unwrap_or("/workspace/lifecycle".into());
+    let (status,op)=request(db,owner,Some(workspace),"POST",&path,json!({"action":"delete","idempotency_key":Uuid::new_v4(),"slug":slug,"current_password":"deletion-password"})).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{op}");
     op
 }
@@ -236,13 +236,13 @@ async fn permanent_deletion_preserves_other_workspaces_and_tombstones_survive_re
     let db = Database::new().await;
     let (actor, owner) = account(&db, "delete-owner", "viewer").await;
     password(&db, actor).await;
-    let a = tenant(&db, &owner, "Delete Team").await;
-    let b = tenant(&db, &owner, "Other Team").await;
-    for tenant in [a, b] {
+    let a = create_workspace(&db, &owner, "Delete Team").await;
+    let b = create_workspace(&db, &owner, "Other Team").await;
+    for workspace in [a, b] {
         let (status, response) = request(
             &db,
             &owner,
-            Some(tenant),
+            Some(workspace),
             "POST",
             "/storage-credentials",
             json!({
@@ -290,12 +290,12 @@ async fn permanent_deletion_preserves_other_workspaces_and_tombstones_survive_re
         .0,
         StatusCode::NOT_FOUND
     );
-    for (tenant, id) in [(a, survivor), (b, other)] {
+    for (workspace, id) in [(a, survivor), (b, other)] {
         assert_eq!(
             request(
                 &db,
                 &owner,
-                Some(tenant),
+                Some(workspace),
                 "GET",
                 &format!("/projects/{id}"),
                 json!({})
@@ -329,26 +329,40 @@ async fn permanent_deletion_preserves_other_workspaces_and_tombstones_survive_re
     );
     let op = deletion(&db, &owner, a, None, "delete-team").await;
     finish(&db, &owner, &op).await;
-    for (tenant, status) in [(a, StatusCode::FORBIDDEN), (b, StatusCode::OK)] {
+    for (workspace, status) in [(a, StatusCode::FORBIDDEN), (b, StatusCode::OK)] {
         assert_eq!(
-            bearer(&db, secret, Some(tenant), "GET", &other_path, Value::Null)
-                .await
-                .status(),
+            bearer(
+                &db,
+                secret,
+                Some(workspace),
+                "GET",
+                &other_path,
+                Value::Null
+            )
+            .await
+            .status(),
             status
         );
     }
-    let credential_tenants: Vec<Uuid> = sql::scalars(
+    let credential_workspaces: Vec<Uuid> = sql::scalars(
         &mut db.pool.clone(),
-        "SELECT tenant_id FROM storage_credentials",
+        "SELECT workspace_id FROM storage_credentials",
         params![],
     )
     .await
     .unwrap();
-    assert_eq!(credential_tenants, vec![b]);
+    assert_eq!(credential_workspaces, vec![b]);
     assert_eq!(
-        request(&db, &owner, None, "GET", "/tenants/delete-team", json!({}))
-            .await
-            .0,
+        request(
+            &db,
+            &owner,
+            None,
+            "GET",
+            "/workspaces/delete-team",
+            json!({})
+        )
+        .await
+        .0,
         StatusCode::NOT_FOUND
     );
     assert_eq!(
@@ -364,7 +378,7 @@ async fn permanent_deletion_preserves_other_workspaces_and_tombstones_survive_re
         .0,
         StatusCode::OK
     );
-    let next = tenant(&db, &owner, "Delete Team").await;
+    let next = create_workspace(&db, &owner, "Delete Team").await;
     assert_ne!(next, a);
     assert_eq!(
         request(
@@ -372,7 +386,7 @@ async fn permanent_deletion_preserves_other_workspaces_and_tombstones_survive_re
             &owner,
             None,
             "GET",
-            "/tenants/delete-team-2",
+            "/workspaces/delete-team-2",
             json!({})
         )
         .await
@@ -394,7 +408,7 @@ async fn permanent_deletion_preserves_other_workspaces_and_tombstones_survive_re
         .unwrap();
     let resurrected: bool = sql::scalar(
         &mut db.pool.clone(),
-        "SELECT EXISTS(SELECT 1 FROM tenants WHERE id=$1)",
+        "SELECT EXISTS(SELECT 1 FROM workspaces WHERE id=$1)",
         params![default],
     )
     .await
@@ -405,15 +419,15 @@ async fn permanent_deletion_preserves_other_workspaces_and_tombstones_survive_re
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn expired_leases_are_fenced_and_tenant_restore_preserves_archived_projects() {
+async fn expired_leases_are_fenced_and_workspace_restore_preserves_archived_projects() {
     let db = Database::new().await;
     let (_, owner) = account(&db, "takeover-owner", "viewer").await;
-    let tenant = tenant(&db, &owner, "Takeover").await;
-    let project = project(&db, &owner, tenant, "Archived").await;
+    let workspace = create_workspace(&db, &owner, "Takeover").await;
+    let project = project(&db, &owner, workspace, "Archived").await;
     let (_, op) = request(
         &db,
         &owner,
-        Some(tenant),
+        Some(workspace),
         "POST",
         &format!("/projects/{project}/lifecycle"),
         json!({"action":"archive","idempotency_key":Uuid::new_v4()}),
@@ -466,9 +480,9 @@ async fn expired_leases_are_fenced_and_tenant_restore_preserves_archived_project
     let (_, op) = request(
         &db,
         &owner,
-        Some(tenant),
+        Some(workspace),
         "POST",
-        "/tenant/lifecycle",
+        "/workspace/lifecycle",
         json!({"action":"archive","idempotency_key":Uuid::new_v4()}),
     )
     .await;
@@ -477,9 +491,9 @@ async fn expired_leases_are_fenced_and_tenant_restore_preserves_archived_project
         request(
             &db,
             &owner,
-            Some(tenant),
+            Some(workspace),
             "POST",
-            "/tenant/lifecycle",
+            "/workspace/lifecycle",
             json!({"action":"restore","idempotency_key":Uuid::new_v4()})
         )
         .await
@@ -490,7 +504,7 @@ async fn expired_leases_are_fenced_and_tenant_restore_preserves_archived_project
         request(
             &db,
             &owner,
-            Some(tenant),
+            Some(workspace),
             "GET",
             &format!("/projects/{project}"),
             json!({})
@@ -514,7 +528,7 @@ async fn deletion_inventory_cleans_uploads_artifacts_logs_and_survives_a_failed_
         .await
         .unwrap();
     let (project, build, job) = db.fixture().await;
-    let tenant = Uuid::from_u128(1);
+    let workspace = Uuid::from_u128(1);
     let node = db.node().await;
     let attempt = Uuid::new_v4();
     let upload = Uuid::new_v4();
@@ -545,7 +559,7 @@ async fn deletion_inventory_cleans_uploads_artifacts_logs_and_survives_a_failed_
     for key in [&incoming, &promoted, &log, &late_log, &untouched] {
         db.state.storage.put(key, b"x".to_vec()).await.unwrap();
     }
-    let op = deletion(&db, &owner, tenant, Some(project), "test").await;
+    let op = deletion(&db, &owner, workspace, Some(project), "test").await;
     let id = Uuid::parse_str(op["id"].as_str().unwrap()).unwrap();
     let drain = db
         .state
@@ -637,17 +651,17 @@ async fn deletion_inventory_cleans_uploads_artifacts_logs_and_survives_a_failed_
 
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL and private S3"]
-async fn shared_release_objects_survive_other_tenants_and_concurrent_imports() {
+async fn shared_release_objects_survive_other_workspaces_and_concurrent_imports() {
     let db = Database::new().await;
     let (actor, owner) = account(&db, "shared-owner", "viewer").await;
     password(&db, actor).await;
-    let a = tenant(&db, &owner, "First Assets").await;
-    let b = tenant(&db, &owner, "Shared Assets").await;
-    let c = tenant(&db, &owner, "Importing Assets").await;
+    let a = create_workspace(&db, &owner, "First Assets").await;
+    let b = create_workspace(&db, &owner, "Shared Assets").await;
+    let c = create_workspace(&db, &owner, "Importing Assets").await;
     let hash = crypto::hash(Uuid::new_v4().as_bytes());
     let key = format!("emissary-releases/{hash}/agent");
-    for tenant in [a, b] {
-        sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_releases(id,tenant_id,version,manifest,signature,manifest_hash) VALUES($1,$2,'test','{}','test',$3)",params![Uuid::new_v4(),tenant,&hash]).await.unwrap();
+    for workspace in [a, b] {
+        sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_releases(id,workspace_id,version,manifest,signature,manifest_hash) VALUES($1,$2,'test','{}','test',$3)",params![Uuid::new_v4(),workspace,&hash]).await.unwrap();
     }
     db.state.storage.initialize().await.unwrap();
     db.state
@@ -660,16 +674,16 @@ async fn shared_release_objects_survive_other_tenants_and_concurrent_imports() {
     assert_eq!(db.state.storage.get_log(&key).await.unwrap(), b"shared");
     let count: i64 = sql::scalar(
         &mut db.pool.clone(),
-        "SELECT count(*) FROM emissary_releases WHERE tenant_id=$1",
+        "SELECT count(*) FROM emissary_releases WHERE workspace_id=$1",
         params![b],
     )
     .await
     .unwrap();
     assert_eq!(count, 1);
 
-    // A different tenant may already be importing the same immutable asset.
+    // A different workspace may already be importing the same immutable asset.
     let task = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO workspace_tasks(id,tenant_id,kind,object_hash,expires_at) VALUES($1,$2,'release_import',$3,now()+interval '1 minute')",params![task,c,&hash]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO workspace_tasks(id,workspace_id,kind,object_hash,expires_at) VALUES($1,$2,'release_import',$3,now()+interval '1 minute')",params![task,c,&hash]).await.unwrap();
     let second = deletion(&db, &owner, b, None, "shared-assets").await;
     for _ in 0..2 {
         artifactory_control_plane::lifecycle::tick(&db.state)
@@ -703,7 +717,7 @@ async fn shared_release_objects_survive_other_tenants_and_concurrent_imports() {
     finish(&db, &owner, &second).await;
     assert!(db.state.storage.get_log(&key).await.is_err());
     assert_eq!(
-        request(&db, &owner, Some(c), "GET", "/tenant", json!({}))
+        request(&db, &owner, Some(c), "GET", "/workspace", json!({}))
             .await
             .0,
         StatusCode::OK

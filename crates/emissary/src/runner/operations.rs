@@ -115,7 +115,7 @@ pub(super) fn start(
                             "node_operation_resume"=>{
                                 let Ok(resume)=serde_json::from_str::<OperationResume>(&command.payload_json) else {continue;};
                                 let Ok(node)=cfg.emissary_id.parse() else {continue;};
-                                let identity=Identity{tenant_id:resume.tenant_id,node_id:node,startup_id:startup,control_session:current};
+                                let identity=Identity{workspace_id:resume.workspace_id,node_id:node,startup_id:startup,control_session:current};
                                 if let Ok(update)=runtime.reauthorize(&resume,&identity).await {
                                     authorized.insert(update.operation_id);identities.insert(update.operation_id,identity);
                                     if let Some(tx)=&outbound {let _=tx.try_send(event(&cfg,&update));}
@@ -123,9 +123,9 @@ pub(super) fn start(
                             },
                             "node_operation"=>{
                                 let Ok(envelope)=serde_json::from_str::<OperationEnvelope>(&command.payload_json) else {continue;};
-                                // 租户来自已认证Control的冻结信封；设备身份和会话必须逐项匹配。
+                                // 工作空间来自已认证Control的冻结信封；设备身份和会话必须逐项匹配。
                                 let Ok(node)=cfg.emissary_id.parse() else {continue;};
-                                let identity=Identity{tenant_id:envelope.tenant_id,node_id:node,startup_id:startup,control_session:current};
+                                let identity=Identity{workspace_id:envelope.workspace_id,node_id:node,startup_id:startup,control_session:current};
                                 let id=envelope.operation_id;
                                 let acceptance=if maintenance_gate.load(std::sync::atomic::Ordering::SeqCst) || cancel_overflow {Err(OperationReason::Busy)} else {runtime.accept(envelope,&identity,clock.as_ref()).await};
                                 let mut update=match acceptance {

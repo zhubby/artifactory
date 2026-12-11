@@ -53,12 +53,12 @@ pub(crate) fn resource_url(context: &Value) -> Option<String> {
             }))
         .then(|| text.to_owned())
     };
-    let tenant = slug(&context["tenant_slug"])?;
-    let tenant_base = format!("/tenants/{tenant}");
+    let workspace = slug(&context["workspace_slug"])?;
+    let workspace_base = format!("/workspaces/{workspace}");
     let event = context["event_type"].as_str().unwrap_or_default();
     let aggregate = context["aggregate_key"].as_str().unwrap_or_default();
     if let Some(project) = slug(&context["project_slug"]) {
-        let base = format!("{tenant_base}/projects/{project}");
+        let base = format!("{workspace_base}/projects/{project}");
         return match kind {
             "build" => context["payload"]["build_number"]
                 .as_i64()
@@ -87,19 +87,19 @@ pub(crate) fn resource_url(context: &Value) -> Option<String> {
         };
     }
     match kind {
-        "device" | "node" | "nodes" => Some(format!("{tenant_base}/nodes")),
+        "device" | "node" | "nodes" => Some(format!("{workspace_base}/nodes")),
         "credential" | "credentials" if aggregate.starts_with("signing:") => {
-            Some(format!("{tenant_base}/settings/signing"))
+            Some(format!("{workspace_base}/settings/signing"))
         }
-        "credential" | "credentials" => Some(format!("{tenant_base}/settings")),
-        "tenant_admin" => {
+        "credential" | "credentials" => Some(format!("{workspace_base}/settings")),
+        "workspace_admin" => {
             let section = match event {
                 "permission.member.changed" => "members",
                 "workspace.lifecycle.changed" => "lifecycle",
                 "delivery.channel.changed" => "integrations",
                 _ => "general",
             };
-            Some(format!("{tenant_base}/settings/{section}"))
+            Some(format!("{workspace_base}/settings/{section}"))
         }
         _ => None,
     }
@@ -107,10 +107,10 @@ pub(crate) fn resource_url(context: &Value) -> Option<String> {
 
 fn member_permission_summary(payload: &Value) -> LocalizedText {
     let (member_zh, member_en, access_zh, access_en) = match payload["scope"].as_str() {
-        Some("tenant") => (
-            "工作区成员",
+        Some("workspace") => (
+            "工作空间成员",
             "workspace member",
-            "工作区访问权限",
+            "工作空间访问权限",
             "Workspace access",
         ),
         Some("project") => (
@@ -122,9 +122,9 @@ fn member_permission_summary(payload: &Value) -> LocalizedText {
         _ => ("成员", "member", "访问权限", "Access"),
     };
     let role = match (payload["scope"].as_str(), payload["role"].as_str()) {
-        (Some("tenant"), Some("owner")) => Some(("所有者", "owner")),
-        (Some("tenant" | "project"), Some("admin")) => Some(("管理员", "administrator")),
-        (Some("tenant"), Some("member")) => Some(("普通成员", "member")),
+        (Some("workspace"), Some("owner")) => Some(("所有者", "owner")),
+        (Some("workspace" | "project"), Some("admin")) => Some(("管理员", "administrator")),
+        (Some("workspace"), Some("member")) => Some(("普通成员", "member")),
         (Some("project"), Some("operator")) => Some(("操作者", "operator")),
         (Some("project"), Some("viewer")) => Some(("只读", "viewer")),
         _ => None,
@@ -191,7 +191,7 @@ pub fn render(event_type: &str, payload: &Value) -> (LocalizedText, LocalizedTex
         "device.update.changed" => text("设备升级更新", "Device update changed"),
         "credential.status.changed" => text("凭据状态更新", "Credential status updated"),
         "account.security.changed" => text("账户安全更新", "Account security updated"),
-        "workspace.lifecycle.changed" => text("工作区状态更新", "Workspace status updated"),
+        "workspace.lifecycle.changed" => text("工作空间状态更新", "Workspace status updated"),
         "delivery.channel.changed" => text("通知投递异常", "Notification delivery failed"),
         _ => text("通知更新", "Notification updated"),
     };
@@ -369,19 +369,26 @@ mod tests {
     #[test]
     fn permission_member_changes_describe_scope_and_allowlisted_role() {
         for (scope, role, scope_zh, scope_en, role_zh, role_en) in [
-            ("tenant", "owner", "工作区", "workspace", "所有者", "owner"),
             (
-                "tenant",
+                "workspace",
+                "owner",
+                "工作空间",
+                "workspace",
+                "所有者",
+                "owner",
+            ),
+            (
+                "workspace",
                 "admin",
-                "工作区",
+                "工作空间",
                 "workspace",
                 "管理员",
                 "administrator",
             ),
             (
-                "tenant",
+                "workspace",
                 "member",
-                "工作区",
+                "工作空间",
                 "workspace",
                 "普通成员",
                 "member",
@@ -426,13 +433,13 @@ mod tests {
     #[test]
     fn permission_removal_describes_revocation_without_private_context() {
         for (scope, zh, en) in [
-            ("tenant", "工作区", "Workspace"),
+            ("workspace", "工作空间", "Workspace"),
             ("project", "项目", "Project"),
         ] {
             let (_, summary) = render(
                 "permission.member.changed",
                 &serde_json::json!({"status":"removed","scope":scope,"role":"admin",
-                    "tenant_name":"private-workspace","project_name":"private-project",
+                    "workspace_name":"private-workspace","project_name":"private-project",
                     "subject_user_id":"private-user","url":"https://private.example/secret"}),
             );
             assert!(summary.zh.contains(zh));

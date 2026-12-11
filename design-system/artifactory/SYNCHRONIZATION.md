@@ -13,7 +13,7 @@
 | 场景 | 生产实现 | 原型入口 | 共同要求 |
 | --- | --- | --- | --- |
 | 登录、注册、接受邀请 | App Router 认证页面与 `auth-shell.tsx` | `#login`、`#register`、`#join` | 标题、标签、字段、提交与错误提示使用统一顺序 |
-| 工作空间大厅 | `tenant-chooser.tsx` | `#tenants` | 搜索空间，进入所选空间的项目目录 |
+| 工作空间大厅 | `workspace-chooser.tsx` | `#workspaces` | 搜索空间，进入所选空间的项目目录 |
 | 工作台 | `console.tsx`、`workspace-navigation.tsx` | `#overview`、`#projects` | 贴边侧栏、面包屑和授权导航 |
 | 项目交付 | `console.tsx`、`release-table.tsx`、`release-detail.tsx` | 项目版本、构建与制品 | 表格列稳定，操作可达，长数据局部滚动 |
 | 构建详情 | `build-detail.tsx`、`planning-conversations.tsx` | `#build/1048` | 读取过程、日志、计划和证据 |

@@ -1,16 +1,16 @@
-//! [INPUT]: 依赖隔离 PostgreSQL、真实调度入口和租户 HTTP 会话。
+//! [INPUT]: 依赖隔离 PostgreSQL、真实调度入口和工作空间 HTTP 会话。
 //! [OUTPUT]: 验证部署独立选择 Emissary 目标、版本兼容和历史重试围栏。
 //! [POS]: OTA 产品版本合同的数据库与接口回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
 use serde_json::{Value, json};
 
-const TENANT: Uuid = Uuid::from_u128(1);
+const WORKSPACE: Uuid = Uuid::from_u128(1);
 
 async fn release(db: &Database, version: &str) -> Uuid {
     let id = Uuid::new_v4();
     let manifest = json!({"version":version,"assets":[{"os":"linux","arch":"amd64","name":"artifactory-emissary-linux-amd64"}]}).to_string();
-    sql::execute(&mut db.pool.clone(), "INSERT INTO emissary_releases(tenant_id,id,version,manifest,signature,manifest_hash) VALUES($1,$2,$3,$4,'test',$5)", params![TENANT,id,version,manifest,id.to_string()]).await.unwrap();
+    sql::execute(&mut db.pool.clone(), "INSERT INTO emissary_releases(workspace_id,id,version,manifest,signature,manifest_hash) VALUES($1,$2,$3,$4,'test',$5)", params![WORKSPACE,id,version,manifest,id.to_string()]).await.unwrap();
     id
 }
 
@@ -52,7 +52,7 @@ pub(super) async fn request(
                 .method(method)
                 .uri(format!("/api/v1{path}"))
                 .header("cookie", cookie)
-                .header("x-artifactory-tenant", TENANT.to_string())
+                .header("x-artifactory-workspace", WORKSPACE.to_string())
                 .header("x-artifactory-csrf", "1")
                 .header("content-type", "application/json")
                 .header("origin", "http://localhost:3000")
@@ -71,7 +71,7 @@ pub(super) async fn request(
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_versions_require_manual_request_and_ignore_old_pins() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let old = release(&db, "0.1.0").await;
     let target = release(
         &db,
@@ -182,7 +182,7 @@ async fn ota_versions_require_manual_request_and_ignore_old_pins() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_versions_same_product_metadata_and_missing_or_ambiguous_assets_do_not_drain() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (node, session) = enabled_node(&db, "0.1.0").await;
     release(&db, "0.3.0").await;
     assert!(
@@ -282,11 +282,11 @@ async fn ota_versions_same_product_metadata_and_missing_or_ambiguous_assets_do_n
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_versions_keep_inflight_manifest_frozen_after_product_version_changes() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let old = release(&db, "0.1.0").await;
     let (node, session) = enabled_node(&db, "0.0.1").await;
     let update = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status) VALUES($1,$2,$3,$4,'downloading')",params![update,node,TENANT,old]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status) VALUES($1,$2,$3,$4,'downloading')",params![update,node,WORKSPACE,old]).await.unwrap();
     release(
         &db,
         artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION,
@@ -306,14 +306,14 @@ async fn ota_versions_keep_inflight_manifest_frozen_after_product_version_change
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_versions_health_matches_frozen_manifest_for_canonical_and_legacy_assets() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let canonical = artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION;
     for manifest_version in [canonical.to_owned(), format!("emissary-v{canonical}")] {
         let release = release(&db, &format!("test-{manifest_version}")).await;
         sql::execute(&mut db.pool.clone(),"UPDATE emissary_releases SET manifest=jsonb_set(manifest::jsonb,'{version}',to_jsonb($2::text))::text WHERE id=$1",params![release,&manifest_version]).await.unwrap();
         let (node, session) = enabled_node(&db, "0.1.0").await;
         let update = Uuid::new_v4();
-        sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status,previous_version) VALUES($1,$2,$3,$4,'activating','0.1.0')",params![update,node,TENANT,release]).await.unwrap();
+        sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status,previous_version) VALUES($1,$2,$3,$4,'activating','0.1.0')",params![update,node,WORKSPACE,release]).await.unwrap();
         let wrong = json!({"diagnostics":{"emissary_version":"0.3.0"},"ota":{"update_id":update,"phase":"succeeded","launcher_version":"0.1.0"}});
         assert!(
             !artifactory_control_plane::ota::report(&db.state, node, session, &wrong)
@@ -335,7 +335,7 @@ async fn ota_versions_health_matches_frozen_manifest_for_canonical_and_legacy_as
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_versions_http_status_targets_and_stale_retry_use_one_product_release() {
-    let mut db = Database::with_tenant().await;
+    let mut db = Database::with_workspace().await;
     let target_version = "10.9.8";
     Arc::make_mut(&mut db.state.settings).emissary_target_version = target_version.into();
     let cookie = admin(&db).await;
@@ -352,7 +352,7 @@ async fn ota_versions_http_status_targets_and_stale_retry_use_one_product_releas
     assert_eq!(version["release_id"], target.to_string());
     for path in [
         format!("/nodes/{node}/emissary-update"),
-        format!("/pools/{TENANT}/emissary-update"),
+        format!("/pools/{WORKSPACE}/emissary-update"),
     ] {
         assert_eq!(
             request(&db, &cookie, "PATCH", &path, json!({"release_id":old}))
@@ -374,7 +374,7 @@ async fn ota_versions_http_status_targets_and_stale_retry_use_one_product_releas
         );
     }
     let prior = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status,finished_at) VALUES($1,$2,$3,$4,'failed',now())",params![prior,node,TENANT,old]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status,finished_at) VALUES($1,$2,$3,$4,'failed',now())",params![prior,node,WORKSPACE,old]).await.unwrap();
     assert_eq!(
         request(
             &db,
@@ -389,7 +389,7 @@ async fn ota_versions_http_status_targets_and_stale_retry_use_one_product_releas
     );
     assert_eq!(counters(&db).await, (1, 0));
     let current_prior = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status,finished_at) VALUES($1,$2,$3,$4,'failed',now())",params![current_prior,node,TENANT,target]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status,finished_at) VALUES($1,$2,$3,$4,'failed',now())",params![current_prior,node,WORKSPACE,target]).await.unwrap();
     for current in [
         target_version,
         "10.9.8+terminal.abc",
@@ -454,12 +454,12 @@ async fn ota_versions_http_status_targets_and_stale_retry_use_one_product_releas
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_uses_node_lock_and_pool_limit_and_never_changes_admin_drain() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let (_, _, _job) = database.fixture().await;
     let first = database.node().await;
     let second = database.node().await;
     let release = Uuid::new_v4();
-    sql::execute(&mut database.pool.clone(), "INSERT INTO emissary_releases(tenant_id,id,version,manifest,signature,manifest_hash) VALUES('00000000-0000-0000-0000-000000000001',$1,$3,$2,'test','hash')", params![release, serde_json::json!({"assets":[{"os":"linux","arch":"amd64","name":"artifactory-emissary-linux-amd64"}]}).to_string(), artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION]).await.unwrap();
+    sql::execute(&mut database.pool.clone(), "INSERT INTO emissary_releases(workspace_id,id,version,manifest,signature,manifest_hash) VALUES('00000000-0000-0000-0000-000000000001',$1,$3,$2,'test','hash')", params![release, serde_json::json!({"assets":[{"os":"linux","arch":"amd64","name":"artifactory-emissary-linux-amd64"}]}).to_string(), artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION]).await.unwrap();
     sql::execute(&mut database.pool.clone(), "UPDATE nodes SET capabilities=capabilities || '[\"emissary-ota-v1\"]'::jsonb,emissary_current_version='v-old',emissary_launcher_version='v-old',draining=true", params![]).await.unwrap();
     sql::execute(
         &mut database.pool.clone(),

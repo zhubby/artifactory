@@ -13,5 +13,5 @@ export function renderHeaderTools(state, { account = true, mobileAccount = false
 }
 
 export function renderAccountShell(content, state) {
-    return `<div class="entry-account-page"><header class="entry-account-header"><a class="brand" href="#tenants" data-route="tenants"><img src="assets/brand.svg" alt="">Artifactory</a>${renderHeaderTools(state)}</header><main id="main" class="main entry-account-main" tabindex="-1">${content}<footer class="demo-footer"><span class="demo-chip">DESIGN PROTOTYPE</span><span>账户收件箱 · 跨工作空间</span><a href="#tenants" data-route="tenants">返回工作空间大厅</a></footer></main></div>`;
+    return `<div class="entry-account-page"><header class="entry-account-header"><a class="brand" href="#workspaces" data-route="workspaces"><img src="assets/brand.svg" alt="">Artifactory</a>${renderHeaderTools(state)}</header><main id="main" class="main entry-account-main" tabindex="-1">${content}<footer class="demo-footer"><span class="demo-chip">DESIGN PROTOTYPE</span><span>账户收件箱 · 跨工作空间</span><a href="#workspaces" data-route="workspaces">返回工作空间大厅</a></footer></main></div>`;
 }

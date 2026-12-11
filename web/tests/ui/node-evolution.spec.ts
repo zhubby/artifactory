@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test, type Page } from "@playwright/test";
-import { fixtureAPI, nodes, tenantURL } from "./fixtures";
+import { fixtureAPI, nodes, workspaceURL } from "./fixtures";
 import type { Node } from "../../src/lib/types";
 import type { NodeOperation } from "../../src/lib/node-operation-types";
 async function setup(page: Page, node: Node, baseURL?: string, role: "admin" | "viewer" = "admin") {
@@ -14,7 +14,7 @@ async function setup(page: Page, node: Node, baseURL?: string, role: "admin" | "
   await page.route("**/api/v1/nodes?*", route => route.fulfill({ json: [node] }));
 }
 async function operations(page: Page) {
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await page.getByRole("button", { name: "View details for Mac Studio", exact: true }).click();
   await page.getByRole("tab", { name: "Operations", exact: true }).click();
   return page.getByRole("dialog");
@@ -100,7 +100,7 @@ test("reports backlog and actual OTA bytes only for the current frozen update", 
 });
 
 test("uncertain inventory submission recovers its request without a second POST", async ({ page, baseURL }) => {
-  await setup(page,{...nodes[0],capabilities:[...nodes[0].capabilities,"node-operations-v1"]},baseURL);
+  await setup(page,{...nodes[0],capabilities:[...nodes[0].capabilities,"node-operations-v2"]},baseURL);
   let stored:NodeOperation|undefined;let posts=0;let requestId="";
   await page.route(`**/api/v1/nodes/${nodes[0].id}/operations**`,async route=>{
     if(route.request().method()==="POST") {
@@ -126,7 +126,7 @@ test("uncertain inventory submission recovers its request without a second POST"
 });
 
 test("cancellation remains requested until device terminal and members cannot read results", async ({ page, baseURL }) => {
-  const node={...nodes[0],capabilities:[...nodes[0].capabilities,"node-operations-v1"]};
+  const node={...nodes[0],capabilities:[...nodes[0].capabilities,"node-operations-v2"]};
   await setup(page,node,baseURL);
   let current=operation("request-1",{state:"running",delivery_state:"awaiting_result",finished_at:null,result:null});let cancels=0;
   await page.route(`**/api/v1/nodes/${node.id}/operations**`,route=>route.fulfill({json:{items:[current],next_cursor:null}}));
@@ -162,7 +162,7 @@ for (const locale of ["en", "zh-CN"]) {
     await page.route("**/api/v1/nodes?*", route => route.fulfill({ json: [node] }));
     await page.context().addCookies([{ name: "artifactory-locale", value: locale, url: baseURL || "http://127.0.0.1:3100" }]);
     const open = async () => {
-      await page.goto(tenantURL("/nodes"));
+      await page.goto(workspaceURL("/nodes"));
       await page.getByRole("button", { name: /^(View details for Mac Studio|查看 Mac Studio 的详情)$/ }).click();
       await page.getByRole("tab", { name: locale === "en" ? "Operations" : "运维", exact: true }).click();
       return page.getByTestId("node-telemetry-status");
@@ -227,7 +227,7 @@ for (const locale of ["en", "zh-CN"]) {
     await page.route("**/api/v1/nodes?*",route=>route.fulfill({json:[node]}));
     await page.context().addCookies([{name:"artifactory-locale",value:locale,url:baseURL || "http://127.0.0.1:3100"}]);
     const open=async()=>{
-      await page.goto(tenantURL("/nodes"));
+      await page.goto(workspaceURL("/nodes"));
       await page.getByRole("button",{name:/^(View details for Mac Studio|查看 Mac Studio 的详情)$/}).click();
       await page.getByRole("tab",{name:locale==="en"?"Operations":"运维",exact:true}).click();
       return page.getByTestId("node-telemetry-status");
@@ -261,12 +261,12 @@ for (const locale of ["en", "zh-CN"]) {
 
   test(`${locale}: narrow detail keeps outcome unknown distinct from expired result`, async ({ page, baseURL }, info) => {
     await page.setViewportSize({width:320,height:900});
-    await setup(page,{...nodes[0],capabilities:[...nodes[0].capabilities,"node-operations-v1"]},baseURL);
+    await setup(page,{...nodes[0],capabilities:[...nodes[0].capabilities,"node-operations-v2"]},baseURL);
     await page.context().addCookies([{name:"artifactory-locale",value:locale,url:baseURL || "http://127.0.0.1:3100"}]);
     const uncertain=operation("pending",{state:"running",delivery_state:"outcome_unknown",finished_at:null,result:null});
     const expired=operation("expired",{id:"operation-2",kind:"collect_diagnostics",state:"failed",reason:"cleanup_failed",result:null,result_expires_at:"2026-01-01T00:00:00Z"});
     await page.route(`**/api/v1/nodes/${nodes[0].id}/operations**`,route=>route.fulfill({json:{items:[uncertain,expired],next_cursor:null}}));
-    await page.goto(tenantURL("/nodes"));
+    await page.goto(workspaceURL("/nodes"));
     await page.getByRole("button",{name:/^(View details for Mac Studio|查看 Mac Studio 的详情)$/}).click();
     await page.getByRole("tab",{name:locale==="en"?"Operations":"运维",exact:true}).click();
     const dialog=page.getByRole("dialog");
@@ -284,7 +284,7 @@ for (const locale of ["en", "zh-CN"]) {
 }
 
 test("revoked diagnostics read hides previously received probe results", async ({ page, baseURL }) => {
-  await setup(page,{...nodes[0],capabilities:[...nodes[0].capabilities,"node-operations-v1"]},baseURL);
+  await setup(page,{...nodes[0],capabilities:[...nodes[0].capabilities,"node-operations-v2"]},baseURL);
   let denied=false;
   const item=operation("request-1",{result:{inventory:null,probes:{git:{status:"available",observed_at:new Date().toISOString(),duration_ms:2,probe_version:1,version:"2.40.1",error_code:null}},skipped:{},truncated:false,omitted:0}});
   await page.route(`**/api/v1/nodes/${nodes[0].id}/operations**`,route=>denied?route.fulfill({status:403,json:{error:"Forbidden"}}):route.fulfill({json:{items:[item],next_cursor:null}}));

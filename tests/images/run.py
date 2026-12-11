@@ -41,7 +41,7 @@ def io_diagnostic(message):
 
 
 def raw(a, path, method='GET', headers=None):
-    outgoing = {'Origin':a.origin,'x-artifactory-csrf':'1','X-Artifactory-Tenant':a.tenant_id}
+    outgoing = {'Origin':a.origin,'x-artifactory-csrf':'1','X-Artifactory-Workspace':a.workspace_id}
     outgoing.update(headers or {})
     request = urllib.request.Request(a.base+path,method=method,headers=outgoing)
     try:

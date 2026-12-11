@@ -174,7 +174,7 @@ def operation_acknowledged(path, expected):
         return False
     entry = entries[0]
     envelope, update = entry['envelope'],entry['update']
-    envelope_fields = ('tenant_id','node_id','startup_id','control_session','actor_id','kind','schema','input_digest')
+    envelope_fields = ('workspace_id','node_id','startup_id','control_session','actor_id','kind','schema','input_digest')
     update_fields = ('startup_id','state','sequence','reason','result_digest')
     return bool(entry['acknowledged'] and entry['created_at'] and entry['finished_at']
                 and update['result'] is None and update['operation_id']==expected['id']
@@ -518,7 +518,7 @@ def main():
         def api(path,body=None,authenticated=True):
             headers = {'Origin':base,'x-artifactory-csrf':'1','Content-Type':'application/json'}
             if authenticated:
-                headers['x-artifactory-tenant'] = '00000000-0000-0000-0000-000000000001'
+                headers['x-artifactory-workspace'] = '00000000-0000-0000-0000-000000000001'
             request = urllib.request.Request(base+path, data=None if body is None else json.dumps(body).encode(),headers=headers)
             with client.open(request,timeout=10) as response:
                 return json.load(response)

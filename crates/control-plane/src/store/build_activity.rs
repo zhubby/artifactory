@@ -12,7 +12,7 @@ impl ControlStore {
         Ok(sql::scalar(
             &mut self.pool.clone(),
             include_str!("build_activity.sql"),
-            params![build, self.tenant()?],
+            params![build, self.workspace()?],
         )
         .await?)
     }

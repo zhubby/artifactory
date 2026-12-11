@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 use std::collections::BTreeMap;
 
-const TENANT: Uuid = Uuid::from_u128(1);
+const WORKSPACE: Uuid = Uuid::from_u128(1);
 const SECRET: &str = "webhook-db-test-secret-with-32-bytes";
 const SHA_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const SHA_B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -84,8 +84,8 @@ async fn account(db: &Database, project: Uuid) -> (Uuid, String) {
     .unwrap();
     sql::execute(
         &mut db.pool.clone(),
-        "UPDATE project_members SET role='admin' WHERE tenant_id=$1 AND project_id=$2 AND user_id=$3",
-        params![TENANT, project, user],
+        "UPDATE project_members SET role='admin' WHERE workspace_id=$1 AND project_id=$2 AND user_id=$3",
+        params![WORKSPACE, project, user],
     )
     .await
     .unwrap();
@@ -113,7 +113,7 @@ async fn api_call(
                 .uri(format!("/api/v1{path}"))
                 .header("cookie", cookie)
                 .header("x-artifactory-csrf", "1")
-                .header("X-Artifactory-Tenant", TENANT.to_string())
+                .header("X-Artifactory-Workspace", WORKSPACE.to_string())
                 .header("content-type", "application/json")
                 .body(Body::from(body.to_string()))
                 .unwrap(),
@@ -237,7 +237,7 @@ async fn enable_native_builds(db: &Database, project: Uuid) {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn webhook_signed_release_creates_version_build_and_source_task_idempotently() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, _) = db.fixture().await;
     enable_native_builds(&db, project).await;
     let (_, cookie) = account(&db, project).await;
@@ -275,7 +275,7 @@ async fn webhook_signed_release_creates_version_build_and_source_task_idempotent
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn webhook_expired_delivery_keeps_successful_business_dedupe() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, _) = db.fixture().await;
     enable_native_builds(&db, project).await;
     let (_, cookie) = account(&db, project).await;
@@ -324,15 +324,15 @@ async fn webhook_expired_delivery_keeps_successful_business_dedupe() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn webhook_release_uses_an_existing_draft_version() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, _) = db.fixture().await;
     enable_native_builds(&db, project).await;
     let (_, cookie) = account(&db, project).await;
     let existing = Uuid::new_v4();
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO releases(id,tenant_id,project_id,version,notes) VALUES($1,$2,$3,'1.2.3','existing draft')",
-        params![existing,TENANT,project],
+        "INSERT INTO releases(id,workspace_id,project_id,version,notes) VALUES($1,$2,$3,'1.2.3','existing draft')",
+        params![existing,WORKSPACE,project],
     )
     .await
     .unwrap();
@@ -369,15 +369,15 @@ async fn webhook_release_uses_an_existing_draft_version() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn webhook_busy_release_defers_until_the_delivery_is_reclaimed() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, _) = db.fixture().await;
     enable_native_builds(&db, project).await;
     let (_, cookie) = account(&db, project).await;
     let release = Uuid::new_v4();
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO releases(id,tenant_id,project_id,version) VALUES($1,$2,$3,'1.2.3')",
-        params![release, TENANT, project],
+        "INSERT INTO releases(id,workspace_id,project_id,version) VALUES($1,$2,$3,'1.2.3')",
+        params![release, WORKSPACE, project],
     )
     .await
     .unwrap();
@@ -440,7 +440,7 @@ async fn webhook_busy_release_defers_until_the_delivery_is_reclaimed() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn webhook_distinct_push_commits_create_distinct_builds_for_one_version() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, _) = db.fixture().await;
     enable_native_builds(&db, project).await;
     let (_, cookie) = account(&db, project).await;
@@ -476,7 +476,7 @@ async fn webhook_distinct_push_commits_create_distinct_builds_for_one_version() 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn webhook_missing_model_rolls_back_the_new_version_and_build() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, _) = db.fixture().await;
     db.node().await;
     let (_, cookie) = account(&db, project).await;
@@ -509,14 +509,14 @@ async fn webhook_missing_model_rolls_back_the_new_version_and_build() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn webhook_published_version_rejects_a_new_build() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, _) = db.fixture().await;
     enable_native_builds(&db, project).await;
     let (_, cookie) = account(&db, project).await;
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO releases(id,tenant_id,project_id,version,status,published_at) VALUES($1,$2,$3,'1.2.3','published',now())",
-        params![Uuid::new_v4(),TENANT,project],
+        "INSERT INTO releases(id,workspace_id,project_id,version,status,published_at) VALUES($1,$2,$3,'1.2.3','published',now())",
+        params![Uuid::new_v4(),WORKSPACE,project],
     )
     .await
     .unwrap();
@@ -554,7 +554,7 @@ async fn webhook_published_version_rejects_a_new_build() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn webhook_configuration_conflict_and_admin_revocation_stop_consumption() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, _) = db.fixture().await;
     let (actor, cookie) = account(&db, project).await;
     let rule = trigger_rule("release", &["published"], event_version());
@@ -582,8 +582,8 @@ async fn webhook_configuration_conflict_and_admin_revocation_stop_consumption() 
     .await;
     sql::execute(
         &mut db.pool.clone(),
-        "DELETE FROM project_members WHERE tenant_id=$1 AND project_id=$2 AND user_id=$3",
-        params![TENANT, project, actor],
+        "DELETE FROM project_members WHERE workspace_id=$1 AND project_id=$2 AND user_id=$3",
+        params![WORKSPACE, project, actor],
     )
     .await
     .unwrap();
@@ -603,7 +603,7 @@ async fn webhook_configuration_conflict_and_admin_revocation_stop_consumption() 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn webhook_old_lease_generation_cannot_complete_after_reclaim() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, _) = db.fixture().await;
     let (_, cookie) = account(&db, project).await;
     let endpoint = configure(
@@ -668,7 +668,7 @@ async fn webhook_old_lease_generation_cannot_complete_after_reclaim() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn webhook_pr_without_source_repository_fails_closed() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, _) = db.fixture().await;
     enable_native_builds(&db, project).await;
     let (_, cookie) = account(&db, project).await;
@@ -730,7 +730,7 @@ async fn webhook_pr_without_source_repository_fails_closed() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn webhook_pending_payload_budget_returns_retryable_limit() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, _) = db.fixture().await;
     let (_, cookie) = account(&db, project).await;
     let endpoint = configure(
@@ -742,8 +742,8 @@ async fn webhook_pending_payload_budget_returns_retryable_limit() {
     .await;
     sql::execute(
         &mut db.pool.clone(),
-        "INSERT INTO webhook_deliveries(id,endpoint_id,project_id,tenant_id,provider,delivery_key,payload_digest,payload_ciphertext,payload_bytes,retained_bytes,config_revision,binding_generation,authorization_generation,config_snapshot) SELECT gen_random_uuid(),endpoint_id,$2,$3,'github','pending-'||sequence,repeat('a',64),'',524288,0,revision,binding_generation,authorization_generation,'{}'::jsonb FROM project_build_triggers CROSS JOIN generate_series(1,128) sequence WHERE endpoint_id=$1",
-        params![endpoint,project,TENANT],
+        "INSERT INTO webhook_deliveries(id,endpoint_id,project_id,workspace_id,provider,delivery_key,payload_digest,payload_ciphertext,payload_bytes,retained_bytes,config_revision,binding_generation,authorization_generation,config_snapshot) SELECT gen_random_uuid(),endpoint_id,$2,$3,'github','pending-'||sequence,repeat('a',64),'',524288,0,revision,binding_generation,authorization_generation,'{}'::jsonb FROM project_build_triggers CROSS JOIN generate_series(1,128) sequence WHERE endpoint_id=$1",
+        params![endpoint,project,WORKSPACE],
     )
     .await
     .unwrap();

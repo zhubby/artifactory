@@ -5,7 +5,7 @@
 use super::*;
 pub(super) fn run_fields() -> Vec<(&'static str, Type)> {
     vec![
-        ("tenant_id", Type::Uuid),
+        ("workspace_id", Type::Uuid),
         ("id", Type::Uuid),
         ("version", Type::I64),
         ("intent_hash", Type::String),

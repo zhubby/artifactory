@@ -16,8 +16,8 @@ const evidence = JSON.parse(
     "utf8",
   ),
 ) as {
-  tenant_id: string;
-  tenant_slug: string;
+  workspace_id: string;
+  workspace_slug: string;
   project_slug: string;
   build_number: number;
   partial_build_number: number;
@@ -36,26 +36,26 @@ if (!username || !password)
     "Load .local/env and run scripts/acceptance.py --keep-alive first.",
   );
 if (
-  !evidence.tenant_id ||
-  !evidence.tenant_slug ||
+  !evidence.workspace_id ||
+  !evidence.workspace_slug ||
   !evidence.project_slug ||
   !evidence.build_number
 )
   throw new Error(
-    "Regenerate acceptance evidence with readable tenant, project and build identifiers.",
+    "Regenerate acceptance evidence with readable workspace, project and build identifiers.",
   );
-const tenantHeaders = {
-  "X-Artifactory-Tenant": evidence.tenant_id,
+const workspaceHeaders = {
+  "X-Artifactory-Workspace": evidence.workspace_id,
   "x-artifactory-csrf": "1",
 };
-const tenantURL = (path: string) =>
-  `/tenants/${evidence.tenant_slug}${path === "/" ? "" : path}`;
+const workspaceURL = (path: string) =>
+  `/workspaces/${evidence.workspace_slug}${path === "/" ? "" : path}`;
 const buildURL = (number: number) =>
-  tenantURL(`/projects/${evidence.project_slug}/builds/${number}`);
+  workspaceURL(`/projects/${evidence.project_slug}/builds/${number}`);
 
-async function chooseTenant(page: Page) {
-  await expect(page).toHaveURL(/\/tenants$/);
-  await page.locator(`a[href="${tenantURL("/")}"]`).click();
+async function chooseWorkspace(page: Page) {
+  await expect(page).toHaveURL(/\/workspaces$/);
+  await page.locator(`a[href="${workspaceURL("/")}"]`).click();
   await expect(page.locator(".project-grid")).toBeVisible();
 }
 
@@ -74,8 +74,8 @@ async function grantViewer(page: Page, name: string, user: string) {
     ).toBe(200);
     expect(
       (
-        await admin.post("/api/v1/tenant/members", {
-          headers: tenantHeaders,
+        await admin.post("/api/v1/workspace/members", {
+          headers: workspaceHeaders,
           data: { username: name, role: "member" },
         })
       ).status(),
@@ -84,7 +84,7 @@ async function grantViewer(page: Page, name: string, user: string) {
       (
         await admin.put(
           `/api/v1/projects/${evidence.project_id}/members/${user}`,
-          { headers: tenantHeaders, data: { role: "viewer" } },
+          { headers: workspaceHeaders, data: { role: "viewer" } },
         )
       ).status(),
     ).toBe(200);
@@ -98,10 +98,10 @@ async function login(page: Page, user = username!, secret = password!) {
   await page.locator('input[name="username"]').fill(user);
   await page.locator('input[name="password"]').fill(secret);
   await page.getByRole("button", { name: "进入工作空间" }).click();
-  await chooseTenant(page);
+  await chooseWorkspace(page);
 }
 
-test("self-registration requires explicit tenant and project grants before artifact access", async ({
+test("self-registration requires explicit workspace and project grants before artifact access", async ({
   page,
   context,
 }, testInfo) => {
@@ -147,7 +147,7 @@ test("self-registration requires explicit tenant and project grants before artif
   });
   expect(registrationIdentity).toBeDefined();
   const registeredIdentity = registrationIdentity!;
-  await expect(page).toHaveURL(/\/tenants$/);
+  await expect(page).toHaveURL(/\/workspaces$/);
   const session = (await context.cookies()).find(
     (cookie) => cookie.name === "artifactory_session",
   );
@@ -166,18 +166,18 @@ test("self-registration requires explicit tenant and project grants before artif
     username: registeredUser,
     display_name: registeredUser,
   });
-  expect(await (await page.request.get("/api/v1/tenants")).json()).toEqual([]);
+  expect(await (await page.request.get("/api/v1/workspaces")).json()).toEqual([]);
   expect((await page.request.get("/api/v1/projects")).status()).toBe(400);
   expect(
     (
-      await page.request.get("/api/v1/projects", { headers: tenantHeaders })
+      await page.request.get("/api/v1/projects", { headers: workspaceHeaders })
     ).status(),
   ).toBe(403);
   await grantViewer(page, registeredUser, registeredIdentity.id);
   await page.reload();
-  await chooseTenant(page);
+  await chooseWorkspace(page);
   const projects = await page.request.get("/api/v1/projects", {
-    headers: tenantHeaders,
+    headers: workspaceHeaders,
   });
   expect(projects.status()).toBe(200);
   expect(
@@ -191,7 +191,7 @@ test("self-registration requires explicit tenant and project grants before artif
   const denied = await page.request.post(
     `/api/v1/releases/${evidence.release_id}/builds`,
     {
-      headers: tenantHeaders,
+      headers: workspaceHeaders,
       data: { parameters: {} },
     },
   );
@@ -199,7 +199,7 @@ test("self-registration requires explicit tenant and project grants before artif
   for (const path of ["users", "credentials"]) {
     expect(
       (
-        await page.request.get(`/api/v1/${path}`, { headers: tenantHeaders })
+        await page.request.get(`/api/v1/${path}`, { headers: workspaceHeaders })
       ).status(),
     ).toBe(403);
   }
@@ -237,7 +237,7 @@ test("real console, native logs, artifact download and immutable release", async
     [`projects/${evidence.project_slug}/releases`, "版本"],
     ["settings", "基本信息"],
   ]) {
-    await page.goto(tenantURL(`/${route}`));
+    await page.goto(workspaceURL(`/${route}`));
     await expect(
       page.getByRole("heading", { name: title, level: 1, exact: true }),
     ).toBeVisible();
@@ -263,12 +263,12 @@ test("real console, native logs, artifact download and immutable release", async
   const download = await downloadEvent;
   expect(await download.failure()).toBeNull();
   await page.goto(
-    tenantURL(
+    workspaceURL(
       `/projects/${evidence.project_slug}/releases/${evidence.release_id}`,
     ),
   );
   await page.getByRole("tab",{name:"交付物",exact:true}).click();
-  const delivery=await (await page.request.get(`/api/v1/releases/${evidence.release_id}`,{headers:tenantHeaders})).json();
+  const delivery=await (await page.request.get(`/api/v1/releases/${evidence.release_id}`,{headers:workspaceHeaders})).json();
   for(const artifact of delivery.artifacts) await expect(page.getByText(artifact.delivery_filename,{exact:true})).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("release.png"),
@@ -281,7 +281,7 @@ test("dialogs are keyboard accessible and mobile navigation works", async ({
   page,
 }, testInfo) => {
   await login(page);
-  await page.goto(tenantURL("/projects"));
+  await page.goto(workspaceURL("/projects"));
   await expect(page.locator(".project-grid")).toBeVisible();
   const trigger = page.getByRole("button", { name: "接入项目" });
   await trigger.click();
@@ -360,15 +360,15 @@ test("readonly identity cannot trigger builds or modify nodes", async ({
   await expect(page.getByRole("button", { name: "新建版本", exact: true })).toHaveCount(0);
   const denied = await page.request.post(
     `/api/v1/releases/${evidence.release_id}/builds`,
-    { headers: tenantHeaders, data: { parameters: {} } },
+    { headers: workspaceHeaders, data: { parameters: {} } },
   );
   expect(denied.status()).toBe(403);
-  await page.goto(tenantURL(`/projects/${evidence.project_slug}/releases/new`));
-  await expect(page).toHaveURL(tenantURL(`/projects/${evidence.project_slug}/releases`));
+  await page.goto(workspaceURL(`/projects/${evidence.project_slug}/releases/new`));
+  await expect(page).toHaveURL(workspaceURL(`/projects/${evidence.project_slug}/releases`));
   await expect(page.getByRole("heading", { name: "版本", level: 1, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "新建版本", exact: true })).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "新建版本", exact: true })).toHaveCount(0);
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   await expect(
     page.getByRole("heading", { name: "原生节点", exact: true }),
   ).toBeVisible();
@@ -425,8 +425,8 @@ test("SSE reconnect and failed publication never imply overall success", async (
     });
   }
   if (evidence.collision_build_id) {
-    const build=await (await page.request.get(`/api/v1/builds/${evidence.collision_build_id}`,{headers:tenantHeaders})).json();
-    await page.goto(tenantURL(`/projects/${evidence.project_slug}/releases/${build.release_id}`));
+    const build=await (await page.request.get(`/api/v1/builds/${evidence.collision_build_id}`,{headers:workspaceHeaders})).json();
+    await page.goto(workspaceURL(`/projects/${evidence.project_slug}/releases/${build.release_id}`));
     await expect(page.locator(".page-actions .status-publish_failed")).toBeVisible();
   }
 });
@@ -437,7 +437,7 @@ test("real repository references and the build wizard preserve model configurati
   await login(page);
   const response = await page.request.get(
     `/api/v1/projects/${evidence.project_id}`,
-    { headers: tenantHeaders },
+    { headers: workspaceHeaders },
   );
   const source = (await response.json()) as {
     repository_url: string;
@@ -445,7 +445,7 @@ test("real repository references and the build wizard preserve model configurati
     signing_profiles: string[];
   };
   const projectName = `Browser native ${testInfo.project.name} ${Date.now()}`;
-  await page.goto(tenantURL("/projects"));
+  await page.goto(workspaceURL("/projects"));
   await page.getByRole("button", { name: "接入项目" }).click();
   const projectDialog = page.getByRole("dialog", { name: "接入 Git 项目", exact: true });
   const continueProject = projectDialog.getByRole("button", { name: "继续", exact: true });
@@ -503,12 +503,12 @@ test("real repository references and the build wizard preserve model configurati
 
 test("published Release workbench exposes immutable delivery names and version manifests", async ({page})=>{
   await login(page);
-  const response=await page.request.get(`/api/v1/releases/${evidence.release_id}`,{headers:tenantHeaders});
+  const response=await page.request.get(`/api/v1/releases/${evidence.release_id}`,{headers:workspaceHeaders});
   expect(response.ok()).toBeTruthy();
   const release=await response.json();
   expect(release.status).toBe("published");
   expect(release.selected_build_id).toBeTruthy();
-  await page.goto(tenantURL(`/projects/${evidence.project_slug}/releases/${evidence.release_id}`));
+  await page.goto(workspaceURL(`/projects/${evidence.project_slug}/releases/${evidence.release_id}`));
   await expect(page.getByRole("button",{name:"编辑说明",exact:true})).toBeVisible();
   await expect(page.getByRole("button",{name:"发起构建",exact:true})).toHaveCount(0);
   await page.getByRole("tab",{name:"交付物",exact:true}).click();

@@ -14,7 +14,7 @@ async fn events(db: &Database, cookie: &str, build: Uuid, cursor: i64) -> axum::
             Request::builder()
                 .uri(format!("/api/v1/builds/{build}/events"))
                 .header("cookie", cookie)
-                .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string())
+                .header("X-Artifactory-Workspace", Uuid::from_u128(1).to_string())
                 .header("Last-Event-ID", cursor.to_string())
                 .body(Body::empty())
                 .unwrap(),
@@ -39,7 +39,7 @@ async fn closed_stream(response: axum::response::Response) -> String {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn personal_tokens_close_log_streams_after_revocation() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, build, _) = db.fixture().await;
     let (_, admin) = account(&db, "log-admin", "admin").await;
     let (reader, cookie) = account(&db, "log-token-reader", "viewer").await;
@@ -74,7 +74,7 @@ async fn personal_tokens_close_log_streams_after_revocation() {
             .unwrap();
         assert!(snapshot.starts_with(b"event: snapshot\n"));
 
-        let (actor, tenant, path) = if revoke_token {
+        let (actor, workspace, path) = if revoke_token {
             (
                 &cookie,
                 None,
@@ -88,7 +88,7 @@ async fn personal_tokens_close_log_streams_after_revocation() {
             )
         };
         assert_eq!(
-            request(&db, actor, tenant, "DELETE", &path, Value::Null)
+            request(&db, actor, workspace, "DELETE", &path, Value::Null)
                 .await
                 .0,
             StatusCode::OK
@@ -106,7 +106,7 @@ async fn personal_tokens_close_log_streams_after_revocation() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn history_pages_are_ordered_filtered_authorized_and_terminal_streams_drain() {
-    let mut db = Database::with_tenant().await;
+    let mut db = Database::with_workspace().await;
     let (_, build, job) = db.fixture().await;
     let node = db.node().await;
     let attempt = Uuid::new_v4();
@@ -149,9 +149,9 @@ async fn history_pages_are_ordered_filtered_authorized_and_terminal_streams_drai
     settings.s3_public_endpoint = endpoint;
     db.state.storage = Arc::new(Storage::new(&settings).unwrap());
     let (_, cookie) = account(&db, "log-reader", "admin").await;
-    let tenant_scope = Some(Uuid::from_u128(1));
+    let workspace_scope = Some(Uuid::from_u128(1));
     let path = format!("/builds/{build}/logs?attempt_id={attempt}");
-    let (status, page) = request(&db, &cookie, tenant_scope, "GET", &path, Value::Null).await;
+    let (status, page) = request(&db, &cookie, workspace_scope, "GET", &path, Value::Null).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     assert_eq!(page["logs"].as_array().unwrap().len(), 100);
     assert_eq!(page["logs"][0]["id"], 106);
@@ -161,7 +161,7 @@ async fn history_pages_are_ordered_filtered_authorized_and_terminal_streams_drai
     let (_, older) = request(
         &db,
         &cookie,
-        tenant_scope,
+        workspace_scope,
         "GET",
         &format!("{path}&before=106"),
         Value::Null,
@@ -172,7 +172,7 @@ async fn history_pages_are_ordered_filtered_authorized_and_terminal_streams_drai
     let (_, first) = request(
         &db,
         &cookie,
-        tenant_scope,
+        workspace_scope,
         "GET",
         &format!("{path}&before=6"),
         Value::Null,
@@ -183,7 +183,7 @@ async fn history_pages_are_ordered_filtered_authorized_and_terminal_streams_drai
     let (_, filtered) = request(
         &db,
         &cookie,
-        tenant_scope,
+        workspace_scope,
         "GET",
         &format!("{path}&step=compile"),
         Value::Null,
@@ -200,7 +200,7 @@ async fn history_pages_are_ordered_filtered_authorized_and_terminal_streams_drai
     let (_, empty) = request(
         &db,
         &cookie,
-        tenant_scope,
+        workspace_scope,
         "GET",
         &format!("/builds/{build}/logs?attempt_id={}", Uuid::new_v4()),
         Value::Null,
@@ -210,14 +210,14 @@ async fn history_pages_are_ordered_filtered_authorized_and_terminal_streams_drai
     let (status, _) = request(
         &db,
         &cookie,
-        tenant_scope,
+        workspace_scope,
         "GET",
         &format!("{path}&before=-1"),
         Value::Null,
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    let other = tenant(&db, &cookie, "Other log tenant").await;
+    let other = create_workspace(&db, &cookie, "Other log workspace").await;
     let (status, _) = request(&db, &cookie, Some(other), "GET", &path, Value::Null).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
@@ -240,7 +240,7 @@ async fn history_pages_are_ordered_filtered_authorized_and_terminal_streams_drai
     }
 
     unavailable.store(true, Ordering::SeqCst);
-    let (status, _) = request(&db, &cookie, tenant_scope, "GET", &path, Value::Null).await;
+    let (status, _) = request(&db, &cookie, workspace_scope, "GET", &path, Value::Null).await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     failures.store(0, Ordering::SeqCst);
     let response = events(&db, &cookie, build, 204).await;

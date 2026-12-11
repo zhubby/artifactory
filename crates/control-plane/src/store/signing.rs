@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖租户权限、托管签名契约及不可变凭据版本。
+//! [INPUT]: 依赖工作空间权限、托管签名契约及不可变凭据版本。
 //! [OUTPUT]: 提供凭据、方案、项目默认设置及当前可用性。
 //! [POS]: 签名管理的数据库边界；秘密只以信封密文写入。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -16,7 +16,7 @@ const PROFILE_AVAILABLE_SQL: &str = "s.enabled AND c.enabled AND v.enabled AND (
 
 impl ControlStore {
     pub async fn signing_credentials(&self) -> Result<Vec<Value>> {
-        Ok(sql::scalars(&mut self.pool.clone(), "SELECT jsonb_build_object('id',c.id,'name',c.name,'platform',c.platform,'enabled',c.enabled,'created_at',c.created_at,'versions',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',v.id,'metadata',v.metadata,'enabled',v.enabled,'created_at',v.created_at) ORDER BY v.created_at DESC,v.id DESC),'[]') FROM signing_versions v WHERE v.credential_id=c.id)) FROM signing_credentials c WHERE c.tenant_id=$1 ORDER BY c.created_at DESC",params![self.tenant()?]).await?)
+        Ok(sql::scalars(&mut self.pool.clone(), "SELECT jsonb_build_object('id',c.id,'name',c.name,'platform',c.platform,'enabled',c.enabled,'created_at',c.created_at,'versions',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',v.id,'metadata',v.metadata,'enabled',v.enabled,'created_at',v.created_at) ORDER BY v.created_at DESC,v.id DESC),'[]') FROM signing_versions v WHERE v.credential_id=c.id)) FROM signing_credentials c WHERE c.workspace_id=$1 ORDER BY c.created_at DESC",params![self.workspace()?]).await?)
     }
 
     pub async fn save_signing_version(
@@ -34,12 +34,12 @@ impl ControlStore {
         if let Some(name) = name {
             sql::execute(
                 &mut tx,
-                "INSERT INTO signing_credentials(id,tenant_id,name,platform) VALUES($1,$2,$3,$4)",
-                params![credential, self.tenant()?, name, platform],
+                "INSERT INTO signing_credentials(id,workspace_id,name,platform) VALUES($1,$2,$3,$4)",
+                params![credential, self.workspace()?, name, platform],
             )
             .await?;
         }
-        let found:Option<Uuid>=sql::optional_scalar(&mut tx,"SELECT id FROM signing_credentials WHERE id=$1 AND tenant_id=$2 AND platform=$3 FOR UPDATE",params![credential,self.tenant()?,platform]).await?;
+        let found:Option<Uuid>=sql::optional_scalar(&mut tx,"SELECT id FROM signing_credentials WHERE id=$1 AND workspace_id=$2 AND platform=$3 FOR UPDATE",params![credential,self.workspace()?,platform]).await?;
         if found.is_none() {
             return Err(ApiError::NotFound);
         }
@@ -52,7 +52,7 @@ impl ControlStore {
                 return Err(ApiError::BadRequest("Android signing identity or purpose changed; create a separate credential and explicitly update project defaults".into()));
             }
         }
-        sql::execute(&mut tx,"INSERT INTO signing_versions(id,tenant_id,credential_id,metadata,envelope) VALUES($1,$2,$3,$4,$5)",params![version,self.tenant()?,credential,json!(metadata),envelope]).await?;
+        sql::execute(&mut tx,"INSERT INTO signing_versions(id,workspace_id,credential_id,metadata,envelope) VALUES($1,$2,$3,$4,$5)",params![version,self.workspace()?,credential,json!(metadata),envelope]).await?;
         self.signing_audit(
             &mut tx,
             "signing_version_created",
@@ -76,8 +76,8 @@ impl ControlStore {
         };
         let changed = sql::execute(
             &mut tx,
-            &format!("UPDATE {table} SET enabled=$3 WHERE tenant_id=$1 AND {column}=$2"),
-            params![self.tenant()?, id, enabled],
+            &format!("UPDATE {table} SET enabled=$3 WHERE workspace_id=$1 AND {column}=$2"),
+            params![self.workspace()?, id, enabled],
         )
         .await?;
         if changed != 1 {
@@ -95,7 +95,7 @@ impl ControlStore {
     }
 
     pub async fn signing_profiles(&self) -> Result<Vec<Value>> {
-        Ok(sql::scalars(&mut self.pool.clone(),&format!("SELECT jsonb_build_object('profile',s.name,'credential_id',s.credential_id,'platform',c.platform,'notarize',s.notarize,'enabled',s.enabled,'credential_enabled',c.enabled,'available',({PROFILE_AVAILABLE_SQL}),'metadata',v.metadata,'version_id',v.id) FROM signing_profiles s JOIN signing_credentials c ON c.id=s.credential_id JOIN LATERAL (SELECT id,metadata,enabled FROM signing_versions WHERE credential_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) v ON true WHERE s.tenant_id=$1 ORDER BY s.name"),params![self.tenant()?]).await?)
+        Ok(sql::scalars(&mut self.pool.clone(),&format!("SELECT jsonb_build_object('profile',s.name,'credential_id',s.credential_id,'platform',c.platform,'notarize',s.notarize,'enabled',s.enabled,'credential_enabled',c.enabled,'available',({PROFILE_AVAILABLE_SQL}),'metadata',v.metadata,'version_id',v.id) FROM signing_profiles s JOIN signing_credentials c ON c.id=s.credential_id JOIN LATERAL (SELECT id,metadata,enabled FROM signing_versions WHERE credential_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) v ON true WHERE s.workspace_id=$1 ORDER BY s.name"),params![self.workspace()?]).await?)
     }
 
     pub async fn create_signing_profile(
@@ -107,13 +107,13 @@ impl ControlStore {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         self.lock_admin(&mut tx).await?;
-        let valid:bool=sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM signing_credentials c JOIN LATERAL (SELECT metadata,enabled FROM signing_versions WHERE credential_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) v ON true WHERE c.tenant_id=$1 AND c.id=$2 AND c.enabled AND v.enabled AND (NOT $3 OR (c.platform='macos' AND (v.metadata->>'notarization_available')::boolean)))",params![self.tenant()?,credential,notarize]).await?;
+        let valid:bool=sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM signing_credentials c JOIN LATERAL (SELECT metadata,enabled FROM signing_versions WHERE credential_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) v ON true WHERE c.workspace_id=$1 AND c.id=$2 AND c.enabled AND v.enabled AND (NOT $3 OR (c.platform='macos' AND (v.metadata->>'notarization_available')::boolean)))",params![self.workspace()?,credential,notarize]).await?;
         if !valid {
             return Err(ApiError::BadRequest(
                 "signing credential unavailable or notarization is not configured".into(),
             ));
         }
-        sql::execute(&mut tx,"INSERT INTO signing_profiles(tenant_id,name,credential_id,notarize) VALUES($1,$2,$3,$4)",params![self.tenant()?,name,credential,notarize]).await?;
+        sql::execute(&mut tx,"INSERT INTO signing_profiles(workspace_id,name,credential_id,notarize) VALUES($1,$2,$3,$4)",params![self.workspace()?,name,credential,notarize]).await?;
         self.signing_audit(
             &mut tx,
             "signing_profile_created",
@@ -129,15 +129,15 @@ impl ControlStore {
         self.authorize_owned("projects", project).await?;
         Ok(sql::scalar(
             &mut self.pool.clone(),
-            "SELECT signing_defaults FROM projects WHERE id=$1 AND tenant_id=$2",
-            params![project, self.tenant()?],
+            "SELECT signing_defaults FROM projects WHERE id=$1 AND workspace_id=$2",
+            params![project, self.workspace()?],
         )
         .await?)
     }
 
     pub async fn project_signing_preview(&self, project: Uuid) -> Result<Vec<Value>> {
         self.authorize_owned("projects", project).await?;
-        Ok(sql::scalars(&mut self.pool.clone(),&format!("SELECT jsonb_build_object('profile',s.name,'platform',c.platform,'credential_id',c.id,'version_id',v.id,'metadata',v.metadata,'notarize',s.notarize,'enabled',s.enabled AND c.enabled AND v.enabled,'available',({PROFILE_AVAILABLE_SQL})) FROM projects p,LATERAL jsonb_each_text(p.signing_defaults) d JOIN signing_profiles s ON s.name=d.value JOIN signing_credentials c ON c.id=s.credential_id JOIN LATERAL (SELECT * FROM signing_versions WHERE credential_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) v ON true WHERE p.id=$1 AND p.tenant_id=$2 AND s.tenant_id=p.tenant_id ORDER BY c.platform"),params![project,self.tenant()?]).await?)
+        Ok(sql::scalars(&mut self.pool.clone(),&format!("SELECT jsonb_build_object('profile',s.name,'platform',c.platform,'credential_id',c.id,'version_id',v.id,'metadata',v.metadata,'notarize',s.notarize,'enabled',s.enabled AND c.enabled AND v.enabled,'available',({PROFILE_AVAILABLE_SQL})) FROM projects p,LATERAL jsonb_each_text(p.signing_defaults) d JOIN signing_profiles s ON s.name=d.value JOIN signing_credentials c ON c.id=s.credential_id JOIN LATERAL (SELECT * FROM signing_versions WHERE credential_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) v ON true WHERE p.id=$1 AND p.workspace_id=$2 AND s.workspace_id=p.workspace_id ORDER BY c.platform"),params![project,self.workspace()?]).await?)
     }
 
     pub async fn set_project_signing_defaults(
@@ -151,7 +151,7 @@ impl ControlStore {
             return Err(ApiError::Forbidden);
         }
         for (platform, name) in defaults {
-            let valid:bool=sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM signing_profiles s JOIN signing_credentials c ON c.id=s.credential_id JOIN LATERAL (SELECT enabled,metadata FROM signing_versions WHERE credential_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) v ON true WHERE s.tenant_id=$1 AND s.name=$2 AND c.platform=$3 AND s.enabled AND c.enabled AND v.enabled AND (v.metadata->>'not_after')::bigint>extract(epoch FROM clock_timestamp()) AND (NOT s.notarize OR (v.metadata->>'notarization_available')::boolean))",params![self.tenant()?,name,platform]).await?;
+            let valid:bool=sql::scalar(&mut tx,"SELECT EXISTS(SELECT 1 FROM signing_profiles s JOIN signing_credentials c ON c.id=s.credential_id JOIN LATERAL (SELECT enabled,metadata FROM signing_versions WHERE credential_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) v ON true WHERE s.workspace_id=$1 AND s.name=$2 AND c.platform=$3 AND s.enabled AND c.enabled AND v.enabled AND (v.metadata->>'not_after')::bigint>extract(epoch FROM clock_timestamp()) AND (NOT s.notarize OR (v.metadata->>'notarization_available')::boolean))",params![self.workspace()?,name,platform]).await?;
             if !valid {
                 return Err(ApiError::BadRequest(
                     "default signing profile unavailable".into(),
@@ -184,8 +184,12 @@ impl ControlStore {
         resource: String,
         details: Value,
     ) -> Result<()> {
-        let actor = self.scope.as_ref().ok_or(ApiError::TenantRequired)?.user_id;
-        sql::execute(tx,"INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,$3,$4,$5)",params![self.tenant()?,actor.to_string(),action,resource,details]).await?;
+        let actor = self
+            .scope
+            .as_ref()
+            .ok_or(ApiError::WorkspaceRequired)?
+            .user_id;
+        sql::execute(tx,"INSERT INTO audit_events(workspace_id,actor,action,resource_id,details) VALUES($1,$2,$3,$4,$5)",params![self.workspace()?,actor.to_string(),action,resource,details]).await?;
         Ok(())
     }
 }

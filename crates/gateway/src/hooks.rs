@@ -325,7 +325,7 @@ mod tests {
         let response = request(
             &post(
                 body,
-                "X-GitHub-Event: release\r\nX-GitHub-Delivery: delivery-1\r\nX-Hub-Signature-256: sha256=signature\r\nAuthorization: Bearer forged\r\nCookie: private=1\r\nX-Tenant-Id: forged\r\nX-Artifactory-Identity: forged\r\n",
+                "X-GitHub-Event: release\r\nX-GitHub-Delivery: delivery-1\r\nX-Hub-Signature-256: sha256=signature\r\nAuthorization: Bearer forged\r\nCookie: private=1\r\nX-Artifactory-Workspace: forged\r\nX-Artifactory-Identity: forged\r\n",
             ),
             origin,
         )

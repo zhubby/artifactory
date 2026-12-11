@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖根布局的会话 Cookie 状态、账户 API、菜单插槽和未保存保护。
- * [OUTPUT]: 检查账户会话，提供个人菜单、安全设置入口和退出信号。
+ * [OUTPUT]: 检查账户会话，通过个人菜单打开个人设置。
  * [POS]: 单实例菜单在插槽间移动；记录宿主焦点以恢复断点隐藏造成的失焦。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,7 +13,6 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
@@ -37,7 +36,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { UnsavedChanges, confirmLeave } from "@/lib/unsaved";
-import { tenantFromPath } from "@/lib/routes";
+import { workspaceFromPath } from "@/lib/routes";
 import { asError } from "@/lib/errors";
 import { isNotificationTarget, notify } from "@/lib/notify";
 import { NotificationProvider } from "@/components/notification-provider";
@@ -52,18 +51,6 @@ const Context = createContext<ReturnType<typeof useRemote<Account>> | null>(
 type AccountPlacement = "header" | "sidebar";
 type AccountSlots = Record<AccountPlacement, HTMLDivElement | null>;
 const PlacementContext = createContext<((placement: AccountPlacement, element: HTMLDivElement | null) => void) | null>(null);
-type OpenSecurity = (origin: HTMLButtonElement) => void;
-const SecurityContext = createContext<OpenSecurity | null>(null);
-
-export function AccountSecurityButton() {
-  const { t } = useUI();
-  const openSecurity = useContext(SecurityContext);
-  return <Button variant="secondary" aria-haspopup="dialog"
-    disabled={!openSecurity} onClick={event => openSecurity?.(event.currentTarget)}>
-    {t("accountTokens.openSecurity")}
-  </Button>;
-}
-
 export function AccountSlot({ placement }: { placement: AccountPlacement }) {
   const register = useContext(PlacementContext);
   const ref = useCallback((element: HTMLDivElement | null) => register?.(placement, element), [placement, register]);
@@ -76,14 +63,12 @@ export function useAccount() {
 }
 export function AccountProvider({ children, hasSessionCookie }: { children: ReactNode; hasSessionCookie: boolean }) {
   const pathname = usePathname();
-  const securityLauncher = useRef<OpenSecurity>(null);
-  const openSecurity = useCallback<OpenSecurity>(origin => securityLauncher.current?.(origin), []);
   const [slots, setSlots] = useState<AccountSlots>({ header: null, sidebar: null });
   const register = useCallback((placement: AccountPlacement, element: HTMLDivElement | null) => {
     setSlots((current) => current[placement] === element ? current : { ...current, [placement]: element });
   }, []);
   const account = useRemote<Account>(
-    ((pathname === "/" && hasSessionCookie) || /^\/(tenants|join|notifications)(\/|$)/.test(pathname)) &&
+    ((pathname === "/" && hasSessionCookie) || /^\/(workspaces|join|notifications)(\/|$)/.test(pathname)) &&
     !/^\/notifications\/(verify|unsubscribe|email)(\/|$)/.test(pathname)
       ? "/auth/me"
       : null,
@@ -94,11 +79,10 @@ export function AccountProvider({ children, hasSessionCookie }: { children: Reac
       <PlacementContext.Provider value={register}>
         <UnsavedChanges />
         <NotificationProvider>
-          <SecurityContext.Provider value={account.data ? openSecurity : null}>{children}</SecurityContext.Provider>
+          {children}
         </NotificationProvider>
         {account.data && (
-          <AccountMenu key={account.data.id} account={account.data} update={account.setData}
-            slots={slots} securityLauncher={securityLauncher} />
+          <AccountMenu key={account.data.id} account={account.data} update={account.setData} slots={slots} />
         )}
       </PlacementContext.Provider>
     </Context.Provider>
@@ -108,12 +92,10 @@ function AccountMenu({
   account,
   update,
   slots,
-  securityLauncher,
 }: {
   account: Account;
   update: (account: Account) => void;
   slots: AccountSlots;
-  securityLauncher: RefObject<OpenSecurity | null>;
 }) {
   const settingsPanel = useRef<HTMLDivElement>(null);
   const { t } = useUI();
@@ -121,7 +103,7 @@ function AccountMenu({
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [compact, setCompact] = useState(false);
   const lastFocused = useRef<HTMLElement | null>(null);
-  const sidebar = !!tenantFromPath(pathname) && !compact && !!slots.sidebar;
+  const sidebar = !!workspaceFromPath(pathname) && !compact && !!slots.sidebar;
   useLayoutEffect(() => {
     const element = document.createElement("div");
     setHost(element);
@@ -148,16 +130,6 @@ function AccountMenu({
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<Error>();
   const trigger = useRef<HTMLButtonElement>(null);
-  const returnFocus = useRef<HTMLButtonElement | null>(null);
-  useLayoutEffect(() => {
-    securityLauncher.current = origin => {
-      returnFocus.current = origin;
-      setMenu(false);
-      setSection("security");
-      setPanel(true);
-    };
-    return () => { securityLauncher.current = null; };
-  }, [securityLauncher]);
   const sections = [
     { id: "profile", icon: UserRound },
     { id: "security", icon: ShieldCheck },
@@ -165,7 +137,6 @@ function AccountMenu({
     { id: "notifications", icon: Bell },
   ];
   function open() {
-    returnFocus.current = trigger.current;
     setSection("profile");
     setMenu(false);
     setPanel(true);
@@ -288,9 +259,7 @@ function AccountMenu({
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              const origin = returnFocus.current;
-              returnFocus.current = null;
-              (origin?.isConnected ? origin : trigger.current)?.focus();
+              trigger.current?.focus();
             }}
           >
             <NotificationFocusBranch />

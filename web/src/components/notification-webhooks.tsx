@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖租户或项目 Webhook API、统一表单与弹窗。
+ * [INPUT]: 依赖工作空间或项目 Webhook API、统一表单与弹窗。
  * [OUTPUT]: 展示端点和投递状态，在弹窗新增、编辑与删除端点。
  * [POS]: 设置的外部通知入口。创建弹窗集中显示表单操作和一次性签名密钥。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -47,7 +47,7 @@ export function NotificationWebhooks({
   const c = useNotificationCopy();
   const path = projectId
     ? `/projects/${projectId}/notification-webhooks`
-    : "/tenant/notification-webhooks";
+    : "/workspace/notification-webhooks";
   const endpoints = useRemote<WebhookEndpoint[]>(path, false);
   const [secret, setSecret] = useState("");
   useEffect(() => {

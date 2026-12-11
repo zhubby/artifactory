@@ -123,7 +123,7 @@ function registry(state) {
                 [`<div class="row gap"><span class="list-icon">${U.icon('cube', 22)}</span><div><strong>beacon-gateway</strong><p class="mono small muted">1.2.0 · sha256:1dc08be2…</p></div></div>`, U.badge('amd64'), U.badge('正式版本', 'success'), '<span class="mono">31.6 MB</span>', '昨天', U.btn('查看摘要', 'view-manifest', 'ghost', 'eye', 'data-image="beacon-gateway"')]
             ])) +
         `<div class="grid-2">` + U.panel(U.sectionTitle('拉取镜像', U.btn('复制命令', 'copy', 'ghost', 'copy', `data-copy="docker pull registry.orbital.example/orbital/sync-service:${state.published ? '2.4.0' : 'candidate-1047'}"`)) + `<pre class="code-block"><code>docker pull registry.orbital.example/\
-orbital/sync-service:${state.published ? '2.4.0' : 'candidate-1047'}</code></pre><p class="small muted">使用项目范围的只读访问令牌登录仓库。演示地址不提供真实服务。</p>`) +
+orbital/sync-service:${state.published ? '2.4.0' : 'candidate-1047'}</code></pre><p class="small muted">使用账户的个人访问令牌登录仓库。演示地址不提供真实服务。</p>`) +
         U.panel(U.sectionTitle('外部仓库', U.btn('配置分发', 'distribute', 'ghost', 'globe')) + `<div class="row gap"><span class="list-icon">${U.icon('globe', 24)}</span><div><strong>团队容器仓库</strong><p class="small muted">ghcr.io/orbital-team · 凭据引用已配置</p></div>${U.badge('已连接', 'success')}</div><p class="muted small">只分发已发布版本。分发结果独立记录，保留原始镜像摘要。</p>`) + `</div>`;
 }
 export function renderFlow(route, state = {}) {

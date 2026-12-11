@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { mutation, useRemote } from "@/lib/api";
 import { asError } from "@/lib/errors";
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import { notify } from "@/lib/notify";
 import {
   notificationCategories,

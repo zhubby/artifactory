@@ -65,7 +65,7 @@ Android APK 支持 `arm64-v8a` 和 `x86_64`。所选 ABI 写入目标合同和�
 构建阶段只生成 execution 隔离的候选镜像。Release 发布才推广正式仓：
 
 ```text
-{tenantUUID}/{projectUUID}/images/{component_key}:{release.version}
+{workspaceUUID}/{projectUUID}/images/{component_key}:{release.version}
 ```
 
 每个组件的唯一版本标签指向完整多架构 OCI Index。正式仓不提供 `latest` 或用户别名。普通 API Token 只能 pull。平台发布身份必须经过 Gateway 的租约与完整 Manifest 白名单校验。版本与根摘要永久绑定，失败或租约过期不释放绑定。

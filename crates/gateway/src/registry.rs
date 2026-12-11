@@ -220,20 +220,21 @@ mod tests {
     use super::*;
     #[test]
     fn formal_manifest_routes_exclude_candidate_and_blob_writes() {
-        let write = formal_manifest("/v2/tenant/project/images/app/manifests/1.2.3-rc.1").unwrap();
-        assert_eq!(write.repository, "tenant/project/images/app");
+        let write =
+            formal_manifest("/v2/workspace/project/images/app/manifests/1.2.3-rc.1").unwrap();
+        assert_eq!(write.repository, "workspace/project/images/app");
         assert_eq!(write.reference, "1.2.3-rc.1");
-        assert!(formal_manifest("/v2/tenant/project/builds/id/manifests/root").is_none());
-        assert!(formal_manifest("/v2/tenant/project/images/app/blobs/uploads/uuid").is_none());
+        assert!(formal_manifest("/v2/workspace/project/builds/id/manifests/root").is_none());
+        assert!(formal_manifest("/v2/workspace/project/images/app/blobs/uploads/uuid").is_none());
         // 空引用和尾斜杠同样进入围栏，禁止交给上游路径规范化。
         assert_eq!(
-            formal_manifest("/v2/tenant/project/images/app/manifests/")
+            formal_manifest("/v2/workspace/project/images/app/manifests/")
                 .unwrap()
                 .reference,
             ""
         );
         assert_eq!(
-            formal_manifest("/v2/tenant/project/images/app/manifests/1.2.3/")
+            formal_manifest("/v2/workspace/project/images/app/manifests/1.2.3/")
                 .unwrap()
                 .reference,
             "1.2.3/"

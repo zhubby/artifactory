@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 工作区实现、部署文档与隔离租户验收入口。
+[INPUT]: 工作区实现、部署文档与隔离工作空间验收入口。
 [OUTPUT]: 提供项目简介、本机启动与验证命令。
 [POS]: 根目录入口，链接模块文档与历史验收记录。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -9,13 +9,13 @@
 
 平台版本来自根目录 `VERSION`，Emissary 版本来自 `crates/emissary/VERSION`。两条发布线各自随改动升版。见[独立版本与发布](docs/versioning.md)。
 
-自助注册默认开启：访客注册后自动登录，新账号没有租户或项目权限，需要创建租户或接受邀请。关闭公开注册时，设置 `ARTIFACTORY_REGISTRATION_ENABLED=false`；Helm 使用 `auth.registrationEnabled=false`。详情见 [用户自助注册](docs/operations.md#用户自助注册)。
+自助注册默认开启：访客注册后自动登录，新账号没有工作空间或项目权限，需要创建工作空间或接受邀请。关闭公开注册时，设置 `ARTIFACTORY_REGISTRATION_ENABLED=false`；Helm 使用 `auth.registrationEnabled=false`。详情见 [用户自助注册](docs/operations.md#用户自助注册)。
 
 面向个人与内部可信团队的跨平台应用构建、签名与内部分发平台。
 
 平台最低支持 **Kubernetes 1.28**。1.28 及以上版本使用同一套 Pod 执行实现。
 
-本版只支持全新实例，业务数据库基线为 `2026112101`，规划数据库基线为 `2026111901`。程序拒绝旧库，不提供旧 CRD、配置或协议兼容层，也不自动删除或重置旧部署。旧实例由管理员独立备份和退役，详见[初始化边界](docs/planning-protocol.md#初始化与清理)。
+业务数据库基线为 `2026112101`，规划数据库基线为 `2026111901`。已识别基线通过追加迁移升级，未知迁移历史会阻止启动。工作空间命名切换需同时升级两库、Operator CRD 和 Emissary。 [部署步骤](docs/helm.md#工作空间命名切换)
 
 文档使用 mdBook 按使用、部署、接口、验收与历史设计整理：[文档首页](docs/README.md)。Web 部署后通过同域名 `/docs` 免登录阅读，构建与维护命令见[文档站点](docs/operations.md#文档站点)。
 
@@ -102,7 +102,7 @@ python3 tests/operator/acceptance/run.py --help
 
 Rust 原生测试验证控制管道断开、租约到期与进程信号后的清理、日志确认和 OTA。各系统原生服务及真实宿主验收单独记录，交叉编译不能代替原生测试。
 
-Compose/TLS 验收检查服务健康、HTTPS、会话、CSRF、租户鉴权和控制平面重启。完整规划与构建只走 Kubernetes：
+Compose/TLS 验收检查服务健康、HTTPS、会话、CSRF、工作空间鉴权和控制平面重启。完整规划与构建只走 Kubernetes：
 
 ```sh
 python3 scripts/compose_acceptance.py

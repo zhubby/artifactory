@@ -15,9 +15,9 @@ import {
   project,
   release,
   repositoryRefs,
-  tenantURL,
-  tenantId,
-  tenantSlug,
+  workspaceURL,
+  workspaceId,
+  workspaceSlug,
   openPreferences,
   closePreferences,
   openNavigation,
@@ -30,7 +30,7 @@ const other = {
   name: "Server API",
 };
 
-const betaTenant = {
+const betaWorkspace = {
   id: "22222222-2222-4222-8222-222222222222",
   slug: "beta-team",
   name: "Beta Team",
@@ -72,7 +72,7 @@ test("directories keep row heights stable and truncate long titles and subtitles
     expect(Math.abs(heights[0] - heights[1])).toBeLessThanOrEqual(1);
   }
 
-  await page.goto(tenantURL("/projects"));
+  await page.goto(workspaceURL("/projects"));
   const projectGrid = page.locator(".project-grid");
   await expect(projectGrid).toHaveClass(/is-list/);
   await expectEqualRowHeights(projectGrid.getByRole("article"));
@@ -85,7 +85,7 @@ test("directories keep row heights stable and truncate long titles and subtitles
   await expectTruncated(".project-card-title > span", projectName);
   await expectTruncated(".project-card-repository > span", repository);
 
-  await page.goto(tenantURL("/nodes"));
+  await page.goto(workspaceURL("/nodes"));
   const nodeGrid = page.locator(".node-grid");
   const online = nodeGrid.getByRole("article", { name: nodeName });
   const offline = nodeGrid.getByRole("article", { name: nodes[1].name });
@@ -116,7 +116,7 @@ test("directories keep row heights stable and truncate long titles and subtitles
   await expect(online.locator(".node-agent-badge")).toHaveText("智能体");
   await expectTruncated(".node-identity-line", hostname);
 
-  await page.goto(tenantURL("/pools"));
+  await page.goto(workspaceURL("/pools"));
   const poolGrid = page.locator(".node-pool-grid");
   await expect(poolGrid).toHaveClass(/is-list/);
   await expectEqualRowHeights(poolGrid.getByRole("article"));
@@ -125,34 +125,34 @@ test("directories keep row heights stable and truncate long titles and subtitles
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
 
-async function otherTenantAPI(page: Page) {
-  const currentTenant = { ...betaTenant, id: tenantId, slug: tenantSlug, name: "Build Team" };
-  await page.route("**/api/v1/tenants", route => route.fulfill({ json: [currentTenant, betaTenant] }));
-  await page.route("**/api/v1/tenants/beta-team", route => route.fulfill({ json: betaTenant }));
-  await page.route("**/api/v1/tenant", route => route.fulfill({ json: {
-    tenant: route.request().headers()["x-artifactory-tenant"] === betaTenant.id ? betaTenant : currentTenant,
+async function otherWorkspaceAPI(page: Page) {
+  const currentWorkspace = { ...betaWorkspace, id: workspaceId, slug: workspaceSlug, name: "Build Team" };
+  await page.route("**/api/v1/workspaces", route => route.fulfill({ json: [currentWorkspace, betaWorkspace] }));
+  await page.route("**/api/v1/workspaces/beta-team", route => route.fulfill({ json: betaWorkspace }));
+  await page.route("**/api/v1/workspace", route => route.fulfill({ json: {
+    workspace: route.request().headers()["x-artifactory-workspace"] === betaWorkspace.id ? betaWorkspace : currentWorkspace,
     project_roles: { [project.id]: "admin" },
   } }));
 }
 
-test("tenant and project sidebars group business and settings links within their own scope", async ({ page }, info) => {
+test("workspace and project sidebars group business and settings links within their own scope", async ({ page }, info) => {
   const events = await fixtureAPI(page);
   const sidebar = page.locator(".sidebar");
-  const tenantLabels = ["概览", "项目", "原生节点", "节点池", "镜像构建器", "智能体供应商", "Emissary", "基本信息", "成员与邀请", "签名管理", "通知集成", "Git 凭据", "镜像凭据", "对象存储凭据", "访问令牌", "审计记录", "归档与删除"];
-  const projectLabels = ["项目概览", "版本", "构建", "原生制品", "镜像", "基本信息", "成员与邀请", "资源", "凭据", "签名", "通知集成", "归档与删除"];
+  const workspaceLabels = ["概览", "项目", "原生节点", "节点池", "镜像构建器", "智能体供应商", "Emissary", "基本信息", "成员与邀请", "签名管理", "通知集成", "Git 凭据", "镜像凭据", "对象存储凭据", "审计记录", "归档与删除"];
+  const projectLabels = ["项目概览", "版本", "构建", "原生制品", "镜像", "基本信息", "成员与邀请", "资源", "凭据", "签名", "构建触发", "通知集成", "归档与删除"];
   for (const [path, labels, active] of [
-    ["/", tenantLabels, "概览"],
-    ["/projects", tenantLabels, "项目"],
-    ["/nodes", tenantLabels, "原生节点"],
-    ["/pools", tenantLabels, "节点池"],
-    ["/image-builders", tenantLabels, "镜像构建器"],
+    ["/", workspaceLabels, "概览"],
+    ["/projects", workspaceLabels, "项目"],
+    ["/nodes", workspaceLabels, "原生节点"],
+    ["/pools", workspaceLabels, "节点池"],
+    ["/image-builders", workspaceLabels, "镜像构建器"],
     ["/projects/desktop-client", projectLabels, "项目概览"],
     [`/projects/desktop-client/releases/${release.id}/builds/128`, projectLabels, "版本"],
   ] as const) {
-    await page.goto(tenantURL(path));
-    await expect(page.locator(".workspace-breadcrumb > .space-selector.tenant")).toBeVisible();
+    await page.goto(workspaceURL(path));
+    await expect(page.locator(".workspace-breadcrumb > .space-selector.workspace-selector")).toBeVisible();
     await openNavigation(page);
-    await expect(sidebar.locator(".space-selector.tenant")).toHaveCount(0);
+    await expect(sidebar.locator(".space-selector.workspace-selector")).toHaveCount(0);
     await expect(sidebar.locator(".nav-item")).toHaveText([...labels]);
     await expect(sidebar.locator('[aria-current="page"]')).toHaveText(active);
     await expect(sidebar.locator(".space-selector.project")).toHaveCount(path.startsWith("/projects/") ? 1 : 0);
@@ -163,14 +163,14 @@ test("tenant and project sidebars group business and settings links within their
     }
     if (path === "/projects/desktop-client") {
       await expect(sidebar.getByRole("group", { name: "配置与集成" }).getByRole("link"))
-        .toHaveText(["资源", "凭据", "签名", "通知集成"]);
+        .toHaveText(["资源", "凭据", "签名", "构建触发", "通知集成"]);
       await expect(sidebar.getByRole("group", { name: "构建与交付" }).getByRole("link"))
         .toHaveText(["构建", "原生制品", "镜像"]);
       await sidebar.screenshot({ path: info.outputPath("project-sidebar.png"), style: "nextjs-portal { visibility: hidden }" });
     }
     if (path.startsWith("/projects/")) {
       await expect(sidebar.locator(".sidebar-back")).toHaveText("返回工作空间工作台");
-      await expect(sidebar.locator(".sidebar-back")).toHaveAttribute("href", tenantURL("/projects"));
+      await expect(sidebar.locator(".sidebar-back")).toHaveAttribute("href", workspaceURL("/projects"));
       const selector = sidebar.locator(".space-selector.project");
       await selector.locator("summary").click();
       await expect(selector.locator("a:not(.space-option)")).toHaveCount(0);
@@ -204,7 +204,7 @@ test("project sidebar opens scoped builds, native artifacts and images for reade
       requests.add(url.pathname + url.search);
     }
   });
-  const home = tenantURL(`/projects/${project.slug}`);
+  const home = workspaceURL(`/projects/${project.slug}`);
   await page.goto(home);
   const sidebar = page.locator(".sidebar");
   await openNavigation(page);
@@ -258,7 +258,7 @@ test("build history pairs readable labels with distinct status icons", async ({ 
       status,
     })),
   }));
-  await page.goto(tenantURL(`/projects/${project.slug}/builds`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/builds`));
   const table = page.locator(".delivery-build-table");
   const shapes = new Set<string>();
   for (const [, name] of statuses) {
@@ -280,13 +280,13 @@ test("build history pairs readable labels with distinct status icons", async ({ 
 test("settings keep the full sidebar and select the canonical link for aliases", async ({ page }) => {
   test.setTimeout(120000);
   const events = await fixtureAPI(page);
-  const tenantSections = ["ai", "emissary", "general", "members", "signing", "integrations", "credentials", "image-credentials", "storage-credentials", "tokens", "audit", "lifecycle"];
-  const projectSections = ["general", "members", "resources", "credentials", "signing", "integrations", "lifecycle"];
-  for (const [scope, sections] of [["", tenantSections], ["/projects/desktop-client", projectSections]] as const) {
-    const aliases = scope ? [["acp", "resources"]] : [["security", "tokens"], ["resources", "ai"], ["acp", "ai"]];
+  const workspaceSections = ["ai", "emissary", "general", "members", "signing", "integrations", "credentials", "image-credentials", "storage-credentials", "audit", "lifecycle"];
+  const projectSections = ["general", "members", "resources", "credentials", "signing", "triggers", "integrations", "lifecycle"];
+  for (const [scope, sections] of [["", workspaceSections], ["/projects/desktop-client", projectSections]] as const) {
+    const aliases = scope ? [["acp", "resources"]] : [["resources", "ai"], ["acp", "ai"]];
     for (const [section, canonical] of [["", "general"], ...sections.map(value => [value, value]), ...aliases]) {
       const path = `${scope}/settings${section ? `/${section}` : ""}`;
-      await page.goto(tenantURL(path));
+      await page.goto(workspaceURL(path));
       const content = page.locator(`.management-content[data-settings-section="${canonical}"]`);
       await expect(content).toBeVisible();
       const { leftGap, rightGap, overflow } = await content.evaluate(element => {
@@ -306,15 +306,15 @@ test("settings keep the full sidebar and select the canonical link for aliases",
       const navigation = sidebar.getByRole("navigation", { name: scope ? "项目" : "工作空间", exact: true });
       await expect(navigation).toBeVisible();
       const hrefs = await navigation.locator('a[href*="/settings/"]').evaluateAll(links => links.map(link => link.getAttribute("href")));
-      expect(hrefs).toEqual(sections.map(value => tenantURL(`${scope}/settings/${value}`)));
+      expect(hrefs).toEqual(sections.map(value => workspaceURL(`${scope}/settings/${value}`)));
       await expect(sidebar.locator('[aria-current="page"]')).toHaveCount(1);
       const current = navigation.locator('[aria-current="page"]');
-      await expect(current).toHaveAttribute("href", tenantURL(`${scope}/settings/${canonical}`));
+      await expect(current).toHaveAttribute("href", workspaceURL(`${scope}/settings/${canonical}`));
       await expect(current).toBeInViewport();
       await expect(navigation.getByRole("link", { name: scope ? "项目概览" : "概览", exact: true })).toBeVisible();
       await expect(page.locator(".management-tabs")).toHaveCount(0);
       await expect(content.locator("nav")).toHaveCount(0);
-      await expect(page).toHaveURL(tenantURL(path));
+      await expect(page).toHaveURL(workspaceURL(path));
       if (scope) {
         await expect(navigation.getByRole("link", { name: "资源", exact: true })).toBeVisible();
         await expect(navigation.getByRole("link", { name: "凭据", exact: true })).toBeVisible();
@@ -324,7 +324,7 @@ test("settings keep the full sidebar and select the canonical link for aliases",
       }
     }
     await page.locator(".sidebar").getByRole("link", { name: scope ? "项目概览" : "概览", exact: true }).click();
-    await expect(page).toHaveURL(tenantURL(scope || "/"));
+    await expect(page).toHaveURL(workspaceURL(scope || "/"));
     await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");
   }
   expect(events.writes).toEqual([]);
@@ -336,7 +336,7 @@ test("workspace and project settings display saved values and fit inside the edi
   for (const projectScope of [false, true]) {
     const path = projectScope ? `/projects/${project.slug}/settings/general` : "/settings/general";
     const original = projectScope ? project.name : "Build Team";
-    await page.goto(tenantURL(path));
+    await page.goto(workspaceURL(path));
     const content = page.locator(".management-content");
     const editName = projectScope ? "修改基本信息" : "修改工作空间资料";
     const edit = content.getByRole("button", { name: editName, exact: true });
@@ -378,7 +378,7 @@ test("workspace and project settings display saved values and fit inside the edi
     await expect(editor).toHaveCount(0);
     await expect(edit).toBeFocused();
     await expect(content.getByText(original, { exact: true })).toBeVisible();
-    await expect(page).toHaveURL(tenantURL(path));
+    await expect(page).toHaveURL(workspaceURL(path));
   }
   expect(events.writes).toEqual([]);
 });
@@ -398,7 +398,7 @@ test("a long credential dialog keeps its last choice and actions reachable", asy
   await page.route(`**/api/v1/projects/by-slug/${project.slug}`, route => route.fulfill({
     json: { ...project, credential_id: null, source_credentials: [{ credential_id: lastCredential.id }] },
   }));
-  await page.goto(tenantURL(`/projects/${project.slug}/settings/credentials`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/settings/credentials`));
   const edit = page.getByRole("button", { name: "修改 Git 凭据授权", exact: true });
   const editor = page.getByRole("dialog", { name: "修改 Git 凭据授权", exact: true });
   await edit.click();
@@ -426,47 +426,39 @@ test("a long credential dialog keeps its last choice and actions reachable", asy
   expect(events.writes).toEqual([]);
 });
 
-test("ordinary members retain tokens while project settings require effective administrator access", async ({ page }) => {
+test("workspace members only see settings where they have administrator access", async ({ page }) => {
   await fixtureAPI(page, "viewer");
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   await openNavigation(page);
   const sidebar = page.locator(".sidebar");
-  await expect(sidebar.getByRole("link", { name: "访问令牌", exact: true })).toHaveAttribute("href", tenantURL("/settings/tokens"));
-  await expect(sidebar.getByRole("link", { name: "基本信息", exact: true })).toHaveCount(0);
-  await sidebar.getByRole("link", { name: "访问令牌", exact: true }).click();
-  await expect(page).toHaveURL(tenantURL("/settings/tokens"));
-  await expect(page.getByRole("button", { name: "打开个人安全设置", exact: true })).toBeEnabled();
-  await openNavigation(page);
-  const navigation = sidebar.getByRole("navigation", { name: "工作空间", exact: true });
-  await expect(navigation.locator('a[href*="/settings/"]')).toHaveText(["访问令牌"]);
-  await page.goto(tenantURL("/settings"));
-  await openNavigation(page);
-  await expect(navigation.locator('[aria-current="page"]')).toHaveAttribute("href", tenantURL("/settings/tokens"));
-  await page.goto(tenantURL("/projects/desktop-client"));
+  await expect(sidebar.locator('a[href*="/settings/"]')).toHaveCount(0);
+  await page.goto(workspaceURL("/settings"));
+  await expect(page.getByText("此页面需要管理员权限。", { exact: true })).toBeVisible();
+  await page.goto(workspaceURL("/projects/desktop-client"));
   await openNavigation(page);
   await expect(sidebar.locator('a[href*="/settings/"]')).toHaveCount(0);
   await expect(sidebar.getByRole("link", { name: "访问令牌", exact: true })).toHaveCount(0);
   await expect(sidebar.getByRole("link", { name: "原生节点", exact: true })).toHaveCount(0);
-  await page.route("**/api/v1/tenant", route => route.fulfill({ json: {
-    tenant: { ...betaTenant, id: tenantId, slug: tenantSlug, name: "Build Team", role: "member" },
+  await page.route("**/api/v1/workspace", route => route.fulfill({ json: {
+    workspace: { ...betaWorkspace, id: workspaceId, slug: workspaceSlug, name: "Build Team", role: "member" },
     project_roles: { [project.id]: "admin" },
   } }));
   await page.route("**/api/v1/projects", route => route.fulfill({ json: [{ ...project, effective_role: "admin" }] }));
   await page.route("**/api/v1/projects/by-slug/desktop-client", route => route.fulfill({ json: { ...project, effective_role: "admin" } }));
   await page.reload();
   await openNavigation(page);
-  await expect(sidebar.getByRole("link", { name: "基本信息", exact: true })).toHaveAttribute("href", tenantURL("/projects/desktop-client/settings/general"));
+  await expect(sidebar.getByRole("link", { name: "基本信息", exact: true })).toHaveAttribute("href", workspaceURL("/projects/desktop-client/settings/general"));
   await expect(sidebar.getByRole("link", { name: "访问令牌", exact: true })).toHaveCount(0);
 });
 
-test("the topbar tenant selector resets every workspace scope and is keyboard accessible", async ({ page }) => {
+test("the topbar workspace selector resets every workspace scope and is keyboard accessible", async ({ page }) => {
   const events = await fixtureAPI(page);
-  await otherTenantAPI(page);
+  await otherWorkspaceAPI(page);
   for (const path of ["/", "/nodes", "/settings/signing", "/projects/desktop-client/builds", "/projects/desktop-client/settings/resources"]) {
-    await page.goto(tenantURL(path));
-    const selector = page.locator(".workspace-breadcrumb > .space-selector.tenant");
+    await page.goto(workspaceURL(path));
+    const selector = page.locator(".workspace-breadcrumb > .space-selector.workspace-selector");
     await expect(selector).toBeVisible();
-    await expect(page.locator(".sidebar .space-selector.tenant")).toHaveCount(0);
+    await expect(page.locator(".sidebar .space-selector.workspace-selector")).toHaveCount(0);
     await selector.locator("summary").focus();
     await page.keyboard.press("Enter");
     const search = selector.getByRole("textbox", { name: "搜索工作空间", exact: true });
@@ -478,22 +470,22 @@ test("the topbar tenant selector resets every workspace scope and is keyboard ac
     await expect(options.getByRole("img")).toHaveCount(0);
     await search.fill("Beta");
     await expect(selector.locator(".space-option")).toHaveCount(1);
-    await expect(selector.getByRole("link", { name: "查看全部工作空间", exact: true })).toHaveAttribute("href", "/tenants");
+    await expect(selector.getByRole("link", { name: "查看全部工作空间", exact: true })).toHaveAttribute("href", "/workspaces");
     await expect(selector.locator('a[href*="/settings"]')).toHaveCount(0);
     await search.press("ArrowDown");
     await expect(selector.locator(".space-option")).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(tenantURL("/projects", betaTenant.slug));
+    await expect(page).toHaveURL(workspaceURL("/projects", betaWorkspace.slug));
     await expect(page.getByRole("heading", { name: "项目", exact: true, level: 1 })).toBeVisible();
     await expect(page.locator(".space-selector.project")).toHaveCount(0);
   }
   expect(events.writes).toEqual([]);
 });
 
-test("workspace editing prevents accidental discard before switching tenants", async ({ page }) => {
+test("workspace editing prevents accidental discard before switching workspaces", async ({ page }) => {
   const events = await fixtureAPI(page);
-  await otherTenantAPI(page);
-  const settings = tenantURL("/settings/general");
+  await otherWorkspaceAPI(page);
+  const settings = workspaceURL("/settings/general");
   await page.goto(settings);
   const edit = page.getByRole("button", { name: "修改工作空间资料", exact: true });
   await edit.click();
@@ -510,12 +502,12 @@ test("workspace editing prevents accidental discard before switching tenants", a
     }
   }
   await expect(edit).toBeFocused();
-  const selector = page.locator(".space-selector.tenant");
+  const selector = page.locator(".space-selector.workspace-selector");
   const search = selector.getByRole("textbox");
   await selector.locator("summary").click();
   await search.fill("Beta");
   await selector.locator(".space-option").filter({ hasText: "Beta Team" }).click();
-  await expect(page).toHaveURL(tenantURL("/projects", betaTenant.slug));
+  await expect(page).toHaveURL(workspaceURL("/projects", betaWorkspace.slug));
   await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");
   expect(events.writes).toEqual([]);
 });
@@ -542,9 +534,9 @@ test("searchable project switch preserves lists and handles legacy creation link
     "releases/new",
     "settings",
   ]) {
-    await page.goto(tenantURL(`/projects/desktop-client/${section}`));
+    await page.goto(workspaceURL(`/projects/desktop-client/${section}`));
     if (section === "releases/new") {
-      await expect(page).toHaveURL(tenantURL("/projects/desktop-client/releases"));
+      await expect(page).toHaveURL(workspaceURL("/projects/desktop-client/releases"));
       await expect(page.getByRole("button", { name: "新建版本", exact: true })).toBeVisible();
       await expect(page.getByRole("dialog", { name: "新建版本", exact: true })).toHaveCount(0);
     }
@@ -566,7 +558,7 @@ test("searchable project switch preserves lists and handles legacy creation link
     const target = section === "releases/new" ? "/releases" : ["builds", "artifacts", "images", "releases"].includes(section)
       ? `/${section}`
       : "";
-    await expect(page).toHaveURL(tenantURL(`/projects/server-api${target}`));
+    await expect(page).toHaveURL(workspaceURL(`/projects/server-api${target}`));
     await expect(page.locator(".space-selector.project summary")).toContainText(
       "Server API",
     );
@@ -585,7 +577,7 @@ test("personal overlay preserves the current settings page while profile writes 
       account = { ...account, ...route.request().postDataJSON() };
     return route.fulfill({ json: account });
   });
-  await page.goto(tenantURL("/settings/general"));
+  await page.goto(workspaceURL("/settings/general"));
   const workspaceDetails = page.locator(".management-content").getByText("Build Team", { exact: true });
   await expect(workspaceDetails).toBeVisible();
   await page.locator(".account-trigger").click();
@@ -625,13 +617,13 @@ test("personal overlay preserves the current settings page while profile writes 
   await chooseOption(page.getByRole("combobox", { name: "Theme", exact: true }), "light");
   await closePreferences(page);
   await expect(workspaceDetails).toBeVisible();
-  expect(headers.every((value) => !value["x-artifactory-tenant"])).toBe(true);
+  expect(headers.every((value) => !value["x-artifactory-workspace"])).toBe(true);
 });
 
 test("personal settings keep a fixed height while long content scrolls", async ({ page }) => {
   await fixtureAPI(page);
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 560 });
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   await openPreferences(page);
   const dialog = page.getByRole("dialog", { name: "个人设置", exact: true });
   const sections = dialog.getByRole("navigation", { name: "个人设置分区", exact: true });
@@ -662,7 +654,7 @@ test("wrong current password preserves the security form and business position",
       json: { error: "Current password is incorrect" },
     }),
   );
-  await page.goto(tenantURL("/projects/desktop-client/builds"));
+  await page.goto(workspaceURL("/projects/desktop-client/builds"));
   await openPreferences(page);
   await page.getByRole("button", { name: "安全", exact: true }).click();
   await page
@@ -681,7 +673,7 @@ test("wrong current password preserves the security form and business position",
   await expect(page.locator('input[name="current_password"]')).toHaveValue(
     "incorrect-password",
   );
-  await expect(page).toHaveURL(tenantURL("/projects/desktop-client/builds"));
+  await expect(page).toHaveURL(workspaceURL("/projects/desktop-client/builds"));
 });
 
 for (const fallback of [false, true]) {
@@ -696,8 +688,8 @@ for (const fallback of [false, true]) {
         }),
       );
     await fixtureAPI(page);
-    const overview = tenantURL("/projects/desktop-client");
-    const list = tenantURL("/projects/desktop-client/releases");
+    const overview = workspaceURL("/projects/desktop-client");
+    const list = workspaceURL("/projects/desktop-client/releases");
     await page.goto(overview);
     await openNavigation(page);
     await page.locator(".sidebar").getByRole("link", { name: "版本", exact: true }).click();
@@ -726,7 +718,7 @@ test("navigation drawer traps focus, closes on Escape and returns focus", async 
     "desktop has a persistent sidebar",
   );
   await fixtureAPI(page);
-  await page.goto(tenantURL("/projects/desktop-client"));
+  await page.goto(workspaceURL("/projects/desktop-client"));
   const trigger = page.getByRole("button", { name: "打开导航", exact: true });
   await trigger.click();
   const drawer = page.getByRole("dialog", { name: "主导航", exact: true });
@@ -748,7 +740,7 @@ test("navigation drawer traps focus, closes on Escape and returns focus", async 
   await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");
   await trigger.click();
   await drawer.getByRole("link", { name: "版本", exact: true }).click();
-  await expect(page).toHaveURL(tenantURL("/projects/desktop-client/releases"));
+  await expect(page).toHaveURL(workspaceURL("/projects/desktop-client/releases"));
   await expect(drawer).toHaveCount(0);
   await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");
 });
@@ -769,7 +761,7 @@ test("lifecycle deletion displays impact and keeps a retryable confirmation form
       json: { error: "Current password is incorrect" },
     });
   });
-  await page.goto(tenantURL("/projects/desktop-client/settings/lifecycle"));
+  await page.goto(workspaceURL("/projects/desktop-client/settings/lifecycle"));
   await page.getByRole("button", { name: "永久删除", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("构建: 12");

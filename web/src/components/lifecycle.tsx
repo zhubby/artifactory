@@ -25,8 +25,8 @@ import { asError } from "@/lib/errors";
 import { notify } from "@/lib/notify";
 import { createIdempotencyKey } from "@/lib/idempotency";
 
-function latestOperation(rows: LifecycleOperation[] | undefined, tenant: string, project?: string) {
-  return rows?.filter(op => op.tenant_id === tenant && op.project_id === (project ?? null))
+function latestOperation(rows: LifecycleOperation[] | undefined, workspace: string, project?: string) {
+  return rows?.filter(op => op.workspace_id === workspace && op.project_id === (project ?? null))
     .reduce<LifecycleOperation | undefined>((latest, op) =>
       !latest || op.created_at > latest.created_at ? op : latest, undefined);
 }
@@ -36,7 +36,7 @@ export function LifecycleSettings({
   status,
   allowed,
   onChange,
-  tenant,
+  workspace,
   project,
 }: {
   path: string;
@@ -44,7 +44,7 @@ export function LifecycleSettings({
   status: WorkspaceStatus;
   allowed: boolean;
   onChange: () => void;
-  tenant: string;
+  workspace: string;
   project?: string;
 }) {
   const { t } = useUI();
@@ -53,10 +53,10 @@ export function LifecycleSettings({
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryError, setRecoveryError] = useState<Error>();
   const operations = useRemote<LifecycleOperation[]>(allowed ? "/operations" : null, rows => {
-    const current = latestOperation(rows, tenant, project);
+    const current = latestOperation(rows, workspace, project);
     return current && ["waiting", "running"].includes(current.state) ? 2000 : false;
   });
-  const current = latestOperation(operations.data, tenant, project);
+  const current = latestOperation(operations.data, workspace, project);
   const impact = useRemote<Record<string, number>>(
     allowed ? `${path}/lifecycle` : null,
     10000,

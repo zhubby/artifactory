@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test, type BrowserContext, type Page, type WebSocketRoute } from "@playwright/test";
-import { fixtureAPI, nodes, tenantURL } from "./fixtures";
+import { fixtureAPI, nodes, workspaceURL } from "./fixtures";
 
 const sessionId = "e8bd2c8f-b770-4dad-9566-63668c954d88";
 
@@ -59,7 +59,7 @@ async function setup(page: Page, options: { online?: boolean; enabled?: boolean;
 }
 
 async function open(page: Page) {
-  await page.goto(tenantURL("/nodes/node-main/terminal"));
+  await page.goto(workspaceURL("/nodes/node-main/terminal"));
   await expect(page.getByRole("heading", { name: "Device terminal", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Open terminal", exact: true }).click();
   await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Connected", exact: true })).toBeVisible();
@@ -67,7 +67,7 @@ async function open(page: Page) {
 
 test("device entry opens an independent terminal and preserves raw keyboard input", async ({ page: directory }) => {
   const { events, send } = await setup(directory, { popup: true });
-  await directory.goto(tenantURL("/nodes"));
+  await directory.goto(workspaceURL("/nodes"));
   await directory.getByRole("button", { name: "View details for Mac Studio", exact: true }).click();
   await directory.getByRole("tab", { name: "Operations", exact: true }).click();
   const [page] = await Promise.all([
@@ -135,7 +135,7 @@ test("terminal branding and panel feedback keep scrollback usable", async ({ pag
   const { send } = await setup(page);
   await open(page);
   const brand = page.getByRole("banner").getByRole("link", { name: "Artifactory", exact: true });
-  await expect(brand).toHaveAttribute("href", "/tenants");
+  await expect(brand).toHaveAttribute("href", "/workspaces");
   await expect(brand.locator(".brand-mark svg")).toBeVisible();
   const surface = page.locator(".terminal-surface");
   const canvas = page.getByTestId("terminal-canvas");
@@ -275,7 +275,7 @@ test("the narrow and short terminal fits the viewport and keeps session controls
 
 test("connecting remains truthful until the device confirms its shell", async ({ page }) => {
   const { events } = await setup(page, { startOnAuth: false });
-  await page.goto(tenantURL("/nodes/node-main/terminal"));
+  await page.goto(workspaceURL("/nodes/node-main/terminal"));
   await page.getByRole("button", { name: "Open terminal", exact: true }).click();
   await expect.poll(() => events.peers.length).toBe(1);
   await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Connecting", exact: true })).toBeVisible();
@@ -311,7 +311,7 @@ test("malformed output ends the session without forwarding more input", async ({
 for (const role of ["viewer", "operator"] as const) {
   test(`${role} cannot create terminal sessions`, async ({ page }) => {
     const { events } = await setup(page, { role });
-    await page.goto(tenantURL("/nodes/node-main/terminal"));
+    await page.goto(workspaceURL("/nodes/node-main/terminal"));
     await expect(page.getByText("A workspace owner or administrator must open this device terminal.", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Open terminal", exact: true })).toHaveCount(0);
     expect(events.creates).toHaveLength(0);
@@ -321,7 +321,7 @@ for (const role of ["viewer", "operator"] as const) {
 for (const option of [{ online: false }, { enabled: false }]) {
   test(`${Object.keys(option)[0]} false prevents a queued terminal`, async ({ page }) => {
     const { events } = await setup(page, option);
-    await page.goto(tenantURL("/nodes/node-main/terminal"));
+    await page.goto(workspaceURL("/nodes/node-main/terminal"));
     await expect(page.getByText("Not connected", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Open terminal", exact: true })).toHaveCount(0);
     expect(events.creates).toHaveLength(0);
@@ -333,7 +333,7 @@ test("leaving the page explicitly closes the session and refresh does not restor
   await open(page);
   await page.getByRole("link", { name: "Back to devices", exact: true }).click();
   await expect.poll(() => events.closes).toBe(1);
-  await page.goto(tenantURL("/nodes/node-main/terminal"));
+  await page.goto(workspaceURL("/nodes/node-main/terminal"));
   await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Not connected", exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByTestId("terminal-state").getByRole("img", { name: "Not connected", exact: true })).toBeVisible();

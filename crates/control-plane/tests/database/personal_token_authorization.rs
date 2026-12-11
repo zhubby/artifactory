@@ -8,7 +8,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 pub(super) async fn bearer(
     db: &Database,
     secret: &str,
-    tenant: Option<Uuid>,
+    workspace: Option<Uuid>,
     method: &str,
     path: &str,
     body: Value,
@@ -18,8 +18,8 @@ pub(super) async fn bearer(
         .uri(format!("/api/v1{path}"))
         .header("authorization", format!("Bearer {secret}"))
         .header("content-type", "application/json");
-    if let Some(tenant) = tenant {
-        request = request.header("X-Artifactory-Tenant", tenant.to_string());
+    if let Some(workspace) = workspace {
+        request = request.header("X-Artifactory-Workspace", workspace.to_string());
     }
     api::router(db.state.clone())
         .oneshot(request.body(Body::from(body.to_string())).unwrap())
@@ -87,7 +87,7 @@ async fn personal_tokens_exchange_only_for_authorized_formal_repositories() {
         String::from_utf8_lossy(&output.stderr)
     );
     let output = tokio::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "tenancy::personal_token_authorization::personal_tokens_exchange_only_for_authorized_formal_repositories", "--ignored", "--nocapture"])
+        .args(["--exact", "workspace_scope::personal_token_authorization::personal_tokens_exchange_only_for_authorized_formal_repositories", "--ignored", "--nocapture"])
         .env(CHILD, &cert)
         .env("ARTIFACTORY_IMAGE_NAMESPACE", "pat-test")
         .env("ARTIFACTORY_IMAGE_POOL", "pat-test")
@@ -115,8 +115,8 @@ async fn assert_registry_exchange(cert: &std::path::Path) {
     let db = Database::new().await;
     let (_, owner) = account(&db, "registry-owner", "viewer").await;
     let (reader, cookie) = account(&db, "registry-reader", "viewer").await;
-    let a = tenant(&db, &owner, "Registry A").await;
-    let b = tenant(&db, &owner, "Registry B").await;
+    let a = create_workspace(&db, &owner, "Registry A").await;
+    let b = create_workspace(&db, &owner, "Registry B").await;
     let pa = project(&db, &owner, a, "Registry Reader").await;
     let pb = project(&db, &owner, b, "Registry Operator").await;
     for (workspace, project, role) in [(a, pa, "viewer"), (b, pb, "operator")] {
@@ -126,7 +126,7 @@ async fn assert_registry_exchange(cert: &std::path::Path) {
                 &owner,
                 Some(workspace),
                 "POST",
-                "/tenant/members",
+                "/workspace/members",
                 json!({"username":"registry-reader","role":"member"})
             )
             .await
@@ -241,8 +241,8 @@ async fn personal_tokens_follow_current_roles() {
     let (_, alice) = account(&db, "pat-http-a", "viewer").await;
     let (_, bob) = account(&db, "pat-http-b", "viewer").await;
     let (actor, cookie) = account(&db, "pat-http-user", "viewer").await;
-    let a = tenant(&db, &alice, "Token Workspace A").await;
-    let b = tenant(&db, &bob, "Token Workspace B").await;
+    let a = create_workspace(&db, &alice, "Token Workspace A").await;
+    let b = create_workspace(&db, &bob, "Token Workspace B").await;
     let pa = project(&db, &alice, a, "Reader Project").await;
     let pb = project(&db, &bob, b, "Operator Project").await;
     for (workspace, owner, project, role) in [(a, &alice, pa, "viewer"), (b, &bob, pb, "operator")]
@@ -253,7 +253,7 @@ async fn personal_tokens_follow_current_roles() {
                 owner,
                 Some(workspace),
                 "POST",
-                "/tenant/members",
+                "/workspace/members",
                 json!({"username":"pat-http-user","role":"member"})
             )
             .await
@@ -289,7 +289,7 @@ async fn personal_tokens_follow_current_roles() {
     let pb_path = format!("/projects/{pb}");
     let a_release = format!("{pa_path}/releases");
     let b_release = format!("{pb_path}/releases");
-    for (tenant, method, path, input, status) in [
+    for (workspace, method, path, input, status) in [
         (None, "GET", "/projects", json!({}), StatusCode::BAD_REQUEST),
         (Some(a), "GET", pa_path.as_str(), json!({}), StatusCode::OK),
         (Some(b), "GET", pb_path.as_str(), json!({}), StatusCode::OK),
@@ -316,7 +316,7 @@ async fn personal_tokens_follow_current_roles() {
         ),
     ] {
         assert_eq!(
-            bearer(&db, secret, tenant, method, path, input)
+            bearer(&db, secret, workspace, method, path, input)
                 .await
                 .status(),
             status,
@@ -363,7 +363,7 @@ async fn personal_tokens_follow_current_roles() {
             &alice,
             Some(a),
             "DELETE",
-            &format!("/tenant/members/{actor}"),
+            &format!("/workspace/members/{actor}"),
             json!({})
         )
         .await
@@ -382,7 +382,7 @@ async fn personal_tokens_follow_current_roles() {
             &bob,
             Some(b),
             "PATCH",
-            &format!("/tenant/members/{actor}"),
+            &format!("/workspace/members/{actor}"),
             json!({"role":"admin"})
         )
         .await
@@ -462,8 +462,24 @@ async fn personal_tokens_revoke_legacy_on_upgrade() {
     let before = toasty::migration::MigrationSet::new(&files[..old]);
     let db = Database::initialize_with_migrations(&before).await;
     let (actor, owner) = account(&db, "legacy-pat", "viewer").await;
-    let workspace = tenant(&db, &owner, "Legacy Workspace").await;
-    let project = project(&db, &owner, workspace, "Legacy Project").await;
+    let workspace = Uuid::new_v4();
+    let project = Uuid::new_v4();
+    let mut connection = db.pool.clone();
+    let mut tx = connection.transaction().await.unwrap();
+    sql::execute(&mut tx,
+        "INSERT INTO tenants(id,name,owner_id,created_by,creation_key) VALUES($1,'Legacy Workspace',$2,$2,$1)",
+        params![workspace,actor]).await.unwrap();
+    sql::execute(
+        &mut tx,
+        "INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'owner')",
+        params![workspace, actor],
+    )
+    .await
+    .unwrap();
+    sql::execute(&mut tx,
+        "INSERT INTO projects(id,tenant_id,name,repository_url) VALUES($1,$2,'Legacy Project','https://example.com/repository.git')",
+        params![project,workspace]).await.unwrap();
+    tx.commit().await.unwrap();
     db.personal_token(actor, "already-personal").await;
     for (secret, days, revoked) in [
         ("legacy-active", 1_i32, false),

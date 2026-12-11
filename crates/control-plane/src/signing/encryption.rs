@@ -71,12 +71,12 @@ impl KeyRing {
 
     pub fn seal(
         &self,
-        tenant: Uuid,
+        workspace: Uuid,
         credential: Uuid,
         version: Uuid,
         bytes: &[u8],
     ) -> Result<serde_json::Value> {
-        let context = serde_json::to_vec(&(tenant, credential, version, &self.active))?;
+        let context = serde_json::to_vec(&(workspace, credential, version, &self.active))?;
         let mut data_key = Zeroizing::new([0; 32]);
         rand::thread_rng().fill_bytes(data_key.as_mut());
         Ok(serde_json::to_value(Envelope {
@@ -92,13 +92,13 @@ impl KeyRing {
 
     pub fn open(
         &self,
-        tenant: Uuid,
+        workspace: Uuid,
         credential: Uuid,
         version: Uuid,
         value: serde_json::Value,
     ) -> Result<Zeroizing<Vec<u8>>> {
         let envelope: Envelope = serde_json::from_value(value)?;
-        let context = serde_json::to_vec(&(tenant, credential, version, &envelope.key_id))?;
+        let context = serde_json::to_vec(&(workspace, credential, version, &envelope.key_id))?;
         let key = self
             .keys
             .get(&envelope.key_id)

@@ -52,10 +52,10 @@ mod release_contract;
 mod replication;
 #[path = "database/source_refs.rs"]
 mod source_refs;
-#[path = "database/tenancy.rs"]
-mod tenancy;
 #[path = "database/transport.rs"]
 mod transport;
+#[path = "database/workspace_scope.rs"]
+mod workspace_scope;
 
 struct Database {
     state: AppState,
@@ -67,7 +67,7 @@ struct Database {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn concurrent_schedulers_do_not_double_assign_or_exceed_slots() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let (_, _, job) = database.fixture().await;
     sql::execute(&mut database.pool.clone(), "INSERT INTO jobs(id,build_id,target,target_config) SELECT $1,build_id,'second',target_config FROM jobs WHERE id=$2", params![Uuid::new_v4(), job]).await.unwrap();
     database.node().await;
@@ -99,7 +99,7 @@ async fn concurrent_schedulers_do_not_double_assign_or_exceed_slots() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn queued_signing_authorization_is_rechecked() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let (project, _, _) = database.fixture().await;
     let node = database.node().await;
     sql::execute(
@@ -147,7 +147,7 @@ async fn queued_signing_authorization_is_rechecked() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn build_scope_can_retry_release_drafts_and_source_is_snapshotted() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let (project, _, job) = database.fixture().await;
     database.node().await;
     let user = Uuid::new_v4();
@@ -166,7 +166,7 @@ async fn build_scope_can_retry_release_drafts_and_source_is_snapshotted() {
         .uri(format!("/api/v1/jobs/{job}/retry"))
         .header("content-type", "application/json")
         .header("authorization", "Bearer builder")
-        .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string())
+        .header("X-Artifactory-Workspace", Uuid::from_u128(1).to_string())
         .body(Body::from("{}"))
         .unwrap();
     assert_eq!(
@@ -181,7 +181,7 @@ async fn build_scope_can_retry_release_drafts_and_source_is_snapshotted() {
         ))
         .header("content-type", "application/json")
         .header("authorization", "Bearer builder")
-        .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string())
+        .header("X-Artifactory-Workspace", Uuid::from_u128(1).to_string())
         .body(Body::from(fixture::build_input().to_string()))
         .unwrap();
     let response = router.oneshot(request).await.unwrap();
@@ -212,7 +212,7 @@ async fn build_scope_can_retry_release_drafts_and_source_is_snapshotted() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn incomplete_artifacts_never_make_a_release_visible() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let (_, build, _) = database.fixture().await;
     sql::execute(
         &mut database.pool.clone(),
@@ -248,7 +248,7 @@ async fn incomplete_artifacts_never_make_a_release_visible() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn expired_started_tasks_are_lost_and_unstarted_tasks_requeue() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let (_, _, job) = database.fixture().await;
     database.node().await;
     scheduler::tick(&database.state).await.unwrap();
@@ -285,7 +285,7 @@ async fn expired_started_tasks_are_lost_and_unstarted_tasks_requeue() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn publication_is_atomic_immutable_and_idempotent() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let (_, build, job) = database.fixture().await;
     let node = database.node().await;
     let attempt = Uuid::new_v4();
@@ -334,7 +334,7 @@ async fn publication_is_atomic_immutable_and_idempotent() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn real_http_authorization_rejects_csrf_and_role_escalation() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let (project, _, _) = database.fixture().await;
     let user = Uuid::new_v4();
     sql::execute(
@@ -361,7 +361,7 @@ async fn real_http_authorization_rejects_csrf_and_role_escalation() {
         ))
         .header("content-type", "application/json")
         .header(
-            "X-Artifactory-Tenant",
+            "X-Artifactory-Workspace",
             "00000000-0000-0000-0000-000000000001",
         )
         .header("cookie", "artifactory_session=session")
@@ -379,7 +379,7 @@ async fn real_http_authorization_rejects_csrf_and_role_escalation() {
         ))
         .header("content-type", "application/json")
         .header("authorization", "Bearer api-token")
-        .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string())
+        .header("X-Artifactory-Workspace", Uuid::from_u128(1).to_string())
         .body(Body::from(fixture::build_input().to_string()))
         .unwrap();
     assert_eq!(
@@ -389,7 +389,7 @@ async fn real_http_authorization_rejects_csrf_and_role_escalation() {
     let request = Request::builder()
         .uri("/api/v1/nodes")
         .header("authorization", "Bearer api-token")
-        .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string())
+        .header("X-Artifactory-Workspace", Uuid::from_u128(1).to_string())
         .body(Body::empty())
         .unwrap();
     assert_eq!(
@@ -402,7 +402,7 @@ async fn real_http_authorization_rejects_csrf_and_role_escalation() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn node_revocation_audit_records_effective_irreversible_state() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let node = database.node().await;
     let user = Uuid::new_v4();
     sql::execute(
@@ -426,7 +426,7 @@ async fn node_revocation_audit_records_effective_irreversible_state() {
             .uri(format!("/api/v1/nodes/{node}"))
             .header("content-type", "application/json")
             .header(
-                "X-Artifactory-Tenant",
+                "X-Artifactory-Workspace",
                 "00000000-0000-0000-0000-000000000001",
             )
             .header("cookie", "artifactory_session=admin-session")
@@ -467,7 +467,7 @@ async fn node_revocation_audit_records_effective_irreversible_state() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_management_rejects_operator_and_personal_tokens() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     database.fixture().await;
     let user = Uuid::new_v4();
     sql::execute(&mut database.pool.clone(), "INSERT INTO users(id,username,password_hash,role) VALUES($1,'ota-operator','unused','operator')", params![user]).await.unwrap();
@@ -522,11 +522,11 @@ async fn ota_management_rejects_operator_and_personal_tokens() {
             request = if token {
                 request
                     .header("authorization", "Bearer ota-token")
-                    .header("X-Artifactory-Tenant", Uuid::from_u128(1).to_string())
+                    .header("X-Artifactory-Workspace", Uuid::from_u128(1).to_string())
             } else {
                 request
                     .header(
-                        "X-Artifactory-Tenant",
+                        "X-Artifactory-Workspace",
                         "00000000-0000-0000-0000-000000000001",
                     )
                     .header("cookie", "artifactory_session=ota-session")
@@ -549,10 +549,10 @@ async fn ota_management_rejects_operator_and_personal_tokens() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_failed_activation_pauses_pool_and_fences_stale_sessions() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let node = database.node().await;
     let release = Uuid::new_v4();
-    sql::execute(&mut database.pool.clone(), "INSERT INTO emissary_releases(tenant_id,id,version,manifest,signature,manifest_hash) VALUES('00000000-0000-0000-0000-000000000001',$1,$3,$2,'test','hash')", params![release, serde_json::json!({"assets":[{"os":"linux","arch":"amd64","name":"artifactory-emissary-linux-amd64"}]}).to_string(), artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION]).await.unwrap();
+    sql::execute(&mut database.pool.clone(), "INSERT INTO emissary_releases(workspace_id,id,version,manifest,signature,manifest_hash) VALUES('00000000-0000-0000-0000-000000000001',$1,$3,$2,'test','hash')", params![release, serde_json::json!({"assets":[{"os":"linux","arch":"amd64","name":"artifactory-emissary-linux-amd64"}]}).to_string(), artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION]).await.unwrap();
     sql::execute(&mut database.pool.clone(), "UPDATE nodes SET capabilities=capabilities || '[\"emissary-ota-v1\"]'::jsonb,emissary_current_version='v-old',emissary_target_release=$1,draining=true WHERE id=$2", params![release, node]).await.unwrap();
     let cookie = ota_versions::admin(&database).await;
     assert_eq!(
@@ -638,18 +638,18 @@ async fn ota_failed_activation_pauses_pool_and_fences_stale_sessions() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn ota_retry_after_pool_move_respects_new_pool_capacity() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let node = database.node().await;
     let other = database.node().await;
     sql::execute(&mut database.pool.clone(), "UPDATE nodes SET capabilities=capabilities || '[\"emissary-ota-v1\"]'::jsonb,emissary_current_version='0.1.0' WHERE id=$1", params![node]).await.unwrap();
     let release = Uuid::new_v4();
     let prior = Uuid::new_v4();
     let new_pool = Uuid::new_v4();
-    sql::execute(&mut database.pool.clone(), "INSERT INTO emissary_releases(tenant_id,id,version,manifest,signature,manifest_hash) VALUES('00000000-0000-0000-0000-000000000001',$1,$2,'{}','test','hash')", params![release, artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION]).await.unwrap();
+    sql::execute(&mut database.pool.clone(), "INSERT INTO emissary_releases(workspace_id,id,version,manifest,signature,manifest_hash) VALUES('00000000-0000-0000-0000-000000000001',$1,$2,'{}','test','hash')", params![release, artifactory_control_plane::settings::DEFAULT_EMISSARY_TARGET_VERSION]).await.unwrap();
     sql::execute(&mut database.pool.clone(), "INSERT INTO emissary_updates(id,node_id,pool_id,release_id,status,finished_at) VALUES($1,$2,'00000000-0000-0000-0000-000000000001',$3,'failed',now())", params![prior, node, release]).await.unwrap();
     sql::execute(
         &mut database.pool.clone(),
-        "INSERT INTO node_pools(tenant_id,id,name) VALUES('00000000-0000-0000-0000-000000000001',$1,'new pool')",
+        "INSERT INTO node_pools(workspace_id,id,name) VALUES('00000000-0000-0000-0000-000000000001',$1,'new pool')",
         params![new_pool],
     )
     .await
@@ -688,7 +688,7 @@ async fn ota_retry_after_pool_move_respects_new_pool_capacity() {
         .uri(format!("/api/v1/emissary-updates/{prior}/retry"))
         .header("content-type", "application/json")
         .header(
-            "X-Artifactory-Tenant",
+            "X-Artifactory-Workspace",
             "00000000-0000-0000-0000-000000000001",
         )
         .header("cookie", "artifactory_session=admin-session")
@@ -710,7 +710,7 @@ async fn ota_retry_after_pool_move_respects_new_pool_capacity() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn unchanged_terminal_builds_do_not_generate_new_row_versions() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let (_, build, job) = database.fixture().await;
     sql::execute(
         &mut database.pool.clone(),

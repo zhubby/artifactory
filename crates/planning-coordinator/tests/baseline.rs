@@ -7,7 +7,7 @@ use artifactory_planning_coordinator::store::MIGRATIONS;
 #[test]
 fn new_baseline_has_a_distinct_identity() {
     let versions: Vec<_> = MIGRATIONS.migrations().iter().map(|m| m.id()).collect();
-    assert_eq!(versions, vec![2026111901, 2026112501]);
+    assert_eq!(versions, vec![2026111901, 2026112501, 2026121101]);
 }
 
 #[tokio::test]

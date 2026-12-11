@@ -10,7 +10,7 @@ import { subscribeBuild } from "@/lib/events";
 
 import { useUI } from "@/components/providers";
 
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,

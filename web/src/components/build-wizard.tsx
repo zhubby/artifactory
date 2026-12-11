@@ -21,7 +21,7 @@ import { defaultBuildPlatform, targetsHaveDevices, useBuildPlatforms } from "@/l
 import { buildTargetSummary, validBuildTargets } from "@/lib/build-targets";
 import { notify } from "@/lib/notify";
 import { buildPath } from "@/lib/routes";
-import { useRouter } from "@/lib/tenant";
+import { useRouter } from "@/lib/workspace";
 import type { Build, Project, Release } from "@/lib/types";
 
 const stepNames=["source","targets","review"] as const;

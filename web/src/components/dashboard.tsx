@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖完整窗口统计 API、项目身份、共享下拉与租户路由。
+ * [INPUT]: 依赖完整窗口统计 API、项目身份、共享下拉与工作空间路由。
  * [OUTPUT]: 提供默认近 7 天的两层概览指标、趋势与近期构建活动。
  * [POS]: 只读取服务端聚合；图表延迟加载，页面标题和创建操作由工作区提供。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -16,7 +16,7 @@ import { Select } from "@/components/ui/select";
 import { useRemote } from "@/lib/api";
 import type { DashboardData } from "@/lib/dashboard-types";
 import { buildPath, projectPath } from "@/lib/routes";
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import type { Project } from "@/lib/types";
 
 const DashboardCharts = dynamic(() => import("@/components/dashboard-charts"), {
@@ -168,7 +168,7 @@ export function Dashboard({ project }: { project?: Project }) {
   if (project) query.set("project_id", project.id);
   const remote = useRemote<DashboardData>(timezone ? `/dashboard?${query}` : null, 10000);
   const data = remote.data;
-  return <section className="dashboard" aria-label={t(project ? "dashboard.projectOverview" : "dashboard.tenantOverview")}>
+  return <section className="dashboard" aria-label={t(project ? "dashboard.projectOverview" : "dashboard.workspaceOverview")}>
     <div className="dashboard-toolbar">
       <p>{data ? t("dashboard.windowHint", { timezone: data.window.timezone }) : t("dashboard.periodHint")}</p>
       <Select aria-label={t("dashboard.period")} value={days} onChange={event => setDays(event.target.value)}>

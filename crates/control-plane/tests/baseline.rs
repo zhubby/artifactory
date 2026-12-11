@@ -13,7 +13,7 @@ fn new_baseline_has_a_distinct_identity() {
             2026112101, 2026112201, 2026112301, 2026112302, 2026112303, 2026112401, 2026112402,
             2026112403, 2026112501, 2026112502, 2026112503, 2026120101, 2026120402, 2026120501,
             2026120502, 2026120503, 2026120601, 2026120602, 2026120603, 2026120701, 2026120703,
-            2026120901, 2026120902, 2026120903, 2026121001
+            2026120901, 2026120902, 2026120903, 2026121001, 2026121101
         ]
     );
 }
@@ -40,20 +40,26 @@ async fn image_failure_migration_preserves_existing_rows_and_unknown_failures() 
         let scoped=with_options(&url,&[("search_path",&schema)])?;
         let mut db=connect(&scoped,artifactory_control_plane::store::models(),PoolSettings::new(2)).await?;
         migrate(&db,&BASELINE).await?;
-        let store=artifactory_control_plane::store::ControlStore::new(db.clone());
-        store.bootstrap_admin("migration-owner".into(),"unused".into()).await?;
+        let owner=Uuid::new_v4();
+        let workspace=Uuid::new_v4();
+        let mut tx=db.transaction().await?;
+        sql::execute(&mut tx,"INSERT INTO users(id,username,password_hash,role) VALUES($1,'migration-owner','unused','admin')",params![owner]).await?;
+        sql::execute(&mut tx,"INSERT INTO tenants(id,name,owner_id,created_by,creation_key) VALUES($1,'Migration Workspace',$2,$2,$1)",params![workspace,owner]).await?;
+        sql::execute(&mut tx,"INSERT INTO tenant_members(tenant_id,user_id,role) VALUES($1,$2,'owner')",params![workspace,owner]).await?;
+        tx.commit().await?;
         let project=Uuid::new_v4();
         let source=Uuid::new_v4();
         let build=Uuid::new_v4();
         let job=Uuid::new_v4();
         let execution=Uuid::new_v4();
-        sql::execute(&mut db,"INSERT INTO projects(id,tenant_id,name,repository_url) VALUES($1,'00000000-0000-0000-0000-000000000001','migration','https://example.com/repo.git')",params![project]).await?;
+        sql::execute(&mut db,"INSERT INTO projects(id,tenant_id,name,repository_url) VALUES($1,$2,'migration','https://example.com/repo.git')",params![project,workspace]).await?;
         sql::execute(&mut db,"INSERT INTO source_manifests(id,project_id,commit_sha,manifest,digest) VALUES($1,$2,$3,'{}',$4)",params![source,project,"0".repeat(40),"a".repeat(64)]).await?;
         sql::execute(&mut db,"WITH r AS (INSERT INTO releases(id,project_id,version) VALUES(gen_random_uuid(),$2,'1.2.3') RETURNING id,version) INSERT INTO builds(id,project_id,requested_ref,status,source_repository_url,release_id,release_version,source_manifest_id) SELECT $1,$2,'main','queued','https://example.com/repo.git',id,version,$3 FROM r",params![build,project,source]).await?;
         sql::execute(&mut db,"INSERT INTO jobs(id,build_id,target,target_config) VALUES($1,$2,'image','{\"executor\":\"buildkit\",\"os\":\"linux\",\"arch\":\"amd64\",\"image\":{\"name\":\"app\",\"platforms\":[\"linux/amd64\"]}}')",params![job,build]).await?;
-        anyhow::ensure!(store.claim_image(job,execution,"build","publish").await?);
-        sql::execute(&mut db,"UPDATE image_executions SET status='failed',error='legacy unclassified diagnostic' WHERE id=$1",params![execution]).await?;
-        let before:serde_json::Value=sql::scalar(&mut db,"SELECT to_jsonb(e) FROM image_executions e WHERE id=$1",params![execution]).await?;
+        let repository=format!("{workspace}/{project}/builds/{}",execution.simple());
+        sql::execute(&mut db,"INSERT INTO image_executions(id,tenant_id,project_id,job_id,source_manifest_id,build_token_hash,publish_token_hash,spec,candidate_repository,destination_repository,tags,deadline_at,status,error) VALUES($1,$2,$3,$4,$5,'build','publish','{}',$6,$6,ARRAY['candidate'],now(),'failed','legacy unclassified diagnostic')",params![execution,workspace,project,job,source,repository]).await?;
+        let before:serde_json::Value=sql::scalar(&mut db,"SELECT to_jsonb(e)-'tenant_id' FROM image_executions e WHERE id=$1",params![execution]).await?;
+        let slug:String=sql::scalar(&mut db,"SELECT slug FROM tenants WHERE id=$1",params![workspace]).await?;
         migrate(&db,&MIGRATIONS).await?;
         validate(&db,&MIGRATIONS).await?;
         migrate(&db,&MIGRATIONS).await?;
@@ -69,7 +75,10 @@ async fn image_failure_migration_preserves_existing_rows_and_unknown_failures() 
         assert!(after["failure_kind"].is_null());
         let mut original=after.as_object().unwrap().clone();
         original.remove("failure_kind");
+        assert_eq!(original.remove("workspace_id"),Some(serde_json::json!(workspace)));
         assert_eq!(serde_json::Value::Object(original),before);
+        let membership:(String,String)=sql::tuple(&mut db,"SELECT w.slug,m.role FROM workspaces w JOIN workspace_members m ON m.workspace_id=w.id WHERE w.id=$1 AND m.user_id=$2",params![workspace,owner]).await?;
+        assert_eq!(membership,(slug,"owner".into()));
         assert!(sql::execute(&mut db,"UPDATE image_executions SET failure_kind='unrecognized' WHERE id=$1",params![execution]).await.is_err());
         Ok::<_,anyhow::Error>(())
     }.await;

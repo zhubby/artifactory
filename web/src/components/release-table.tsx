@@ -12,7 +12,7 @@ import { Empty, Status, TableSkeleton } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { releaseDisplayStatus } from "@/lib/releases";
 import { releasePath } from "@/lib/routes";
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import type { Release } from "@/lib/types";
 
 export function ReleaseTable({ releases, onStartBuild }: { releases?: Release[]; onStartBuild?: (id: string) => void }) {

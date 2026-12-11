@@ -1,26 +1,26 @@
 /**
- * [INPUT]: 依赖租户请求头、SSE 游标与取消信号。
+ * [INPUT]: 依赖工作空间请求头、SSE 游标与取消信号。
  * [OUTPUT]: 提供带重连和 complete 结束语义的构建订阅。
  * [POS]: 传递日志与快照；尾部读完后停止重连。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
-import { assertTenant, currentTenant, tenantHeaders } from "@/lib/tenant";
+import { assertWorkspace, currentWorkspace, workspaceHeaders } from "@/lib/workspace";
 
-/** Fetch-based SSE preserves the explicit tenant header and cancels on unmount. */
+/** Fetch-based SSE preserves the explicit workspace header and cancels on unmount. */
 export async function subscribeBuild(
   id: string,
   signal: AbortSignal,
   receive: (kind: string, data: string) => void,
   disconnected: () => void,
 ) {
-  const tenant = currentTenant();
+  const workspace = currentWorkspace();
   let cursor = "0";
   let retryMs = 1000;
-  while (!signal.aborted && currentTenant() === tenant) {
+  while (!signal.aborted && currentWorkspace() === workspace) {
     try {
-      const headers = await tenantHeaders(tenant, signal);
-      assertTenant(tenant, signal);
+      const headers = await workspaceHeaders(workspace, signal);
+      assertWorkspace(workspace, signal);
       const response = await fetch(`/api/v1/builds/${id}/events`, {
         signal,
         credentials: "same-origin",
@@ -31,7 +31,7 @@ export async function subscribeBuild(
           "Last-Event-ID": cursor,
         },
       });
-      assertTenant(tenant, signal);
+      assertWorkspace(workspace, signal);
       if (!response.ok || !response.body) {
         disconnected();
         if ([400, 401, 403, 404].includes(response.status)) return;
@@ -41,7 +41,7 @@ export async function subscribeBuild(
       const decoder = new TextDecoder();
       let pending = "";
       try {
-        while (!signal.aborted && currentTenant() === tenant) {
+        while (!signal.aborted && currentWorkspace() === workspace) {
           const chunk = await reader.read();
           if (chunk.done) break;
           pending += decoder.decode(chunk.value, { stream: true });
@@ -66,7 +66,7 @@ export async function subscribeBuild(
                 }
               }
             }
-            if (data.length && !signal.aborted && currentTenant() === tenant) {
+            if (data.length && !signal.aborted && currentWorkspace() === workspace) {
               receive(kind, data.join("\n"));
               if (kind === "complete") return;
             }
@@ -75,11 +75,11 @@ export async function subscribeBuild(
       } finally {
         await reader.cancel().catch(() => undefined);
       }
-      if (!signal.aborted && currentTenant() === tenant) disconnected();
+      if (!signal.aborted && currentWorkspace() === workspace) disconnected();
     } catch {
-      if (!signal.aborted && currentTenant() === tenant) disconnected();
+      if (!signal.aborted && currentWorkspace() === workspace) disconnected();
     }
-    if (signal.aborted || currentTenant() !== tenant) break;
+    if (signal.aborted || currentWorkspace() !== workspace) break;
     await new Promise<void>((resolve) => {
       const done = () => {
         clearTimeout(timer);

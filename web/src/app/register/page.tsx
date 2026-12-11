@@ -6,7 +6,7 @@
  */
 "use client";
 
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { RefreshCw } from "lucide-react";
 import { AuthShell } from "@/components/auth-shell";
@@ -61,7 +61,7 @@ export default function Register() {
       await mutation("/auth/register", { username, password });
       const invite = new URLSearchParams(window.location.search).get("invite");
       notify.success(translate("common.operationSucceeded"), { persist: true });
-      window.location.assign(invite ? `/join/${encodeURIComponent(invite)}` : "/tenants");
+      window.location.assign(invite ? `/join/${encodeURIComponent(invite)}` : "/workspaces");
     } catch (error) {
       setError(asError(error, "register.failed"));
     } finally {

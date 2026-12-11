@@ -1,5 +1,5 @@
-//! [INPUT]: 依赖当前设备会话、租户默认模型和 ACP 工单租约。
-//! [OUTPUT]: 查询已授权的租户默认模型，并持久预留合成探测或工单调用。
+//! [INPUT]: 依赖当前设备会话、工作空间默认模型和 ACP 工单租约。
+//! [OUTPUT]: 查询已授权的工作空间默认模型，并持久预留合成探测或工单调用。
 //! [POS]: 设备模型访问的数据库授权边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{
@@ -83,8 +83,8 @@ impl ControlStore {
             &mut self.pool.clone(),
             &format!(
                 "SELECT to_jsonb(p)
-                 FROM nodes n JOIN tenants t ON t.id=n.tenant_id
-                 JOIN model_profiles p ON p.tenant_id=t.id AND p.is_default AND p.enabled
+                 FROM nodes n JOIN workspaces t ON t.id=n.workspace_id
+                 JOIN model_profiles p ON p.workspace_id=t.id AND p.is_default AND p.enabled
                  WHERE {ACTIVE_MODEL_SESSION}"
             ),
             params![
@@ -114,34 +114,34 @@ impl ControlStore {
         }
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
-        let tenant: Option<Uuid> = sql::optional_scalar(
+        let workspace: Option<Uuid> = sql::optional_scalar(
             &mut tx,
-            "SELECT tenant_id FROM nodes WHERE id=$1",
+            "SELECT workspace_id FROM nodes WHERE id=$1",
             params![scope.node],
         )
         .await?;
-        let Some(tenant) = tenant else {
+        let Some(workspace) = workspace else {
             return Ok(false);
         };
-        let tenant_locked = if let Some(task) = task {
-            task.tenant_id == tenant && lock_task_scope(&mut tx, task).await?
+        let workspace_locked = if let Some(task) = task {
+            task.workspace_id == workspace && lock_task_scope(&mut tx, task).await?
         } else {
             sql::optional_scalar::<Uuid>(
                 &mut tx,
-                "SELECT id FROM tenants WHERE id=$1 FOR SHARE",
-                params![tenant],
+                "SELECT id FROM workspaces WHERE id=$1 FOR SHARE",
+                params![workspace],
             )
             .await?
             .is_some()
         };
-        if !tenant_locked {
+        if !workspace_locked {
             return Ok(false);
         }
         let node_lock: Option<Uuid> = sql::optional_scalar(
             &mut tx,
             &format!(
-                "SELECT n.id FROM nodes n JOIN tenants t ON t.id=n.tenant_id
-                 WHERE {ACTIVE_MODEL_SESSION} AND n.tenant_id=$6 FOR UPDATE OF n"
+                "SELECT n.id FROM nodes n JOIN workspaces t ON t.id=n.workspace_id
+                 WHERE {ACTIVE_MODEL_SESSION} AND n.workspace_id=$6 FOR UPDATE OF n"
             ),
             params![
                 scope.node,
@@ -149,7 +149,7 @@ impl ControlStore {
                 scope.session,
                 MANAGED_PI_ID,
                 MANAGED_PI_ORIGIN,
-                tenant
+                workspace
             ],
         )
         .await?;
@@ -158,9 +158,9 @@ impl ControlStore {
         }
         let profile_lock: Option<Uuid> = sql::optional_scalar(
             &mut tx,
-            "SELECT id FROM model_profiles WHERE id=$1 AND revision=$2 AND tenant_id=$3
+            "SELECT id FROM model_profiles WHERE id=$1 AND revision=$2 AND workspace_id=$3
              AND enabled AND is_default FOR SHARE",
-            params![profile.id, profile.revision, tenant],
+            params![profile.id, profile.revision, workspace],
         )
         .await?;
         if profile_lock.is_none() {
@@ -177,7 +177,7 @@ impl ControlStore {
                     &mut tx,
                     "UPDATE acp_diagnostic_tasks SET model_calls=model_calls+1
                  WHERE id=$1 AND node_id=$2 AND startup_id=$3 AND control_session=$4
-                   AND tenant_id=$5 AND grant_id=$6 AND adapter_id=$7
+                   AND workspace_id=$5 AND grant_id=$6 AND adapter_id=$7
                    AND state IN ('queued','running') AND slot_released_at IS NULL
                    AND $8<=expires_at_ms
                    AND $8>extract(epoch FROM clock_timestamp())*1000 AND model_calls<$9",
@@ -186,7 +186,7 @@ impl ControlStore {
                         scope.node,
                         scope.startup,
                         scope.session,
-                        tenant,
+                        workspace,
                         grant.grant_id,
                         MANAGED_PI_ID,
                         grant.expires_at_ms,

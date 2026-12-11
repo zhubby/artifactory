@@ -9,7 +9,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, CornerDownLeft, FolderGit2, Plus, Search, type LucideIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useRouter } from "@/lib/tenant";
+import { useRouter } from "@/lib/workspace";
 import { projectSwitchPath } from "@/lib/routes";
 import { workspaceNavigation } from "@/lib/workspace-navigation";
 import { useUI } from "@/components/providers";
@@ -18,8 +18,8 @@ import type { Project, User } from "@/lib/types";
 
 type Command = { id: string; path: string | null; label: string; icon: LucideIcon; searchScope?: string };
 
-export function CommandPalette({ projects, project, user, onCreateRelease, tenantName }: {
-  projects: Project[]; project?: Project; user: User; onCreateRelease?: () => void; tenantName?: string;
+export function CommandPalette({ projects, project, user, onCreateRelease, workspaceName }: {
+  projects: Project[]; project?: Project; user: User; onCreateRelease?: () => void; workspaceName?: string;
 }) {
   const { t } = useUI();
   const router = useRouter();
@@ -49,15 +49,15 @@ export function CommandPalette({ projects, project, user, onCreateRelease, tenan
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  const navigation = workspaceNavigation({ project, tenantAdmin: user.role === "admin" }).flatMap(group => group.items);
-  const scope = project?.name || tenantName || t("workspace.tenant");
+  const navigation = workspaceNavigation({ project, workspaceAdmin: user.role === "admin" }).flatMap(group => group.items);
+  const scope = project?.name || workspaceName || t("workspace.workspace");
   const pages: Command[] = navigation.filter(item => !item.setting).map(item => ({ ...item, label: t(item.label) }));
   if (project && onCreateRelease) pages.push({ id: "new-release", path: null, label: t("releaseFlow.create"), icon: Plus });
-  if (project) pages.push({ id: "back", path: "/", label: t("workspace.returnTenant"), icon: ArrowLeft, searchScope: tenantName || t("workspace.tenant") });
+  if (project) pages.push({ id: "back", path: "/", label: t("workspace.returnWorkspace"), icon: ArrowLeft, searchScope: workspaceName || t("workspace.workspace") });
   pages.push({ id: "docs", path: "/docs", label: t("navigation.docs"), icon: BookOpen, searchScope: "Artifactory" });
 
   const settings = navigation.filter(item => item.setting).map(item => ({ ...item, label: t(item.label) }));
-  const settingsScope = `${scope} ${t(project ? "workspace.manageProject" : "workspace.manageTenant")}`;
+  const settingsScope = `${scope} ${t(project ? "workspace.manageProject" : "workspace.manageWorkspace")}`;
   const needle = query.trim().toLocaleLowerCase();
   const projectLabel = t("workspace.project");
   const groups: { id: string; label: string; items: Command[]; searchScope: string }[] = [

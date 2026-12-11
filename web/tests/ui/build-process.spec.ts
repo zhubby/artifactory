@@ -6,7 +6,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { build, fixtureAPI, project, release, tenantURL } from "./fixtures";
+import { build, fixtureAPI, project, release, workspaceURL } from "./fixtures";
 import { buildStages, sourceSteps, type ActivityEvent, type BuildActivity } from "../../src/lib/build-activity";
 
 const failure = { ...build, status: "failed", commit_sha: null, source_manifest_id: null, current_plan_id: null,
@@ -56,7 +56,7 @@ test("v2 observer sees local preparation without treating a pinned commit as rea
   await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: pending }));
   await page.route(`**/api/v1/builds/${build.id}/events`, route => route.fulfill({ contentType: "text/event-stream", body: `retry: 600000\nevent: snapshot\ndata: ${JSON.stringify(pending)}\n\n` }));
   await page.route(`**/api/v1/builds/${build.id}/activity`, route => route.fulfill({ json: pendingActivity }));
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   const process = page.getByRole("region", { name: "构建过程", exact: true });
   await expect(process.getByRole("heading", { name: "正在准备源码", exact: true })).toBeVisible();
   const source = page.getByRole("region", { name: "规划 Pod 源码准备", exact: true });
@@ -89,7 +89,7 @@ test("process details follow dispatch, execution, archive and completed build sn
   await page.route(`**/api/v1/builds/${build.id}/activity`, route => route.fulfill({ json: saved }));
   for (const state of snapshots) {
     snapshot = state.build;
-    await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+    await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
     const process = page.getByRole("region", { name: "构建过程", exact: true });
     const detail = process.getByRole("region", { name: state.stage, exact: true });
     await expect(detail).toBeVisible();
@@ -108,7 +108,7 @@ test("source timeout keeps the header stable and leaves later stages unstarted",
   const error = `${failure.error}\n${"long-unbroken-diagnostic-".repeat(50)}`;
   await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: { ...failure, error } }));
   await page.route(`**/api/v1/builds/${build.id}/activity`, route => route.fulfill({ json: activity }));
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   await expect(page.getByRole("tab", { name: "过程", exact: true })).toHaveAttribute("aria-selected", "true");
   const process = page.getByRole("region", { name: "构建过程", exact: true });
   await expect(process.getByRole("heading", { name: "源码准备失败", exact: true })).toBeVisible();
@@ -153,7 +153,7 @@ test("legacy source failure does not manufacture a historical diagnostic", async
   await fixtureAPI(page);
   await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: failure }));
   await page.route(`**/api/v1/builds/${build.id}/activity`, route => route.fulfill({ json: { ...activity, source: { ...activity.source, history_available: false, diagnostic: null }, events: [] } }));
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   await expect(page.getByText("此构建没有保存详细源码记录，无法还原当时的底层错误。", { exact: true })).toBeVisible();
 });
 
@@ -174,7 +174,7 @@ test("background process polling advances stages and preserves the observer's se
     reads++;
     return route.fulfill({ json: reads === 1 ? pendingActivity : ready });
   });
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   const process = page.getByRole("region", { name: "构建过程", exact: true });
   const stages = process.getByRole("list", { name: "构建阶段" });
   await expect(stages.getByRole("listitem").filter({ hasText: "源码准备" })).toHaveAttribute("aria-current", "step");
@@ -221,7 +221,7 @@ test("timeline orders readable events, shows evidence and compares overlapping i
     reads++;
     return route.fulfill({ json: { ...activity, events, truncated: true } });
   });
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   await page.getByRole("tab", { name: "时间线", exact: true }).click();
   const timeline = page.getByRole("region", { name: "时间线", exact: true });
   const chart = timeline.getByRole("region", { name: "横向构建时间线", exact: true });
@@ -295,7 +295,7 @@ for (const locale of ["zh-CN", "en"] as const) for (const theme of ["light", "da
     await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: pending }));
     await page.route(`**/api/v1/builds/${build.id}/events`, route => route.fulfill({ contentType: "text/event-stream", body: `retry: 600000\nevent: snapshot\ndata: ${JSON.stringify(pending)}\n\n` }));
   await page.route(`**/api/v1/builds/${build.id}/activity`, route => route.fulfill({ json: pendingActivity }));
-    await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+    await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
     await expect(page.locator(".build-process-summary h2")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     const overview = page.locator(".build-process-overview");
@@ -312,7 +312,7 @@ test("v2 preparation stays inside a 320px viewport", async ({ page }) => {
   await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: pending }));
   await page.route(`**/api/v1/builds/${build.id}/events`, route => route.fulfill({ contentType: "text/event-stream", body: `retry: 600000\nevent: snapshot\ndata: ${JSON.stringify(pending)}\n\n` }));
   await page.route(`**/api/v1/builds/${build.id}/activity`, route => route.fulfill({ json: pendingActivity }));
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   await expect(page.getByRole("region", { name: "规划 Pod 源码准备", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });

@@ -14,7 +14,7 @@ import { downloadFile, mutation, useRemote } from "@/lib/api";
 import { asError } from "@/lib/errors";
 import { buildDeliveryLabel } from "@/lib/build-targets";
 import { notify } from "@/lib/notify";
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import { buildPath, projectPath } from "@/lib/routes";
 import { releaseDisplayStatus } from "@/lib/releases";
 import { ArtifactTable, CopyButton, Empty, ErrorBox, Field, PageTitle, SectionTitle, Status } from "@/components/common";

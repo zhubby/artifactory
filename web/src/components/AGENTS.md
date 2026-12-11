@@ -66,10 +66,10 @@ personal-token-settings.tsx: 通过账户 API 列出、创建和吊销个人令�
 settings.tsx: 列出工作空间 Git 凭据与来源地址。通过弹窗新增、编辑与删除凭据。
 signing-settings.tsx: 展示签名凭据、方案、状态与项目预览。在弹窗导入、创建、变更状态或修改默认方案。
 space-switcher.tsx: 提供可搜索的工作空间与项目切换菜单。工作空间选项显示名称和角色，项目选项显示名称。两个菜单均标记当前选项。
-tenant-chooser.tsx: 确认会话后从根路径跳转到工作空间目录。单列目录提供搜索、结果数量、整行项目入口和幂等创建。
+workspace-chooser.tsx: 确认会话后从根路径跳转到工作空间目录。首读骨架复用页头、搜索栏和工作空间行的布局。目录提供搜索、整行项目入口与幂等创建。
 top-progress.tsx: 根据并发前台计数延迟显示顶部细进度条，最后请求结束后淡出。
-tenant-members.tsx: 展示成员角色与邀请历史。在弹窗修改工作空间或项目角色、添加成员和生成邀请。
-workspace-management.tsx: 按权限分派工作空间、项目触发和集成设置。旧令牌分区打开个人安全设置。
+workspace-members.tsx: 展示成员角色与邀请历史。在弹窗修改工作空间或项目角色、添加成员和生成邀请。
+workspace-management.tsx: 按权限分派工作空间、项目触发和集成设置。
 workspace-navigation.tsx: 显示工作空间图标和名称，分组展示业务与设置入口。高亮当前页。
 workspace-skeletons.tsx: 复用标题、版本与构建详情、设备趋势的布局类，提供首读骨架。
 ui/: 提供统一基础控件。

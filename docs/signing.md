@@ -8,13 +8,13 @@
 
 Artifactory 支持加密托管 macOS 和 Android 签名材料。
 构建和签名在同一节点执行。
-租户配置凭据和方案，项目配置默认方案。
+工作空间配置凭据和方案，项目配置默认方案。
 构建创建时固定凭据版本，后续轮换不改变已有构建。
 
 ## 配置顺序
 
 1. 为控制平面配置独立签名密钥环。
-2. 打开租户设置的「应用签名」。
+2. 打开工作空间设置的「应用签名」。
 3. 导入含私钥的证书文件和密码。
 4. 创建方案，例如 `managed:desktop-release`。
 5. 在节点设置的签名授权中加入该方案名称。
@@ -24,7 +24,7 @@ Artifactory 支持加密托管 macOS 和 Android 签名材料。
 项目默认方案自动加入项目签名授权。
 节点仍需单独授权，且必须满足项目节点范围。
 项目成员能读取默认方案和公开证书信息。
-凭据导入、停用和默认方案变更要求租户管理员。
+凭据导入、停用和默认方案变更要求工作空间管理员。
 平台没有私钥导出接口。
 
 ## 支持范围
@@ -72,7 +72,7 @@ PY
 Unix 文件禁止组和其他用户读取。
 启动时加载密钥环；变更后滚动重启控制平面。
 每个凭据版本生成随机数据密钥。
-AES-GCM 将租户、凭据、版本和密钥 ID 绑定到密文。
+AES-GCM 将工作空间、凭据、版本和密钥 ID 绑定到密文。
 数据库只保存材料密文和包装后的数据密钥。
 
 轮换时添加新的密钥 ID，并将 `active` 指向新 ID。
@@ -102,7 +102,7 @@ Secret 内容更新后需滚动重启控制平面。
 ## 执行和清理
 
 领取同时校验节点 mTLS、当前 session、attempt、租约和 sign 步骤。
-平台复核租户、项目、节点和固定版本的当前授权。
+平台复核工作空间、项目、节点和固定版本的当前授权。
 凭据、版本或方案被停用后，新的领取和证据登记被拒绝。
 已发出的材料依赖任务取消及租约失效回收。
 停用不会从运行中的进程内存中远程擦除私钥。
@@ -191,16 +191,16 @@ DMG 还须通过镜像自身的装订票据校验。
 
 | 接口 | 权限和用途 |
 |---|---|
-| `GET/POST /api/v1/signing/credentials` | 租户管理员，列出公开元数据或导入 |
-| `POST /api/v1/signing/credentials/{id}/versions` | 租户管理员，新增不可变版本 |
-| `GET/POST /api/v1/signing/profiles` | 租户管理员，读取或创建方案 |
-| `PATCH /api/v1/signing/{credentials,versions,profiles}/{id}` | 租户管理员，启用或停用 |
-| `GET/PUT /api/v1/projects/{id}/signing-defaults` | 项目读取；变更另需租户管理员 |
+| `GET/POST /api/v1/signing/credentials` | 工作空间管理员，列出公开元数据或导入 |
+| `POST /api/v1/signing/credentials/{id}/versions` | 工作空间管理员，新增不可变版本 |
+| `GET/POST /api/v1/signing/profiles` | 工作空间管理员，读取或创建方案 |
+| `PATCH /api/v1/signing/{credentials,versions,profiles}/{id}` | 工作空间管理员，启用或停用 |
+| `GET/PUT /api/v1/projects/{id}/signing-defaults` | 项目读取；变更另需工作空间管理员 |
 | `GET /api/v1/projects/{id}/signing-preview` | 项目读取，当前默认版本预览 |
 
-管理变更、材料领取和验签证据写入租户审计。
-租户删除流程同时清除托管凭据密文。
-项目删除清除其任务证据，不删除租户共享凭据。
+管理变更、材料领取和验签证据写入工作空间审计。
+工作空间删除流程同时清除托管凭据密文。
+项目删除清除其任务证据，不删除工作空间共享凭据。
 
 生产 Developer ID 公证和真实 Android 覆盖升级，
 分别需要正式账户材料与对应设备验收。

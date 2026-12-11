@@ -5,14 +5,14 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test, type Page } from "@playwright/test";
-import { build, fixtureAPI, project, release, tenantURL } from "./fixtures";
+import { build, fixtureAPI, project, release, workspaceURL } from "./fixtures";
 
 const run = {id:"run-feedback",state:"queued",purpose:"initial",calls:0,usage:{totalTokens:0},error:null};
 async function openPlan(page:Page,status="planning") {
   const value={...build,status,goal:"Build pinned source",jobs:[],source_manifest_id:"manifest-fixed"};
   await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`,route=>route.fulfill({json:value}));
   await page.route(`**/api/v1/builds/${build.id}/events`,route=>route.fulfill({contentType:"text/event-stream",body:`retry: 600000\nevent: snapshot\ndata: ${JSON.stringify(value)}\n\n`}));
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   await page.getByRole("tab",{name:/^(计划|Plan)$/,exact:true}).click();
   return page.locator("section.panel").filter({has:page.getByRole("heading",{name:/^(AI 构建计划|AI build plan)$/,exact:true})});
 }
@@ -98,7 +98,7 @@ for(const locale of ["zh-CN","en"]) test(`${locale} legacy audit keeps unmatched
 test("image-only confirmation describes validated planning without requiring native devices",async({page})=>{
   await fixtureAPI(page);
   await page.route(`**/api/v1/projects/${project.id}/build-platforms`,route=>route.fulfill({json:[]}));
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}`));
   await page.getByRole("button",{name:"发起构建",exact:true}).click();
   const dialog=page.getByRole("dialog");
   const source = dialog.locator('input[name="ref"]');

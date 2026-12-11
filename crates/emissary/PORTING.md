@@ -39,9 +39,9 @@ Integration test targets are files in `tests/`. Related live tests share a fixtu
 and retain separate scenario functions; native service acceptance remains opt-in.
 
 真实协议夹具位于 `tests/support/live_protocol.rs`。
-CI 从隔离验收记录传入 `ARTIFACTORY_LIVE_TENANT_ID`。
-会话 API、事件流和下载入口携带同一租户头。
-手工创建的构建和任务使用该租户 ID。
+CI 从隔离验收记录传入 `ARTIFACTORY_LIVE_WORKSPACE_ID`。
+会话 API、事件流和下载入口携带同一工作空间头。
+手工创建的构建和任务使用该工作空间 ID。
 
 | Original test | Rust test target/name |
 | --- | --- |

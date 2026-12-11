@@ -179,7 +179,7 @@ async fn native_smoke_release_requires_the_bound_zero_exit_receipt() -> Result<(
             "SELECT node_id FROM attempts a JOIN artifacts ar ON ar.attempt_id=a.id WHERE ar.id=$1",
             params![artifact]).await?;
         sql::execute(&mut connection,
-            "UPDATE tenants SET acp_policy=$1",
+            "UPDATE workspaces SET acp_policy=$1",
             params![json!({"model_origins":["https://model.example"]})]).await?;
         sql::execute(&mut connection,
             "UPDATE projects SET acp_policy=$2 WHERE id=$1",

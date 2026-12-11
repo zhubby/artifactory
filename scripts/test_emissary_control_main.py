@@ -133,7 +133,7 @@ class ResourceBoundaries(unittest.TestCase):
     def test_device_operation_ack_requires_matching_identity_state_and_cleared_body(self):
         with tempfile.TemporaryDirectory(prefix='control-operation-ack-') as temporary:
             path = Path(temporary)/'journal.json'
-            expected = {'id':'operation','tenant_id':'tenant','node_id':'node','startup_id':'startup',
+            expected = {'id':'operation','workspace_id':'workspace','node_id':'node','startup_id':'startup',
                         'control_session':'session','actor_id':'actor','kind':'collect_diagnostics',
                         'schema':1,'input_digest':'input','state':'succeeded','sequence':3,
                         'reason':None,'result_digest':'digest'}

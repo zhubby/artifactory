@@ -6,7 +6,7 @@
  */
 "use client";
 
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,6 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
     <AlertCircle size={28} className="text-muted-foreground" aria-hidden="true" />
     <h1>{t("redesign.errorTitle")}</h1><p>{t("redesign.errorBody")}</p>
     <div className="flex gap-3"><Button onClick={reset}><RefreshCw />{t("redesign.retry")}</Button>
-      <Button variant="secondary" asChild><Link href="/tenants">{t("redesign.back")}</Link></Button></div>
+      <Button variant="secondary" asChild><Link href="/workspaces">{t("redesign.back")}</Link></Button></div>
   </main>;
 }

@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖已授权升级、冻结发行清单及租户和节点事务锁。
+//! [INPUT]: 依赖已授权升级、冻结发行清单及工作空间和节点事务锁。
 //! [OUTPUT]: 串行导入发行，派发手动升级并记录固定清单健康回执。
 //! [POS]: 升级传输持久化边界；不自行创建更新。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -27,8 +27,8 @@ impl ControlStore {
     ) -> Result<Option<Uuid>> {
         if let Some(row) = sql::optional_record(
             &mut self.pool.clone(),
-            "SELECT id,manifest_hash FROM emissary_releases WHERE version=$1 AND tenant_id=$2",
-            params![tag, self.tenant()?],
+            "SELECT id,manifest_hash FROM emissary_releases WHERE version=$1 AND workspace_id=$2",
+            params![tag, self.workspace()?],
             &[("id", Type::Uuid), ("manifest_hash", Type::String)],
         )
         .await?
@@ -49,7 +49,7 @@ impl ControlStore {
         signature: &str,
         hash: &str,
     ) -> Result<Uuid> {
-        let tenant = self.tenant()?;
+        let workspace = self.workspace()?;
         let id = Uuid::new_v4();
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
@@ -57,14 +57,14 @@ impl ControlStore {
         sql::execute(
             &mut tx,
             "SELECT pg_advisory_xact_lock(hashtextextended($1,105))",
-            params![tenant.to_string()],
+            params![workspace.to_string()],
         )
         .await?;
-        sql::execute(&mut tx,"INSERT INTO emissary_releases(id,tenant_id,version,manifest,signature,manifest_hash) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(tenant_id,version) DO NOTHING",params![id,tenant,tag,raw,signature,hash]).await?;
+        sql::execute(&mut tx,"INSERT INTO emissary_releases(id,workspace_id,version,manifest,signature,manifest_hash) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(workspace_id,version) DO NOTHING",params![id,workspace,tag,raw,signature,hash]).await?;
         let row = sql::record(
             &mut tx,
-            "SELECT id,manifest_hash FROM emissary_releases WHERE version=$1 AND tenant_id=$2",
-            params![tag, tenant],
+            "SELECT id,manifest_hash FROM emissary_releases WHERE version=$1 AND workspace_id=$2",
+            params![tag, workspace],
             &[("id", Type::Uuid), ("manifest_hash", Type::String)],
         )
         .await?;

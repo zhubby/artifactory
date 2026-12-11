@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖租户 HTTP 处理器、统一鉴权和请求限制。
+//! [INPUT]: 依赖工作空间 HTTP 处理器、统一鉴权和请求限制。
 //! [OUTPUT]: 组合节点池、Git 与对象存储凭据、设备操作、通知与 ACP 策略路由。
 //! [POS]: 控制平面 HTTP 接口入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -24,9 +24,9 @@ mod releases;
 mod signing;
 mod storage_credentials;
 mod telemetry;
-mod tenants;
 mod terminals;
 mod webhooks;
+mod workspaces;
 
 use crate::{auth, state::AppState};
 use axum::{
@@ -72,30 +72,33 @@ pub fn router(state: AppState) -> Router {
             notifications::routes().merge(notification_channels::routes()),
         )
         .route(
-            "/api/v1/tenant/notification-health",
+            "/api/v1/workspace/notification-health",
             get(notification_health::health),
         )
         .route(
-            "/api/v1/tenant/notification-metrics",
+            "/api/v1/workspace/notification-metrics",
             get(notification_health::metrics),
         )
-        .route("/api/v1/tenants", get(tenants::list).post(tenants::create))
-        .route("/api/v1/tenants/{slug}", get(tenants::resolve))
+        .route(
+            "/api/v1/workspaces",
+            get(workspaces::list).post(workspaces::create),
+        )
+        .route("/api/v1/workspaces/{slug}", get(workspaces::resolve))
         .route("/api/v1/projects/by-slug/{slug}", get(projects::resolve))
         .route(
             "/api/v1/projects/by-slug/{slug}/builds/{number}",
             get(builds::resolve),
         )
         .route(
-            "/api/v1/tenant",
-            get(tenants::context).patch(tenants::rename),
+            "/api/v1/workspace",
+            get(workspaces::context).patch(workspaces::rename),
         )
         .route(
-            "/api/v1/tenant/lifecycle",
-            get(lifecycle::tenant_impact).post(lifecycle::tenant),
+            "/api/v1/workspace/lifecycle",
+            get(lifecycle::workspace_impact).post(lifecycle::workspace),
         )
         .route(
-            "/api/v1/tenant/acp-policy",
+            "/api/v1/workspace/acp-policy",
             get(acp_policy::workspace).patch(acp_policy::update_workspace),
         )
         .route(
@@ -111,39 +114,42 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/operations/{id}/cancel", post(lifecycle::cancel))
         .route("/api/v1/operations/{id}/retry", post(lifecycle::retry))
         .route(
-            "/api/v1/tenant/members",
-            get(tenants::members).post(tenants::add_member),
+            "/api/v1/workspace/members",
+            get(workspaces::members).post(workspaces::add_member),
         )
         .route(
-            "/api/v1/tenant/members/{id}",
-            patch(tenants::change_member).delete(tenants::remove_member),
+            "/api/v1/workspace/members/{id}",
+            patch(workspaces::change_member).delete(workspaces::remove_member),
         )
-        .route("/api/v1/tenant/owner", post(tenants::transfer))
+        .route("/api/v1/workspace/owner", post(workspaces::transfer))
         .route(
-            "/api/v1/tenant/invitations",
-            get(tenants::invitations).post(tenants::invite),
+            "/api/v1/workspace/invitations",
+            get(workspaces::invitations).post(workspaces::invite),
         )
         .route(
-            "/api/v1/tenant/invitations/{id}",
-            delete(tenants::revoke_invite),
+            "/api/v1/workspace/invitations/{id}",
+            delete(workspaces::revoke_invite),
         )
-        .route("/api/v1/invitations/{token}", get(tenants::preview))
-        .route("/api/v1/invitations/{token}/accept", post(tenants::accept))
+        .route("/api/v1/invitations/{token}", get(workspaces::preview))
+        .route(
+            "/api/v1/invitations/{token}/accept",
+            post(workspaces::accept),
+        )
         .route(
             "/api/v1/projects/{id}/member-options",
-            get(tenants::member_options),
+            get(workspaces::member_options),
         )
         .route(
             "/api/v1/projects/{id}/members",
-            get(tenants::project_members),
+            get(workspaces::project_members),
         )
         .route(
             "/api/v1/projects/{id}/members/{user}",
-            put(tenants::set_project_member).delete(tenants::remove_project_member),
+            put(workspaces::set_project_member).delete(workspaces::remove_project_member),
         )
         .route(
             "/api/v1/projects/{id}/node-access",
-            put(tenants::node_access),
+            put(workspaces::node_access),
         )
         .route("/api/v1/model-options", get(ai_management::model_options))
         .route(
@@ -224,7 +230,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/api/v1/users",
-            get(tenants::members).post(tenants::add_member),
+            get(workspaces::members).post(workspaces::add_member),
         )
         .route(
             "/api/v1/pools",

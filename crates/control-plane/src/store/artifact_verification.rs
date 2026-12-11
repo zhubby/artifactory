@@ -80,7 +80,7 @@ impl ControlStore {
                    AND run.state IN ('queued','leased')
              ) AND EXISTS (
                  SELECT 1 FROM candidates c JOIN builds b ON b.id=c.build_id
-                 JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id
+                 JOIN projects p ON p.id=b.project_id JOIN workspaces t ON t.id=b.workspace_id
                  WHERE c.release_id=r.id AND c.model_config_snapshot IS NOT NULL
                    AND p.status='active' AND t.status='active'
                    AND p.acp_policy->>'artifact_verification_rule' IN ($1,$2)
@@ -97,7 +97,7 @@ impl ControlStore {
             // 先锁定发布，再锁定当前策略与构建，随后重读候选。
             sql::execute(
                 &mut tx,
-                "SELECT t.id FROM tenants t JOIN releases r ON r.tenant_id=t.id
+                "SELECT t.id FROM workspaces t JOIN releases r ON r.workspace_id=t.id
                  WHERE r.id=$1 FOR SHARE OF t",
                 params![release],
             )
@@ -120,7 +120,7 @@ impl ControlStore {
                 &format!("WITH candidates AS ({CANDIDATES})
                  SELECT (to_jsonb(c)-'object_key')||jsonb_build_object('rule',p.acp_policy->>'artifact_verification_rule')
                  FROM candidates c JOIN releases r ON r.id=c.release_id
-                 JOIN projects p ON p.id=r.project_id JOIN tenants t ON t.id=r.tenant_id
+                 JOIN projects p ON p.id=r.project_id JOIN workspaces t ON t.id=r.workspace_id
                  WHERE r.id=$1 AND c.model_config_snapshot IS NOT NULL
                    AND p.status='active' AND t.status='active'
                    AND p.acp_policy->>'artifact_verification_rule' IN ($2,$3)
@@ -161,7 +161,7 @@ impl ControlStore {
              WHERE purpose='artifact_verification' AND state IN ('queued','leased')
                AND (deadline_at<=clock_timestamp() OR NOT EXISTS (
                    SELECT 1 FROM artifact_verifications v JOIN builds b ON b.id=v.build_id
-                   JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id
+                   JOIN projects p ON p.id=b.project_id JOIN workspaces t ON t.id=b.workspace_id
                    WHERE v.run_id=r.id AND p.status='active' AND t.status='active'
                      AND NOT b.cancel_requested AND b.status='succeeded'
                      AND p.acp_policy->>'artifact_verification_rule'=v.rule))",
@@ -179,7 +179,7 @@ impl ControlStore {
                AND v.target=c.target AND v.sha256=c.sha256
              JOIN planning_runs r ON r.id=v.run_id
              JOIN builds b ON b.id=v.build_id
-             JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id
+             JOIN projects p ON p.id=b.project_id JOIN workspaces t ON t.id=b.workspace_id
              JOIN releases rel ON rel.id=b.release_id
              WHERE v.run_id=$1 AND r.purpose='artifact_verification'
                AND r.state IN ('queued','leased') AND r.deadline_at>clock_timestamp()
@@ -199,8 +199,8 @@ impl ControlStore {
                 'created_at',r.created_at,'finished_at',r.finished_at)
              FROM artifact_verifications v JOIN planning_runs r ON r.id=v.run_id
              JOIN builds b ON b.id=v.build_id
-             WHERE b.id=$1 AND b.tenant_id=$2 ORDER BY v.target,v.artifact_id",
-            params![build, self.tenant()?],
+             WHERE b.id=$1 AND b.workspace_id=$2 ORDER BY v.target,v.artifact_id",
+            params![build, self.workspace()?],
         )
         .await?)
     }
@@ -210,9 +210,9 @@ impl ControlStore {
             &mut self.pool.clone(),
             "SELECT p.acp_policy->>'artifact_verification_rule'
              FROM builds b JOIN projects p ON p.id=b.project_id
-             WHERE b.id=$1 AND b.tenant_id=$2
+             WHERE b.id=$1 AND b.workspace_id=$2
                AND p.acp_policy->>'artifact_verification_rule' IS NOT NULL",
-            params![build, self.tenant()?],
+            params![build, self.workspace()?],
         )
         .await?)
     }
@@ -227,8 +227,8 @@ impl ControlStore {
         let release: Uuid = sql::scalar(
             &mut tx,
             "SELECT r.id FROM releases r JOIN builds b ON b.release_id=r.id
-             WHERE b.id=$1 AND b.tenant_id=$2 AND r.status='draft' FOR UPDATE OF r",
-            params![build, self.tenant()?],
+             WHERE b.id=$1 AND b.workspace_id=$2 AND r.status='draft' FOR UPDATE OF r",
+            params![build, self.workspace()?],
         )
         .await
         .context("verification requires a draft release")?;
@@ -286,8 +286,14 @@ impl ControlStore {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         ensure!(
-            super::acp::lock_acp_scope(&mut tx, task.tenant_id, task.build_id, task.run_id, false)
-                .await?,
+            super::acp::lock_acp_scope(
+                &mut tx,
+                task.workspace_id,
+                task.build_id,
+                task.run_id,
+                false
+            )
+            .await?,
             "artifact trial scope changed"
         );
         sql::execute(
@@ -339,11 +345,11 @@ pub(super) async fn smoke_candidate(
         .context("artifact trial binding missing")?;
     Ok(sql::optional_scalar(tx, &format!("WITH candidates AS ({CANDIDATES})
         SELECT jsonb_build_object(
-            'tenant_id',t.id,'build_id',b.id,'attempt_id',NULL,'target',c.target,
+            'workspace_id',t.id,'build_id',b.id,'attempt_id',NULL,'target',c.target,
             'node_id',n.id,'startup_id',n.startup_id,'control_session',n.active_session,
             'source_digest',s.digest,'catalog',n.metadata->'emissary.acp',
             'observation',n.diagnostics->'acp','model_origins',t.acp_policy->'model_origins',
-            'default_model_url',(SELECT base_url FROM model_profiles WHERE tenant_id=t.id AND is_default AND enabled),
+            'default_model_url',(SELECT base_url FROM model_profiles WHERE workspace_id=t.id AND is_default AND enabled),
             'preflight_adapters',coalesce(n.metadata->'emissary.acp_preflight_adapters','[]'::jsonb),
             'adapter_priority',p.acp_policy->'adapter_priority','tools','{{}}'::jsonb,
             'trial_recipes',jsonb_build_object($9::text,recipe.value->>'sha256'))
@@ -351,7 +357,7 @@ pub(super) async fn smoke_candidate(
         JOIN artifact_verifications v ON v.artifact_id=c.artifact_id AND v.build_id=b.id
             AND v.target=c.target AND v.sha256=c.sha256
         JOIN planning_runs r ON r.id=v.run_id AND r.build_id=b.id
-        JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id
+        JOIN projects p ON p.id=b.project_id JOIN workspaces t ON t.id=b.workspace_id
         JOIN releases rel ON rel.id=b.release_id JOIN source_manifests s ON s.id=b.source_manifest_id
         JOIN nodes n ON n.id=$2 AND n.os=c.os AND n.arch=c.arch
         CROSS JOIN LATERAL (SELECT n.metadata->'{ARTIFACT_RECIPES_KEY}'->($9::text) AS value) recipe
@@ -440,7 +446,7 @@ pub(super) async fn record_verification(
             "WITH candidates AS ({CANDIDATES})
          UPDATE artifact_verifications v SET evidence=$2
          FROM candidates c JOIN builds b ON b.id=c.build_id
-         JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id
+         JOIN projects p ON p.id=b.project_id JOIN workspaces t ON t.id=b.workspace_id
          WHERE v.run_id=$1 AND v.build_id=c.build_id AND v.artifact_id=c.artifact_id
            AND v.target=c.target AND v.sha256=c.sha256 AND v.rule=$2::jsonb->>'rule'
            AND c.artifact_id::text=$2::jsonb->>'artifact_id' AND c.sha256=$2::jsonb->>'sha256'

@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖隔离 PostgreSQL、真实 PKCS12 和 HTTP 租户会话。
+//! [INPUT]: 依赖隔离 PostgreSQL、真实 PKCS12 和 HTTP 工作空间会话。
 //! [OUTPUT]: 验证签名版本冻结、阶段授权、撤权和最终制品证据。
 //! [POS]: 托管签名数据库与 API 的集成验收。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -46,7 +46,7 @@ struct Fixture {
     db: Database,
     keys: KeyRing,
     cookie: String,
-    tenant: Uuid,
+    workspace: Uuid,
     project: Uuid,
     credential: Uuid,
     version: Uuid,
@@ -60,13 +60,13 @@ impl Fixture {
         settings.signing_keys = Some(keys.clone());
         db.state.settings = Arc::new(settings);
         let (_, cookie) = account(&db, "signer", "viewer").await;
-        let tenant = tenant(&db, &cookie, "signing").await;
-        let project = project(&db, &cookie, tenant, "signed").await;
+        let workspace = create_workspace(&db, &cookie, "signing").await;
+        let project = project(&db, &cookie, workspace, "signed").await;
         let material = material();
         let (status, value) = request(
             &db,
             &cookie,
-            Some(tenant),
+            Some(workspace),
             "POST",
             "/signing/credentials",
             json!({"name":"release","material":material}),
@@ -78,7 +78,7 @@ impl Fixture {
         let (status, value) = request(
             &db,
             &cookie,
-            Some(tenant),
+            Some(workspace),
             "POST",
             "/signing/profiles",
             json!({"name":"release","credential_id":credential}),
@@ -88,7 +88,7 @@ impl Fixture {
         let (status, value) = request(
             &db,
             &cookie,
-            Some(tenant),
+            Some(workspace),
             "PUT",
             &format!("/projects/{project}/signing-defaults"),
             json!({"android":"managed:release"}),
@@ -99,7 +99,7 @@ impl Fixture {
             db,
             keys,
             cookie,
-            tenant,
+            workspace,
             project,
             credential,
             version,
@@ -107,7 +107,7 @@ impl Fixture {
         }
     }
     async fn attempt(&self) -> (Uuid, Uuid, Uuid, Uuid) {
-        let node = device(&self.db, self.tenant).await;
+        let node = device(&self.db, self.workspace).await;
         let build = Uuid::new_v4();
         let job = Uuid::new_v4();
         let attempt = Uuid::new_v4();
@@ -174,7 +174,7 @@ async fn managed_signing_freezes_identity_limits_delivery_and_binds_artifact_byt
     let (status, rotated) = request(
         &f.db,
         &f.cookie,
-        Some(f.tenant),
+        Some(f.workspace),
         "POST",
         &format!("/signing/credentials/{}/versions", f.credential),
         json!({"material":f.material}),
@@ -193,7 +193,7 @@ async fn managed_signing_freezes_identity_limits_delivery_and_binds_artifact_byt
     let (status, preview) = request(
         &f.db,
         &f.cookie,
-        Some(f.tenant),
+        Some(f.workspace),
         "GET",
         &format!("/projects/{}/signing-preview", f.project),
         json!({}),
@@ -310,12 +310,12 @@ async fn managed_signing_freezes_identity_limits_delivery_and_binds_artifact_byt
 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
-async fn managed_signing_hides_material_isolates_tenants_and_prevents_identity_rotation() {
+async fn managed_signing_hides_material_isolates_workspaces_and_prevents_identity_rotation() {
     let f = Fixture::new().await;
     let (status, public) = request(
         &f.db,
         &f.cookie,
-        Some(f.tenant),
+        Some(f.workspace),
         "GET",
         "/signing/credentials",
         json!({}),
@@ -325,7 +325,7 @@ async fn managed_signing_hides_material_isolates_tenants_and_prevents_identity_r
     assert!(!public.to_string().contains("private-test-password"));
     assert!(!public.to_string().contains("envelope"));
     assert!(!public.to_string().contains("file_base64"));
-    let other = tenant(&f.db, &f.cookie, "other").await;
+    let other = create_workspace(&f.db, &f.cookie, "other").await;
     let (status, value) = request(
         &f.db,
         &f.cookie,
@@ -350,7 +350,7 @@ async fn managed_signing_hides_material_isolates_tenants_and_prevents_identity_r
     let (status, _) = request(
         &f.db,
         &f.cookie,
-        Some(f.tenant),
+        Some(f.workspace),
         "POST",
         &format!("/signing/credentials/{}/versions", f.credential),
         json!({"material":material()}),
@@ -363,7 +363,7 @@ async fn managed_signing_hides_material_isolates_tenants_and_prevents_identity_r
     let (status, _) = request(
         &f.db,
         &f.cookie,
-        Some(f.tenant),
+        Some(f.workspace),
         "POST",
         "/signing/credentials",
         json!({"name":"invalid","material":invalid}),
@@ -410,7 +410,7 @@ async fn managed_signing_reports_unavailable_latest_versions_without_fallback() 
         let (status, _) = request(
             &f.db,
             &f.cookie,
-            Some(f.tenant),
+            Some(f.workspace),
             "PATCH",
             &format!("/signing/versions/{}", f.version),
             json!({"enabled":enabled}),
@@ -422,20 +422,20 @@ async fn managed_signing_reports_unavailable_latest_versions_without_fallback() 
             format!("/projects/{}/signing-preview", f.project),
         ] {
             let (status, value) =
-                request(&f.db, &f.cookie, Some(f.tenant), "GET", &path, json!({})).await;
+                request(&f.db, &f.cookie, Some(f.workspace), "GET", &path, json!({})).await;
             assert_eq!(status, StatusCode::OK);
             assert_eq!(value[0]["available"], json!(enabled));
             assert_eq!(value[0]["version_id"], json!(f.version));
         }
     }
     let expired = Uuid::new_v4();
-    sql::execute(&mut f.db.pool.clone(), "INSERT INTO signing_versions(id,tenant_id,credential_id,metadata,envelope,created_at) SELECT $2,tenant_id,credential_id,metadata||'{\"not_after\":1}'::jsonb,envelope,clock_timestamp()+interval '1 second' FROM signing_versions WHERE id=$1", params![f.version,expired]).await.unwrap();
+    sql::execute(&mut f.db.pool.clone(), "INSERT INTO signing_versions(id,workspace_id,credential_id,metadata,envelope,created_at) SELECT $2,workspace_id,credential_id,metadata||'{\"not_after\":1}'::jsonb,envelope,clock_timestamp()+interval '1 second' FROM signing_versions WHERE id=$1", params![f.version,expired]).await.unwrap();
     for path in [
         "/signing/profiles".to_owned(),
         format!("/projects/{}/signing-preview", f.project),
     ] {
         let (status, value) =
-            request(&f.db, &f.cookie, Some(f.tenant), "GET", &path, json!({})).await;
+            request(&f.db, &f.cookie, Some(f.workspace), "GET", &path, json!({})).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(value[0]["available"], false);
         assert_eq!(value[0]["version_id"], json!(expired));

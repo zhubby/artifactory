@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖租户权限、设备终端 API、会话传输、终端渲染器和聚光外框。
+ * [INPUT]: 依赖工作空间权限、设备终端 API、会话传输、终端渲染器和聚光外框。
  * [OUTPUT]: 提供视口内终端、详情入口一次性直连、显式重开、结束与粘贴确认。
  * [POS]: 独立于设备列表和详情挂载；离开页面即结束会话。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -20,7 +20,7 @@ import { asError } from "@/lib/errors";
 import { createIdempotencyKey } from "@/lib/idempotency";
 import { notify } from "@/lib/notify";
 import { TerminalConnection, TerminalConnectionError } from "@/lib/terminal";
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import type { Node, User } from "@/lib/types";
 import type { TerminalCapabilities, TerminalSession, TerminalStatus } from "@/lib/terminal-types";
 

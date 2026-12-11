@@ -14,7 +14,7 @@ use std::{
 async fn image_pool_lookup_does_not_hold_build_or_planning_row_locks() {
     const CHILD: &str = "ARTIFACTORY_IMAGE_POOL_PREFLIGHT_CHILD";
     if let Ok(origin) = std::env::var(CHILD) {
-        let db = Database::with_tenant().await;
+        let db = Database::with_workspace().await;
         std::fs::write(
             std::env::var("ARTIFACTORY_POOL_TEST_SCHEMA_FILE").unwrap(),
             &db.schema,

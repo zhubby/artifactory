@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖账户与租户作用域、邮箱返回地址校验、CSRF 和前台进度。
+ * [INPUT]: 依赖账户与工作空间作用域、邮箱返回地址校验、CSRF 和前台进度。
  * [OUTPUT]: 提供带进度的请求、附件下载和远端读取。会话失效跳转到登录页。
  * [POS]: 控制台远端数据的请求、取消与响应顺序边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -13,7 +13,7 @@ import {
   useState,
   type SetStateAction,
 } from "react";
-import { assertTenant, currentTenant, tenantHeaders } from "@/lib/tenant";
+import { assertWorkspace, currentWorkspace, workspaceHeaders } from "@/lib/workspace";
 import { projectFromPath, notificationReturnTo } from "@/lib/routes";
 import { asError, LocalizedError, sameError } from "@/lib/errors";
 import { beginProgress } from "@/lib/progress";
@@ -22,7 +22,7 @@ export type APIInit = RequestInit & { progress?: "foreground" | "background" };
 
 const scopedRequests = new Map<AbortController, string>();
 function currentScope() {
-  return `${currentTenant() || ""}/${typeof window !== "undefined" ? projectFromPath(location.pathname) || "" : ""}`;
+  return `${currentWorkspace() || ""}/${typeof window !== "undefined" ? projectFromPath(location.pathname) || "" : ""}`;
 }
 export function cancelBusinessRequests(scope: string) {
   for (const [controller, key] of scopedRequests) {
@@ -37,8 +37,8 @@ export async function api<Type>(
   init: APIInit = {},
   format: "json" | "attachment" = "json",
 ): Promise<Type> {
-  const tenant = currentTenant();
-  const independent = /^\/(?:auth|tenants|invitations|operations|notifications)(?:\/|\?|$)/.test(
+  const workspace = currentWorkspace();
+  const independent = /^\/(?:auth|workspaces|invitations|operations|notifications)(?:\/|\?|$)/.test(
     path,
   );
   const scope = currentScope();
@@ -57,7 +57,7 @@ export async function api<Type>(
   const { progress = "foreground", ...requestInit } = init;
   const finish = progress === "foreground" ? beginProgress() : () => {};
   try {
-    const headers = independent ? {} : await tenantHeaders(tenant, signal);
+    const headers = independent ? {} : await workspaceHeaders(workspace, signal);
     check();
     let response: Response;
     try {
@@ -97,8 +97,8 @@ export async function api<Type>(
         window.location.replace(returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login");
         if (path === "/auth/me") throw new DOMException("Session check redirected to login", "AbortError");
       }
-      if (body?.code === "tenant_required" && typeof window !== "undefined")
-        window.location.replace("/tenants");
+      if (body?.code === "workspace_required" && typeof window !== "undefined")
+        window.location.replace("/workspaces");
       if (path === "/auth/config")
         throw new LocalizedError("register.configFailed");
       if (path === "/auth/register") {

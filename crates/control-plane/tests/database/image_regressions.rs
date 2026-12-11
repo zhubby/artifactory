@@ -7,7 +7,7 @@ use super::*;
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn image_failure_preserves_safe_summary_and_separates_publisher_logs() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (_, _, job, _) = image(&db).await;
     let id = Uuid::new_v4();
     let store = &db.state.store;
@@ -105,7 +105,7 @@ async fn successful_image_cleanup_preserves_success_and_deletes_only_its_secret(
     };
     use std::sync::Mutex;
     type Requests = Arc<Mutex<Vec<(String, String, serde_json::Value)>>>;
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (_, _, job, _) = image(&db).await;
     let id = Uuid::new_v4();
     let store = &db.state.store;
@@ -182,7 +182,7 @@ async fn failed_or_canceled_execution_stops_an_active_imagebuild_before_cleanup(
     use axum::{Router, body::Body, http::Request, response::IntoResponse, routing::any};
     use std::sync::Mutex;
     for status in ["failed", "publish_failed", "canceled"] {
-        let db = Database::with_tenant().await;
+        let db = Database::with_workspace().await;
         let (_, _, job, _) = image(&db).await;
         let id = Uuid::new_v4();
         let store = &db.state.store;
@@ -274,7 +274,7 @@ async fn failed_or_canceled_execution_stops_an_active_imagebuild_before_cleanup(
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn image_cleanup_classifies_success_separately_from_failure_cancellation_and_expiry() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     for status in ["succeeded", "failed", "canceled", "publish_failed"] {
         let (_, _, job, _) = image(&db).await;
         let id = Uuid::new_v4();
@@ -379,14 +379,14 @@ async fn deletion_sweeps_orphan_image_logs_after_grace_and_resumes_storage_failu
         }
     }));
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    let mut db = Database::with_tenant().await;
+    let mut db = Database::with_workspace().await;
     let mut settings = (*db.state.settings).clone();
     settings.s3_endpoint = endpoint;
     settings.s3_bucket = "test".into();
     db.state.storage =
         Arc::new(artifactory_control_plane::storage::Storage::new(&settings).unwrap());
     let (project, _, job, _) = image(&db).await;
-    let tenant = Uuid::from_u128(1);
+    let workspace = Uuid::from_u128(1);
     let id = Uuid::new_v4();
     let store = &db.state.store;
     store
@@ -394,13 +394,13 @@ async fn deletion_sweeps_orphan_image_logs_after_grace_and_resumes_storage_failu
         .await
         .unwrap();
     store.save_image_task(id, "sealed").await.unwrap();
-    let prefix = format!("{tenant}/{project}/image-logs/");
+    let prefix = format!("{workspace}/{project}/image-logs/");
     let indexed = format!("{prefix}{id}/linux/amd64/1-first");
     let orphan = format!("{prefix}{id}/linux/amd64/1-conflict");
     let late = format!("{prefix}{id}/linux/arm64/2-late");
-    let survivor = format!("{tenant}/{}/image-logs/other", Uuid::new_v4());
-    let other_tenant = format!("{}/{project}/image-logs/other", Uuid::new_v4());
-    for key in [&indexed, &orphan, &survivor, &other_tenant] {
+    let survivor = format!("{workspace}/{}/image-logs/other", Uuid::new_v4());
+    let other_workspace = format!("{}/{project}/image-logs/other", Uuid::new_v4());
+    for key in [&indexed, &orphan, &survivor, &other_workspace] {
         db.state.storage.put(key, b"x".to_vec()).await.unwrap();
     }
     let report = Report::Log {
@@ -427,8 +427,8 @@ async fn deletion_sweeps_orphan_image_logs_after_grace_and_resumes_storage_failu
     store.refresh_builds().await.unwrap();
     let owner: Uuid = sql::scalar(
         &mut db.pool.clone(),
-        "SELECT owner_id FROM tenants WHERE id=$1",
-        params![tenant],
+        "SELECT owner_id FROM workspaces WHERE id=$1",
+        params![workspace],
     )
     .await
     .unwrap();
@@ -438,7 +438,10 @@ async fn deletion_sweeps_orphan_image_logs_after_grace_and_resumes_storage_failu
         vec![project],
         artifactory_control_plane::auth::CredentialKind::Session,
     );
-    store.authorize_tenant(&mut auth, tenant).await.unwrap();
+    store
+        .authorize_workspace(&mut auth, workspace)
+        .await
+        .unwrap();
     let operation = store
         .start_lifecycle(
             &auth,
@@ -495,7 +498,7 @@ async fn deletion_sweeps_orphan_image_logs_after_grace_and_resumes_storage_failu
             "orphan image log remains: {key}"
         );
     }
-    for key in [&survivor, &other_tenant] {
+    for key in [&survivor, &other_workspace] {
         assert!(remaining.contains_key(key));
     }
     db.close().await;
@@ -505,7 +508,7 @@ async fn deletion_sweeps_orphan_image_logs_after_grace_and_resumes_storage_failu
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn external_history_keeps_public_registry_origin_after_revocation() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, build, job, _) = image(&db).await;
     let store = publication_store(&db, project);
     let id = Uuid::new_v4();
@@ -522,7 +525,7 @@ async fn external_history_keeps_public_registry_origin_after_revocation() {
     confirm_image(&store, id).await;
     freeze_published_image(&db, build, id).await;
     let credential = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(),"INSERT INTO image_credentials(id,tenant_id,project_id,name,kind,envelope,registry_origin) VALUES($1,'00000000-0000-0000-0000-000000000001',$2,'destination','registry','private-envelope','https://external.example.com:5443')",params![credential,project]).await.unwrap();
+    sql::execute(&mut db.pool.clone(),"INSERT INTO image_credentials(id,workspace_id,project_id,name,kind,envelope,registry_origin) VALUES($1,'00000000-0000-0000-0000-000000000001',$2,'destination','registry','private-envelope','https://external.example.com:5443')",params![credential,project]).await.unwrap();
     let external = Uuid::new_v4();
     store
         .request_image_publication(
@@ -567,7 +570,7 @@ async fn external_history_keeps_public_registry_origin_after_revocation() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn dispatch_deadline_keeps_complete_platforms_retryable() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (project, _, job, _) = image(&db).await;
     let store = publication_store(&db, project);
     let id = Uuid::new_v4();
@@ -606,8 +609,8 @@ async fn dispatch_deadline_keeps_complete_platforms_retryable() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn draining_preserves_accepted_images_and_rejects_new_work() {
-    for tenant_drain in [false, true] {
-        let db = Database::with_tenant().await;
+    for workspace_drain in [false, true] {
+        let db = Database::with_workspace().await;
         let (project, build, job, _manifest) = image(&db).await;
         let store = &db.state.store;
         let queued = Uuid::new_v4();
@@ -618,11 +621,11 @@ async fn draining_preserves_accepted_images_and_rejects_new_work() {
             .await
             .unwrap();
         store.save_image_task(id, "sealed").await.unwrap();
-        let tenant = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
+        let workspace = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
         let owner: Uuid = sql::scalar(
             &mut db.pool.clone(),
-            "SELECT owner_id FROM tenants WHERE id=$1",
-            params![tenant],
+            "SELECT owner_id FROM workspaces WHERE id=$1",
+            params![workspace],
         )
         .await
         .unwrap();
@@ -632,11 +635,14 @@ async fn draining_preserves_accepted_images_and_rejects_new_work() {
             vec![project],
             artifactory_control_plane::auth::CredentialKind::Session,
         );
-        store.authorize_tenant(&mut auth, tenant).await.unwrap();
+        store
+            .authorize_workspace(&mut auth, workspace)
+            .await
+            .unwrap();
         let operation = store
             .start_lifecycle(
                 &auth,
-                if tenant_drain { None } else { Some(project) },
+                if workspace_drain { None } else { Some(project) },
                 "archive",
                 Uuid::new_v4(),
                 None,

@@ -1,4 +1,4 @@
-//! [INPUT]: 依赖租户作用域、节点状态、数据库事务与凭据加解密。
+//! [INPUT]: 依赖工作空间作用域、节点状态、数据库事务与凭据加解密。
 //! [OUTPUT]: 提供节点池计数、虚拟化摘要、设备分页和 Git 凭据审计事务。
 //! [POS]: 管理接口的持久化边界。设备摘要保留公开诊断字段。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -85,7 +85,7 @@ fn invalid_git_credential() -> ApiError {
 impl ControlStore {
     pub async fn overview(&self) -> Result<dto::Overview> {
         let visible = self.scoped_projects();
-        Ok(sql::scalar(&mut self.pool.clone(), "WITH vp AS (SELECT id FROM projects WHERE tenant_id=$1 AND ($2::uuid[] IS NULL OR id=ANY($2))), vn AS (SELECT n.* FROM nodes n WHERE n.tenant_id=$1 AND ($3 OR EXISTS(SELECT 1 FROM vp WHERE project_node_allowed(vp.id,n.id)))) SELECT jsonb_build_object('projects',(SELECT count(*) FROM vp),'nodes_registered',(SELECT count(*) FROM vn),'nodes_online',(SELECT count(*) FROM vn WHERE NOT revoked AND last_seen>now()-interval '30 seconds'),'running',(SELECT count(*) FROM jobs j JOIN builds b ON b.id=j.build_id WHERE b.project_id IN(SELECT id FROM vp) AND j.status IN ('leased','running')),'queued',(SELECT count(*) FROM jobs j JOIN builds b ON b.id=j.build_id WHERE b.project_id IN(SELECT id FROM vp) AND j.status='queued'),'releases',(SELECT count(*) FROM releases WHERE project_id IN(SELECT id FROM vp)),'builds_today',(SELECT count(*) FROM builds WHERE project_id IN(SELECT id FROM vp) AND created_at>now()-interval '24 hours'))", params![self.tenant()?,visible,self.scoped_admin()]).await?)
+        Ok(sql::scalar(&mut self.pool.clone(), "WITH vp AS (SELECT id FROM projects WHERE workspace_id=$1 AND ($2::uuid[] IS NULL OR id=ANY($2))), vn AS (SELECT n.* FROM nodes n WHERE n.workspace_id=$1 AND ($3 OR EXISTS(SELECT 1 FROM vp WHERE project_node_allowed(vp.id,n.id)))) SELECT jsonb_build_object('projects',(SELECT count(*) FROM vp),'nodes_registered',(SELECT count(*) FROM vn),'nodes_online',(SELECT count(*) FROM vn WHERE NOT revoked AND last_seen>now()-interval '30 seconds'),'running',(SELECT count(*) FROM jobs j JOIN builds b ON b.id=j.build_id WHERE b.project_id IN(SELECT id FROM vp) AND j.status IN ('leased','running')),'queued',(SELECT count(*) FROM jobs j JOIN builds b ON b.id=j.build_id WHERE b.project_id IN(SELECT id FROM vp) AND j.status='queued'),'releases',(SELECT count(*) FROM releases WHERE project_id IN(SELECT id FROM vp)),'builds_today',(SELECT count(*) FROM builds WHERE project_id IN(SELECT id FROM vp) AND created_at>now()-interval '24 hours'))", params![self.workspace()?,visible,self.scoped_admin()]).await?)
     }
 
     pub async fn pools(&self) -> Result<Vec<dto::PoolSummary>> {
@@ -96,7 +96,7 @@ impl ControlStore {
                     count(*) FILTER (WHERE NOT n.revoked) AS visible_node_count,
                     count(*) FILTER (WHERE NOT n.revoked AND n.last_seen>now()-interval '30 seconds') AS online_count
                 FROM nodes n
-                WHERE n.tenant_id=$1 AND ($2 OR EXISTS(
+                WHERE n.workspace_id=$1 AND ($2 OR EXISTS(
                     SELECT 1 FROM projects pr WHERE pr.id=ANY($3) AND project_node_allowed(pr.id,n.id)
                 ))
                 GROUP BY n.pool_id
@@ -107,19 +107,19 @@ impl ControlStore {
                 'online_count',coalesce(counts.online_count,0)
             )
             FROM node_pools p LEFT JOIN pool_counts counts ON counts.pool_id=p.id
-            WHERE p.tenant_id=$1 AND ($2 OR counts.pool_id IS NOT NULL OR EXISTS(
+            WHERE p.workspace_id=$1 AND ($2 OR counts.pool_id IS NOT NULL OR EXISTS(
                 SELECT 1 FROM projects pr WHERE pr.id=ANY($3)
                   AND pr.node_access_mode='pools' AND p.id=ANY(pr.pool_ids)
             ))
             ORDER BY p.name,p.id",
-            params![self.tenant()?,self.scoped_admin(),self.scoped_projects().unwrap_or_default()],
+            params![self.workspace()?,self.scoped_admin(),self.scoped_projects().unwrap_or_default()],
         )
         .await?)
     }
 
     pub async fn create_pool(&self, id: Uuid, name: &str) -> Result<()> {
         super::models::NodePool::create()
-            .tenant_id(self.tenant()?)
+            .workspace_id(self.workspace()?)
             .id(id)
             .name(name)
             .exec(&mut self.pool.clone())
@@ -128,41 +128,41 @@ impl ControlStore {
     }
 
     pub async fn rename_pool(&self, id: Uuid, name: &str) -> Result<()> {
-        let auth = self.scope.as_ref().ok_or(ApiError::TenantRequired)?;
+        let auth = self.scope.as_ref().ok_or(ApiError::WorkspaceRequired)?;
         auth.session_role("admin")?;
-        let tenant = self.tenant()?;
+        let workspace = self.workspace()?;
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         let old_name: String = sql::optional_scalar(
             &mut tx,
-            "SELECT name FROM node_pools WHERE id=$1 AND tenant_id=$2 FOR UPDATE",
-            params![id, tenant],
+            "SELECT name FROM node_pools WHERE id=$1 AND workspace_id=$2 FOR UPDATE",
+            params![id, workspace],
         )
         .await?
         .ok_or(ApiError::NotFound)?;
         sql::execute(
             &mut tx,
-            "UPDATE node_pools SET name=$3 WHERE id=$1 AND tenant_id=$2",
-            params![id, tenant, name],
+            "UPDATE node_pools SET name=$3 WHERE id=$1 AND workspace_id=$2",
+            params![id, workspace, name],
         )
         .await?;
-        sql::execute(&mut tx, "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,'pool_renamed',$3,$4)",
-            params![tenant,auth.user_id.to_string(),id.to_string(),json!({"old_name":old_name,"new_name":name})]).await?;
+        sql::execute(&mut tx, "INSERT INTO audit_events(workspace_id,actor,action,resource_id,details) VALUES($1,$2,'pool_renamed',$3,$4)",
+            params![workspace,auth.user_id.to_string(),id.to_string(),json!({"old_name":old_name,"new_name":name})]).await?;
         tx.commit().await?;
         Ok(())
     }
 
     pub async fn delete_pool(&self, id: Uuid) -> Result<()> {
-        let auth = self.scope.as_ref().ok_or(ApiError::TenantRequired)?;
+        let auth = self.scope.as_ref().ok_or(ApiError::WorkspaceRequired)?;
         auth.session_role("admin")?;
-        let tenant = self.tenant()?;
+        let workspace = self.workspace()?;
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         // 独占池行；注册、设备迁移和项目授权的外键引用等待本事务。
         let (name, is_default): (String, bool) = sql::tuple(
             &mut tx,
-            "SELECT name,is_default FROM node_pools WHERE id=$1 AND tenant_id=$2 FOR UPDATE",
-            params![id, tenant],
+            "SELECT name,is_default FROM node_pools WHERE id=$1 AND workspace_id=$2 FOR UPDATE",
+            params![id, workspace],
         )
         .await?;
         if is_default {
@@ -171,8 +171,8 @@ impl ControlStore {
             ));
         }
         let in_use: bool = sql::scalar(&mut tx,
-            "SELECT EXISTS(SELECT 1 FROM nodes WHERE pool_id=$1) OR EXISTS(SELECT 1 FROM projects WHERE tenant_id=$2 AND $1=ANY(pool_ids)) OR EXISTS(SELECT 1 FROM project_pool_grants WHERE pool_id=$1) OR EXISTS(SELECT 1 FROM emissary_updates WHERE pool_id=$1)",
-            params![id,tenant]).await?;
+            "SELECT EXISTS(SELECT 1 FROM nodes WHERE pool_id=$1) OR EXISTS(SELECT 1 FROM projects WHERE workspace_id=$2 AND $1=ANY(pool_ids)) OR EXISTS(SELECT 1 FROM project_pool_grants WHERE pool_id=$1) OR EXISTS(SELECT 1 FROM emissary_updates WHERE pool_id=$1)",
+            params![id,workspace]).await?;
         if in_use {
             return Err(ApiError::Conflict(
                 "node pool is still referenced by devices, projects or update history".into(),
@@ -198,12 +198,12 @@ impl ControlStore {
         }
         sql::execute(
             &mut tx,
-            "DELETE FROM node_pools WHERE id=$1 AND tenant_id=$2",
-            params![id, tenant],
+            "DELETE FROM node_pools WHERE id=$1 AND workspace_id=$2",
+            params![id, workspace],
         )
         .await?;
-        sql::execute(&mut tx, "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,'pool_deleted',$3,$4)",
-            params![tenant,auth.user_id.to_string(),id.to_string(),json!({"name":name})]).await?;
+        sql::execute(&mut tx, "INSERT INTO audit_events(workspace_id,actor,action,resource_id,details) VALUES($1,$2,'pool_deleted',$3,$4)",
+            params![workspace,auth.user_id.to_string(),id.to_string(),json!({"name":name})]).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -274,7 +274,7 @@ impl ControlStore {
                         AND (n.metadata->>'hardware.physical_memory_bytes')::numeric<=18446744073709551615
                         THEN n.metadata->'hardware.physical_memory_bytes' END END
             )) ELSE '{}'::jsonb END AS summary) identity
-            WHERE n.tenant_id=$4 AND ($5 OR EXISTS(SELECT 1 FROM projects pr WHERE pr.id=ANY($6) AND project_node_allowed(pr.id,n.id)))
+            WHERE n.workspace_id=$4 AND ($5 OR EXISTS(SELECT 1 FROM projects pr WHERE pr.id=ANY($6) AND project_node_allowed(pr.id,n.id)))
                 AND ($7::uuid IS NULL OR n.pool_id=$7)
                 AND ($8::text IS NULL OR n.os=$8)
                 AND ($9::text IS NULL OR n.arch=$9)
@@ -282,32 +282,32 @@ impl ControlStore {
                 AND ($3='' OR strpos(lower(concat_ws(' ',n.name,n.os,n.arch,n.id::text,p.name,
                     identity.summary->>'hostname',identity.summary->>'device_model',identity.summary->>'cpu_model')),lower($3))>0)
             ORDER BY n.created_at DESC,n.id DESC LIMIT $1 OFFSET $2
-        ) summary"#, params![limit, offset, q, self.tenant()?, self.scoped_admin(), self.scoped_projects().unwrap_or_default(), filters.pool, filters.os, filters.arch, filters.exclude_revoked]).await?)
+        ) summary"#, params![limit, offset, q, self.workspace()?, self.scoped_admin(), self.scoped_projects().unwrap_or_default(), filters.pool, filters.os, filters.arch, filters.exclude_revoked]).await?)
     }
 
     pub async fn rename_node(&self, id: Uuid, name: &str) -> Result<()> {
-        let auth = self.scope.as_ref().ok_or(ApiError::TenantRequired)?;
+        let auth = self.scope.as_ref().ok_or(ApiError::WorkspaceRequired)?;
         auth.session_role("admin")?;
-        let tenant = self.tenant()?;
+        let workspace = self.workspace()?;
         let mut db = self.pool.clone();
         let mut transaction = db.transaction().await?;
         let old_name: String = sql::optional_scalar(
             &mut transaction,
-            "SELECT name FROM nodes WHERE id=$1 AND tenant_id=$2 FOR UPDATE",
-            params![id, tenant],
+            "SELECT name FROM nodes WHERE id=$1 AND workspace_id=$2 FOR UPDATE",
+            params![id, workspace],
         )
         .await?
         .ok_or(ApiError::NotFound)?;
         sql::execute(
             &mut transaction,
-            "UPDATE nodes SET name=$3 WHERE id=$1 AND tenant_id=$2",
-            params![id, tenant, name],
+            "UPDATE nodes SET name=$3 WHERE id=$1 AND workspace_id=$2",
+            params![id, workspace, name],
         )
         .await?;
         sql::execute(
             &mut transaction,
-            "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,'node_renamed',$3,$4)",
-            params![tenant, auth.user_id.to_string(), id.to_string(), json!({"old_name":old_name,"new_name":name})],
+            "INSERT INTO audit_events(workspace_id,actor,action,resource_id,details) VALUES($1,$2,'node_renamed',$3,$4)",
+            params![workspace, auth.user_id.to_string(), id.to_string(), json!({"old_name":old_name,"new_name":name})],
         )
         .await?;
         transaction.commit().await?;
@@ -343,8 +343,8 @@ impl ControlStore {
     pub async fn credentials(&self) -> Result<Vec<dto::CredentialSummary>> {
         Ok(sql::scalars(
             &mut self.pool.clone(),
-            "SELECT to_jsonb(c)-'ciphertext' FROM credentials c WHERE c.tenant_id=$1 ORDER BY created_at DESC",
-            params![self.tenant()?],
+            "SELECT to_jsonb(c)-'ciphertext' FROM credentials c WHERE c.workspace_id=$1 ORDER BY created_at DESC",
+            params![self.workspace()?],
         )
         .await?)
     }
@@ -362,8 +362,8 @@ impl ControlStore {
         self.lock_admin(&mut tx).await?;
         sql::execute(
             &mut tx,
-            "INSERT INTO credentials(id,tenant_id,name,kind,ciphertext,source_origin) VALUES($1,$2,$3,$4,$5,$6)",
-            params![id, self.tenant()?, name, kind, ciphertext, source_origin],
+            "INSERT INTO credentials(id,workspace_id,name,kind,ciphertext,source_origin) VALUES($1,$2,$3,$4,$5,$6)",
+            params![id, self.workspace()?, name, kind, ciphertext, source_origin],
         )
         .await?;
         tx.commit().await?;
@@ -376,14 +376,14 @@ impl ControlStore {
         actor: Uuid,
         origin: &str,
     ) -> Result<String> {
-        let tenant = self.tenant()?;
+        let workspace = self.workspace()?;
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         self.lock_admin(&mut tx).await?;
         let row = sql::optional_record(
             &mut tx,
-            "SELECT kind,source_origin FROM credentials WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
-            params![tenant, id],
+            "SELECT kind,source_origin FROM credentials WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
+            params![workspace, id],
             &[
                 ("kind", toasty::stmt::Type::String),
                 ("source_origin", toasty::stmt::Type::String),
@@ -406,21 +406,21 @@ impl ControlStore {
         }
         sql::execute(
             &mut tx,
-            "UPDATE credentials SET source_origin=$3 WHERE tenant_id=$1 AND id=$2",
-            params![tenant, id, &origin],
+            "UPDATE credentials SET source_origin=$3 WHERE workspace_id=$1 AND id=$2",
+            params![workspace, id, &origin],
         )
         .await?;
         sql::execute(
             &mut tx,
-            "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,'credential_origin_registered',$3,$4)",
-            params![tenant, actor.to_string(), id.to_string(), json!({"source_origin": &origin})],
+            "INSERT INTO audit_events(workspace_id,actor,action,resource_id,details) VALUES($1,$2,'credential_origin_registered',$3,$4)",
+            params![workspace, actor.to_string(), id.to_string(), json!({"source_origin": &origin})],
         )
         .await?;
         tx.commit().await?;
         Ok(origin)
     }
 
-    /// 在同一租户事务内更新凭据与审计记录。
+    /// 在同一工作空间事务内更新凭据与审计记录。
     pub(crate) async fn update_credential(
         &self,
         id: Uuid,
@@ -428,14 +428,14 @@ impl ControlStore {
         master: &[u8; 32],
         input: UpdateCredential,
     ) -> Result<()> {
-        let tenant = self.tenant()?;
+        let workspace = self.workspace()?;
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         self.lock_admin(&mut tx).await?;
         let row = sql::optional_record(
             &mut tx,
-            "SELECT kind,source_origin,ciphertext FROM credentials WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
-            params![tenant, id],
+            "SELECT kind,source_origin,ciphertext FROM credentials WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
+            params![workspace, id],
             &[
                 ("kind", toasty::stmt::Type::String),
                 ("source_origin", toasty::stmt::Type::String),
@@ -486,14 +486,14 @@ impl ControlStore {
         };
         sql::execute(
             &mut tx,
-            "UPDATE credentials SET name=$3,kind=$4,source_origin=$5,ciphertext=$6 WHERE tenant_id=$1 AND id=$2",
-            params![tenant, id, input.name, input.kind, &origin, ciphertext],
+            "UPDATE credentials SET name=$3,kind=$4,source_origin=$5,ciphertext=$6 WHERE workspace_id=$1 AND id=$2",
+            params![workspace, id, input.name, input.kind, &origin, ciphertext],
         )
         .await?;
         sql::execute(
             &mut tx,
-            "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,'credential_updated',$3,$4)",
-            params![tenant, actor.to_string(), id.to_string(), json!({"source_origin":origin,"material_replaced":replaced})],
+            "INSERT INTO audit_events(workspace_id,actor,action,resource_id,details) VALUES($1,$2,'credential_updated',$3,$4)",
+            params![workspace, actor.to_string(), id.to_string(), json!({"source_origin":origin,"material_replaced":replaced})],
         )
         .await?;
         tx.commit().await?;
@@ -501,24 +501,24 @@ impl ControlStore {
     }
 
     pub async fn delete_credential(&self, id: Uuid, actor: Uuid) -> Result<()> {
-        let tenant = self.tenant()?;
+        let workspace = self.workspace()?;
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
-        // 租户锁与项目保存及源码快照写入使用同一锁边界。
+        // 工作空间锁与项目保存及源码快照写入使用同一锁边界。
         self.lock_admin(&mut tx).await?;
         let name: String = sql::scalar(
             &mut tx,
-            "SELECT name FROM credentials WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
-            params![tenant, id],
+            "SELECT name FROM credentials WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
+            params![workspace, id],
         )
         .await?;
         let binding = json!([{"credential_id": id}]);
         let in_use: bool = sql::scalar(
             &mut tx,
-            "SELECT EXISTS(SELECT 1 FROM projects WHERE tenant_id=$1 AND (credential_id=$2 OR source_credentials @> $3))
-                 OR EXISTS(SELECT 1 FROM builds WHERE tenant_id=$1 AND (source_credential_id=$2 OR planning_context->'source_credentials' @> $3))
-                 OR EXISTS(SELECT 1 FROM source_tasks WHERE tenant_id=$1 AND (credential_id=$2 OR bindings @> $3))",
-            params![tenant, id, binding],
+            "SELECT EXISTS(SELECT 1 FROM projects WHERE workspace_id=$1 AND (credential_id=$2 OR source_credentials @> $3))
+                 OR EXISTS(SELECT 1 FROM builds WHERE workspace_id=$1 AND (source_credential_id=$2 OR planning_context->'source_credentials' @> $3))
+                 OR EXISTS(SELECT 1 FROM source_tasks WHERE workspace_id=$1 AND (credential_id=$2 OR bindings @> $3))",
+            params![workspace, id, binding],
         )
         .await?;
         if in_use {
@@ -528,14 +528,14 @@ impl ControlStore {
         }
         sql::execute(
             &mut tx,
-            "DELETE FROM credentials WHERE tenant_id=$1 AND id=$2",
-            params![tenant, id],
+            "DELETE FROM credentials WHERE workspace_id=$1 AND id=$2",
+            params![workspace, id],
         )
         .await?;
         sql::execute(
             &mut tx,
-            "INSERT INTO audit_events(tenant_id,actor,action,resource_id,details) VALUES($1,$2,'credential_deleted',$3,$4)",
-            params![tenant, actor.to_string(), id.to_string(), json!({"name":name})],
+            "INSERT INTO audit_events(workspace_id,actor,action,resource_id,details) VALUES($1,$2,'credential_deleted',$3,$4)",
+            params![workspace, actor.to_string(), id.to_string(), json!({"name":name})],
         )
         .await?;
         tx.commit().await?;

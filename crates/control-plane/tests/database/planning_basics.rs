@@ -6,7 +6,7 @@ use super::*;
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn model_profile_queries_mask_keys_and_validate_planning_parameters() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     let user = Uuid::new_v4();
     sql::execute(
         &mut database.pool.clone(),
@@ -58,7 +58,7 @@ async fn model_profile_queries_mask_keys_and_validate_planning_parameters() {
                     .method("POST")
                     .uri("/api/v1/model-profiles")
                     .header(
-                        "X-Artifactory-Tenant",
+                        "X-Artifactory-Workspace",
                         "00000000-0000-0000-0000-000000000001",
                     )
                     .header("cookie", "artifactory_session=ai-session")
@@ -77,7 +77,7 @@ async fn model_profile_queries_mask_keys_and_validate_planning_parameters() {
             Request::builder()
                 .uri("/api/v1/model-profiles")
                 .header(
-                    "X-Artifactory-Tenant",
+                    "X-Artifactory-Workspace",
                     "00000000-0000-0000-0000-000000000001",
                 )
                 .header("cookie", "artifactory_session=ai-session")
@@ -330,7 +330,7 @@ async fn revision_budget_excludes_source_authorization_and_transport_failures() 
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn build_summary_cannot_overwrite_retry_or_planning_committed_while_waiting() {
-    let database = Database::with_tenant().await;
+    let database = Database::with_workspace().await;
     for next in ["queued", "planning"] {
         let (_, build, job) = database.fixture().await;
         sql::execute(

@@ -26,7 +26,7 @@ pub(crate) struct PlanningDelivery {
     pub ciphertext: Option<String>,
 }
 pub(crate) struct PlanningIntentContext {
-    pub tenant_id: Uuid,
+    pub workspace_id: Uuid,
     pub build_id: Uuid,
     pub project_id: Uuid,
     pub source_manifest_id: Option<Uuid>,
@@ -89,7 +89,7 @@ async fn validate_diagnostic_evidence(
         tx,
         "
         SELECT d.result->'evidence_ids' FROM acp_diagnostic_tasks d
-        JOIN builds b ON b.id=d.build_id AND b.tenant_id=d.tenant_id
+        JOIN builds b ON b.id=d.build_id AND b.workspace_id=d.workspace_id
         JOIN source_manifests s ON s.id=b.source_manifest_id AND s.digest=d.source_digest
         JOIN planning_runs r ON r.id=d.run_id AND r.build_id=b.id
         WHERE d.id=$1 AND d.run_id=$2 AND d.build_id=$3 AND d.generation=$4
@@ -135,14 +135,14 @@ async fn validate_preflight_evidence(
                  'origins',adapter->'model_origins','allowed',t.acp_policy->'model_origins',
                  'model_url',model.base_url)
          FROM acp_diagnostic_tasks d
-         JOIN builds b ON b.id=d.build_id AND b.tenant_id=d.tenant_id
+         JOIN builds b ON b.id=d.build_id AND b.workspace_id=d.workspace_id
          JOIN source_manifests s ON s.id=b.source_manifest_id AND s.digest=d.source_digest
          JOIN planning_runs r ON r.id=d.run_id AND r.build_id=b.id
          JOIN projects p ON p.id=b.project_id
-         JOIN tenants t ON t.id=b.tenant_id
+         JOIN workspaces t ON t.id=b.workspace_id
          JOIN nodes n ON n.id=d.node_id
          CROSS JOIN LATERAL jsonb_array_elements(n.metadata->'emissary.acp'->'adapters') AS adapter
-         LEFT JOIN model_profiles model ON model.tenant_id=t.id AND model.is_default AND model.enabled
+         LEFT JOIN model_profiles model ON model.workspace_id=t.id AND model.is_default AND model.enabled
          WHERE d.id=ANY($1) AND d.run_id=$2 AND d.build_id=$3 AND d.generation=$4
            AND r.purpose='initial' AND d.state='succeeded'
            AND d.preflight_target=ANY(b.selected_targets) AND d.preflight_observation IS NOT NULL
@@ -311,10 +311,10 @@ impl ControlStore {
                 && (payload["payload"].get("preflight_task_ids").is_some()
                     || payload["payload"].get("source_trial_task_ids").is_some())
         {
-            // 与 ACP 准入共用租户、项目、构建、运行和设备的加锁顺序。
+            // 与 ACP 准入共用工作空间、项目、构建、运行和设备的加锁顺序。
             sql::execute(
                 &mut tx,
-                "SELECT t.id FROM tenants t JOIN builds b ON b.tenant_id=t.id
+                "SELECT t.id FROM workspaces t JOIN builds b ON b.workspace_id=t.id
                  WHERE b.id=$1 FOR SHARE OF t",
                 params![build],
             )
@@ -635,7 +635,7 @@ impl ControlStore {
     }
 
     pub(crate) async fn planning_intent_context(&self, run: Uuid) -> Result<PlanningIntentContext> {
-        let row=sql::record(&mut self.pool.clone(), "SELECT r.id,r.build_id,r.purpose,r.state,r.failed_targets,r.model_config,r.lease_hash,r.lease_expires_at,r.deadline_at,r.calls,r.usage,r.error,r.created_at,r.finished_at,r.tenant_id,b.project_id,b.source_manifest_id,b.goal,b.requested_ref,b.commit_sha,b.parameters,b.target_requirements,b.planning_context,b.revision_count,ss.digest,ss.manifest FROM planning_runs r JOIN builds b ON b.id=r.build_id LEFT JOIN source_manifests ss ON ss.id=b.source_manifest_id WHERE r.id=$1", params![run], &[("id", Type::Uuid),("build_id", Type::Uuid),("purpose", Type::String),("state", Type::String),("failed_targets", Type::List(Box::new(Type::String))),("model_config", Type::String),("lease_hash", Type::String),("lease_expires_at", Type::Timestamp),("deadline_at", Type::Timestamp),("calls", Type::I32),("usage", Type::String),("error", Type::String),("created_at", Type::Timestamp),("finished_at", Type::Timestamp),("tenant_id",Type::Uuid),("project_id", Type::Uuid),("source_manifest_id", Type::Uuid),("goal", Type::String),("requested_ref", Type::String),("commit_sha", Type::String),("parameters", Type::String),("target_requirements", Type::String),("planning_context", Type::String),("revision_count", Type::I32),("digest", Type::String),("manifest", Type::String)]).await?;
+        let row=sql::record(&mut self.pool.clone(), "SELECT r.id,r.build_id,r.purpose,r.state,r.failed_targets,r.model_config,r.lease_hash,r.lease_expires_at,r.deadline_at,r.calls,r.usage,r.error,r.created_at,r.finished_at,r.workspace_id,b.project_id,b.source_manifest_id,b.goal,b.requested_ref,b.commit_sha,b.parameters,b.target_requirements,b.planning_context,b.revision_count,ss.digest,ss.manifest FROM planning_runs r JOIN builds b ON b.id=r.build_id LEFT JOIN source_manifests ss ON ss.id=b.source_manifest_id WHERE r.id=$1", params![run], &[("id", Type::Uuid),("build_id", Type::Uuid),("purpose", Type::String),("state", Type::String),("failed_targets", Type::List(Box::new(Type::String))),("model_config", Type::String),("lease_hash", Type::String),("lease_expires_at", Type::Timestamp),("deadline_at", Type::Timestamp),("calls", Type::I32),("usage", Type::String),("error", Type::String),("created_at", Type::Timestamp),("finished_at", Type::Timestamp),("workspace_id",Type::Uuid),("project_id", Type::Uuid),("source_manifest_id", Type::Uuid),("goal", Type::String),("requested_ref", Type::String),("commit_sha", Type::String),("parameters", Type::String),("target_requirements", Type::String),("planning_context", Type::String),("revision_count", Type::I32),("digest", Type::String),("manifest", Type::String)]).await?;
         let build: Uuid = row.decode("build_id")?;
         let current:Option<Value>=sql::optional_scalar(&mut self.pool.clone(), "SELECT contents FROM plan_revisions WHERE id=(SELECT current_plan_id FROM builds WHERE id=$1)", params![build]).await?;
         let failed:Vec<Value>=sql::scalars(&mut self.pool.clone(), &format!("WITH failures AS ({}) SELECT jsonb_strip_nulls(jsonb_build_object('target',target,'error',error,'failure_kind',failure_kind,'attempt_id',attempt_id,'image_execution_id',image_execution_id)) FROM failures WHERE build_id=$1 ORDER BY target", super::failures::LATEST_FAILURES), params![build]).await?;
@@ -643,7 +643,7 @@ impl ControlStore {
         if purpose == super::artifact_verification::PURPOSE {
             let artifact = self.verification_artifact(run).await?;
             return Ok(PlanningIntentContext {
-                tenant_id: row.decode("tenant_id")?,
+                workspace_id: row.decode("workspace_id")?,
                 build_id: build,
                 project_id: row.decode("project_id")?,
                 source_manifest_id: None,
@@ -694,7 +694,7 @@ impl ControlStore {
             }
         }
         Ok(PlanningIntentContext {
-            tenant_id: row.decode("tenant_id")?,
+            workspace_id: row.decode("workspace_id")?,
             build_id: build,
             project_id: row.decode("project_id")?,
             source_manifest_id: if placement { None } else { source_manifest_id },

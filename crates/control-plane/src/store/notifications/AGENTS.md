@@ -9,7 +9,7 @@ channel_email.rs: 原子更新邮件绑定代数、验证摘要与个人订阅�
 channel_webhook.rs: 保存管理员端点配置、密文与诊断，隔离绑定变更和旧代重试。
 channel_delivery.rs: 路由事件并声明租约，复验发送权限，重试保留验证令牌和原始期限。
 
-health.rs: 按租户汇总通知积压、重试、失败与暂停端点，不返回正文或身份标签。
+health.rs: 按工作空间汇总通知积压、重试、失败与暂停端点，不返回正文或身份标签。
 maintenance.rs: 串行扫描异常周期，按统一锁序清理过期通知与删除资源快照。
 
 channel_delivery_tests.rs: 验证 SMTP 总超时、验证链接重试和绑定退役后的晚结果围栏。

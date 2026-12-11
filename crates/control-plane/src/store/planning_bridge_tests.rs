@@ -64,7 +64,7 @@ impl Database {
         let build = Uuid::new_v4();
         let run = Uuid::new_v4();
         let source = Uuid::new_v4();
-        sql::execute(&mut self.pool.clone(), "INSERT INTO projects(id,tenant_id,name,repository_url) VALUES($1,'00000000-0000-0000-0000-000000000001','statistics','https://example.com/repo.git')", params![project]).await?;
+        sql::execute(&mut self.pool.clone(), "INSERT INTO projects(id,workspace_id,name,repository_url) VALUES($1,'00000000-0000-0000-0000-000000000001','statistics','https://example.com/repo.git')", params![project]).await?;
         sql::execute(&mut self.pool.clone(), "INSERT INTO source_manifests(id,project_id,commit_sha,manifest,digest) VALUES($1,$2,$3,'{}',$4)", params![source,project,"0".repeat(40),"a".repeat(64)]).await?;
         sql::execute(&mut self.pool.clone(), "WITH fixture_release AS (INSERT INTO releases(id,project_id,version) VALUES(gen_random_uuid(),$2,'0.0.0-test.'||replace($1::text,'-','')) RETURNING id,version) INSERT INTO builds(id,project_id,requested_ref,status,source_repository_url,release_id,release_version,source_manifest_id,goal,model_config_snapshot,selected_targets,target_requirements) VALUES($1,$2,'main','planning','https://example.com/repo.git',(SELECT id FROM fixture_release),(SELECT version FROM fixture_release),$3,'Build both targets','{}',ARRAY['app'],'[{\"kind\":\"native\",\"key\":\"app\",\"os\":\"linux\",\"arch\":\"amd64\"}]')", params![build,project,source]).await?;
         sql::execute(&mut self.pool.clone(), "INSERT INTO planning_runs(id,build_id,purpose,model_config,deadline_at) VALUES($1,$2,'initial','{}',now()+interval '1 minute')", params![run,build]).await?;
@@ -314,7 +314,7 @@ async fn coordinator_outbox_statistics_reach_failed_input_accepted_and_rejected_
         .await?;
     let key = Arc::new([8; 32]);
     let coordinator = PlanningStore::new(pool, key.clone());
-    let tenant = Uuid::parse_str("00000000-0000-0000-0000-000000000001")?;
+    let workspace = Uuid::parse_str("00000000-0000-0000-0000-000000000001")?;
     let usage =
         json!({"input":7,"output":3,"cacheRead":0,"cacheWrite":0,"totalTokens":10,"cost":0.25});
     let plan = json!({"summary":"compile app","evidence":[{"path":"Makefile","reason":"build definition"}],"recipe":{"version":1,"targets":{"app":{"os":"linux","arch":"amd64","application_platform":null,"steps":[{"name":"compile","run":"make"}],"artifacts":["dist/app"]}}}});
@@ -332,7 +332,7 @@ async fn coordinator_outbox_statistics_reach_failed_input_accepted_and_rejected_
         )?;
         let intent = RunIntent {
             source_resolution: None,
-            tenant_id: tenant,
+            workspace_id: workspace,
             run_id: run,
             build_id: build,
             version: 1,
@@ -439,7 +439,7 @@ async fn coordinator_outbox_statistics_reach_failed_input_accepted_and_rejected_
             vec![project],
             crate::auth::CredentialKind::PersonalToken,
         );
-        auth.tenant_id = tenant;
+        auth.workspace_id = workspace;
         let visible = serde_json::to_value(db.store.plans(build, &auth).await?)?;
         assert_eq!(visible["runs"][0]["calls"], 1, "{mode}");
         assert_eq!(visible["runs"][0]["usage"], usage, "{mode}");
@@ -569,7 +569,7 @@ async fn planning_placement_commit_preserves_scripts_resources_and_versions() ->
     let run = Uuid::new_v4();
     let placement = json!({"candidates":[{"node_id":Uuid::new_v4(),"metadata_digest":"a".repeat(64),"reason":"fixture"}],"resources":{"min_available_memory_bytes":1024}});
     let target = json!({"os":"linux","arch":"amd64","steps":[{"name":"compile","run":"make"}]});
-    sql::execute(&mut db.pool.clone(),"INSERT INTO projects(id,tenant_id,name,repository_url) VALUES($1,'00000000-0000-0000-0000-000000000001','placement','https://example.com/repo.git')",params![project]).await?;
+    sql::execute(&mut db.pool.clone(),"INSERT INTO projects(id,workspace_id,name,repository_url) VALUES($1,'00000000-0000-0000-0000-000000000001','placement','https://example.com/repo.git')",params![project]).await?;
     sql::execute(&mut db.pool.clone(),"WITH fixture_release AS (INSERT INTO releases(id,project_id,version) VALUES(gen_random_uuid(),$2,'0.0.0-test.'||replace($1::text,'-','')) RETURNING id,version) INSERT INTO builds(id,project_id,requested_ref,status,source_repository_url,release_id,release_version) VALUES($1,$2,'main','queued','https://example.com/repo.git', (SELECT id FROM fixture_release),(SELECT version FROM fixture_release))",params![build,project]).await?;
     sql::execute(
         &mut db.pool.clone(),
@@ -667,7 +667,7 @@ async fn planning_execution_failure_finishes_the_build_once_and_preserves_cancel
 -> Result<()> {
     let db = Database::new().await?;
     let project = Uuid::new_v4();
-    sql::execute(&mut db.pool.clone(), "INSERT INTO projects(id,tenant_id,name,repository_url) VALUES($1,'00000000-0000-0000-0000-000000000001','failure','https://example.com/repo.git')", params![project]).await?;
+    sql::execute(&mut db.pool.clone(), "INSERT INTO projects(id,workspace_id,name,repository_url) VALUES($1,'00000000-0000-0000-0000-000000000001','failure','https://example.com/repo.git')", params![project]).await?;
     for canceled in [false, true] {
         let build = Uuid::new_v4();
         let run = Uuid::new_v4();

@@ -6,7 +6,7 @@
  */
 "use client";
 
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import { ArrowLeft, FileQuestion } from "lucide-react";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,6 @@ export default function NotFound() {
     <FileQuestion className="mt-4 text-muted-foreground" size={28} aria-hidden="true" />
     <h1>{t("redesign.notFoundTitle")}</h1>
     <p>{t("redesign.notFoundBody")}</p>
-    <Button variant="secondary" asChild><Link href="/tenants"><ArrowLeft />{t("redesign.back")}</Link></Button>
+    <Button variant="secondary" asChild><Link href="/workspaces"><ArrowLeft />{t("redesign.back")}</Link></Button>
   </main>;
 }

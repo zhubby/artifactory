@@ -6,7 +6,7 @@
 //! ```
 use super::builds::build_detail;
 use crate::{
-    auth::{Auth, TenantState},
+    auth::{Auth, WorkspaceState},
     error::{ApiError, Result},
     store::LogChunk,
 };
@@ -37,7 +37,7 @@ fn log_data(log: &LogChunk, text: String) -> Value {
 }
 
 pub async fn history(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Query(query): Query<LogQuery>,
@@ -86,7 +86,7 @@ pub struct EventQuery {
 }
 
 pub async fn events(
-    TenantState(state): TenantState,
+    WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(id): Path<Uuid>,
     Query(query): Query<EventQuery>,

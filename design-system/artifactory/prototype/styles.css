@@ -297,12 +297,12 @@ td small{font-size:var(--type-caption);color:var(--muted-foreground);display:blo
 .swatch{height:70px;border:1px solid var(--border);border-radius:14px;margin-bottom:8px}
 .swatch-label{font-size:var(--type-caption)}
 .swatch-label code{display:block;color:var(--muted-foreground);font-size:var(--type-code);margin-top:3px}
-.tenant-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;max-width:850px;margin:30px auto}
-.tenant-page{max-width:1100px;margin:auto;padding:50px 30px}
-.tenant-page>.brand{justify-content:center;margin-bottom:65px}
-.tenant-page>.page-heading{justify-content:center;text-align:center}
-.tenant-card{padding:28px;min-height:210px;display:flex;flex-direction:column;gap:17px}
-.tenant-card .btn{align-self:start;margin-top:auto}
+.workspace-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;max-width:850px;margin:30px auto}
+.workspace-page{max-width:1100px;margin:auto;padding:50px 30px}
+.workspace-page>.brand{justify-content:center;margin-bottom:65px}
+.workspace-page>.page-heading{justify-content:center;text-align:center}
+.workspace-card{padding:28px;min-height:210px;display:flex;flex-direction:column;gap:17px}
+.workspace-card .btn{align-self:start;margin-top:auto}
 
 /* --- 弹层与全局反馈 --- */
 .overlay-backdrop{position:fixed;inset:0;background:var(--scrim);z-index:var(--z-modal);display:flex;align-items:center;justify-content:center;padding:24px;animation:fade-in 160ms ease}
@@ -420,7 +420,7 @@ to{opacity:1;transform:translateY(0) scale(1)}
 .topbar-tools .search-trigger{padding:8px}
 .search-trigger span,.search-trigger kbd,.topbar-tools .docs-tool{display:none}
 .breadcrumbs{font-size:var(--type-caption);gap:5px}
-.breadcrumbs .crumb-tenant{display:none}
+.breadcrumbs .crumb-workspace{display:none}
 .topbar .icon-button{width:36px;height:40px}
 .main{padding:18px 18px 25px}
 .page-heading{align-items:flex-start;gap:16px;margin-bottom:23px;flex-wrap:wrap}
@@ -473,9 +473,9 @@ table{min-width:580px}
 .settings-layout{grid-template-columns:1fr}
 .settings-nav{flex-direction:row;overflow:auto;gap:6px}
 .settings-nav button{white-space:nowrap;min-height:44px}
-.tenant-page{padding:30px 20px}
-.tenant-page>.brand{margin-bottom:40px}
-.tenant-grid{grid-template-columns:1fr}
+.workspace-page{padding:30px 20px}
+.workspace-page>.brand{margin-bottom:40px}
+.workspace-grid{grid-template-columns:1fr}
 .overlay-backdrop{padding:12px}
 .dialog{max-height:calc(100dvh - 24px);border-radius:var(--radius-lg)}
 .dialog-header{padding:20px}

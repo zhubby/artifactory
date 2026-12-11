@@ -13,11 +13,11 @@ use uuid::Uuid;
 
 pub(super) const DIAGNOSTIC_CANDIDATES: &str = "
     SELECT jsonb_build_object(
-        'tenant_id',t.id,'build_id',b.id,'attempt_id',a.id,'target',j.target,
+        'workspace_id',t.id,'build_id',b.id,'attempt_id',a.id,'target',j.target,
         'node_id',n.id,'startup_id',n.startup_id,'control_session',n.active_session,
         'source_digest',s.digest,'catalog',n.metadata->'emissary.acp',
         'observation',n.diagnostics->'acp','model_origins',t.acp_policy->'model_origins',
-        'default_model_url',(SELECT base_url FROM model_profiles WHERE tenant_id=t.id AND is_default AND enabled),
+        'default_model_url',(SELECT base_url FROM model_profiles WHERE workspace_id=t.id AND is_default AND enabled),
         'adapter_priority',p.acp_policy->'adapter_priority',
         'trial_recipes',CASE WHEN n.capabilities @> '[\"acp-source-trial-v1\"]'
             THEN n.metadata->'emissary.acp.source_trials.v1' END,
@@ -28,7 +28,7 @@ pub(super) const DIAGNOSTIC_CANDIDATES: &str = "
               AND octet_length(value::text)<=256)
     )
     FROM planning_runs r JOIN builds b ON b.id=r.build_id
-    JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id
+    JOIN projects p ON p.id=b.project_id JOIN workspaces t ON t.id=b.workspace_id
     JOIN jobs j ON j.build_id=b.id
     JOIN LATERAL (SELECT * FROM attempts WHERE job_id=j.id
         ORDER BY created_at DESC,id DESC LIMIT 1) a ON true
@@ -56,18 +56,18 @@ pub(super) const DIAGNOSTIC_CANDIDATES: &str = "
 
 pub(super) const PREFLIGHT_CANDIDATES: &str = "
     SELECT jsonb_build_object(
-        'tenant_id',t.id,'build_id',b.id,'attempt_id',NULL,'target',target->>'key',
+        'workspace_id',t.id,'build_id',b.id,'attempt_id',NULL,'target',target->>'key',
         'node_id',n.id,'startup_id',n.startup_id,'control_session',n.active_session,
         'source_digest',s.digest,'catalog',n.metadata->'emissary.acp',
         'observation',n.diagnostics->'acp','model_origins',t.acp_policy->'model_origins',
-        'default_model_url',(SELECT base_url FROM model_profiles WHERE tenant_id=t.id AND is_default AND enabled),
+        'default_model_url',(SELECT base_url FROM model_profiles WHERE workspace_id=t.id AND is_default AND enabled),
         'preflight_adapters',coalesce(n.metadata->'emissary.acp_preflight_adapters','[]'::jsonb),
         'adapter_priority',p.acp_policy->'adapter_priority','tools','{}'::jsonb,
         'trial_recipes',CASE WHEN n.capabilities @> '[\"acp-source-trial-v1\"]'
             THEN n.metadata->'emissary.acp.source_trials.v1' END
     )
     FROM planning_runs r JOIN builds b ON b.id=r.build_id
-    JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id
+    JOIN projects p ON p.id=b.project_id JOIN workspaces t ON t.id=b.workspace_id
     LEFT JOIN source_manifests s ON s.id=b.source_manifest_id
     CROSS JOIN LATERAL jsonb_array_elements(b.target_requirements) target
     JOIN nodes n ON n.os=target->>'os' AND n.arch=target->>'arch'
@@ -93,17 +93,17 @@ pub(super) const PREFLIGHT_CANDIDATES: &str = "
 
 pub(super) const MAINTENANCE_CANDIDATES: &str = "
     SELECT jsonb_build_object(
-        'tenant_id',t.id,'build_id',b.id,'attempt_id',NULL,'target',j.target,
+        'workspace_id',t.id,'build_id',b.id,'attempt_id',NULL,'target',j.target,
         'node_id',n.id,'startup_id',n.startup_id,'control_session',n.active_session,
         'source_digest',s.digest,'catalog',n.metadata->'emissary.acp',
         'observation',n.diagnostics->'acp','model_origins',t.acp_policy->'model_origins',
-        'default_model_url',(SELECT base_url FROM model_profiles WHERE tenant_id=t.id AND is_default AND enabled),
+        'default_model_url',(SELECT base_url FROM model_profiles WHERE workspace_id=t.id AND is_default AND enabled),
         'preflight_adapters',coalesce(n.metadata->'emissary.acp_preflight_adapters','[]'::jsonb),
         'adapter_priority',p.acp_policy->'adapter_priority','tools','{}'::jsonb,
         'maintenance_actions',n.metadata->'emissary.acp.maintenance.v1','project_id',p.id
     )
     FROM planning_runs r JOIN builds b ON b.id=r.build_id
-    JOIN projects p ON p.id=b.project_id JOIN tenants t ON t.id=b.tenant_id
+    JOIN projects p ON p.id=b.project_id JOIN workspaces t ON t.id=b.workspace_id
     JOIN source_manifests s ON s.id=b.source_manifest_id
     JOIN placement_rounds round ON round.run_id=r.id AND round.build_id=b.id
     JOIN jobs j ON j.build_id=b.id AND j.target=$3

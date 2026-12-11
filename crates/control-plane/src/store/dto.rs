@@ -188,7 +188,7 @@ response! { NodeSummary {
 response! { Project {
     status: String,
     archived_at: Option<String>,
-    tenant_id: Uuid,
+    workspace_id: Uuid,
     node_access: Value,
     effective_role: Option<String>,
     id: Uuid,
@@ -216,7 +216,7 @@ response! { LastBuild {
 response! { ProjectSummary {
     status: String,
     archived_at: Option<String>,
-    tenant_id: Uuid,
+    workspace_id: Uuid,
     node_access: Value,
     effective_role: Option<String>,
     id: Uuid,

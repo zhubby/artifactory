@@ -1,5 +1,5 @@
 //! ```text
-//! [INPUT]: 依赖租户构建、镜像准入和执行结果索引。
+//! [INPUT]: 依赖工作空间构建、镜像准入和执行结果索引。
 //! [OUTPUT]: 读取构建快照、交付名与执行结果，按锁后时钟记录取消。
 //! [POS]: 构建查询、取消与重试边界；对象正文由接口层读取。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -34,15 +34,15 @@ impl ControlStore {
     pub async fn build_by_number(&self, project: Uuid, number: i64) -> Result<Uuid> {
         sql::optional_scalar(
             &mut self.pool.clone(),
-            "SELECT id FROM builds WHERE tenant_id=$1 AND project_id=$2 AND number=$3",
-            params![self.tenant()?, project, number],
+            "SELECT id FROM builds WHERE workspace_id=$1 AND project_id=$2 AND number=$3",
+            params![self.workspace()?, project, number],
         )
         .await?
         .ok_or(ApiError::NotFound)
     }
 
     pub async fn build_route(&self, id: Uuid) -> Result<Value> {
-        Ok(sql::scalar(&mut self.pool.clone(), "SELECT jsonb_build_object('id',b.id,'number',b.number,'project_slug',p.slug) FROM builds b JOIN projects p ON p.id=b.project_id WHERE b.id=$1 AND b.tenant_id=$2", params![id,self.tenant()?]).await?)
+        Ok(sql::scalar(&mut self.pool.clone(), "SELECT jsonb_build_object('id',b.id,'number',b.number,'project_slug',p.slug) FROM builds b JOIN projects p ON p.id=b.project_id WHERE b.id=$1 AND b.workspace_id=$2", params![id,self.workspace()?]).await?)
     }
 
     pub async fn builds(

@@ -6,7 +6,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { build, fixtureAPI, project, release, tenantURL } from "./fixtures";
+import { build, fixtureAPI, project, release, workspaceURL } from "./fixtures";
 
 const timestamp = (seconds: number) => new Date(Date.parse(build.created_at) + seconds * 1000).toISOString();
 const session = { run_id: "audit-initial", generation: 1, purpose: "initial", status: "succeeded", model: "custom-model", pod_uid: "pod-audit", source_digest: "a".repeat(64), started_at: build.created_at, ended_at: timestamp(15) };
@@ -55,7 +55,7 @@ async function openAudit(page: Page, locale = "zh-CN", theme = "light", live = f
       ], next_cursor: null } });
   });
   await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: { ...build, status: live ? "planning" : "succeeded", jobs: [], goal: "Build native application" } }));
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   await page.getByRole("tab", { name: locale === "en" ? "AI audit" : "AI 审计", exact: true }).click();
   return page.locator(".planning-audit");
 }
@@ -68,7 +68,7 @@ test("audit is a unique lazy tab even without a build goal or conversation", asy
     reads++;
     return route.fulfill({ json: { conversations: [] } });
   });
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   const tabs = page.getByRole("tablist", { name: "构建详情", exact: true });
   await expect(tabs.getByRole("tab")).toHaveText(["过程", "时间线", "执行", "计划", "目标", "AI 审计", "制品"]);
   for (const name of ["过程", "时间线", "执行", "计划", "目标", "制品"]) {

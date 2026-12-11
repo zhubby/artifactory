@@ -6,7 +6,7 @@
  */
 import { expect, test } from "@playwright/test";
 import type { ArtifactVerification } from "../../src/lib/build-activity";
-import { artifact, build, fixtureAPI, project, release, tenantURL } from "./fixtures";
+import { artifact, build, fixtureAPI, project, release, workspaceURL } from "./fixtures";
 
 test("terminal build tracks equal digests by artifact ID and can retry a failed candidate", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 320, height: 740 });
@@ -42,7 +42,7 @@ test("terminal build tracks equal digests by artifact ID and can retry a failed 
     return route.fulfill({ json: { run_id: queued.run_id } });
   });
 
-  await page.goto(tenantURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
   await page.getByRole("tab", { name: "制品", exact: true }).click();
   const verification = page.getByRole("region", { name: "候选制品核验", exact: true });
   await expect(verification.getByRole("status")).toHaveText("等待调度制品核验。");

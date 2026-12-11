@@ -118,7 +118,7 @@ async fn dispatched(db: &Database) -> (Uuid, Uuid, Uuid, Kubernetes) {
     )
     .await
     .unwrap();
-    let object = json!({"apiVersion":"images.artifactory.dev/v1alpha1","kind":"ImageBuild","metadata":{"name":format!("image-{}",id.simple()),"namespace":"test","uid":"build-uid","generation":1,"labels":{"artifactory.dev/execution":id.to_string()}},"spec":{"executionId":id,"tenantId":execution.tenant_id,"projectId":execution.project_id,"pool":execution.spec.pool,"sourceManifestId":execution.source_manifest_id,"sourceDigest":digest,"taskSecret":format!("image-{}-task",id.simple()),"platforms":execution.spec.platforms,"allowEmulation":execution.spec.allow_emulation,"publishOnly":false,"timeoutSeconds":execution.task_timeout_seconds,"cancelRequested":false},"status":{"phase":"Running","observedGeneration":1}});
+    let object = json!({"apiVersion":"images.artifactory.dev/v1alpha1","kind":"ImageBuild","metadata":{"name":format!("image-{}",id.simple()),"namespace":"test","uid":"build-uid","generation":1,"labels":{"artifactory.dev/execution":id.to_string()}},"spec":{"executionId":id,"workspaceId":execution.workspace_id,"projectId":execution.project_id,"pool":execution.spec.pool,"sourceManifestId":execution.source_manifest_id,"sourceDigest":digest,"taskSecret":format!("image-{}-task",id.simple()),"platforms":execution.spec.platforms,"allowEmulation":execution.spec.allow_emulation,"publishOnly":false,"timeoutSeconds":execution.task_timeout_seconds,"cancelRequested":false},"status":{"phase":"Running","observedGeneration":1}});
     let kubernetes = Kubernetes::new(object).await;
     kubernetes.tick(db).await;
     assert_eq!(
@@ -163,7 +163,7 @@ async fn artifact_count(db: &Database, id: Uuid) -> i64 {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn published_ack_keeps_execution_running_without_artifact() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (_, _, job, _) = image(&db).await;
     let id = Uuid::new_v4();
     let store = &db.state.store;
@@ -206,7 +206,7 @@ async fn published_ack_keeps_execution_running_without_artifact() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn control_rechecks_cr_identity_spec_generation_and_success_before_commit() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (id, _, _, kubernetes) = dispatched(&db).await;
     let digest = publish_candidate(&db, id).await;
     let mut success = kubernetes.build.lock().unwrap().clone();
@@ -214,7 +214,7 @@ async fn control_rechecks_cr_identity_spec_generation_and_success_before_commit(
     for (path, changed) in [
         ("/metadata/uid", json!("replacement-uid")),
         ("/spec/sourceDigest", json!(sha256(b"other"))),
-        ("/spec/tenantId", json!(Uuid::new_v4())),
+        ("/spec/workspaceId", json!(Uuid::new_v4())),
         ("/spec/platforms", json!(["linux/amd64"])),
         ("/spec/taskSecret", json!("other-task")),
         ("/spec/timeoutSeconds", json!(1)),
@@ -264,7 +264,7 @@ async fn control_rechecks_cr_identity_spec_generation_and_success_before_commit(
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn operator_success_requires_all_business_candidates() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (id, _, _, kubernetes) = dispatched(&db).await;
     kubernetes.build.lock().unwrap()["status"]["phase"] = json!("Succeeded");
     kubernetes.tick(&db).await;
@@ -281,7 +281,7 @@ async fn operator_success_requires_all_business_candidates() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn operator_failure_wins_over_previously_acknowledged_candidates() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (id, _, _, kubernetes) = dispatched(&db).await;
     publish_candidate(&db, id).await;
     kubernetes.build.lock().unwrap()["status"]["phase"] = json!("Failed");
@@ -303,7 +303,7 @@ async fn operator_failure_wins_over_previously_acknowledged_candidates() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn failure_diagnostics_require_current_uid_spec_generation_and_survive_cleanup() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (id, _, _, kubernetes) = dispatched(&db).await;
     let mut failure = kubernetes.build.lock().unwrap().clone();
     failure["status"]["phase"] = json!("Failed");
@@ -365,7 +365,7 @@ async fn failure_diagnostics_require_current_uid_spec_generation_and_survive_cle
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn control_reads_current_cr_again_after_task_material_delivery() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (id, _, _, kubernetes) = dispatched(&db).await;
     publish_candidate(&db, id).await;
     let mut success = kubernetes.build.lock().unwrap().clone();
@@ -401,7 +401,7 @@ async fn waiting(db: &Database, holder: i32) {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn completion_rechecks_cancel_failure_and_deadline_after_database_lock_wait() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     for change in ["cancel", "failure", "deadline"] {
         let (id, build, _, _kubernetes) = dispatched(&db).await;
         publish_candidate(&db, id).await;
@@ -462,7 +462,7 @@ async fn completion_rechecks_cancel_failure_and_deadline_after_database_lock_wai
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn completion_rolls_back_artifact_if_deadline_expires_during_insert() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (id, _, job, _kubernetes) = dispatched(&db).await;
     publish_candidate(&db, id).await;
     sql::execute(&mut db.pool.clone(),"UPDATE image_executions SET deadline_at=clock_timestamp()+interval '500 milliseconds' WHERE id=$1",params![id]).await.unwrap();
@@ -507,7 +507,7 @@ async fn completion_rolls_back_artifact_if_deadline_expires_during_insert() {
 #[tokio::test]
 #[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
 async fn lost_published_ack_is_idempotent_after_success_and_expiry() {
-    let db = Database::with_tenant().await;
+    let db = Database::with_workspace().await;
     let (id, _, _, kubernetes) = dispatched(&db).await;
     let digest = publish_candidate(&db, id).await;
     kubernetes.build.lock().unwrap()["status"]["phase"] = json!("Succeeded");

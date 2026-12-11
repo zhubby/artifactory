@@ -1,5 +1,5 @@
-//! [INPUT]: 验收租户、Control 会话、数据库和设备 mTLS 配置。
-//! [OUTPUT]: 提供租户请求、固定源码任务和协议行锁。
+//! [INPUT]: 验收工作空间、Control 会话、数据库和设备 mTLS 配置。
+//! [OUTPUT]: 提供工作空间请求、固定源码任务和协议行锁。
 //! [POS]: live_protocol 场景复用此夹具；签名上传不附会话凭据。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use anyhow::{Context, Result, ensure};
@@ -19,7 +19,7 @@ pub(super) struct Environment {
     pub(super) http: Client,
     base: String,
     cookie: String,
-    tenant_id: Uuid,
+    workspace_id: Uuid,
     pub(super) db: toasty::Db,
     pub(super) existing: Config,
     source: Value,
@@ -54,7 +54,7 @@ impl Environment {
             http,
             base,
             cookie,
-            tenant_id: std::env::var("ARTIFACTORY_LIVE_TENANT_ID")?.parse()?,
+            workspace_id: std::env::var("ARTIFACTORY_LIVE_WORKSPACE_ID")?.parse()?,
             db,
             existing,
             source: Value::Null,
@@ -75,7 +75,7 @@ impl Environment {
         self.http
             .request(method, format!("{}/api/v1{path}", self.base))
             .header(reqwest::header::COOKIE, &self.cookie)
-            .header("x-artifactory-tenant", self.tenant_id.to_string())
+            .header("x-artifactory-workspace", self.workspace_id.to_string())
             .header("x-artifactory-csrf", "1")
     }
     pub(super) async fn api(&self, method: Method, path: &str, body: Value) -> Result<Value> {
@@ -174,12 +174,12 @@ impl<'a> Probe<'a> {
         let (os, arch) = platform();
         let target = json!({"os":os,"arch":arch,"executor":"native","labels":{},"capabilities":[],"signing_profiles":profiles,"timeout_seconds":120,"steps":[{"name":"probe","phase":"build","shell":if cfg!(windows){"pwsh"}else{"sh"},"run":"echo probe","timeout_seconds":60}],"artifacts":["dist/probe"]});
         // 协议验收直接创建已规划任务。真实规划由 Kubernetes Pi 验收覆盖。
-        sql::execute(&mut env.db.clone(), "INSERT INTO source_manifests(id,project_id,tenant_id,commit_sha,manifest,digest) VALUES($1,$2,$3,$4,$5,$6)", params![source.id, project, env.tenant_id, "a".repeat(40), serde_json::to_value(&source)?, &source.digest]).await?;
-        sql::execute(&mut env.db.clone(), "INSERT INTO builds(id,project_id,requested_ref,commit_sha,config_snapshot,status,source_repository_url,tenant_id,source_manifest_id) VALUES($1,$2,'probe',$3,$4,'queued',$5,$6,$7)", params![build, project, "a".repeat(40), json!({"version":1,"parameters":{},"targets":{"native":target},"release":{"enabled":false}}), env.source["repository_url"].as_str().context("source URL missing")?, env.tenant_id, source.id]).await?;
+        sql::execute(&mut env.db.clone(), "INSERT INTO source_manifests(id,project_id,workspace_id,commit_sha,manifest,digest) VALUES($1,$2,$3,$4,$5,$6)", params![source.id, project, env.workspace_id, "a".repeat(40), serde_json::to_value(&source)?, &source.digest]).await?;
+        sql::execute(&mut env.db.clone(), "INSERT INTO builds(id,project_id,requested_ref,commit_sha,config_snapshot,status,source_repository_url,workspace_id,source_manifest_id) VALUES($1,$2,'probe',$3,$4,'queued',$5,$6,$7)", params![build, project, "a".repeat(40), json!({"version":1,"parameters":{},"targets":{"native":target},"release":{"enabled":false}}), env.source["repository_url"].as_str().context("source URL missing")?, env.workspace_id, source.id]).await?;
         sql::execute(
             &mut env.db.clone(),
-            "INSERT INTO jobs(id,build_id,target,target_config,tenant_id) VALUES($1,$2,'native',$3,$4)",
-            params![job, build, target, env.tenant_id],
+            "INSERT INTO jobs(id,build_id,target,target_config,workspace_id) VALUES($1,$2,'native',$3,$4)",
+            params![job, build, target, env.workspace_id],
         )
         .await?;
         let control = client::control(&cfg).await?;

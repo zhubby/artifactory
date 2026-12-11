@@ -92,7 +92,7 @@ def exercise(*, supervisor, directory, environment, binaries, frozen, control_en
         urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
         urllib.request.HTTPSHandler(context=context))
     origin = control_environment['ARTIFACTORY_PUBLIC_URL']
-    tenant = '00000000-0000-0000-0000-000000000001'
+    workspace = '00000000-0000-0000-0000-000000000001'
     token = telemetry_environment['ARTIFACTORY_TELEMETRY_TOKEN']
     applications, current, old = [], [], []
 
@@ -101,7 +101,7 @@ def exercise(*, supervisor, directory, environment, binaries, frozen, control_en
         if service:
             headers['Authorization'] = 'Bearer '+token
         else:
-            headers.update(Origin=origin, **{'x-artifactory-csrf':'1','x-artifactory-tenant':tenant})
+            headers.update(Origin=origin, **{'x-artifactory-csrf':'1','x-artifactory-workspace':workspace})
         req = urllib.request.Request(base+path, headers=headers,
             data=None if body is None else json.dumps(body).encode())
         with client.open(req, timeout=5) as response:
@@ -196,7 +196,7 @@ def exercise(*, supervisor, directory, environment, binaries, frozen, control_en
     bases = ['http://'+c['ARTIFACTORY_HTTP_BIND'] for c,_ in pairs]
     api = lambda path,body=None:request(bases[0],path,body)
     other_api = lambda path,body=None:request(bases[1],path,body)
-    enrollment = api('/api/v1/enrollment-tokens',{'pool_id':tenant})['token']
+    enrollment = api('/api/v1/enrollment-tokens',{'pool_id':workspace})['token']
     cfg = directory/'emissary.json'
     run([binaries['artifactory-emissary'],'register','--config',cfg,'--root',directory/'node',
          '--endpoint','https://'+pairs[0][0]['ARTIFACTORY_GRPC_BIND'],'--ca',directory/'pki/ca.pem',

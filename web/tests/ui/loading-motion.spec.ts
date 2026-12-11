@@ -5,10 +5,10 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test, type Locator } from "@playwright/test";
-import { build, fixtureAPI, release as buildRelease, tenantId, tenantSlug, tenantURL } from "./fixtures";
+import { build, fixtureAPI, release as buildRelease, workspaceId, workspaceSlug, workspaceURL } from "./fixtures";
 
-const tenant = {
-  id: tenantId, slug: tenantSlug, name: "Build Team", role: "owner", status: "active",
+const workspace = {
+  id: workspaceId, slug: workspaceSlug, name: "Build Team", role: "owner", status: "active",
   archived_at: null, owner_id: "user-main", created_at: "2026-11-10T08:30:00Z",
 };
 
@@ -33,12 +33,12 @@ test("loading animations advance and stop when reduced motion changes at runtime
   await page.emulateMedia({ reducedMotion: "no-preference" });
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
-  await page.route("**/api/v1/tenants", async route => {
+  await page.route("**/api/v1/workspaces", async route => {
     await pending;
-    await route.fulfill({ json: [tenant] });
+    await route.fulfill({ json: [workspace] });
   });
   try {
-    await page.goto("/tenants");
+    await page.goto("/workspaces");
     await expect(page.locator("html")).toHaveAttribute("data-motion", "on");
     const skeleton = page.locator(".loading-state .skeleton-block").first();
     const progress = page.getByRole("progressbar");
@@ -83,13 +83,13 @@ test("foreground requests completed before the display delay never flash the top
   const pending = new Promise<void>(resolve => { release = resolve; });
   const requested = new Promise<void>(resolve => { started = resolve; });
   let retrying = false;
-  await page.route("**/api/v1/tenants", async route => {
-    if (!retrying) return route.fulfill({ status: 503, json: { error: "Retry the tenant request" } });
+  await page.route("**/api/v1/workspaces", async route => {
+    if (!retrying) return route.fulfill({ status: 503, json: { error: "Retry the workspace request" } });
     started();
     await pending;
-    await route.fulfill({ json: [tenant] });
+    await route.fulfill({ json: [workspace] });
   });
-  await page.goto("/tenants");
+  await page.goto("/workspaces");
   const retry = page.getByRole("button", { name: "重试", exact: true });
   await expect(retry).toBeVisible();
   await expect(page.getByRole("progressbar")).toBeHidden();
@@ -146,7 +146,7 @@ test("a persistent build stream stays live after foreground loading finishes", a
     };
   }, build);
   try {
-    await page.goto(tenantURL("/projects/desktop-client/builds/128"));
+    await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
     await page.getByRole("tab", { name: "执行", exact: true }).click();
     const log = page.getByRole("log");
     await expect(log).toContainText("persistent stream opened");

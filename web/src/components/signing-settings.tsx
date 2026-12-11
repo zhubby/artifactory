@@ -1,6 +1,6 @@
 "use client";
 /**
- * [INPUT]: 依赖租户会话、签名公开 API、通知、统一表单、Modal 和 Select。
+ * [INPUT]: 依赖工作空间会话、签名公开 API、通知、统一表单、Modal 和 Select。
  * [OUTPUT]: 展示凭据与签名方案，在弹窗导入凭据、创建方案和修改配置。
  * [POS]: 项目预览展示证书信息。编辑弹窗读取可选方案并保护草稿。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md

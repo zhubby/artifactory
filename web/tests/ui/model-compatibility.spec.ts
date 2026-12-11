@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { fixtureAPI, tenantURL } from "./fixtures";
+import { fixtureAPI, workspaceURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
 
 test("arbitrary model names keep explicit compatibility choices after saving and reopening", async ({ page }) => {
@@ -19,7 +19,7 @@ test("arbitrary model names keep explicit compatibility choices after saving and
     profiles = [{ ...body, id: "custom-profile", has_key: true, revision: 1, api_key: "********" }];
     return route.fulfill({ json: { id: "custom-profile" } });
   });
-  await page.goto(tenantURL("/settings/ai"));
+  await page.goto(workspaceURL("/settings/ai"));
   await page.getByRole("button", { name: "添加模型", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.locator('input[name="name"]').fill("自由模型");
@@ -60,7 +60,7 @@ test("editing compatibility preserves existing sampling and rate limits without 
   let written: Record<string, unknown> | undefined;
   await page.route("**/api/v1/model-profiles", route => route.fulfill({ json: [profile, responses, anthropic] }));
   await page.route("**/api/v1/model-profiles/existing-profile", async route => { written = route.request().postDataJSON(); return route.fulfill({ json: { id: profile.id } }); });
-  await page.goto(tenantURL("/settings/ai"));
+  await page.goto(workspaceURL("/settings/ai"));
   const list = page.getByRole("region", { name: "模型配置", exact: true });
   await expect(list.getByRole("columnheader")).toHaveText(["名称", "模型标识", "模型 API 类型", ""]);
   const row = list.getByRole("row").filter({ has: page.getByRole("button", { name: profile.name, exact: true }) });
@@ -87,7 +87,7 @@ test("switching protocols shows provider logos and only submits supported compat
     if (route.request().method() === "GET") return route.fulfill({ json: [] });
     writes.push(route.request().postDataJSON()); return route.fulfill({ json: { id: "new" } });
   });
-  await page.goto(tenantURL("/settings/ai"));
+  await page.goto(workspaceURL("/settings/ai"));
   await page.getByRole("button", { name: "Add model", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.locator('input[name="name"]').fill("Protocol test");

@@ -45,7 +45,7 @@ async fn eligible(
 ) -> Result<bool> {
     let candidate = candidate_row(db, run, task.node_id, None, target, task.kind(), false).await?;
     Ok(candidate.is_some_and(|candidate| {
-        candidate.tenant_id == task.tenant_id
+        candidate.workspace_id == task.workspace_id
             && candidate.build_id == build
             && candidate.startup_id == task.startup_id
             && candidate.control_session == task.control_session
@@ -131,14 +131,14 @@ pub(super) async fn attach(
          JOIN builds first_build ON first_build.id=d.build_id
          JOIN builds requested_build ON requested_build.id=$1
             AND requested_build.project_id=first_build.project_id
-         WHERE d.tenant_id=$2 AND d.node_id=$3 AND d.startup_id=$4 AND d.control_session=$5
+         WHERE d.workspace_id=$2 AND d.node_id=$3 AND d.startup_id=$4 AND d.control_session=$5
            AND d.maintenance=$6 AND d.finished_at IS NULL AND d.slot_released_at IS NULL
            AND d.deadline_ms>$7 AND (d.expires_at_ms=0 OR d.expires_at_ms>$7)
            AND (SELECT count(*) FROM acp_maintenance_requests WHERE task_id=d.id)<32
          FOR SHARE OF d",
         params![
             candidate.build_id,
-            candidate.tenant_id,
+            candidate.workspace_id,
             candidate.node_id,
             candidate.startup_id,
             candidate.control_session,

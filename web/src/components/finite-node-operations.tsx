@@ -49,8 +49,8 @@ function Result({ operation }: { operation: NodeOperation }) {
 }
 export function FiniteNodeOperations({ node, user }: { node: Node; user: User }) {
   const { t } = useUI();
-  const admin = user.tenant_role ? ["owner", "admin"].includes(user.tenant_role) : user.role === "admin";
-  const supported = node.capabilities.includes("node-operations-v1");
+  const admin = user.workspace_role ? ["owner", "admin"].includes(user.workspace_role) : user.role === "admin";
+  const supported = node.capabilities.includes("node-operations-v2");
   const [cursor, setCursor] = useState<string | null>(null);
   const [previous, setPrevious] = useState<(string | null)[]>([]);
   const remote = useRemote<NodeOperationPage>(admin && supported ? `/nodes/${node.id}/operations?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}` : null, 3000);

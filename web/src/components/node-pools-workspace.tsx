@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { DirectoryToolbar, type DirectoryView } from "@/components/ui/directory-toolbar";
 import { mutation, useRemote } from "@/lib/api";
 import { LocalizedError } from "@/lib/errors";
-import { Link } from "@/lib/tenant";
+import { Link } from "@/lib/workspace";
 import type { Pool, User } from "@/lib/types";
 
 type PoolAction = { kind: "create" } | { kind: "rename" | "delete"; pool: Pool };
@@ -63,7 +63,7 @@ export function NodePoolsWorkspace({ user, readOnly }: { user: User; readOnly: b
     pool.name.toLowerCase().includes(needle) || pool.id.toLowerCase().includes(needle),
   );
   return <section className="node-pools-directory">
-    <PageTitle eyebrow={t("workspace.tenantWorkbench")} title={t("nodePools.title")} description={t("nodePools.description")}>
+    <PageTitle eyebrow={t("workspace.workspaceWorkbench")} title={t("nodePools.title")} description={t("nodePools.description")}>
       {canManage && <Button onClick={() => setAction({ kind: "create" })}><Plus />{t("nodePools.create")}</Button>}
     </PageTitle>
     <DirectoryToolbar query={query} onQueryChange={setQuery} searchLabel={t("nodePools.search")}

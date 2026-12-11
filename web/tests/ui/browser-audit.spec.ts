@@ -5,11 +5,11 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { fixtureAPI, project, tenantURL, openNavigation } from "./fixtures";
+import { fixtureAPI, project, workspaceURL, openNavigation } from "./fixtures";
 
 test("cancelling project configuration restores the saved fields and clears the leave warning", async ({ page }) => {
   const events = await fixtureAPI(page);
-  await page.goto(tenantURL(`/projects/${project.slug}/settings/general`));
+  await page.goto(workspaceURL(`/projects/${project.slug}/settings/general`));
   const edit = page.getByRole("button", { name: "修改基本信息", exact: true });
   const editor = page.getByRole("dialog", { name: "修改基本信息", exact: true });
   const name = editor.getByRole("textbox", { name: "项目名称", exact: true });
@@ -43,7 +43,7 @@ test("cancelling project configuration restores the saved fields and clears the 
   });
   await openNavigation(page);
   await page.getByRole("link", { name: "成员与邀请", exact: true }).click();
-  await expect(page).toHaveURL(tenantURL(`/projects/${project.slug}/settings/members`));
+  await expect(page).toHaveURL(workspaceURL(`/projects/${project.slug}/settings/members`));
   expect(warnings).toBe(0);
   expect(events.writes).toEqual([]);
 });
@@ -58,7 +58,7 @@ test("Git credential selections protect unsaved edits during navigation", async 
   await page.route(`**/api/v1/projects/by-slug/${project.slug}`, route => route.fulfill({
     json: { ...project, source_credentials: [{ repository_url: repository, credential_id: "credential-main" }] },
   }));
-  const credentials = tenantURL(`/projects/${project.slug}/settings/credentials`);
+  const credentials = workspaceURL(`/projects/${project.slug}/settings/credentials`);
   const edit = page.getByRole("button", { name: "修改 Git 凭据授权", exact: true });
   const editor = page.getByRole("dialog", { name: "修改 Git 凭据授权", exact: true });
   const selected = editor.getByRole("checkbox", { name: /Read-only deploy/ });
@@ -80,7 +80,7 @@ test("Git credential selections protect unsaved edits during navigation", async 
   await expect(selected).not.toBeChecked();
   await manage.click();
   await discard.getByRole("button", { name: "放弃修改", exact: true }).click();
-  await expect(page).toHaveURL(tenantURL("/settings/credentials"));
+  await expect(page).toHaveURL(workspaceURL("/settings/credentials"));
   await page.goto(credentials);
   await edit.click();
   await expect(selected).toBeChecked();
@@ -106,7 +106,7 @@ for (const useNavigationAPI of [true, false]) {
       await dialog.accept();
     });
 
-    await page.goto(tenantURL("/settings/general"));
+    await page.goto(workspaceURL("/settings/general"));
     await openNavigation(page);
     await page.locator(".sidebar").getByRole("link", { name: "智能体供应商", exact: true }).click();
     const edit = page.getByRole("button", { name: "添加模型" });
@@ -123,14 +123,14 @@ for (const useNavigationAPI of [true, false]) {
     await expect(discard.getByRole("button", { name: "继续编辑" })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(discard).toHaveCount(0);
-    await expect(page).toHaveURL(tenantURL(settings));
+    await expect(page).toHaveURL(workspaceURL(settings));
     await expect(draft).toHaveValue("Draft model");
 
     await goBack();
     await discard.getByRole("button", { name: "放弃修改" }).click();
-    await expect(page).toHaveURL(tenantURL("/settings/general"));
+    await expect(page).toHaveURL(workspaceURL("/settings/general"));
     await page.evaluate(() => history.forward());
-    await expect(page).toHaveURL(tenantURL(settings));
+    await expect(page).toHaveURL(workspaceURL(settings));
     await edit.click();
     await expect(draft).toHaveValue("");
 
@@ -169,16 +169,16 @@ test("notification settings and Webhook deletion use app confirmations", async (
   };
   let deletes = 0;
   let deleted = false;
-  await page.route("**/api/v1/tenant/notification-webhooks", route =>
+  await page.route("**/api/v1/workspace/notification-webhooks", route =>
     route.fulfill({ json: deleted ? [] : [endpoint] }));
-  await page.route("**/api/v1/tenant/notification-webhooks/endpoint-one", route => {
+  await page.route("**/api/v1/workspace/notification-webhooks/endpoint-one", route => {
     expect(route.request().method()).toBe("DELETE");
     deletes++;
     if (deletes === 1) return route.fulfill({ status: 503, json: { error: "暂时无法删除端点" } });
     deleted = true;
     return route.fulfill({ json: {} });
   });
-  await page.goto(tenantURL("/settings/integrations"));
+  await page.goto(workspaceURL("/settings/integrations"));
   const remove = page.locator(".notification-webhook-row").getByRole("button", { name: "删除", exact: true });
   const confirmation = page.getByRole("dialog", { name: "删除此 Webhook？" });
   await remove.click();
@@ -206,13 +206,13 @@ test("failed logout stays in the menu with a visible error and can be retried", 
     if (attempts === 1) return route.abort("failed");
     return route.fulfill({ json: {} });
   });
-  await page.goto(tenantURL("/"));
+  await page.goto(workspaceURL("/"));
   await page.getByRole("button", { name: "个人菜单", exact: true }).click();
   const logout = page.getByRole("menuitem", { name: "退出登录", exact: true });
   await logout.click();
   await expect(page.locator('[data-notify][data-kind="error"]')).toContainText("网络");
   await expect(logout).toBeEnabled();
-  await expect(page).toHaveURL(tenantURL("/"));
+  await expect(page).toHaveURL(workspaceURL("/"));
   expect(errors).toEqual([]);
   await logout.click();
   await expect(page).toHaveURL("/login");
