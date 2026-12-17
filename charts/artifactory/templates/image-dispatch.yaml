@@ -1,14 +1,15 @@
 # [INPUT]: 任务命名空间、资源前缀和 Control 服务身份。
-# [OUTPUT]: BuilderPool 只读查询、任务声明和发布停机核验权限。
+# [OUTPUT]: 按命名空间独立生成角色与绑定。镜像构建启用后才向其命名空间授权 BuilderPool。
 # [POS]: Control 验证 Pod 直接归属 CR；Operator 编排普通 Pod。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 {{- $tokenReviewName := printf "%s-%s-source-tokenreview" (include "artifactory.fullname" .) .Release.Namespace }}
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: {{ include "artifactory.fullname" . }}-control}
----
 {{- $root := . }}
-{{- range $namespace := (list (.Values.planning.namespace | default .Release.Namespace) (.Values.imageBuilds.namespace | default .Release.Namespace) | uniq) }}
+{{- $imageNamespace := .Values.imageBuilds.namespace | default .Release.Namespace }}
+{{- range $namespace := (list (.Values.planning.namespace | default .Release.Namespace) $imageNamespace | uniq) }}
+---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -27,9 +28,11 @@ rules:
   - apiGroups: [images.artifactory.dev]
     resources: [imagebuilds]
     verbs: [get, list, create, patch]
+  {{- if and $root.Values.imageBuilds.enabled (eq $namespace $imageNamespace) }}
   - apiGroups: [images.artifactory.dev]
     resources: [builderpools]
-    verbs: [get]
+    verbs: [get, list, patch]
+  {{- end }}
   - apiGroups: ['']
     resources: [pods]
     verbs: [get, list]

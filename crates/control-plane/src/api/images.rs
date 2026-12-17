@@ -1,9 +1,9 @@
-//! [INPUT]: 依赖项目权限、执行令牌和仓库内容校验。
-//! [OUTPUT]: 提供镜像构建目录、池配置、执行日志与 Pod 诊断、凭据管理、回执和外仓分发。
+//! [INPUT]: 依赖全局管理员会话、项目权限、执行令牌和仓库内容校验。
+//! [OUTPUT]: 提供镜像历史分页、池配置与编辑、执行日志、Pod 诊断及外仓分发。
 //! [POS]: 人员 API 与工作 Pod API 使用独立认证边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
-    auth::{Auth, WorkspaceState},
+    auth::{AccountAuth, Auth, WorkspaceState},
     crypto,
     error::{ApiError, Result},
     images,
@@ -14,7 +14,8 @@ use artifactory_image_protocol::{RegistryLogin, Report};
 use axum::{
     Json,
     extract::{Path, Query, State},
-    http::HeaderMap,
+    http::{HeaderMap, header},
+    response::IntoResponse,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -109,15 +110,11 @@ pub async fn publication(
         serde_json::to_value(e.results).map_err(anyhow::Error::from)?,
     ))
 }
-#[derive(Deserialize)]
-pub struct ImageQuery {
-    project_id: Option<Uuid>,
-}
 pub async fn list(
     WorkspaceState(state): WorkspaceState,
     auth: Auth,
-    Query(query): Query<ImageQuery>,
-) -> Result<Json<Vec<Value>>> {
+    Query(query): Query<crate::store::delivery_history::HistoryQuery>,
+) -> Result<Json<Value>> {
     if let Some(project) = query.project_id {
         auth.project(project, "read")?;
     }
@@ -127,7 +124,7 @@ pub async fn list(
         .into_iter()
         .filter(|p| auth.project(*p, "read").is_ok())
         .collect::<Vec<_>>();
-    Ok(Json(state.store.images(&projects, query.project_id).await?))
+    Ok(Json(state.store.image_catalog(&projects, query).await?))
 }
 
 #[derive(Deserialize)]
@@ -151,6 +148,48 @@ pub(super) async fn builder_detail(
     Ok(Json(
         images::builders::detail(&state.store, &auth, &name, query.uid).await?,
     ))
+}
+
+pub(super) async fn builder_pools(
+    State(state): State<AppState>,
+    account: AccountAuth,
+) -> Result<impl IntoResponse> {
+    use images::pool_settings::{self, PoolSettingsPage};
+
+    let settings = if state.store.system_administrator(account.user_id).await? {
+        pool_settings::list().await?
+    } else {
+        PoolSettingsPage {
+            can_edit: false,
+            items: Vec::new(),
+        }
+    };
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(settings)))
+}
+
+pub(super) async fn update_builder_pool(
+    State(state): State<AppState>,
+    account: AccountAuth,
+    Path(name): Path<String>,
+    Json(input): Json<images::pool_settings::PoolUpdate>,
+) -> Result<impl IntoResponse> {
+    if !state.store.system_administrator(account.user_id).await? {
+        return Err(ApiError::Forbidden);
+    }
+    let settings = images::pool_settings::update(&name, input).await?;
+    if let Err(error) = state
+        .audit(
+            account.user_id,
+            "image_builder_pool_updated",
+            &name,
+            json!({}),
+        )
+        .await
+    {
+        // Kubernetes 已保存配置，审计失败不能将成功写入报为可重试错误。
+        tracing::error!(%error, pool = %name, "failed to audit image builder pool update");
+    }
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(settings)))
 }
 
 pub async fn credentials(

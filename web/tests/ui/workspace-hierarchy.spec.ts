@@ -196,7 +196,7 @@ test("project sidebar opens scoped builds, native artifacts and images for reade
     build_number: 127,
     created_at: artifact.created_at,
   };
-  await page.route(`**/api/v1/images?project_id=${project.id}`, route => route.fulfill({ json: [image] }));
+  await page.route(`**/api/v1/images?project_id=${project.id}&*`, route => route.fulfill({ json: { items: [image], total: 1, statuses: [] } }));
   const requests = new Set<string>();
   page.on("request", request => {
     const url = new URL(request.url());
@@ -220,7 +220,7 @@ test("project sidebar opens scoped builds, native artifacts and images for reade
   await expect(page).toHaveURL(`${home}/artifacts`);
   await expect(page.getByRole("heading", { name: "原生制品", level: 1, exact: true })).toBeVisible();
   await expect(page.getByText(artifact.path.split("/").at(-1)!, { exact: true })).toBeVisible();
-  expect(requests.has(`/api/v1/images?project_id=${project.id}`)).toBe(false);
+  expect([...requests].some(request => request.startsWith("/api/v1/images?"))).toBe(false);
   await expect(page.locator(".delivery-image-table")).toHaveCount(0);
   await openNavigation(page);
   await expect(sidebar.getByRole("link", { name: "原生制品", exact: true })).toHaveAttribute("aria-current", "page");
@@ -236,7 +236,7 @@ test("project sidebar opens scoped builds, native artifacts and images for reade
   );
   await openNavigation(page);
   await expect(sidebar.getByRole("link", { name: "镜像", exact: true })).toHaveAttribute("aria-current", "page");
-  expect(requests).toEqual(new Set(["builds", "artifacts", "images"].map(kind => `/api/v1/${kind}?project_id=${project.id}`)));
+  expect(requests).toEqual(new Set(["builds", "artifacts", "images"].map(kind => `/api/v1/${kind}?project_id=${project.id}&limit=20&offset=0&order=newest`)));
   expect(events.writes).toEqual([]);
 });
 
@@ -250,13 +250,13 @@ test("build history pairs readable labels with distinct status icons", async ({ 
     ["queued", "排队中"],
     ["succeeded", "成功"],
   ] as const;
-  await page.route(`**/api/v1/builds?project_id=${project.id}`, route => route.fulfill({
-    json: statuses.map(([status], index) => ({
+  await page.route(`**/api/v1/builds?project_id=${project.id}&*`, route => route.fulfill({
+    json: { total: statuses.length, statuses: statuses.map(([value]) => value), items: statuses.map(([status], index) => ({
       ...build,
       id: `build-${status}`,
       number: build.number - index,
       status,
-    })),
+    })) },
   }));
   await page.goto(workspaceURL(`/projects/${project.slug}/builds`));
   const table = page.locator(".delivery-build-table");

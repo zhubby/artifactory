@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖节点管理员的资源目录、已授权动作 ID 与会话撤销。
-//! [OUTPUT]: 持久回收登记缓存或准备已校验的版本化依赖，释放锁并返回同卷观测。
+//! [OUTPUT]: 按项目并发复验受管依赖。完整交付后报告命中文件数与字节数。
 //! [POS]: ACP 受管维护工具的本机文件与回执边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::config::{Config, atomic_json, private_dir};
@@ -505,12 +505,18 @@ fn verified_copy(
     Ok(bytes)
 }
 
+pub(crate) struct StagedDependencies {
+    pub directory: PathBuf,
+    pub files: usize,
+    pub bytes: u64,
+}
+
 pub(crate) async fn stage_dependencies(
     cfg: &Config,
     project: &str,
     attempt: &Path,
     cancel: &CancellationToken,
-) -> Result<Option<PathBuf>> {
+) -> Result<Option<StagedDependencies>> {
     if project.is_empty() || cfg.acp.maintenance.dependencies.is_empty() {
         return Ok(None);
     }
@@ -529,10 +535,10 @@ pub(crate) async fn stage_dependencies(
     let root = cfg.root.clone();
     let destination = attempt.join("managed-dependencies");
     let cancel = cancel.clone();
-    tokio::task::spawn_blocking(move || {
+    let ready_files = tokio::task::spawn_blocking(move || {
         let layout = Layout::open(&root)?;
         let ready = layout.directory("dependencies")?;
-        let mut prepared = false;
+        let mut files = Vec::new();
         for (id, entry) in entries {
             let filename = dependency_filename(&id, &entry);
             let file = match regular_file(&ready, &filename, layout.device) {
@@ -540,189 +546,66 @@ pub(crate) async fn stage_dependencies(
                 Err(error) if missing(&error) => continue,
                 Err(error) => return Err(error),
             };
-            check_canceled(&cancel)?;
-            if !prepared {
-                private_dir(&destination)?;
-            }
-            let mut staging = tempfile::NamedTempFile::new_in(&destination)?;
-            verified_copy(file, &mut staging, &entry.sha256, &cancel)?;
-            check_canceled(&cancel)?;
-            staging.persist_noclobber(destination.join(&id))?;
-            prepared = true;
+            files.push((id, entry.sha256, file));
         }
-        Ok(prepared.then_some(destination))
+        Ok::<_, anyhow::Error>(files)
     })
-    .await?
+    .await??;
+    if ready_files.is_empty() {
+        return Ok(None);
+    }
+    check_canceled(&cancel)?;
+    private_dir(&destination)?;
+    // 每个构建最多两个复制任务。全部复验后才将临时文件改为登记名。
+    let mut workers = tokio::task::JoinSet::new();
+    let mut staged = Vec::new();
+    let mut bytes = 0;
+    let mut files = ready_files.into_iter();
+    let cancellation = cancel.child_token();
+    loop {
+        while workers.len() < 2 {
+            let Some((id, digest, file)) = files.next() else {
+                break;
+            };
+            let directory = destination.clone();
+            let token = cancellation.clone();
+            workers.spawn_blocking(move || {
+                let mut staging = tempfile::NamedTempFile::new_in(&directory)?;
+                let size = verified_copy(file, &mut staging, &digest, &token)?;
+                Ok::<_, anyhow::Error>((id, staging, size))
+            });
+        }
+        let Some(result) = workers.join_next().await else {
+            break;
+        };
+        match result
+            .map_err(anyhow::Error::from)
+            .and_then(|result| result)
+        {
+            Ok((id, file, size)) => {
+                staged.push((id, file));
+                bytes += size;
+            }
+            Err(error) => {
+                // 等待同一任务的阻塞复制退出，避免清理与写入并发。
+                cancellation.cancel();
+                while workers.join_next().await.is_some() {}
+                return Err(error);
+            }
+        }
+    }
+    check_canceled(&cancel)?;
+    let count = staged.len();
+    for (id, file) in staged {
+        file.persist_noclobber(destination.join(id))?;
+    }
+    Ok(Some(StagedDependencies {
+        directory: destination,
+        files: count,
+        bytes,
+    }))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[cfg(unix)]
-    #[test]
-    fn releases_managed_lock_while_descriptor_is_inherited() {
-        let root = tempfile::tempdir().unwrap();
-        let layout = Layout::open(root.path()).unwrap();
-        let locks = layout.directory("locks").unwrap();
-        for name in ["journal", "resource-browser"] {
-            let owner = lock(&locks, name, layout.device).unwrap();
-            let inherited = owner.0.try_clone().unwrap();
-            assert!(lock(&locks, name, layout.device).is_err());
-            drop(owner);
-            let next = lock(&locks, name, layout.device).unwrap();
-            drop(inherited);
-            assert!(lock(&locks, name, layout.device).is_err());
-            drop(next);
-        }
-    }
-
-    fn test_policy(root: &Path) -> Settings {
-        private_dir(&root.join("maintenance/cache")).unwrap();
-        Settings {
-            caches: BTreeSet::from(["browser".into()]),
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn replay_and_active_lock_preserve_new_cache() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        let settings = test_policy(root);
-        let cache = root.join("maintenance/cache/browser");
-        fs::write(&cache, vec![1; 4096]).unwrap();
-        let action = Action::ReclaimCache {
-            id: "browser".into(),
-        };
-        let cancel = CancellationToken::new();
-        let layout = Layout::open(root).unwrap();
-        let locks = layout.directory("locks").unwrap();
-        let resource = lock(&locks, "resource-browser", layout.device).unwrap();
-        let operation_id = Uuid::new_v4();
-        assert!(execute_action(root, &settings, operation_id, action.clone(), &cancel).is_err());
-        assert!(cache.exists());
-        drop(resource);
-        let receipt =
-            execute_action(root, &settings, operation_id, action.clone(), &cancel).unwrap();
-        assert!(!cache.exists());
-        fs::write(&cache, b"regenerated").unwrap();
-        assert_eq!(
-            execute_action(root, &settings, operation_id, action, &cancel).unwrap(),
-            receipt
-        );
-        assert_eq!(fs::read(&cache).unwrap(), b"regenerated");
-    }
-
-    #[test]
-    fn emergency_reclaim_skips_busy_and_unlisted_files() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        let layout = Layout::open(root).unwrap();
-        let locks = layout.directory("locks").unwrap();
-        let cache = layout.directory("cache").unwrap();
-        for id in ["busy", "disposable", "unlisted"] {
-            cache.write(id, b"cache").unwrap();
-        }
-        let _busy = lock(&locks, "resource-busy", layout.device).unwrap();
-        let allowed = BTreeSet::from(["busy".into(), "disposable".into()]);
-        assert_eq!(
-            reclaim_emergency(root, &allowed, &CancellationToken::new(), u64::MAX).unwrap(),
-            1
-        );
-        assert!(cache.exists("busy"));
-        assert!(!cache.exists("disposable"));
-        assert!(cache.exists("unlisted"));
-    }
-
-    #[tokio::test]
-    async fn only_authorized_attempts_stage_verified_dependencies() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        let dependency = Dependency {
-            version: "v1".into(),
-            sha256: hex::encode(Sha256::digest(b"valid bytes")),
-            project_id: Uuid::new_v4(),
-        };
-        let project_id = dependency.project_id;
-        let version = dependency.version.clone();
-        let sha256 = dependency.sha256.clone();
-        let filename = dependency_filename("formatter", &dependency);
-        let settings = Settings {
-            dependencies: BTreeMap::from([("formatter".into(), dependency)]),
-            ..Default::default()
-        };
-        let inbox = root.join("maintenance/inbox");
-        private_dir(&inbox).unwrap();
-        let incoming = inbox.join(&filename);
-        fs::write(&incoming, b"invalid bytes").unwrap();
-        let action = Action::PrepareDependency {
-            id: "formatter".into(),
-            project_id,
-            version,
-            sha256,
-        };
-        let id = Uuid::new_v4();
-        let cancel = CancellationToken::new();
-        let prepared = root.join("maintenance/dependencies").join(&filename);
-        assert!(execute_action(root, &settings, id, action.clone(), &cancel).is_err());
-        assert!(!prepared.exists());
-        fs::write(&incoming, b"valid bytes").unwrap();
-        execute_action(root, &settings, id, action, &cancel).unwrap();
-        assert_eq!(fs::read(&prepared).unwrap(), b"valid bytes");
-
-        let cfg = Config {
-            root: root.into(),
-            acp: super::super::AcpSettings {
-                maintenance: settings,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let attempt = root.join("attempt");
-        assert!(
-            stage_dependencies(&cfg, &Uuid::new_v4().to_string(), &attempt, &cancel)
-                .await
-                .unwrap()
-                .is_none()
-        );
-        let project = project_id.to_string();
-        let staged = stage_dependencies(&cfg, &project, &attempt, &cancel)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(fs::read(staged.join("formatter")).unwrap(), b"valid bytes");
-        fs::write(&prepared, b"corrupted").unwrap();
-        assert!(
-            stage_dependencies(&cfg, &project, &root.join("second-attempt"), &cancel)
-                .await
-                .is_err()
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn cache_symlink_remains_intact() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        let settings = test_policy(root);
-        let outside = root.join("unmanaged");
-        fs::write(&outside, b"private").unwrap();
-        let link = root.join("maintenance/cache/browser");
-        std::os::unix::fs::symlink(&outside, &link).unwrap();
-        assert!(
-            execute_action(
-                root,
-                &settings,
-                Uuid::new_v4(),
-                Action::ReclaimCache {
-                    id: "browser".into()
-                },
-                &CancellationToken::new()
-            )
-            .is_err()
-        );
-        assert!(link.is_symlink());
-        assert_eq!(fs::read(outside).unwrap(), b"private");
-    }
-}
+#[path = "maintenance_tests.rs"]
+mod tests;

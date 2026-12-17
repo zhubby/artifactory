@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖完整窗口概览夹具、真实导航、共享下拉和无障碍扫描。
- * [OUTPUT]: 验证双层概览的默认时间范围、服务端统计、请求隔离与键盘图表提示。
+ * [OUTPUT]: 验证双层概览的统计说明、时间范围、服务端统计、请求隔离与键盘图表提示。
  * [POS]: 概览聚合与项目目录拆分的浏览器验收，不从构建列表计算统计。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -48,6 +48,27 @@ test("overview uses complete server aggregates and leaves all projects in their 
   await expect(page.locator(".project-card")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "接入项目", exact: true })).toBeVisible();
   expect(buildListReads).toBe(0);
+});
+
+test("metric definitions expand in place without replacing the data or the chart", async ({ page }) => {
+  await fixtureAPI(page);
+  await page.goto(workspaceURL("/"));
+  const toggle = page.getByRole("button", { name: "统计说明", exact: true });
+  const hint = page.getByText("当前所有非终态构建，不限日期");
+  const chart = page.locator(".dashboard-result-plot .recharts-wrapper");
+  const initial = await chart.elementHandle();
+  await expect(page.locator(".dashboard-median strong")).toContainText("8");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(hint).toBeHidden();
+  await toggle.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(hint).toBeVisible();
+  await expect(page.getByText(/失败包含连接丢失/)).toBeVisible();
+  await toggle.press("Space");
+  await expect(hint).toBeHidden();
+  await expect(toggle).toBeFocused();
+  await expect(metric(page, "当前进行中")).toHaveText("14");
+  expect(await chart.evaluate((node, previous) => node === previous, initial)).toBe(true);
 });
 
 test("daily result tooltip identifies every count, including zero", async ({ page }) => {

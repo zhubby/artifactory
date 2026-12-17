@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright 路由拦截与控制台业务类型。
- * [OUTPUT]: 提供审计分页、构建目标、节点池计数、镜像构建器、节点安装和授权设备平台 HTTP 夹具。
+ * [OUTPUT]: 提供审计与交付分页、构建目标、镜像构建器与池权限、节点安装和设备平台 HTTP 夹具。
  * [POS]: UI 测试的默认服务响应；专项测试覆盖对应响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -471,6 +471,7 @@ export async function fixtureAPI(page: Page | BrowserContext, role: User["role"]
       [`/projects/${project.id}/member-options`]: [],
       "/projects": [{ ...project, effective_role: role }],
       "/image-builders": { enabled: true, namespace: "artifactory-image-builds", items: [] },
+      "/image-builder-pools": { can_edit: false, items: [] },
       "/storage-credentials": [],
       [`/projects/by-slug/${project.slug}`]: {
         ...project,
@@ -569,6 +570,11 @@ export async function fixtureAPI(page: Page | BrowserContext, role: User["role"]
         },
       ],
     };
+    if (["/builds", "/images", "/artifacts"].includes(path) && url.searchParams.has("limit")) {
+      const items = responses[path] as { status?: string }[];
+      const statuses = [...new Set(items.flatMap(item => item.status ? [item.status] : []))];
+      return route.fulfill({ json: { items, total: items.length, statuses } });
+    }
     return Object.hasOwn(responses, path)
       ? route.fulfill({ json: responses[path] })
       : route.fulfill({

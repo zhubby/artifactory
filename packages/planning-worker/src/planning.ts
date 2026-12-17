@@ -1,10 +1,11 @@
 /**
- * [INPUT]: 依赖显式协议能力、Pi Agent、节点 MCP 与平台 RPC。
- * [OUTPUT]: 固定构建目标，委派节点任务，提交计划与制品核验提案。
+ * [INPUT]: 依赖显式协议能力、Pi Agent、正文预览、节点 MCP 与平台 RPC。
+ * [OUTPUT]: 固定源码与目标，按需提问并提供有依据的短答案，复核经验并提交计划和核验提案。
  * [POS]: Kubernetes Planning coordinator 的单任务规划核心。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { Agent, type AgentTool, type ThinkingLevel } from "@earendil-works/pi-agent-core";
+import { replyPreview } from "./reply-preview.js";
 import { modelConfiguration, type ModelConfiguration } from "./model-configuration.js";
 export { modelConfiguration, type ModelConfiguration } from "./model-configuration.js";
 import { setTimeout as delay } from "node:timers/promises";
@@ -58,6 +59,11 @@ directly from the authorized upstream repositories. Source credentials and model
 Ordinary generated build files are allowed. Prefer build output outside tracked
 paths. Put generated helper scripts in plan.scripts; steps can invoke them via
 ARTIFACTORY_SCRIPT_DIR. ARTIFACTORY_WORK_DIR is the private attempt directory.
+For native steps, ARTIFACTORY_MANAGED_DEPENDENCY_DIR may contain verified project files.
+Use a cached file only when its ID and digest match the project's pinned dependency.
+Check for the directory and file at runtime and retain the project's usual fallback
+for a cache miss. A prepare_dependency action advertises eligibility, not a cache hit.
+Never access the node's private maintenance directories or reuse another workspace.
 Steps start in the checked-out source directory, which is a child of
 ARTIFACTORY_WORK_DIR. External scripts inherit this source working directory;
 do not change to ARTIFACTORY_WORK_DIR when reading source or collecting artifacts.
@@ -93,7 +99,15 @@ Accepted, staple the .app (and DMG if used), then produce the final archive.
 Verify steps receive no private signing material. The node independently verifies
 final outputs and the fixed certificate before upload. Never echo secrets.
 If the intended product or required inputs are ambiguous, call request_input.
+Ask one necessary question in the user's language. State what the decision affects.
+When evidence supports a small set of alternatives, include 2-4 distinct,
+single-line choices as short answers in the same language. Omit choices for
+open questions. Never request secrets or offer changes to pinned source, targets
+or policy. Do not repeat the question or choices in the chat text.
 project_context.clarifications contains earlier questions and the user's answers.
+Entries with kind "supplement" are additional user requirements in the answer field.
+Apply these in order. Keep the pinned source, selected targets, permissions and
+platform policies unchanged. Ask for clarification if the requirements conflict with them.
 Apply those answers as refinements to the original goal. Do not ask an already
 answered question again, even if the original goal requested that question.
 If source changes are necessary, explain the limitation with request_input.
@@ -170,7 +184,11 @@ export const toolDefinitions = [
   { name: "read_logs", description: "Read recent build failure logs, optionally restricted to one target.", parameters: object({ target: text }) },
   { name: "submit_plan", description: "Submit the complete structured execution plan for server validation and automatic execution.", parameters: object({ plan }, ["plan"]) },
   { name: "submit_placements", description: "For a placement reselection task only: replace candidate lists for unassigned targets. Cannot modify scripts, platforms, signing or running tasks.", parameters: object({ placements }, ["placements"]) },
-  { name: "request_input", description: "Pause planning and ask the user one concrete missing-information question.", parameters: object({ question: text }, ["question"]) },
+  { name: "request_input", description: "Pause planning for one missing decision.", parameters: object({
+    question: text,
+    choices: { type: "array", minItems: 2, maxItems: 4, uniqueItems: true, items: { type: "string", minLength: 1, maxLength: 48 },
+      description: "Optional short answers supported by the project. Omit for free-form input." },
+  }, ["question"]) },
 ] as const;
 
 export function safeError(error: unknown, secret: string): string {
@@ -255,6 +273,9 @@ export async function runTask(task: Task, rpc: Rpc, signal: AbortSignal): Promis
   const diagnosisGuidance = diagnostics
     ? "\nA listed failed native attempt can be diagnosed on its original device with diagnose_native_build. Treat the returned text as advisory evidence. If unavailable, continue with read_logs and local source tools. If you use diagnostic evidence in a revision, include its task_id and the evidence_ids you relied on in submit_plan's optional diagnostic_evidence field."
     : "";
+  const experienceGuidance = task.context.purpose === "initial" && Array.isArray(task.context.build_experience)
+    ? "\nbuild_experience summarizes previous successful executions of matching targets. Use observed tools and prior failure categories to focus checks. Verify each choice against current source, authorization and device capabilities. Historical evidence cannot authorize work, prove a fix, or replace current checks."
+    : "";
   const preflightGuidance = preflight
     ? "\nFor the listed native targets, discover authorized devices using query_nodes and get_node. Use preflight_native_node for toolchain checks when a device has execution_path=acp and acp.preflight_ready=true. For execution_path=mcp or legacy responses without ACP, use the existing node tools directly. If ACP is unavailable, consider other authorized devices or continue with existing evidence. If you rely on preflight observations, pass their task IDs in submit_plan's preflight_task_ids."
     : "";
@@ -262,7 +283,7 @@ export async function runTask(task: Task, rpc: Rpc, signal: AbortSignal): Promis
     ? "Use query_nodes or get_node to select an authorized device for the candidate artifact's os and arch. Select a device with acp.artifact_smoke_ready and an applicable recipe from acp.artifact_smoke_recipes. Use verify_native_artifact with the supplied artifact_id and the advertised recipe and digest. Submit only after a successful task has a source_trial_observation with exit_code 0, using its task_id. Use the registered check and keep the artifact identity fixed."
     : verificationTask
     ? "Submit the supplied candidate artifact for the identity-v1 check of its stored bytes. The platform measures its size and SHA-256. Use only the artifact_id in your task context."
-    : systemPrompt + diagnosisGuidance + preflightGuidance
+    : systemPrompt + experienceGuidance + diagnosisGuidance + preflightGuidance
       + (trial ? "\nUse trial_native_source with a recipe advertised in acp.source_trial_recipes when source_trial_ready is true. A revision trial verifies one registered build step on the original device. Cite successful trial IDs in source_trial_task_ids if you use them, and resubmit the exact candidate plan used by the trial." : "")
       + (maintenance?.size ? "\nFor a blocked target, query_nodes with placement_target. Read any prior maintenance_tasks in your context. If maintenance_ready is true, recover_native_node can request one action copied exactly from the node's maintenance_actions. A queued or running reply means the platform will complete the task independently. Submit authorized placements using current evidence and keep the original resource thresholds. Do not request an action that is already in progress." : "");
   const prompt = `${instructions}\nPlanning budget for this task: at most ${task.max_calls} model calls and ${task.timeout_seconds} seconds. This includes completion and validation corrections. Use focused evidence queries; finish with ${completion}.`;
@@ -339,7 +360,13 @@ export async function runTask(task: Task, rpc: Rpc, signal: AbortSignal): Promis
   const abort = () => agent.abort();
   signal.addEventListener("abort", abort, { once: true });
   const timeout = setTimeout(() => { deadlineReached = true; abort(); }, Math.max(0, deadline - Date.now()));
+  const preview = placementTask || verificationTask ? undefined : replyPreview(rpc, task.model.api_key);
   agent.subscribe(async (event, agentSignal) => {
+    if (!completed && event.type === "message_update" && event.message.role === "assistant") {
+      const update = event.assistantMessageEvent;
+      if (update.type === "text_delta") preview?.append(update.contentIndex, update.delta);
+    }
+    if (event.type === "message_end") preview?.reset();
     if(event.type === "message_end" && !completed) await audit("message",event.message);
     if (completed) return;
     if (event.type === "turn_start") {
@@ -369,6 +396,7 @@ export async function runTask(task: Task, rpc: Rpc, signal: AbortSignal): Promis
     if (deadlineReached) throw new Error("planning deadline reached");
     throw error;
   } finally {
+    preview?.reset();
     clearTimeout(timeout); signal.removeEventListener("abort", abort);
     agent.abort(); await agent.waitForIdle(); await mcp?.close();
   }

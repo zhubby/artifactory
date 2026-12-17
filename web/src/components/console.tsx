@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作空间路由、目录筛选栏、工作空间业务、共享顶栏和品牌标志。
- * [OUTPUT]: 提供项目交付目录、版本构建入口与可等待刷新的设置容器。
+ * [OUTPUT]: 提供紧凑标题和概览。交付历史按项目和栏目分页，版本保留本地排序。
  * [POS]: 由工作空间布局持续挂载，按工作空间与项目隔离状态，非法路径让位于 404。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -288,6 +288,7 @@ function Workspace({
               )}
               {project ? (
                 <ProjectWorkspace
+                  key={`${project.id}:${pieces[2] || "overview"}`}
                   project={project}
                   user={user}
                   context={context.data}
@@ -326,8 +327,7 @@ function Workspace({
                 />
               ) : (
                 <>
-                  <PageTitle eyebrow={t("workspace.workspaceWorkbench")}
-                    title={context.data.workspace.name} description={t("dashboard.workspaceDescription")} />
+                  <PageTitle title={context.data.workspace.name} />
                   <Dashboard />
                 </>
               )}
@@ -351,7 +351,22 @@ function WorkspaceContentSkeleton({ path, project }: { path: string[]; project: 
 
   let body;
   switch (section) {
-    case "projects": body = <ProjectsSkeleton />; break;
+    case "projects": return <div className="projects-directory">
+      <PageTitleSkeleton action compact />
+      <div className="project-feature" aria-hidden="true">
+        <div className="project-feature-link">
+          <SkeletonBlock className="w-20" />
+          <div className="project-feature-copy">
+            <SkeletonBlock className="h-5 w-36" /><SkeletonBlock className="my-1 w-3/5" />
+          </div>
+          <SkeletonBlock className="h-5 w-40" />
+          <span />
+        </div>
+      </div>
+      <div className="project-heading" aria-hidden="true"><SkeletonBlock className="w-20" /><SkeletonBlock className="h-9 w-20" /></div>
+      <DirectoryToolbarSkeleton filters={2} views={false} />
+      <ProjectsSkeleton />
+    </div>;
     case "nodes": body = resource === "terminal" ? <TerminalSkeleton /> : <div className="devices-directory"><NodesSkeleton /></div>; break;
     case "pools": body = <div className="node-pools-directory"><NodePoolsSkeleton /></div>; break;
     case "image-builders": body = <ImageBuildersSkeleton />; break;
@@ -369,20 +384,11 @@ function WorkspaceContentSkeleton({ path, project }: { path: string[]; project: 
       break;
     default: body = <div className="dashboard"><DashboardSkeleton /></div>;
   }
-  const directory = ["projects", "nodes", "pools", "image-builders", "releases", "builds", "artifacts", "images"].includes(section) && resource !== "terminal";
-  const views = ["projects", "nodes", "pools"].includes(section);
-  const filterCounts: Record<string, number> = { projects: 2, nodes: 3, builds: 2, releases: 2, artifacts: 1, images: 1 };
+  const directory = ["nodes", "pools", "image-builders", "releases", "builds", "artifacts", "images"].includes(section) && resource !== "terminal";
+  const views = ["nodes", "pools"].includes(section);
+  const filterCounts: Record<string, number> = { nodes: 3, builds: 2, releases: 2, artifacts: 1, images: 1 };
   return <>
-    <PageTitleSkeleton action={directory} />
-    {section === "projects" && <div aria-hidden="true">
-      <div className="project-summary"><SkeletonBlock className="h-7 w-24" /><SkeletonBlock className="h-7 w-28" /></div>
-      <section className="project-feature panel">
-        <SkeletonBlock className="h-3 w-20" /><SkeletonBlock className="my-2 h-6 w-40" />
-        <SkeletonBlock className="w-4/5" /><SkeletonBlock className="mt-3 h-6 w-24" />
-        <div className="project-continue"><SkeletonBlock className="w-28" /></div>
-      </section>
-      <div className="workspace-section-heading project-heading"><SkeletonBlock className="h-4 w-20" /></div>
-    </div>}
+    <PageTitleSkeleton action={directory && (!project || section === "releases")} compact={(project && directory) || !section} />
     {directory && <>
       <DirectoryToolbarSkeleton filters={filterCounts[section] ?? 0} views={views} />
       <p className="directory-count" aria-hidden="true" />
@@ -391,6 +397,9 @@ function WorkspaceContentSkeleton({ path, project }: { path: string[]; project: 
   </>;
 }
 
+
+const historySize = 20;
+type HistoryPage = { items: Build[] | Artifact[] | ImageArtifact[]; total: number; statuses: string[] };
 
 function ProjectWorkspace({
   project,
@@ -418,23 +427,34 @@ function ProjectWorkspace({
   const [buildReleaseId, setBuildReleaseId] = useState<string>();
   const column = pieces[0] || "overview";
   const releaseList = column === "releases" && !pieces[1];
-  const builds = useRemote<Build[]>(
-    column === "builds" && !pieces[1]
-      ? `/builds?project_id=${project.id}`
-      : null,
-    5000,
+  const [page, setPage] = useState(0);
+  const [search, setSearch] = useState("");
+  const [buildStatuses, setBuildStatuses] = useState<string[]>([]);
+  const directory = !pieces[1] && ["builds", "artifacts", "images"].includes(column);
+  useEffect(() => {
+    if (!directory || search === query.trim()) return;
+    const timer = window.setTimeout(() => { setSearch(query.trim()); setPage(0); }, 250);
+    return () => window.clearTimeout(timer);
+  }, [directory, query, search]);
+  const params = new URLSearchParams({
+    project_id: project.id, limit: String(historySize), offset: String(page * historySize), order,
+  });
+  if (search) params.set("q", search);
+  if (status && column === "builds") params.set("status", status);
+  const history = useRemote<HistoryPage>(
+    directory ? `/${column}?${params}` : null, column === "builds" ? 5000 : 10000,
   );
-  const artifacts = useRemote<Artifact[]>(
-    column === "artifacts" ? `/artifacts?project_id=${project.id}` : null,
-  );
-  const images = useRemote<ImageArtifact[]>(
-    column === "images" ? `/images?project_id=${project.id}` : null,
-  );
+  const pages = Math.max(1, Math.ceil((history.data?.total ?? 0) / historySize));
+  useEffect(() => {
+    if (!history.data) return;
+    if (page >= pages) setPage(pages - 1);
+    if (column === "builds") setBuildStatuses(history.data.statuses);
+  }, [column, history.data, page, pages]);
   const releases = useRemote<Release[]>(
     releaseList ? `/releases?project_id=${project.id}` : null,
     buildReleaseId ? 3000 : 10000,
   );
-  useEffect(() => { setQuery(""); setStatus(""); }, [column]);
+
   useEffect(() => {
     if (!releaseList) setBuildReleaseId(undefined);
   }, [releaseList]);
@@ -457,30 +477,24 @@ function ProjectWorkspace({
     return <ReleaseDetail key={pieces[1]} id={pieces[1]} project={project} readOnly={readOnly} />;
   const matches = (...values: (string | null | undefined)[]) =>
     values.some((value) => value?.toLowerCase().includes(query.toLowerCase()));
-  const chronological = (a: { created_at: string }, b: { created_at: string }) =>
-    (Date.parse(b.created_at) - Date.parse(a.created_at)) * (order === "newest" ? 1 : -1);
-  const visibleBuilds = builds.data?.filter(build => (!status || build.status === status) &&
-    matches(String(build.number), build.requested_ref, build.release_version, build.status)).sort(chronological);
-  const visibleArtifacts = artifacts.data?.filter(artifact => matches(artifact.delivery_filename,artifact.path,artifact.target,artifact.release_version)).sort(chronological);
-  const visibleImages = images.data?.filter(image =>
-    matches(image.name, image.repository, image.digest, image.target, image.release_version),
-  ).sort(chronological);
   const visibleReleases = releases.data?.filter(release => (!status || releaseDisplayStatus(release.status) === status) && matches(release.version, release.notes)).sort((a,b) => compareReleaseVersions(b.version,a.version) * (order === "newest" ? 1 : -1));
-  const statusOptions = releaseList ? ["pre_release", "release"] : Array.from(new Set(builds.data?.map(build => build.status)));
+  const statusOptions = releaseList ? ["pre_release", "release"] : Array.from(new Set([...buildStatuses, status].filter(Boolean)));
   const canStartBuild = !readOnly && (project.effective_role === "admin" || project.effective_role === "operator");
   const buildRelease = releases.data?.find(release => release.id === buildReleaseId);
-  const directoryColumn = column === "builds" || column === "artifacts" || column === "images" ? column : "releases";
-  const listRequest = { builds, artifacts, images, releases }[directoryColumn];
-  const resultCount = { builds: visibleBuilds, artifacts: visibleArtifacts, images: visibleImages, releases: visibleReleases }[directoryColumn]?.length;
+  const listRequest = releaseList ? releases : history;
+  const resultCount = releaseList ? visibleReleases?.length : history.data?.total;
   return (
     <>
       <PageTitle
-        eyebrow={t("workspace.projectWorkbench")}
         title={column === "overview" ? project.name : t(`navigation.${column}`)}
         titleAccessory={column === "overview" ? <ProjectNotificationFollow key={project.id} projectId={project.id} /> : undefined}
-        description={
-          column === "overview" ? project.repository_url : project.name
-        }
+        description={column === "overview" ? (
+          <span className="project-identity-strip">
+            <span title={project.repository_url}><GitBranch size={14} aria-hidden="true" />{project.repository_url}</span>
+            <span>{project.slug}</span>
+            <span>{t("projects.signingCount", { count: project.signing_profiles.length })}</span>
+          </span>
+        ) : project.name}
       >
         {onCreateRelease && ["overview", "releases"].includes(column) && (
           <Button aria-haspopup="dialog" onClick={onCreateRelease}>
@@ -490,29 +504,16 @@ function ProjectWorkspace({
         )}
       </PageTitle>
       {column === "overview" ? (
-        <>
-          <div className="project-identity-strip">
-            <span>
-              <GitBranch size={15} />
-              {project.slug}
-            </span>
-            <span>
-              {t("projects.signingCount", {
-                count: project.signing_profiles.length,
-              })}
-            </span>
-          </div>
-          <Dashboard project={project} />
-        </>
+        <Dashboard project={project} />
       ) : (
         <>
           <DirectoryToolbar query={query} onQueryChange={setQuery}
             searchLabel={t("search.label")} placeholder={t("search.placeholder")}>
-            {["builds","releases"].includes(column) && <Select aria-label={t("redesign.filterStatus")} value={status} onChange={event => setStatus(event.target.value)}>
+            {["builds","releases"].includes(column) && <Select aria-label={t("redesign.filterStatus")} value={status} onChange={event => { setStatus(event.target.value); setPage(0); }}>
               <option value="">{t("redesign.allStatus")}</option>
               {statusOptions.map(value => <option key={value} value={value}>{t("status." + value)}</option>)}
             </Select>}
-            <Select aria-label={t("redesign.order")} value={order} onChange={event => setOrder(event.target.value)}>
+            <Select aria-label={t("redesign.order")} value={order} onChange={event => { setOrder(event.target.value); setPage(0); }}>
               <option value="newest">{t(column === "releases" ? "releaseFlow.versionDescending" : "redesign.newest")}</option><option value="oldest">{t(column === "releases" ? "releaseFlow.versionAscending" : "redesign.oldest")}</option>
             </Select>
           </DirectoryToolbar>
@@ -522,11 +523,16 @@ function ProjectWorkspace({
           <ErrorBox message={listRequest.error} />
           <section className="panel">
             {listRequest.error && !listRequest.data ? <Button variant="secondary" className="m-4" onClick={() => void listRequest.reload()}>{t("common.retry")}</Button> :
-              column === "builds" ? <BuildTable builds={visibleBuilds} /> :
-              column === "artifacts" ? <ArtifactTable artifacts={visibleArtifacts} /> :
-              column === "images" ? <ImageCatalog images={visibleImages} /> :
+              column === "builds" ? <BuildTable builds={history.data?.items as Build[] | undefined} /> :
+              column === "artifacts" ? <ArtifactTable artifacts={history.data?.items as Artifact[] | undefined} /> :
+              column === "images" ? <ImageCatalog images={history.data?.items as ImageArtifact[] | undefined} /> :
               <ReleaseTable releases={visibleReleases} onStartBuild={canStartBuild ? setBuildReleaseId : undefined} />}
           </section>
+          {directory && pages > 1 && <nav className="project-pagination" aria-label={t("redesign.historyPages")}>
+            <Button variant="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>{t("common.previous")}</Button>
+            <span>{t("projectDirectory.page", { page: number(page + 1), total: number(pages) })}</span>
+            <Button variant="secondary" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>{t("common.next")}</Button>
+          </nav>}
           {releaseList && buildRelease && (
             <BuildWizard key={buildRelease.id} release={buildRelease} project={project} canBuild={canStartBuild}
               onClose={() => setBuildReleaseId(undefined)} />

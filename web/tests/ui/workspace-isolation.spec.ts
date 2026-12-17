@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Playwright、页面路由及测试夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证工作空间隔离、项目授权、接入向导与成员管理。
+ * [OUTPUT]: 验证工作空间隔离、项目授权、只读构建信息、接入向导与成员管理。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -582,6 +582,7 @@ test("direct build links use project permissions when the recent build list is e
   await expect(
     page.getByRole("heading", { name: `构建 #${build.number}`, exact: true, level: 1 }),
   ).toBeVisible();
+  if (page.viewportSize()!.width < 768) await page.getByRole("button", { name: /构建信息/ }).click();
   await expect(
     page.locator(".build-detail-meta").getByText(project.name, { exact: true }),
   ).toBeVisible();

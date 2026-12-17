@@ -1,24 +1,22 @@
 /**
- * [INPUT]: 依赖计划身份、规划历史、实时摘要、澄清接口和 Markdown 正文组件。
- * [OUTPUT]: 展示计划摘要、目标方案、折叠参考资料和澄清草稿。
- * [POS]: 构建详情的计划标签。版本选择与主体规划统计位于同一栏。
+ * [INPUT]: 依赖构建详情选定的计划、对话返回入口、规划历史、实时摘要、共享回答框和 Markdown 正文。
+ * [OUTPUT]: 展示计划、目标方案和参考资料。同步当前版本时隐藏空计划提示。追问结束后补读计划。
+ * [POS]: 构建详情的计划标签。版本选择先标明当前版本，再显示日期。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, FileText } from "lucide-react";
 import { useUI } from "@/components/providers";
-import { ErrorBox, Field, Loading, SkeletonBlock, Status } from "@/components/common";
+import { ErrorBox, Loading, SkeletonBlock, Status } from "@/components/common";
 import { BuildPlanTarget, PlanCode } from "@/components/build-plan-target";
-import { SubmitForm } from "@/components/forms";
-import { Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { MarkdownBody } from "@/components/ui/markdown-body";
-import { mutation, useRemote } from "@/lib/api";
+import { useRemote } from "@/lib/api";
 import { isBuildTerminal } from "@/lib/build-state";
-import type { Build, PlanRevision, PlanningHistory, User } from "@/lib/types";
+import type { Build, PlanRevision, PlanningHistory } from "@/lib/types";
 
 function PlanSummary({ summary }: { summary: string }) {
   const { t } = useUI();
@@ -127,20 +125,20 @@ function mergePlans(previous: PlanRevision[], incoming: PlanRevision[]) {
   return [...new Map([...previous, ...incoming].map(plan => [plan.id, plan])).values()].sort((a, b) => b.revision - a.revision);
 }
 
-export function BuildPlanning({ build, user, refresh }: { build: Build; user: User; refresh: () => Promise<void> }) {
+export function BuildPlanning({ build, reply, explicitId, selectPlan, returnToChat }: {
+  build: Build; reply: ReactNode; explicitId: string | null; selectPlan: (id: string | null) => void;
+  returnToChat?: ReactNode;
+}) {
   const { t, number, date } = useUI();
   const terminal = isBuildTerminal(build.status);
   const history = useRemote<PlanningHistory>(`/builds/${build.id}/plans`, data => {
     const synchronized = !build.current_plan_id || data?.plans.some(plan => plan.id === build.current_plan_id);
     return terminal && synchronized ? false : 3000;
   });
-  const previous = useRef({ id: build.id, terminal });
+  const previous = useRef({ id: build.id, terminal, status: build.status });
   const [known, setKnown] = useState<{ buildId: string; plans: PlanRevision[] }>({ buildId: build.id, plans: [] });
-  const [choice, setChoice] = useState<{ buildId: string; id: string | null }>({ buildId: build.id, id: null });
   const [retained, setRetained] = useState<{ buildId: string; plan?: PlanRevision }>({ buildId: build.id });
   const [selectedTarget, setSelectedTarget] = useState<string | null>(null);
-  const [answer, setAnswer] = useState("");
-  const explicitId = choice.buildId === build.id ? choice.id : null;
   const plans = mergePlans(known.buildId === build.id ? known.plans : [], history.data?.plans || []);
   const selectedId = explicitId ?? build.current_plan_id;
   const selected = plans.find(plan => plan.id === selectedId);
@@ -158,9 +156,10 @@ export function BuildPlanning({ build, user, refresh }: { build: Build; user: Us
     if (selected) setRetained({ buildId: build.id, plan: selected });
   }, [build.id, selected]);
   useEffect(() => {
-    if (terminal && previous.current.id === build.id && !previous.current.terminal) void history.reload({ progress: "background" });
-    previous.current = { id: build.id, terminal };
-  }, [build.id, terminal, history.reload]);
+    const resumed = previous.current.status === "needs_input" && build.status !== "needs_input";
+    if (previous.current.id === build.id && (resumed || (terminal && !previous.current.terminal))) void history.reload({ progress: "background" });
+    previous.current = { id: build.id, terminal, status: build.status };
+  }, [build.id, build.status, terminal, history.reload]);
 
   const run = history.data?.runs.findLast(run => !["placement", "artifact_verification"].includes(run.purpose));
   const activeRun = run && !terminal && !["canceling", "needs_input"].includes(build.status) && ["queued", "leased"].includes(run.state);
@@ -171,7 +170,11 @@ export function BuildPlanning({ build, user, refresh }: { build: Build; user: Us
     : build.status === "failed" ? "ai.noPlanFailed"
     : build.status === "canceled" ? "ai.noPlanCanceled"
     : terminal ? "ai.noPlan" : "ai.planningHint";
-  const revisionLabel = (entry: PlanRevision) => `${t("ai.version", { version: entry.revision })} · ${date(entry.created_at)}${entry.id === build.current_plan_id ? ` · ${t("buildDetail.currentRevision")}` : ""}`;
+  const revisionLabel = (entry: PlanRevision) => [
+    t("ai.version", { version: entry.revision }),
+    entry.id === build.current_plan_id && t("buildDetail.currentRevision"),
+    date(entry.created_at),
+  ].filter(Boolean).join(" · ");
   const currentOption = build.current_plan_id || "current";
   return <section className="panel mb-6 min-w-0 build-plan">
     <header className="build-plan-header">
@@ -182,9 +185,10 @@ export function BuildPlanning({ build, user, refresh }: { build: Build; user: Us
           <span>{t(runtimeUnavailable ? "ai.confirmedCallCount" : "ai.callCount", { count: runtime?.calls ?? run.calls })}</span>
           <span>{t("ai.tokens", { count: number((runtime?.usage ?? run.usage)?.totalTokens || 0) })}</span>
         </div>}
+        {returnToChat}
       </div>
       {!!plans.length && <div className="build-plan-revision">
-        <Select aria-label={t("buildDetail.planRevision")} value={explicitId ?? currentOption} onChange={event => setChoice({ buildId: build.id, id: event.target.value === currentOption ? null : event.target.value })}>
+        <Select aria-label={t("buildDetail.planRevision")} value={explicitId ?? currentOption} onChange={event => selectPlan(event.target.value === currentOption ? null : event.target.value)}>
           {!current && <option value={currentOption}>{t("buildDetail.currentRevision")} · {t("buildDetail.syncing")}</option>}
           {plans.map(entry => <option key={entry.id} value={entry.id}>{revisionLabel(entry)}</option>)}
         </Select>
@@ -192,15 +196,7 @@ export function BuildPlanning({ build, user, refresh }: { build: Build; user: Us
     </header>
     <div className="build-plan-body">
       <ErrorBox message={history.error} />
-      {build.status === "needs_input" && build.clarification && <div className="build-plan-clarification">
-        <div><h3>{t("buildDetail.clarification")}</h3><p className="whitespace-pre-wrap">{build.clarification.question}</p></div>
-        {user.role !== "viewer" && <SubmitForm label={t("ai.continue")} onSubmit={async form => {
-          await mutation(`/builds/${build.id}/clarifications`, { answer: String(form.get("answer") || "") });
-          setAnswer("");
-          await refresh();
-          await history.reload();
-        }}><Field label={t("ai.answer")}><Textarea name="answer" required maxLength={8000} value={answer} onChange={event => setAnswer(event.target.value)} /></Field></SubmitForm>}
-      </div>}
+      {reply}
       {runtimeUnavailable && <p className="text-xs text-muted-foreground" role="status">{t("ai.runtimeUnavailable")}</p>}
       {run?.error && <p className="text-sm text-muted-foreground">{run.error}</p>}
       {syncing && <p className="build-plan-sync" role="status"><span>{t("buildDetail.syncing")}</span>{plan && plan.id !== build.current_plan_id && <span className="ml-2">{t("buildDetail.displayedRevision", { revision: plan.revision })}</span>}</p>}
@@ -216,7 +212,7 @@ export function BuildPlanning({ build, user, refresh }: { build: Build; user: Us
             <SkeletonBlock className="h-4 w-32" /><SkeletonBlock className="h-9 w-full" /><SkeletonBlock className="h-9 w-full" />
           </div>
         </div>
-      </Loading> : <p className="build-plan-empty">{t(emptyHint)}</p>}
+      </Loading> : !syncing && <p className="build-plan-empty">{t(emptyHint)}</p>}
       <PlanReferences plan={plan} goal={build.goal} sourceManifest={build.source_manifest_id} />
     </div>
   </section>;

@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖主题变量、范围导航、共享顶栏工具与账户插槽。
- * [OUTPUT]: 提供侧栏标识与骨架、响应式顶栏、设置正文和个人设置弹窗。
- * [POS]: 大厅与工作台共用品牌区尺寸和分割线。手机面包屑独立换行。
+ * [INPUT]: 依赖主题变量、工作空间导航的构建路径标记、共享顶栏工具与账户插槽。
+ * [OUTPUT]: 提供侧栏、响应式顶栏、项目身份摘要、设置正文和个人设置弹窗。手机构建路径优先显示链接和编号。
+ * [POS]: 大厅与工作台共用品牌区尺寸和分割线。构建标签与对话栏共用顶栏占用高度。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 /* --- 工作台侧栏与页首 --- */
@@ -25,14 +25,16 @@
 .workspace-current-scope :is(small, strong) { overflow: hidden; text-overflow: ellipsis; }
 .workspace-current-scope strong { display: block; font-weight: var(--type-weight-medium); }
 .nav-item { @apply flex min-h-8 min-w-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-sm leading-5 transition-colors; }
-.nav-item svg { width: 18px; height: 18px; flex-shrink: 0; }
+.nav-item svg { width: 17px; height: 17px; flex-shrink: 0; color: var(--muted-foreground); }
+.nav-item:is(.active, :hover, :focus-visible) svg { color: currentColor; }
 .nav-item:hover { background: var(--secondary); color: var(--foreground); }
 .nav-item.active { @apply bg-sidebar-accent font-medium text-sidebar-accent-foreground; }
+.nav-item.active::after { content: ""; flex: none; width: 5px; height: 5px; margin-inline-start: auto; border-radius: 50%; background: currentColor; }
 .sidebar-bottom { display: grid; flex-shrink: 0; gap: 3px; margin-top: auto; padding-top: 12px; }
 .sidebar-back { display: flex; flex-shrink: 0; align-items: center; gap: 7px; min-height: 36px; margin-bottom: 8px; padding: 8px 9px; border-radius: var(--radius-control); color: var(--muted-foreground); font-size: var(--type-secondary); }
 .sidebar-back svg { flex-shrink: 0; }
 .sidebar-back:hover { background: var(--secondary); color: var(--foreground); }
-.workspace { min-width: 0; margin-left: var(--workspace-sidebar-width); }
+.workspace { --workspace-topbar-height: var(--workspace-header-height); min-width: 0; margin-left: var(--workspace-sidebar-width); }
 .workspace-topbar { @apply sticky top-0 z-20 flex min-h-14 items-center justify-between gap-3 border-b border-border bg-background px-6 py-2; }
 .hall-header { @apply sticky top-0 z-20 flex min-h-14 items-center justify-between gap-2 border-b border-border bg-background px-3; }
 .hall-header > .brand { @apply min-h-11 min-w-0 p-0; }
@@ -105,8 +107,9 @@
 .workspace-section-heading h2 { font-size: var(--type-section); font-weight: var(--type-weight-semibold); }
 .workspace-section-heading > div > span { color: var(--muted-foreground); font-size: var(--type-caption); }
 .workspace-activity { margin-top: 32px; }
-.project-identity-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 24px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-content); background: var(--card); font-size: var(--type-secondary); color: var(--muted-foreground); }
-.project-identity-strip > span { display: inline-flex; align-items: center; gap: 6px; }
+.project-identity-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; }
+.project-identity-strip > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.project-identity-strip svg { flex-shrink: 0; }
 .project-shortcuts { display: flex; gap: 20px; margin-top: 24px; }
 .project-shortcuts a { display: inline-flex; align-items: center; gap: 8px; font-size: var(--type-body); color: var(--muted-foreground); }
 .project-shortcuts a:hover { color: var(--foreground); }
@@ -219,7 +222,11 @@
   .sidebar { display: none; translate: -100% 0; transition: translate .15s; width: min(304px, calc(100% - 32px)); padding-bottom: 20px; z-index: 50; }
   .sidebar.open { display: flex; translate: 0; }
   @starting-style { .sidebar.open { translate: -100% 0; } }
-  .workspace { margin-left: 0; }
+  .workspace {
+    margin-left: 0;
+    /* 每行控件高 44px。上下内边距和下边框也占用吸顶空间。 */
+    --workspace-topbar-height: calc(44px + 2 * 6px + 1px + var(--breadcrumb-row, 0px));
+  }
   .mobile-menu { display: inline-flex; flex-shrink: 0; }
   .sidebar-close { position: absolute; top: 10px; right: 10px; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
   .workspace-nav-dismiss { display: block; position: fixed; inset: 0; z-index: 40; background: var(--scrim); }
@@ -238,6 +245,7 @@
   .workspace-breadcrumb .space-selector-menu { max-width: calc(100vw - 84px); }
 }
 @media (max-width: 767px) {
+  .workspace { --breadcrumb-row: 44px; }
   .workspace-topbar { flex-wrap: wrap; gap: 0 8px; padding-block: 6px; }
   .workspace-topbar > .workspace-tools { margin-left: auto; }
   .workspace-topbar > .workspace-breadcrumb { order: 3; flex-basis: 100%; }
@@ -253,6 +261,21 @@
   .workspace-breadcrumb > .space-selector.workspace-selector { flex: 0 1 auto; min-width: 65px; max-width: 40%; }
   .workspace-breadcrumb > a { display: block; min-width: 24px; padding: 0 4px; line-height: 44px; }
   .workspace-breadcrumb > :last-child { max-width: 34%; }
+  .workspace-breadcrumb[data-build] {
+    > .workspace-section { @apply sr-only; }
+    > .workspace-section + svg { display: none; }
+    > .space-selector.workspace-selector { max-width: 50%; }
+    .space-selector.workspace-selector summary { padding-inline: 4px; gap: 4px; }
+    > a { min-width: 44px; }
+    > :last-child { flex-shrink: 0; }
+  }
+  @media (min-width: 600px) {
+    .workspace:has(.workspace-breadcrumb[data-build]) {
+      --breadcrumb-row: 0px;
+      .workspace-topbar { flex-wrap: nowrap; }
+      .workspace-breadcrumb { order: 0; flex-basis: 0; }
+    }
+  }
   .command-trigger { min-width: 44px; min-height: 44px; border: 0; justify-content: center; }
   .command-trigger span, .command-trigger kbd { display: none; }
   .management-section { padding: 16px; }

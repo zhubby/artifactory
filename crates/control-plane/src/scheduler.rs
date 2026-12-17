@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖构建准入快照、节点能力和项目范围。
-//! [OUTPUT]: 校验解析目标并提供原生任务分配与后台维护。
+//! [OUTPUT]: 分配原生任务，独立调度有界的 Control 核验与后台维护。
 //! [POS]: 将固定执行计划交给当前节点会话。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -13,6 +13,7 @@ use std::time::Duration;
 use uuid::Uuid;
 
 pub fn start(state: AppState) {
+    tokio::spawn(verify_identities(state.clone()));
     let notifications = state.clone();
     tokio::spawn(async move {
         loop {
@@ -196,6 +197,42 @@ pub fn matches(
             .all(|name| signing.contains(name))
 }
 
+async fn verify_identities(state: AppState) {
+    let mut workers = tokio::task::JoinSet::new();
+    let limit = state.settings.control.artifact_verifications;
+    loop {
+        while workers.len() < limit && !state.coordination.is_draining() {
+            match state.store.claim_identity().await {
+                Ok(Some(claim)) => {
+                    let worker = state.clone();
+                    workers.spawn(async move {
+                        let run = claim.run;
+                        if let Err(error) =
+                            worker.store.verify_identity(&worker.storage, claim).await
+                        {
+                            tracing::warn!(%run,%error,"local verification deferred");
+                        }
+                    });
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    tracing::warn!(%error,"local verification claim deferred");
+                    break;
+                }
+            }
+        }
+        tokio::select! {
+            _ = state.coordination.stop.cancelled() => break,
+            result = workers.join_next(), if !workers.is_empty() => {
+                if let Some(Err(error)) = result {
+                    tracing::warn!(%error,"local verification worker stopped");
+                }
+            }
+            _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+        }
+    }
+}
+
 pub async fn tick(state: &AppState) -> Result<()> {
     if !state.coordination.is_draining() {
         crate::dispatch::deliver_ota(state).await?;
@@ -223,9 +260,12 @@ async fn maintain(state: &AppState) -> Result<()> {
             refresh_builds(state).await?;
             queue_revisions(state).await?;
             state.store.queue_placements().await?;
-            if std::env::var_os("ARTIFACTORY_PLANNING_URL").is_some() {
-                state.store.queue_artifact_verifications().await?;
-            }
+            state
+                .store
+                .queue_artifact_verifications(
+                    std::env::var_os("ARTIFACTORY_PLANNING_URL").is_some(),
+                )
+                .await?;
             state.store.retain_commands().await?;
             let pending = state.store.pending_publications().await?;
             for id in pending {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖按 sequence 排序的持久审计消息和工具调用身份。
- * [OUTPUT]: 提供分片合并、平台提示识别和调用结果关联的阅读投影。
+ * [OUTPUT]: 合并分片，识别平台提示，按身份关联调用。平台回执决定提案状态。
  * [POS]: 审计展示的数据边界；保留原文，不按工具名称推测对应关系。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -136,6 +136,8 @@ export function auditEntries(messages: ConversationMessage[]): AuditEntry[] {
     attach(entry, item);
     entry.name ??= typeof (p.toolName || p.name) === "string" ? String(p.toolName || p.name) : undefined;
     entry.callId ??= typeof p.toolCallId === "string" ? p.toolCallId : undefined;
+    // 工具返回也保留在原始记录中。已确认的提案状态只由平台回执更新。
+    if (!proposal && (entry.outcome === "accepted" || entry.outcome === "rejected")) continue;
     const text = auditText(p.content);
     const result = proposal ? p.result ?? p : auditJson(text) ?? (text || p);
     const object = auditObject(result);

@@ -1,0 +1,62 @@
+/**
+ * [INPUT]: 依赖共享弹窗、审计详情和 agent-transcript 的文件标题与导航。
+ * [OUTPUT]: 将文件名、区别目录与切换键固定在正文上方。窄屏分行显示目录。长文件名保留扩展名。多行路径均衡换行。
+ * [POS]: 由 planning-audit.css 加载。仅约束从对话打开的操作详情。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+.agent-inspection-title { display: block; overflow-wrap: anywhere; }
+.modal-wide-heading:has(.agent-inspection-title) { padding-bottom: 0; }
+.modal-wide-heading:has(.agent-inspection-title) > p { @apply sr-only; }
+.modal-wide-heading:has(.agent-inspection-title) ~ [data-modal-scroll] { padding-block: 4px 12px; }
+.agent-inspection .audit-inspector { padding: 0; }
+.agent-inspection .audit-inspector > header { align-items: center; gap: 6px; margin-bottom: 4px; }
+.agent-inspection .audit-detail-meta { margin: 0; gap: 4px 8px; }
+.agent-inspection .audit-inspector .ui-tab { flex: 1 1 0; padding-inline: 2px; font-size: var(--type-secondary); }
+.agent-inspection .audit-issue-subject { color: var(--muted-foreground); }
+@media (max-width: 479px) {
+  .modal-wide-heading:has(.agent-inspection-title) { padding-inline: 16px; padding-top: 18px; }
+  .modal-wide-heading:has(.agent-inspection-title) ~ [data-modal-scroll] { padding-inline: 16px; }
+  .agent-inspection-title { padding-inline-end: 14px; }
+  .agent-inspection .audit-inspector > header > [data-slot=button] { width: 44px; }
+  .agent-inspection .audit-inspector .ui-tab { min-height: 44px; }
+}
+.agent-inspection .audit-detail-body { max-height: none; overflow: visible; }
+.agent-inspection .audit-file-bar code { text-wrap: balance; }
+/* 文件与异常共用导航。切换长短记录时箭头留在标题行，正文独立滚动。 */
+.modal-panel:has(.agent-action-nav) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr);
+  top: max(5dvh, 50dvh - 320px); max-height: min(640px, 90dvh); translate: -50% 0;
+  .modal-wide-heading { align-self: center; padding: 12px 0 0 24px; }
+  .modal-wide-heading > h2, .agent-inspection-title { padding-inline-end: 0; }
+  [data-modal-scroll] { grid-column: 1 / -1; }
+  .audit-file-bar { padding: 0; background: transparent; border: 0; margin-bottom: 8px; }
+}
+.agent-action-nav {
+  display: flex; align-items: center; margin: 12px 52px 0 0;
+  color: var(--muted-foreground); font-size: var(--type-secondary); font-variant-numeric: tabular-nums;
+}
+.agent-action-nav > span { min-width: 7.5ch; text-align: center; white-space: nowrap; }
+.agent-action-nav button { width: 32px; height: 32px; }
+@media (max-width: 767px) {
+  .modal-panel:has(.agent-action-nav) .modal-wide-heading { padding-inline-start: 16px; }
+  .agent-action-nav { margin-inline-end: 60px; }
+  .agent-action-nav button { width: 44px; height: 44px; }
+}
+@media (max-width: 379px) {
+  .agent-action-nav { margin-inline-end: 52px; font-size: var(--type-caption); }
+  .agent-action-nav > span[data-single-digit=true] { min-width: 5ch; }
+  .modal-panel:has(.agent-action-nav) .agent-inspection-title { font-size: var(--type-body); text-wrap: balance; }
+}
+
+.agent-inspection-file {
+  display: flex; align-items: baseline; gap: 10px; padding-inline-end: 6px;
+  .agent-inspection-title { min-width: 0; padding: 0; }
+  .agent-inspection-title > bdi:has(> span) { display: flex; }
+  > bdi { color: var(--muted-foreground); font: var(--type-caption)/16px var(--font-mono); }
+}
+@media (max-width: 639px) {
+  .agent-inspection-file {
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px;
+    .agent-inspection-title { font-size: var(--type-body); line-height: 20px; }
+  }
+}

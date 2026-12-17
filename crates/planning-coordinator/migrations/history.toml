@@ -1,5 +1,5 @@
 # [INPUT]: 依赖规划基线和追加迁移的 SQL。
-# [OUTPUT]: 声明规划数据库迁移身份与顺序。
+# [OUTPUT]: 声明规划基线、源码准备、工作空间与预览迁移顺序。
 # [POS]: 由 Coordinator 启动时加载。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 version = 1
@@ -18,3 +18,8 @@ snapshot_name = "0001_snapshot.toml"
 id = 2026121101
 name = "0002_workspace_vocabulary.sql"
 snapshot_name = "0002_snapshot.toml"
+
+[[migrations]]
+id = 2026121401
+name = "0003_reply_previews.sql"
+snapshot_name = "0003_snapshot.toml"

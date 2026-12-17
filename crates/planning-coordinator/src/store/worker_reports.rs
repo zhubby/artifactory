@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 Worker 租约、固定模型秘密和有序事件。
-//! [OUTPUT]: 原子保存用量、会话和脱敏限长的失败原因。
+//! [OUTPUT]: 原子保存用量、会话和脱敏错误。预览校验同一租约，隔离于持久报告。
 //! [POS]: Worker 报告的持久边界；失败不能覆盖待接受提案。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -43,6 +43,49 @@ impl PlanningStore {
         let event = id(&v, "event_id")?;
         let mut tx_db = self.pool.clone();
         let mut tx = tx_db.transaction().await?;
+        if v["kind"] == "preview" {
+            // 高频预览只读取租约列，避免反复加载源码清单与加密意图。
+            let row = sql::record(
+                &mut tx,
+                "SELECT grant_hash,lifecycle,status FROM planning_runs WHERE id=$1 FOR UPDATE",
+                params![lease.run_id],
+                &[
+                    ("grant_hash", Type::String),
+                    ("lifecycle", Type::String),
+                    ("status", Type::String),
+                ],
+            )
+            .await?;
+            let life = authorized(&row, &lease)?;
+            ensure!(!life.pending, "proposal awaiting acceptance");
+            let payload = &v["payload"];
+            let body = payload["text"]
+                .as_str()
+                .filter(|text| !text.trim().is_empty() && text.len() <= 16 * 1024)
+                .context("invalid preview text")?;
+            let after = id(payload, "after_event")?;
+            let revision = v["sequence"]
+                .as_i64()
+                .filter(|n| *n > 0)
+                .context("preview sequence required")?;
+            let body = body.replace(&lease.token, "[redacted]");
+            // 只有紧跟最后一条已确认消息的快照有效。迟到请求不能覆盖新正文或复活已完成消息。
+            sql::execute(
+                &mut tx,
+                "INSERT INTO planning_reply_previews(run_id,generation,after_sequence,revision,body)
+                 SELECT $1,$2,tail.sequence,$4,$5 FROM (
+                   SELECT event_id,sequence FROM planning_messages
+                   WHERE run_id=$1 AND generation=$2 ORDER BY sequence DESC LIMIT 1
+                 ) tail WHERE tail.event_id=$3
+                 ON CONFLICT (run_id,generation) DO UPDATE
+                 SET after_sequence=excluded.after_sequence, revision=excluded.revision,
+                     body=excluded.body, updated_at=clock_timestamp()
+                 WHERE planning_reply_previews.revision < excluded.revision",
+                params![lease.run_id, lease.generation, after, revision, body],
+            ).await?;
+            tx.commit().await?;
+            return Ok(json!({"ok":true}));
+        }
         let row = locked(&mut tx, lease.run_id).await?;
         let life = authorized(&row, &lease)?;
         let hash = crypto::hash(serde_json::to_vec(&v)?);

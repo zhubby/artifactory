@@ -1,0 +1,113 @@
+/**
+ * [INPUT]: 依赖阅读栏选段状态、查找导航、返回入口、历史区宽度、段落行高、鼠标进入位置和消息手势。
+ * [OUTPUT]: 选段操作在鼠标附近或顶栏显示。点选时与当前问题共享顶栏。选段保留范围提示。短屏也保留返回末尾入口。宽屏在消息两侧放置操作。窄屏单行回复按行尾余量显示按钮。选中整条回复时标记左侧。
+ * [POS]: 构建对话共用一组复制与引用操作。按输入方式显示悬停与右滑提示。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+.agent-reading-bar[data-selected=true]:not([data-floating]) > :not(.agent-selection, .agent-return) { display: none; }
+.agent-selection { width: 100%; min-height: 40px; display: flex; align-items: center; gap: 4px; }
+.planning-audit[data-expanded=true] .agent-reading-bar:not([data-floating]) .agent-selection { min-height: 0; }
+.agent-selection > span { margin-inline-end: auto; font-size: var(--type-secondary); font-weight: var(--type-weight-semibold); }
+.agent-reading-bar:not([data-floating]) > .agent-return + .agent-selection {
+  width: auto; flex: none; margin-inline-start: auto;
+  @container agent-chat (width < 380px) {
+    .agent-quote-action span { display: none; }
+  }
+}
+/* 选段时保留范围提示，避免误把片段当作整条消息复制。 */
+.agent-reading-bar:not([data-passage]) > .agent-return + .agent-selection > span { display: none; }
+@container agent-chat (width < 460px) {
+  .agent-reading-bar[data-passage] > .agent-return + .agent-selection .agent-quote-action span { display: none; }
+}
+/* 短屏点选保留正文高度。左边沿用返回入口，右边保留消息操作。 */
+@container agent-chat (height < 460px) {
+  .agent-reading-bar[data-selected=true]:not([data-floating], :has(.agent-matches)):has(~ .agent-return) {
+    .agent-selection { justify-content: flex-end; }
+    .agent-selection > span { display: none; }
+    & ~ .agent-return { --return-actions: 184px; }
+    @container agent-chat (width < 380px) {
+      .agent-quote-action span { display: none; }
+      /* 三个 44 像素按钮和 8 像素留白。 */
+      & ~ .agent-return { --return-actions: 140px; }
+    }
+  }
+}
+.agent-reading-bar[data-floating] .agent-selection {
+  position: fixed; width: max-content; padding: 3px; gap: 2px;
+  background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow); user-select: none;
+  > button { height: 32px; }
+  > button:not(.agent-quote-action) { width: 32px; }
+  > button:last-child { color: var(--muted-foreground); }
+}
+.agent-reading-bar[data-passage] + .agent-stream .agent-turn[data-selected=true] { outline: none; }
+
+.agent-turn[data-selected] { position: relative; cursor: pointer; scroll-margin-top: calc(var(--workspace-header-height) + 128px); }
+.agent-turn[data-swipe=true] { touch-action: pan-y pinch-zoom; }
+.agent-quick { display: none; color: var(--muted-foreground); }
+.agent-quick > div { display: flex; cursor: default; border-radius: var(--radius-lg); background: var(--muted); }
+.agent-quick button { width: 32px; height: 32px; }
+.agent-quick button:is(:hover, :focus-visible) { color: var(--foreground); background: var(--accent); }
+/* 正文先取足宽度。右列只用剩余空间，不参与行高计算。 */
+@container agent-history (width < 928px) {
+  .agent-transcript > .agent-turn[data-role=agent]:has(> .audit-document > p:only-child):not(:has(> .agent-plan-receipt)) {
+    display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    > .agent-author { grid-column: 1 / -1; }
+    > .agent-quick { display: flex; align-items: center; container: agent-tail / size; }
+  }
+  .agent-quick > div { display: none; margin-inline-start: 8px; background: transparent; }
+  /* 每个按钮宽 32 像素。换行后只保留点选操作。 */
+  @container agent-tail (height < 1.5lh) and (width >= 40px) {
+    .agent-quick > div:has(> button:only-child) { display: flex; }
+  }
+  @container agent-tail (height < 1.5lh) and (width >= 72px) { .agent-quick > div { display: flex; } }
+}
+/* 780 像素正文两侧各留 74 像素，容纳两个按钮与间距。 */
+@container agent-history (min-width: 928px) {
+  .agent-quick {
+    --quick-min: calc(var(--workspace-header-height) + 88px);
+    display: block; position: absolute; inset-block: -5px; inset-inline-end: 100%; padding-inline-end: 8px;
+    cursor: default;
+  }
+  .planning-audit[data-expanded=true] .agent-quick { --quick-min: 6px; }
+  .agent-exchange [data-role=user] .agent-quick { inset-inline: 100% auto; padding-inline: 8px 0; }
+  .agent-quick > div {
+    position: sticky; top: clamp(var(--quick-min), var(--quick-y) - 16px, 100% - 38px);
+  }
+}
+/* 左侧回复与右滑共用页边标记。选段只保留原生高亮。 */
+.agent-turn[data-swiping]::before,
+.agent-transcript > .agent-turn[data-role=agent][data-selected]::before {
+  content: ""; position: absolute; inset-block: 0; inset-inline-start: -9px; width: 3px;
+  border-radius: 2px; pointer-events: none;
+}
+.agent-turn[data-swiping]::before { background: var(--control-border); }
+.agent-turn[data-swiping=ready]::before,
+.agent-reading-bar:not([data-passage]) + .agent-stream .agent-transcript > .agent-turn[data-role=agent][data-selected=true]::before {
+  background: var(--foreground);
+}
+.agent-swipe { display: none; }
+.agent-reading-bar:has(+ .agent-stream [data-swiping]) .agent-swipe {
+  position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center;
+  gap: 8px; color: var(--muted-foreground); background: var(--background); user-select: none;
+}
+.agent-reading-bar:has(+ .agent-stream [data-swiping=moving]) .agent-swipe span:last-child,
+.agent-reading-bar:has(+ .agent-stream [data-swiping=ready]) .agent-swipe span:first-of-type { display: none; }
+.agent-reading-bar:has(+ .agent-stream [data-swiping=ready]) .agent-swipe {
+  color: var(--foreground); font-weight: var(--type-weight-semibold);
+}
+.agent-turn[data-selected=true] { outline: 1px solid var(--control-border); outline-offset: 5px; border-radius: var(--radius-md); }
+.agent-turn[data-selected=true]:not([data-role=agent]) { outline-offset: 2px; }
+.planning-audit[data-expanded=true] .agent-turn { scroll-margin-top: 12px; }
+@media (hover: hover) {
+  .agent-turn[data-selected=false]:hover { outline: 1px solid var(--border); outline-offset: 5px; border-radius: var(--radius-md); }
+  @container agent-history (width < 928px) {
+    .agent-transcript > .agent-turn[data-role=agent][data-selected=false]:hover:not([data-swiping])::before {
+      width: 2px; background: var(--control-border);
+    }
+  }
+  @container agent-history (min-width: 928px) {
+    .agent-turn[data-selected=false]:hover:has(.agent-quick) { outline: none; }
+  }
+}
+.agent-transcript > .agent-turn[data-role=agent][data-selected] { outline: none; }

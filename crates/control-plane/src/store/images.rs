@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖业务构建任务、工作空间授权和加密任务材料。
-//! [OUTPUT]: 保存隔离候选、CR UID、失败分类及项目凭据。按已授权项目查询构建器标识与执行状态。
+//! [OUTPUT]: 保存隔离候选、CR UID、失败分类及项目凭据。发布前仅检查远程规划工作负载。校验目录仓库地址，按授权项目查询构建器与执行状态。
 //! [POS]: Control 是成功写入者；网络校验在事务外完成。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -104,7 +104,7 @@ impl ControlStore {
     }
     pub(crate) async fn release_workloads(&self, release: Uuid) -> anyhow::Result<Value> {
         Ok(sql::scalar(&mut self.pool.clone(),
-            "SELECT jsonb_build_object('sources',(SELECT coalesce(jsonb_agg(s.id),'[]') FROM source_tasks s LEFT JOIN builds b ON b.id=s.build_id WHERE b.release_id=$1),'planning',(SELECT coalesce(jsonb_agg(p.id),'[]') FROM planning_runs p JOIN builds b ON b.id=p.build_id WHERE b.release_id=$1),'images',(SELECT coalesce(jsonb_agg(e.id),'[]') FROM image_executions e JOIN jobs j ON j.id=e.job_id JOIN builds b ON b.id=j.build_id WHERE b.release_id=$1))",
+            "SELECT jsonb_build_object('sources',(SELECT coalesce(jsonb_agg(s.id),'[]') FROM source_tasks s LEFT JOIN builds b ON b.id=s.build_id WHERE b.release_id=$1),'planning',(SELECT coalesce(jsonb_agg(p.id),'[]') FROM planning_runs p JOIN builds b ON b.id=p.build_id WHERE b.release_id=$1 AND NOT p.control_verification),'images',(SELECT coalesce(jsonb_agg(e.id),'[]') FROM image_executions e JOIN jobs j ON j.id=e.job_id JOIN builds b ON b.id=j.build_id WHERE b.release_id=$1))",
             params![release]).await?)
     }
     pub async fn image_execution(&self, id: Uuid) -> anyhow::Result<ImageExecution> {
@@ -651,7 +651,15 @@ impl ControlStore {
     }
 
     pub async fn images(&self, visible: &[Uuid], project: Option<Uuid>) -> Result<Vec<Value>> {
-        let registry = std::env::var("ARTIFACTORY_REGISTRY_URL")
+        let query = super::delivery_history::HistoryQuery::for_project(project);
+        Ok(
+            serde_json::from_value(self.image_catalog(visible, query).await?)
+                .map_err(anyhow::Error::from)?,
+        )
+    }
+
+    pub(super) fn catalog_registry() -> Option<String> {
+        std::env::var("ARTIFACTORY_REGISTRY_URL")
             .ok()
             .filter(|endpoint| {
                 artifactory_image_protocol::RegistryLogin {
@@ -661,9 +669,9 @@ impl ControlStore {
                 }
                 .validate(true)
                 .is_ok()
-            });
-        Ok(sql::scalars(&mut self.pool.clone(),"SELECT to_jsonb(i)||jsonb_build_object('target',j.target,'build_id',j.build_id,'build_number',b.number,'project_slug',p.slug,'release_id',b.release_id,'release_version',b.release_version,'release_status',(SELECT status FROM releases WHERE id=b.release_id),'name',e.spec->>'name','registry',$4::text) FROM image_artifacts i JOIN image_executions e ON e.id=i.execution_id JOIN jobs j ON j.id=i.job_id JOIN builds b ON b.id=j.build_id JOIN projects p ON p.id=i.project_id WHERE i.workspace_id=$1 AND i.project_id=ANY($2) AND ($3::uuid IS NULL OR i.project_id=$3) ORDER BY i.created_at DESC LIMIT 100",params![self.workspace()?,visible,project,registry]).await?)
+            })
     }
+
     pub async fn image_history(&self, build: Uuid) -> anyhow::Result<Vec<Value>> {
         Ok(sql::scalars(&mut self.pool.clone(),"SELECT to_jsonb(e)-'task_envelope'-'build_token_hash'-'publish_token_hash' FROM image_executions e JOIN jobs j ON j.id=e.job_id WHERE j.build_id=$1 ORDER BY e.created_at",params![build]).await?)
     }

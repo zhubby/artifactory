@@ -1,6 +1,6 @@
 //! ```text
 //! [INPUT]: 依赖工作空间构建、镜像准入和执行结果索引。
-//! [OUTPUT]: 读取构建快照、交付名与执行结果，按锁后时钟记录取消。
+//! [OUTPUT]: 按标识读取构建快照、交付名与执行结果，按锁后时钟记录取消。
 //! [POS]: 构建查询、取消与重试边界；对象正文由接口层读取。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! ```
@@ -43,22 +43,6 @@ impl ControlStore {
 
     pub async fn build_route(&self, id: Uuid) -> Result<Value> {
         Ok(sql::scalar(&mut self.pool.clone(), "SELECT jsonb_build_object('id',b.id,'number',b.number,'project_slug',p.slug) FROM builds b JOIN projects p ON p.id=b.project_id WHERE b.id=$1 AND b.workspace_id=$2", params![id,self.workspace()?]).await?)
-    }
-
-    pub async fn builds(
-        &self,
-        project: Option<Uuid>,
-        visible: Option<Vec<Uuid>>,
-    ) -> Result<Vec<dto::BuildSummary>> {
-        Ok(sql::scalars(&mut self.pool.clone(), "SELECT (to_jsonb(b)-'config_yaml'-'config_snapshot'-'model_config_snapshot') || jsonb_build_object('project_name',p.name,'project_slug',p.slug,'targets',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',j.id,'target',j.target,'status',j.status)),'[]') FROM jobs j WHERE j.build_id=b.id)) FROM builds b JOIN projects p ON p.id=b.project_id WHERE ($1::uuid IS NULL OR b.project_id=$1) AND ($2::uuid[] IS NULL OR b.project_id=ANY($2)) ORDER BY b.created_at DESC LIMIT 100", params![project, visible]).await?)
-    }
-
-    pub async fn artifacts(
-        &self,
-        project: Option<Uuid>,
-        visible: Option<Vec<Uuid>>,
-    ) -> Result<Vec<dto::ArtifactSummary>> {
-        Ok(sql::scalars(&mut self.pool.clone(), "SELECT (to_jsonb(ar)-'object_key') || jsonb_build_object('target',j.target,'build_id',b.id,'project_name',p.name,'project_id',p.id,'release_id',b.release_id,'release_version',b.release_version,'delivery_filename',(SELECT ra.delivery_filename FROM release_artifacts ra JOIN releases r ON r.id=ra.release_id WHERE ra.artifact_id=ar.id AND r.status='published' LIMIT 1)) FROM artifacts ar JOIN attempts a ON a.id=ar.attempt_id JOIN jobs j ON j.id=a.job_id JOIN builds b ON b.id=j.build_id JOIN projects p ON p.id=b.project_id WHERE ($1::uuid IS NULL OR p.id=$1) AND ($2::uuid[] IS NULL OR p.id=ANY($2)) ORDER BY ar.created_at DESC LIMIT 100", params![project, visible]).await?)
     }
 
     pub async fn build_project(&self, id: Uuid) -> Result<Uuid> {

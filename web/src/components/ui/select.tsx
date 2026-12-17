@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 Radix Select、原生选项声明和语义控件样式。
  * [OUTPUT]: 提供带可选图标的触发器、可定制选项和等宽浮层，保留表单和分层关闭。
- * [POS]: 业务选项的统一入口；浮层负责交互，隐藏字段负责表单。
+ * [POS]: 外层限制选中值宽度，Radix 渲染值和浮层，隐藏字段提交表单。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -190,7 +190,7 @@ export function Select({
           onKeyDownCapture={guardComposition}
         >
           {leadingIcon && <span className="select-leading-icon" aria-hidden="true">{leadingIcon}</span>}
-          <SelectPrimitive.Value asChild><span className="select-value">{selected?.label || "\u00a0"}</span></SelectPrimitive.Value>
+          <span className="select-value"><SelectPrimitive.Value>{selected?.label || "\u00a0"}</SelectPrimitive.Value></span>
           <SelectPrimitive.Icon className="select-chevron"><ChevronDown size={14} /></SelectPrimitive.Icon>
         </SelectPrimitive.Trigger>
         <SelectPrimitive.Portal>

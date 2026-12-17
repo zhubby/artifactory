@@ -1,5 +1,5 @@
 """[INPUT]: Helm 模板与独立 Secret 初始化脚本。
-[OUTPUT]: 验证账号、镜像池、持久凭据及 Registry 与终端的入站隔离。
+[OUTPUT]: 验证账号、镜像池跨命名空间授权、持久凭据及 Registry 与终端的入站隔离。网关测试显式指定发布命名空间。
 [POS]: 部署契约回归；不连接 Kubernetes。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -34,15 +34,58 @@ class HelmBootstrapTests(unittest.TestCase):
         self.assertNotIn('ARTIFACTORY_SMTP_PASSWORD:', configured)
 
     @unittest.skipUnless(shutil.which('helm'), 'requires helm')
-    def test_image_default_pool_and_readonly_pool_lookup_are_independent_from_native_pools(self):
+    def test_disabled_image_builds_do_not_grant_pool_access(self):
         chart = SCRIPT.parents[1] / 'charts/artifactory'
-        rendered = subprocess.run(['helm', 'template', 'images', str(chart), '--set',
-                                   'imageBuilds.enabled=true,imageBuilds.pool=ci-images'],
-                                  check=True, capture_output=True, text=True).stdout
-        self.assertIn('name: ARTIFACTORY_IMAGE_POOL, value: "ci-images"', rendered)
-        rules = [document for document in rendered.split('---') if 'kind: Role\n' in document]
-        self.assertTrue(any(re.search(r'resources: \[builderpools\]\s+verbs: \[get\]', role)
-                            for role in rules))
+        rendered = subprocess.run(
+            ['helm', 'template', 'images', str(chart), '--namespace', 'control',
+             '--set', 'imageBuilds.enabled=false,imageBuilds.namespace=images'],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        self.assertNotIn('resources: [builderpools]', rendered)
+
+    @unittest.skipUnless(shutil.which('helm'), 'requires helm')
+    def test_image_default_pool_and_scoped_pool_permissions(self):
+        chart = SCRIPT.parents[1] / 'charts/artifactory'
+        for planning, images in [('control', 'control'), ('planning', 'images'),
+                                 ('planning', 'control'), ('shared', 'shared')]:
+            with self.subTest(planning=planning, images=images):
+                settings = ['imageBuilds.enabled=true', 'imageBuilds.pool=ci-images']
+                if planning != 'control':
+                    settings.append(f'planning.namespace={planning}')
+                if images != 'control':
+                    settings.append(f'imageBuilds.namespace={images}')
+                rendered = subprocess.run(
+                    ['helm', 'template', 'images', str(chart), '--namespace', 'control',
+                     '--set', ','.join(settings)], check=True, capture_output=True, text=True,
+                ).stdout
+                self.assertIn('name: ARTIFACTORY_IMAGE_POOL, value: "ci-images"', rendered)
+                documents = [doc for doc in rendered.split('\n---\n')
+                             if 'templates/image-dispatch.yaml' in doc]
+                self.assertTrue(documents)
+                for document in documents:
+                    self.assertEqual(document.count('\nkind: '), 1)
+                roles = [doc for doc in documents if '\nkind: Role\n' in doc]
+                bindings = [doc for doc in documents if '\nkind: RoleBinding\n' in doc]
+                for binding in bindings:
+                    name = re.search(r'^  name: (\S+)$', binding, re.MULTILINE).group(1)
+                    self.assertIn(f'kind: ServiceAccount, name: {name}, namespace: control', binding)
+                    self.assertIn(f'kind: Role, name: {name}', binding)
+                self.assertCountEqual(
+                    [re.search(r'^  namespace: (\S+)$', doc, re.MULTILINE).group(1)
+                     for doc in bindings], {planning, images},
+                )
+                namespaces = []
+                for role in roles:
+                    namespace = re.search(r'^  namespace: (\S+)$', role, re.MULTILINE).group(1)
+                    namespaces.append(namespace)
+                    self.assertRegex(role, r'resources: \[planningpools\]\s+verbs: \[get\]')
+                    if namespace != images:
+                        self.assertNotIn('builderpools', role)
+                        continue
+                    self.assertEqual(role.count('builderpools'), 1)
+                    self.assertRegex(role, r'apiGroups: \[images\.artifactory\.dev\]\s+'
+                                           r'resources: \[builderpools\]\s+verbs: \[get, list, patch\]')
+                self.assertCountEqual(namespaces, {planning, images})
 
     def services(self, rendered):
         services = {}
@@ -361,7 +404,7 @@ class HelmBootstrapTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('helm'), 'requires helm')
     def test_gateway_nodeports_and_network_sources_preserve_internal_boundary(self):
         chart = SCRIPT.parents[1] / 'charts/artifactory'
-        command = ['helm', 'template', 'boundary', str(chart), '--set',
+        command = ['helm', 'template', 'boundary', str(chart), '--namespace', 'boundary-test', '--set',
                    'fullnameOverride=boundary,gateway.service.type=NodePort,gateway.service.nodePorts.http=30820,gateway.service.nodePorts.grpc=30843,gateway.service.nodePorts.telemetry=30844,gateway.internalTlsSecret=service-tls',
                    '--set-json', 'gateway.networkPolicy.publicFrom=[{"ipBlock":{"cidr":"10.169.1.0/24"}}]',
                    '--set-json', 'gateway.networkPolicy.deviceFrom=[{"ipBlock":{"cidr":"10.233.0.0/16"}}]']
@@ -394,7 +437,7 @@ class HelmBootstrapTests(unittest.TestCase):
         self.assertNotIn('port: 8445', public + devices)
         self.assertIn('port: 8445', internal)
         self.assertIn('namespaceSelector:', internal)
-        self.assertIn('values: ["default"]', internal)
+        self.assertIn('values: ["boundary-test"]', internal)
         for duplicate in ['gateway.service.nodePorts.telemetry=30843',
                           'gateway.service.nodePorts.http=30843',
                           'gateway.service.nodePorts.http=30844']:

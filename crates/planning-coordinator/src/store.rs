@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖固定运行意图、数据库事务和执行身份。
-//! [OUTPUT]: 持久化生命周期与故障，按 JSON 值比较历史重试，验证 ACP 工单授权。
+//! [OUTPUT]: 持久化生命周期与故障，取消时清除预览，按 JSON 值比较历史重试，验证 ACP 工单授权。
 //! [POS]: Coordinator 操作状态边界；审计记录不用于恢复会话。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 mod conversations;
@@ -258,6 +258,7 @@ impl PlanningStore {
                 return Ok(json!({"ok":true}));
             }
             ensure!(cancel, "running intent is immutable");
+            sql::execute(&mut tx, "DELETE FROM planning_reply_previews WHERE run_id=$1", params![run]).await?;
             sql::execute(&mut tx,"UPDATE planning_conversations SET status='canceled',ended_at=coalesce(ended_at,now()) WHERE run_id=$1 AND status='running'",params![run]).await?;
             sql::execute(&mut tx, "UPDATE planning_runs SET version=$2,intent_hash=$3,status='canceled',lifecycle=jsonb_set(lifecycle,'{canceled}','true'),updated_at=now() WHERE id=$1", params![run, version, hash]).await?;
         } else {

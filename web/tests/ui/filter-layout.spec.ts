@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实控件、业务夹具和三种视口的 Playwright 配置。
- * [OUTPUT]: 验证目录筛选断点、交付表格行高与对齐、下拉焦点边界。
+ * [OUTPUT]: 验证筛选断点、交付行高、首屏构建状态和下拉焦点。
  * [POS]: 跨列表、概览和通知页面的筛选布局回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -68,21 +68,21 @@ test("delivery lists share directory filters and center their row contents", asy
     { ...release, notes: longText },
     { ...release, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", version: "1.1.0", notes: "" },
   ] }));
-  await page.route("**/api/v1/builds?*", route => route.fulfill({ json: [
+  await page.route("**/api/v1/builds?*", route => route.fulfill({ json: { total: 2, statuses: [], items: [
     build,
     { ...build, id: "build-long", number: 129, project_name: longText, requested_ref: `refs/heads/${"feature-release-".repeat(16)}` },
-  ] }));
-  await page.route("**/api/v1/artifacts?*", route => route.fulfill({ json: [
+  ] } }));
+  await page.route("**/api/v1/artifacts?*", route => route.fulfill({ json: { total: 2, statuses: [], items: [
     artifact,
     {
       ...artifact, id: "artifact-long", delivery_filename: longFilename,
       signing: { path: artifact.path, sha256: artifact.sha256, profile: longText, version_id: "signing-version", fingerprint_sha256: "c".repeat(64), notarized: true },
     },
-  ] }));
-  await page.route("**/api/v1/images?*", route => route.fulfill({ json: [
+  ] } }));
+  await page.route("**/api/v1/images?*", route => route.fulfill({ json: { total: 2, statuses: [], items: [
     image,
     { ...image, id: "image-long", name: longText, repository: `registry.example.com/${"production-delivery/".repeat(9)}runtime` },
-  ] }));
+  ] } }));
   for (const [path, count, tables] of [
     ["/releases", 3, [".delivery-release-table"]],
     ["/builds", 3, [".delivery-build-table"]],
@@ -118,6 +118,21 @@ test("delivery lists share directory filters and center their row contents", asy
       await page.screenshot({ path: info.outputPath("release-filters.png"), fullPage: true });
     }
   }
+});
+
+test("build number, version and status fit together at 320px before scrolling", async ({ page }) => {
+  await fixtureAPI(page);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto(workspaceURL(`/projects/${project.slug}/builds`));
+  const table = page.locator(".delivery-build-table");
+  const row = table.locator("tbody tr").first();
+  const number = row.getByRole("link", { name: /#128/ });
+  await expect(number).toBeInViewport({ ratio: 1 });
+  await expect(number).toContainText(build.release_version!);
+  await expect(row.getByRole("img", { name: "执行中" })).toBeInViewport({ ratio: 1 });
+  expect(await table.evaluate(node => node.scrollLeft)).toBe(0);
+  await number.click();
+  await expect(page).toHaveURL(workspaceURL(`/projects/${project.slug}/releases/${build.release_id}/builds/128`));
 });
 
 test("native node and pool directory controls fit in the viewport", async ({ page }) => {

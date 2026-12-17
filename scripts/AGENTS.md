@@ -48,7 +48,7 @@ test_emissary_safe_cutover.py: 验证未停副本或残存数据库会话禁止�
 test_data_access.py: 验证数据库访问规则。
 test_deploy.py: 验证固定初始账号、单机部署清单与已有凭据保留。
 test_local_gateway.py: 验证本机网关环境的凭据隔离与固定来源。
-test_init_helm.py: 验证初始账号、镜像池权限与 Registry、终端私有入口的相加策略边界。
+test_init_helm.py: 验证初始账号、镜像池启停与跨命名空间授权及 Registry、终端私有入口策略。
 check_release_changes.py: 比较同线发布标签及依赖闭包，拒绝无有效改动的升版。
 test_release_changes.py: 用临时 Git 历史验证空升版、跨线隔离、依赖变更和 Pi 组件归属。
 test_version.py: 验证两条版本线独立读写、发布标签与官方镜像。

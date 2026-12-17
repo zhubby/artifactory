@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 Playwright、页面路由及测试夹具。
- * [OUTPUT]: 验证方案目标切换、澄清及独立审计标签的终态补读。
+ * [INPUT]: 依赖 Playwright、Agent 标签的操作记录及构建夹具。
+ * [OUTPUT]: 验证方案目标、澄清、合并的源码证据与审计终态补读。
  * [POS]: 使用模拟 API 的界面浏览器回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -98,7 +98,7 @@ for (const locale of ["zh-CN", "en"] as const) {
     await expect(
       page.locator(".build-plan").getByText("Which application should be built?", { exact: true }),
     ).toBeVisible();
-    await page.getByText(locale === "en" ? "Pinned source details" : "固定源码信息", { exact: true }).click();
+    await page.locator("summary").filter({ hasText: locale === "en" ? /^Source evidence/ : /^源码证据/ }).click();
     await expect(
       page.getByText("snapshot-pinned", { exact: false }),
     ).toBeVisible();
@@ -106,12 +106,11 @@ for (const locale of ["zh-CN", "en"] as const) {
     await page
       .getByRole("button", {
         name:
-          locale === "en" ? "Submit answer and continue" : "提交回答并继续规划",
+          locale === "en" ? "Send and continue" : "发送并继续",
         exact: true,
       })
       .click();
     await expect.poll(() => answer).toBe("The desktop client");
-    await page.locator("summary").filter({ hasText: locale === "en" ? /^Source evidence/ : /^源码证据/ }).click();
     await expect(page.getByText("src/main.c", { exact: true })).toBeVisible();
     await expect(
       page.getByText("cc src/main.c -o dist/app", { exact: true }),
@@ -196,8 +195,11 @@ test("application platform labels distinguish iOS from a CLI on the same host", 
   } }));
   await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
   await page.getByRole("tab", { name: "Execution", exact: true }).click();
-  await expect(page.getByRole("button", { name: /^ios iOS · Host darwin\/arm64/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^cli Non-application · Host darwin\/arm64/ })).toBeVisible();
+  const selectedPlatform = page.locator(".build-execution-context-summary");
+  await page.getByRole("button", { name: /^ios / }).click();
+  await expect(selectedPlatform).toContainText("iOS · Host darwin/arm64");
+  await page.getByRole("button", { name: /^cli / }).click();
+  await expect(selectedPlatform).toContainText("Non-application · Host darwin/arm64");
   await page.getByRole("tab", { name: "Plan", exact: true }).click();
   const ios = page.locator('.build-plan-targets > section[data-target="ios"]');
   await expect(ios.getByRole("heading", { name: "ios", exact: true })).toBeVisible();
@@ -224,7 +226,8 @@ test("planning conversations load on demand and paginate completed messages",asy
  await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
  await page.getByRole("tab",{name:"Plan",exact:true}).click();
  expect(summaries).toBe(0);expect(reads).toBe(0);
- await page.getByRole("tab",{name:"AI audit",exact:true}).click();
+ await page.getByRole("tab",{name:"Agent",exact:true}).click();
+ await page.getByRole("button",{name:"Action log",exact:true}).click();
  await expect.poll(()=>summaries).toBeGreaterThan(0);
  await expect.poll(()=>reads).toBe(1);
  await page.getByRole("button",{name:"Load more messages",exact:true}).click();
@@ -247,7 +250,8 @@ test("planning conversation reads final messages after its status changes",async
  await page.route("**/api/v1/builds/build-main/planning/conversations",route=>route.fulfill({json:{conversations:[{run_id:"run-final",generation:1,pod_uid:"pod-1",status,model:"test-model",started_at:build.created_at}]}}));
  await page.route("**/api/v1/builds/build-main/planning/conversations/run-final/1/messages?*",route=>{reads++;const after=new URL(route.request().url()).searchParams.get("after");return route.fulfill({json:{messages:after==="0"?[{sequence:1,kind:"message",payload:{role:"user",content:"Initial request"},created_at:build.created_at}]:status==="succeeded"?[{sequence:2,kind:"proposal_result",payload:{accepted:true,finalAudit:"final durable receipt"},created_at:build.created_at}]:[],next_cursor:null}});});
  await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
- await page.getByRole("tab",{name:"AI audit",exact:true}).click();
+ await page.getByRole("tab",{name:"Agent",exact:true}).click();
+ await page.getByRole("button",{name:"Action log",exact:true}).click();
  await expect.poll(()=>reads).toBe(1);status="succeeded";
  await expect(page.getByRole("button",{name:/Planning proposal.*Accepted by platform/})).toBeVisible({timeout:8000});
  await page.getByRole("button",{name:/Planning proposal.*Accepted by platform/}).click();await expect(page.getByText("final durable receipt",{exact:true})).toBeVisible();
@@ -286,7 +290,8 @@ for (const completeBuild of [false,true]) test(`inactive audit tab reads ${compl
   return route.fulfill({json:after==="0"?{messages:[{sequence:1,kind:"message",payload:{role:"user",content:"Initial request"},created_at:build.created_at}],next_cursor:1}:{messages:[{sequence:2,kind:"proposal_result",payload:{accepted:true,finalAudit:"collapsed final durable receipt"},created_at:build.created_at}],next_cursor:null}});
  });
  await page.goto(workspaceURL("/projects/desktop-client/builds/128"));
- await page.getByRole("tab",{name:"AI audit",exact:true}).click();
+ await page.getByRole("tab",{name:"Agent",exact:true}).click();
+ await page.getByRole("button",{name:"Action log",exact:true}).click();
  await expect.poll(()=>reads).toEqual(["0"]);
  await page.getByRole("tab",{name:"Plan",exact:true}).click();status="succeeded";
  if(completeBuild) {
@@ -294,7 +299,7 @@ for (const completeBuild of [false,true]) test(`inactive audit tab reads ${compl
   await expect(page.locator(".build-detail-heading .status-succeeded")).toBeVisible();
  }
  await page.waitForTimeout(3500);expect(reads).toEqual(["0"]);
- await page.getByRole("tab",{name:"AI audit",exact:true}).click();
+ await page.getByRole("tab",{name:"Agent",exact:true}).click();
  const proposal=page.getByRole("button",{name:/Planning proposal.*Accepted by platform/});
  await expect(proposal).toBeVisible({timeout:8000});
  await proposal.click();

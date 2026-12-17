@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖工作空间鉴权、模型配置存储与规划状态。
-//! [OUTPUT]: 提供模型配置、兼容校验、澄清与安全规划运行摘要。
+//! [OUTPUT]: 提供模型配置、按运行回答和补充要求、受权对话。仅活动规划允许预览。
 //! [POS]: AI 规划的管理入口；构建执行由独立节点负责。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::auth::WorkspaceState;
@@ -180,12 +180,40 @@ pub async fn clarify(
         .and_then(Value::as_str)
         .filter(|v| !v.trim().is_empty() && v.len() <= 8000)
         .ok_or_else(|| ApiError::BadRequest("answer is required".into()))?;
-    state.store.clarify_build(id, answer, &auth).await?;
+    let run = input
+        .get("run_id")
+        .map(|v| {
+            v.as_str()
+                .and_then(|id| Uuid::parse_str(id).ok())
+                .ok_or_else(|| ApiError::BadRequest("invalid run_id".into()))
+        })
+        .transpose()?;
+    state.store.clarify_build(id, answer, run, &auth).await?;
     state
         .audit(auth.user_id, "build_clarified", id, json!({}))
         .await?;
     Ok(Json(json!({"ok":true})))
 }
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PlanningSupplement {
+    run_id: Uuid,
+    message: String,
+}
+
+pub(super) async fn supplement(
+    WorkspaceState(state): WorkspaceState,
+    auth: Auth,
+    Path(build): Path<Uuid>,
+    Json(input): Json<PlanningSupplement>,
+) -> Result<Json<Value>> {
+    let run = state
+        .store
+        .supplement_planning(build, input.run_id, &input.message, &auth)
+        .await?;
+    Ok(Json(json!({"run_id":run})))
+}
+
 pub async fn plans(
     WorkspaceState(state): WorkspaceState,
     auth: Auth,
@@ -236,6 +264,7 @@ pub async fn conversations(
 pub struct MessagePage {
     after: Option<i64>,
     limit: Option<usize>,
+    preview: Option<bool>,
 }
 pub async fn messages(
     WorkspaceState(state): WorkspaceState,
@@ -250,14 +279,25 @@ pub async fn messages(
         .parse()
         .map_err(anyhow::Error::from)?;
     auth.project(project, "read")?;
-    if generation < 1
-        || !context["runs"]
-            .as_array()
-            .is_some_and(|runs| runs.iter().any(|item| item["run_id"] == run.to_string()))
-    {
+    if generation < 1 {
         return Err(ApiError::NotFound);
     }
-    Ok(Json(crate::planning_bridge::coordinator()?.post("/v1/conversation/messages",&json!({"run_id":run,"workspace_id":auth.workspace_id,"project_id":project,"generation":generation,"after":page.after.unwrap_or(0),"limit":page.limit.unwrap_or(50).min(100)})).await?))
+    let requested = run.to_string();
+    let scope = context["runs"]
+        .as_array()
+        .and_then(|runs| runs.iter().find(|item| item["run_id"] == requested))
+        .ok_or(ApiError::NotFound)?;
+    let preview = page.preview == Some(true) && scope["preview"] == true;
+    Ok(Json(
+        crate::planning_bridge::coordinator()?
+            .post(
+                "/v1/conversation/messages",
+                &json!({"run_id":run,"workspace_id":auth.workspace_id,"project_id":project,
+            "generation":generation,"after":page.after.unwrap_or(0),
+            "limit":page.limit.unwrap_or(50).min(100),"preview":preview}),
+            )
+            .await?,
+    ))
 }
 
 #[cfg(test)]

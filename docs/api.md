@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前 HTTP 路由、账户凭据、模型能力和项目授权。
-[OUTPUT]: 定义个人令牌、节点摘要、项目凭据、设备 ACP、目标准入与镜像构建诊断。
+[OUTPUT]: 定义交付历史分页、提问选项、规划补充与预览、个人令牌、节点摘要、项目凭据、设备 ACP、目标准入与镜像构建诊断。
 [POS]: 控制台与外部集成共用的 HTTP 契约入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -76,12 +76,13 @@
 | `POST /projects/{id}/releases` | 项目 release；`{version,notes?}`，创建严格 SemVer 草稿 |
 | `GET, POST /releases/{id}/builds` | 读取版本构建；创建需要 build 权限，接收 `{ref,goal,target_requirements,targets,parameters?}` |
 | `PATCH /releases/{id}` | 项目 release；`{notes}`，各发布状态均可修改说明 |
-| `GET /builds` | 可选 `?project_id=`，最多 100 条 |
+| `GET /builds`、`GET /projects/{id}/builds` | 构建目录，支持交付历史分页及状态筛选 |
 | `GET /builds/{id}` | 完整源码清单、当前计划 ID、修订次数、澄清、目标、设备 attempt、步骤、制品、镜像执行和发布记录 |
 | `GET /builds/{id}/plans` | 不可变计划历史、规划运行、已确认统计与最新活动运行的安全实时摘要 |
 | `GET /builds/{id}/planning/conversations` | 项目 read；按运行与 generation 返回会话摘要 |
-| `GET /builds/{id}/planning/conversations/{run}/{generation}/messages` | 项目 read；`after` 游标与 `limit`（最多 100），返回消息及 `next_cursor` |
-| `POST /builds/{id}/clarifications` | `{answer}`；只在 needs_input 继续规划，仍固定原源码与目标 |
+| `GET /builds/{id}/planning/conversations/{run}/{generation}/messages` | 项目 read。按 `after` 和 `limit`（最多 100）返回消息及 `next_cursor`。传 `preview=true` 时，活动规划的末页可附带 `preview.text` 与 `preview.revision`。游标只统计已确认消息。 |
+| `POST /builds/{id}/clarifications` | `{answer, run_id?}`，只在 needs_input 继续规划，沿用原源码与目标 |
+| `POST /builds/{id}/planning/supplements` | 项目 build 权限。提交 `{run_id,message}`，返回新一轮的 `{run_id}`。 |
 | `GET, POST /model-profiles` | 管理员；接口类型/地址/模型/密钥/parameters/enabled/is_default/max_calls/timeout_seconds |
 | `PATCH, DELETE /model-profiles/{id}` | 更新增加配置版本；密钥空值保留原值，查询仅返回掩码 |
 | `GET /model-options` | 操作者会话可读模型 ID、名称和 enabled，用于项目选择 |
@@ -90,10 +91,12 @@
 | `POST /releases/{id}/publish` | 项目 release；`{build_id}`，按所选构建自己的源码与目标冻结一次完整成功构建，失败只重试相同交付 |
 | `GET /builds/{id}/logs` | 静态历史日志；`attempt_id?`、`step?` 筛选，`before?` 向前翻页；返回 `{logs, next_before}`，每页最多 100 块，页内按 ID 升序；无更早日志时游标为 `null` |
 | `GET /builds/{id}/events` | SSE `snapshot` / `log` / `complete`；`Last-Event-ID` 或 `?after=` 恢复日志；终态排空日志后发送包含最终详情的 `complete`，客户端停止重连 |
-| `GET /artifacts` | 可按项目过滤，不返回对象 key |
+| `GET /artifacts` | 支持交付历史分页，不返回对象 key |
 | `GET /artifacts/{id}/download` | 项目 read 权限后重定向到有期限的网关票据地址；不返回 S3 地址 |
-| `GET /images` | 当前权限范围内的已验证镜像和 digest |
+| `GET /images` | 当前权限范围内的已验证镜像和 digest，支持交付历史分页 |
 | `GET /image-builders/{name}?uid={uid}` | 项目 read；返回实例、构建池、当前 Pod、UID 绑定的日志执行及留存诊断 |
+| `GET /image-builder-pools` | 账户会话。系统管理员返回 `{can_edit:true,items}`。其他账户返回 `{can_edit:false,items:[]}` |
+| `PATCH /image-builder-pools/{name}` | 系统管理员会话。提交 `{resource_version,max_active,max_per_project,resources}`。配置已变化时返回 `409` |
 | `GET /image-executions/{id}/logs?after=0` | 项目 read；镜像日志，按返回 ID 继续读取 |
 | `POST /image-executions/{id}/publish` | 项目 release；`{credential_id,repository}`；仅分发已发布版本选中的镜像，标签自动等于 Release 版本，拒绝 tags 字段 |
 | `GET /projects/{id}/image-credentials` | 项目 read。返回凭据 ID、名称、类别、状态、仓库地址和创建时间等公开元数据。 |
@@ -120,17 +123,38 @@
 
 ## 构建过程
 
+在 `needs_input` 状态下，构建的 `clarification.question` 提供当前问题。
+可选的 `choices` 包含 2 至 4 个候选答案。每项不超过 48 个 Unicode 码点。
+具有构建权限的成员可在草稿版本中提交自由文本 `answer`。
+回答不能为空白，最多 8,000 个 UTF-8 字节。
+提交时回传 `clarification.run_id`。格式错误返回 400，轮次不符返回 409。
+旧客户端仍可省略 `run_id`，此时只校验权限、版本和构建状态。
+
 `GET /builds/{id}/activity` 复核当前工作空间及项目读取权限。
 响应包含 `source`、`planning`、`events` 和 `truncated`。
 `source` 返回源码状态、执行尝试、Pod 名称和安全失败分类。
 `history_available=false` 表示没有保存详细源码动作。
 旧构建保持原记录，不补造阶段时间或底层错误。
 `planning` 沿用计划接口的安全投影与运行时降级规则。
+补充要求时，使用 `planning.runs` 中当前主体运行的 `id`。
+仅草稿版本、源码已固定且未取消的 `planning` 或 `replanning` 构建可用。
+仅接受 `queued` 或 `leased` 状态的 `initial`、`revision`、`clarification` 运行。
+`message` 不能为空白，最多 8,000 个 UTF-8 字节。
+成功后结束指定运行，沿用源码和目标，再次调用模型。
+轮次失效或版本已封存时返回 409。刷新状态后由用户决定是否重发。
 `events` 按时间升序返回最近 500 条真实事件。
 每条事件包含稳定标识、阶段、动作、当时状态和服务端时间。
 执行记录保留尝试、计划和目标归属。
 `truncated=true` 时，使用执行日志与 AI 审计读取各自详情。
 响应不包含 Git stderr、凭据、代理地址或租约令牌。
+
+## 交付历史分页
+
+构建、原生制品和镜像目录共同支持 `project_id`。省略时限定当前工作空间可读项目。只传项目或不传查询参数时保留原有数组，最多返回最近 100 条。
+
+传入任一分页、排序或筛选参数即返回 `{items,total,statuses}`。每页 `limit` 为 1–100，默认 20。`offset` 从 0 开始。`order` 取 `newest`（默认）或 `oldest`，按创建时间和 ID 同向排序。每次查询在同一快照内先筛选再分页。翻页期间新增或删除记录会移动偏移量。
+
+`q` 为最长 512 字节的大小写不敏感文本。三类都检索版本和构建号。构建还检索源码引用、提交和状态。制品还检索交付名、路径、目标和 SHA-256。镜像还检索名称、仓库、目标和 digest。仅构建接受 `status` 精确筛选。构建的 `statuses` 覆盖所选授权范围内全部状态，其他目录返回空数组。
 
 ## 构建概览统计
 
@@ -152,7 +176,7 @@
 活跃项目数和近期活动按构建创建或最终完成时间判断。
 `recent_projects` 每项目只出现一次，包含触发最近活动的 `last_build`。
 两类近期列表均按活动时间倒序，最多5条，提供构建编号、Release归属与项目slug。
-响应来自完整数据库聚合，与 `/builds` 的100条读取上限无关。
+响应来自完整数据库聚合，独立于构建目录的页大小。
 旧 `/overview` 继续保留原字段和Job计数语义。
 
 遥测历史使用 ISO 8601 `from/to` 左闭右开区间，`resolution=raw|minute|hour`，默认 minute；单次范围分别限 6 小时、2 天、31 天，并受数据保留期约束。历史及清单查询返回 `{"samples":[],"truncated":false}`，结果超过行数或字节预算时标记截断。采集范围、未知值、权限和保留策略见 [时序观测](telemetry.md)。

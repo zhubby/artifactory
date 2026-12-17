@@ -1,15 +1,27 @@
 /**
  * [INPUT]: 依赖主题令牌和构建过程的阶段类名。
- * [OUTPUT]: 对齐阶段进度、阻塞原因与当前阶段证据。
+ * [OUTPUT]: 对齐阶段进度与证据。窄屏将返回入口放在标题旁。待回答时让署名与对话入口共用一行。
  * [POS]: 构建详情的过程标签。阶段布局独立于轮询。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .build-process { display: grid; gap: 16px; min-width: 0; container: build-process / inline-size; }
 .build-process-preparation { border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
 .build-process-overview { padding: 20px; }
-.build-process-summary { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.build-process-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
+.build-process-summary > button { margin-inline-start: auto; }
+.build-process-question { min-width: 0; }
+.build-process-question .build-process-summary {
+  width: min(100%, 780px); margin: 0 auto 4px; gap: 4px;
+  .build-process-summary-copy { flex-basis: 0; }
+  h2 { display: flex; align-items: center; gap: 7px; font-size: var(--type-secondary); }
+  button { padding-inline: 8px; color: var(--muted-foreground); }
+  button:hover { color: var(--foreground); }
+}
+.build-process-question .agent-reply > h3 { display: none; }
+.build-process-question .agent-reply > h3 + p { margin-block: 0 12px; font-size: var(--type-section); font-weight: var(--type-weight-medium); }
+.build-process .agent-reply { margin-bottom: 20px; }
 .build-process-summary-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--muted); }
-.build-process-summary-copy { flex: 1; min-width: 0; }
+.build-process-summary-copy { flex: 1 1 150px; min-width: 0; }
 .build-process-summary h2 { margin: 0; font-size: var(--type-section); font-weight: var(--type-weight-semibold); letter-spacing: -.02em; line-height: var(--type-leading-compact); overflow-wrap: anywhere; }
 .build-process-summary-copy > p { max-width: 72ch; margin-top: 4px; color: var(--muted-foreground); font-size: var(--type-secondary); line-height: var(--type-leading-reading); overflow-wrap: anywhere; }
 .build-process-stages { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); min-width: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--muted); list-style: none; }
@@ -53,6 +65,15 @@
   .build-process-stage[aria-current="step"] { box-shadow: inset 2px 0 var(--primary); }
   .build-process-stage[aria-current="step"]:first-child { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
   .build-process-stage[aria-current="step"]:last-child { border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+}
+@container build-process (width < 400px) {
+  .build-process-overview .build-process-summary:has(.build-chat-return) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px;
+    .build-process-summary-icon { display: none; }
+    .build-process-summary-copy { display: contents; }
+    p { grid-column: 1 / -1; }
+    .build-chat-return { grid-column: 2; grid-row: 1; margin-inline-end: -8px; }
+  }
 }
 @media (max-width:767px) {
   .build-process-overview,

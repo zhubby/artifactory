@@ -1,10 +1,10 @@
 //! [INPUT]: 依赖工作空间鉴权、构建存储与私有制品存储。
-//! [OUTPUT]: 提供构建过程、规划、发布和制品下载接口。
+//! [OUTPUT]: 提供构建与制品历史分页、构建过程、规划、发布和制品下载。
 //! [POS]: HTTP 输入边界，权限检查后调用业务与存储层。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::auth::WorkspaceState;
-use crate::store::dto;
+use crate::store::{delivery_history::HistoryQuery, dto};
 use crate::{
     auth::Auth,
     error::{ApiError, Result},
@@ -28,31 +28,26 @@ pub struct Filter {
 pub async fn list(
     WorkspaceState(state): WorkspaceState,
     auth: Auth,
-    Query(filter): Query<Filter>,
-) -> Result<Json<Vec<dto::BuildSummary>>> {
-    if let Some(project) = filter.project_id {
+    Query(query): Query<HistoryQuery>,
+) -> Result<Json<Value>> {
+    if let Some(project) = query.project_id {
         auth.project(project, "read")?;
     }
-    Ok(Json(
-        state
-            .store
-            .builds(filter.project_id, auth.visible_projects())
-            .await?,
-    ))
+    Ok(Json(state.store.build_history(query).await?))
 }
 
 pub async fn project_list(
     WorkspaceState(state): WorkspaceState,
     auth: Auth,
     Path(project): Path<Uuid>,
-) -> Result<Json<Vec<dto::BuildSummary>>> {
+    Query(mut query): Query<HistoryQuery>,
+) -> Result<Json<Value>> {
     auth.project(project, "read")?;
-    Ok(Json(
-        state
-            .store
-            .builds(Some(project), auth.visible_projects())
-            .await?,
-    ))
+    if query.project_id.is_some_and(|id| id != project) {
+        return Err(ApiError::BadRequest("conflicting project filter".into()));
+    }
+    query.project_id = Some(project);
+    Ok(Json(state.store.build_history(query).await?))
 }
 
 pub async fn build_detail(state: &AppState, id: Uuid) -> Result<Value> {
@@ -152,17 +147,12 @@ pub async fn retry(
 pub async fn artifacts(
     WorkspaceState(state): WorkspaceState,
     auth: Auth,
-    Query(filter): Query<Filter>,
-) -> Result<Json<Vec<dto::ArtifactSummary>>> {
-    if let Some(project) = filter.project_id {
+    Query(query): Query<HistoryQuery>,
+) -> Result<Json<Value>> {
+    if let Some(project) = query.project_id {
         auth.project(project, "read")?;
     }
-    Ok(Json(
-        state
-            .store
-            .artifacts(filter.project_id, auth.visible_projects())
-            .await?,
-    ))
+    Ok(Json(state.store.artifact_history(query).await?))
 }
 
 pub async fn download(

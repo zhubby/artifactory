@@ -1,8 +1,9 @@
 # packages/planning-worker/src/
 > L2 | Parent: ../AGENTS.md
 
-planning.ts: 固定构建目标，委派节点任务，提交计划与制品核验提案。
-planning.test.ts: 验证模型配置、预算、应用分类、凭据脱敏、原生预检、诊断回退与制品核验。
+planning.ts: 主体规划预览正文，按需提问并提供候选答案。按补充和固定源码复核经验，委派节点任务并提交提案。
+reply-preview.ts: 限频合并正文增量，保留未完成的密钥前缀。正式消息结束时撤销预览请求。
+planning.test.ts: 用模型桩验证提问选项、正文预览、跨段脱敏和丢包恢复。覆盖补充、经验、模型配置、预算、原生预检、诊断与制品核验。
 model-configuration.ts: 按协议与显式配置构造请求字段，隔离名称和端点推断。
 pod-main.ts: 获取 Kubernetes Planning coordinator 租约；用退出码区分未确认中断和终态。
 pod-main.test.ts: 验证终态确认、提案恢复、审计幂等和响应字节上限。

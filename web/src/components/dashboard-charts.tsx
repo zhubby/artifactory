@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖服务端日期桶、Recharts、状态译文及主题变量。
- * [OUTPUT]: 提供每日构建堆叠柱、带状态图例的计数提示和成功周转曲线。
+ * [OUTPUT]: 提供每日构建堆叠柱、状态计数提示、成功周转曲线与窗口中位数。
  * [POS]: 两层概览的图表入口；保留真实比例、日期断点与孤立样本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -116,7 +116,7 @@ export default function DashboardCharts({ data }: { data: DashboardData }) {
           <span className="dashboard-chart-swatch" style={{ background: item.color }} aria-hidden="true" />
           <span>{item.label}</span>
         </li>)}</ul>
-        <p>{t("dashboard.resultsNote")}</p>
+        <p className="dashboard-note">{t("dashboard.resultsNote")}</p>
       </footer>}
       {hasBuilds && <ul className="sr-only" aria-label={t("dashboard.dailyResultData")}>{data.daily.map(day => <li key={day.date}>
         {date(day.date)}: {series.map(item => `${item.label} ${number(day[item.key])}`).join("; ")}
@@ -150,7 +150,13 @@ export default function DashboardCharts({ data }: { data: DashboardData }) {
           <p>{t("dashboard.noSuccessfulBuilds")}</p>
         </div>}
       </div>
-      {hasDuration && <footer className="dashboard-chart-footer"><p>{t("dashboard.turnaroundNote")}</p></footer>}
+      {hasDuration && <footer className="dashboard-chart-footer">
+        <p className="dashboard-median">
+          {t("dashboard.median")}
+          <strong>{data.summary.median_turnaround_seconds === null ? "—" : seconds(data.summary.median_turnaround_seconds)}</strong>
+        </p>
+        <p className="dashboard-note">{t("dashboard.turnaroundNote")}</p>
+      </footer>}
       {hasDuration && <ul className="sr-only" aria-label={t("dashboard.turnaroundData")}>{data.daily.map(day => <li key={day.date}>
         {date(day.date)}: {day.median_turnaround_seconds === null ? t("dashboard.noSample") : seconds(day.median_turnaround_seconds)}
       </li>)}</ul>}

@@ -1,11 +1,16 @@
 /**
- * [INPUT]: 依赖 Playwright 和共享 Select 交互助手。
+ * [INPUT]: 依赖 Playwright、模拟注册配置和共享 Select 交互助手。
  * [OUTPUT]: 验证偏好持久化、登录草稿与笔记本布局。
  * [POS]: 认证页偏好字段的浏览器回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { chooseOption } from "./select-helpers";
 import { expect, test, type Page } from "@playwright/test";
+
+async function openLogin(page: Page) {
+  await page.route("**/api/v1/auth/config", route => route.fulfill({ json: { registration_enabled: true } }));
+  await page.goto("/login");
+}
 
 async function openPreferences(page: Page) {
   const mobileTrigger = page.getByRole("button", {
@@ -17,7 +22,7 @@ async function openPreferences(page: Page) {
 test("login preferences keep icons clear of text on a compact laptop", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Uses desktop pointer and viewport");
   await page.setViewportSize({ width: 1280, height: 700 });
-  await page.goto("/login");
+  await openLogin(page);
   await page.evaluate(() => document.fonts.ready);
   for (const name of ["界面语言", "主题"]) {
     const control = page.getByRole("combobox", { name, exact: true });
@@ -36,7 +41,7 @@ test("login preferences keep icons clear of text on a compact laptop", async ({ 
 test("language preference preserves a login draft and renders the saved locale on the server", async ({
   page,
 }) => {
-  await page.goto("/login");
+  await openLogin(page);
   await page.locator('input[name="username"]').fill("retained-user");
   await page.locator('input[name="password"]').fill("retained-password");
   await openPreferences(page);
@@ -65,7 +70,7 @@ test("theme selection persists and system mode reacts without losing the login d
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.goto("/login");
+  await openLogin(page);
   await page.locator('input[name="username"]').fill("theme-draft");
   await openPreferences(page);
   await chooseOption(page.getByRole("combobox", { name: "主题", exact: true }), "light");

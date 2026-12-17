@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Planning coordinator 租约和稳定事件身份。
- * [OUTPUT]: 提供幂等提案、有界 ACP 工单轮询、审计报告与终态确认。
+ * [OUTPUT]: 提供幂等提案、工单轮询、审计和终态确认。预览绑定已确认的前序消息。
  * [POS]: Kubernetes Worker 的唯一平台传输。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -89,13 +89,24 @@ async function acpTaskRpc(
 }
 export function planningRpc(lease: Lease, post: Post, signal: AbortSignal): Rpc {
   let sequence = Date.now();
+  let lastConversation: string | undefined;
   return async (method, payload, requestSignal) => {
     if (signal.aborted) throw new Error("task canceled");
     if (method === "report") {
       const body = { lease, event_id: randomUUID(), sequence: ++sequence, kind: payload.kind, payload: JSON.parse(String(payload.payload_json || "{}")) };
+      if (body.kind === "preview") {
+        if (!lastConversation) return {};
+        body.payload.after_event = lastConversation;
+        const timeout = AbortSignal.timeout(2_000);
+        return post("/v1/report", body, requestSignal ? AbortSignal.any([requestSignal, timeout]) : timeout);
+      }
       // Retry the same event identity; out-of-order reports cannot replace newer state.
       for (let attempt = 0; ; attempt++) {
-        try { return await post("/v1/report", body); } catch (error) { if (attempt >= 2 || signal.aborted) throw error; await delay(250, undefined, { signal }); }
+        try {
+          const result = await post("/v1/report", body);
+          if (body.kind === "conversation") lastConversation = body.event_id;
+          return result;
+        } catch (error) { if (attempt >= 2 || signal.aborted) throw error; await delay(250, undefined, { signal }); }
       }
     }
     const name = String(payload.name);

@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖工作空间 HTTP 夹具和 Kubernetes 镜像构建器契约。
- * [OUTPUT]: 验证分页搜索、构建池配置、Pod 回收后的日志和诊断及错误恢复。
+ * [OUTPUT]: 验证分页搜索、构建池查看与编辑、Pod 回收后的诊断与错误恢复。
  * [POS]: 通过模拟 API 验证镜像构建器交互。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import type { ImageBuilder, ImageBuilderDetail, ImageBuilderPage } from "../../src/lib/types";
+import type { EditableImageBuilderPool, ImageBuilder, ImageBuilderDetail, ImageBuilderPage } from "../../src/lib/types";
 import { fixtureAPI, openNavigation, workspaceId, workspaceURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
 
@@ -96,6 +96,7 @@ test("workspace member opens a Kubernetes ImageBuild and inspects its Pod", asyn
   await openNavigation(page);
   await page.locator(".sidebar").getByRole("link", { name: "镜像构建器", exact: true }).click();
   await expect(page).toHaveURL(workspaceURL("/image-builders"));
+  await expect(page.getByRole("button", { name: "编辑镜像构建池" })).toHaveCount(0);
   const list = page.getByRole("list", { name: "镜像构建器" });
   const trigger = list.getByRole("button", { name: resourceLabel });
   await expect(trigger).toBeVisible();
@@ -314,4 +315,49 @@ test("Kubernetes read failures preserve available build, pool and Pod details", 
   listResponse = { enabled: false, namespace: null, items: [] };
   await page.reload();
   await expect(page.getByRole("heading", { name: "镜像构建未启用" })).toBeVisible();
+});
+
+test("system administrator edits a builder pool before any build exists", async ({ page }) => {
+  await fixtureAPI(page);
+  const small = { cpu: "250m", memory: "512Mi", ephemeral_storage: "2Gi" };
+  let pool: EditableImageBuilderPool = {
+    name: "default",
+    resource_version: "123",
+    max_active: 2,
+    max_per_project: 1,
+    node_selector: {},
+    emulation_platforms: [],
+    emulation_node_selector: {},
+    resources: { source: small, runner: small, buildkit: small, publisher: small },
+  };
+  await page.route("**/api/v1/image-builder-pools", route => route.fulfill({
+    json: { can_edit: true, items: [pool, { ...pool, name: "large-builds" }] },
+  }));
+  await page.route("**/api/v1/image-builder-pools/default", async route => {
+    expect(route.request().method()).toBe("PATCH");
+    const resources = { ...pool.resources, source: { ...small, memory: "2Gi" } };
+    expect(route.request().postDataJSON()).toEqual({
+      resource_version: pool.resource_version, max_active: 3, max_per_project: 1, resources,
+    });
+    pool = { ...pool, resource_version: "124", max_active: 3, resources };
+    await route.fulfill({ json: pool });
+  });
+  await page.goto(workspaceURL("/image-builders"));
+  await expect(page.getByRole("heading", { name: "暂无镜像构建" })).toBeVisible();
+  const openPools = page.getByRole("button", { name: "编辑镜像构建池" });
+  await openPools.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "default", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: "镜像构建池 default" })).toBeVisible();
+  const memory = dialog.getByRole("group", { name: "源码准备", exact: true }).getByRole("textbox", { name: "内存" });
+  await expect(memory).toHaveValue("512Mi");
+  await memory.fill("2Gi");
+  await dialog.getByRole("spinbutton", { name: "池内 Pod 并发上限" }).fill("3");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("操作成功", { exact: true })).toBeVisible();
+  await openPools.click();
+  await dialog.getByRole("button", { name: "default", exact: true }).click();
+  await expect(memory).toHaveValue("2Gi");
+  await expect(dialog.getByRole("spinbutton", { name: "池内 Pod 并发上限" })).toHaveValue("3");
 });

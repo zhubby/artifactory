@@ -1,0 +1,286 @@
+/**
+ * [INPUT]: 依赖 AgentProgress 的阶段与计数、补充入口、折叠摘要标记、目标明细、制品列表和展开对话的顶栏状态。
+ * [OUTPUT]: 展开对话的顶栏合并标题、规划进度与收起键。收起空框时，工具等待行和回复进度共用固定位置的补充入口。带引用的草稿将引号和标签排在一起，正文单行省略。宽屏保留完整阶段、调用次数和构建编号。右滑提示保留阅读高度。短屏回读时，进度和收起键给返回入口让位。等待操作留在底部。执行摘要保留目标名末尾、步骤开头与退出码。单项制品直接显示。多项清单保留文件后缀、大小与同名文件的目标。
+ * [POS]: planning-audit.css 引入进度样式。对话布局决定进度行的位置。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+.agent-live { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; }
+.agent-live > button { margin-inline-start: auto; }
+.agent-live .agent-reply { grid-column: 1 / -1; }
+.agent-live > button[aria-expanded=true] { color: var(--muted-foreground); }
+.agent-live > .agent-recover { background: var(--muted); }
+.agent-live > .agent-recover:is(:hover, :focus-visible) { background: var(--accent); }
+@media (min-width: 640px) {
+  .agent-live:has(> .agent-recover) { grid-template-columns: minmax(0, 1fr) auto auto; }
+}
+@media (max-width: 639px) {
+  .agent-live:has(> .agent-recover) > .agent-progress { grid-column: 1 / -1; }
+  .agent-live > .agent-recover { margin-inline-start: 0; justify-self: start; }
+  .agent-live > .agent-recover + button { font-size: var(--type-secondary); }
+  .agent-live > .agent-recover + button span { display: inline; }
+}
+@media (max-width: 399px) {
+  .agent-live:lang(en) > :is(.agent-recover, .agent-recover + button) {
+    padding-inline: 6px;
+    svg { display: none; }
+  }
+}
+.agent-live > .agent-resume {
+  grid-column: 1 / -1; width: 100%; min-width: 0; height: 40px; gap: 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-lg); font-size: var(--type-secondary);
+}
+.agent-resume > span:first-child {
+  display: flex; gap: 10px; flex: 1; min-width: 0; color: var(--muted-foreground);
+  > span { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+}
+.agent-resume-quote { width: 14px; height: 14px; }
+.agent-resume bdi {
+  overflow: hidden; text-overflow: ellipsis; color: var(--foreground); font-weight: var(--type-weight-regular);
+}
+.agent-resume svg { color: var(--muted-foreground); }
+@media (max-width: 767px), (pointer: coarse) {
+  .agent-live > button { min-width: 44px; min-height: 44px; }
+}
+.agent-live form { scroll-margin-bottom: 24px; }
+.agent-loading { display: grid; gap: 8px; padding-block: 12px; }
+.agent-progress-label, .agent-note { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: var(--type-secondary); min-height: 36px; }
+.agent-next { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.agent-target-line { position: absolute; inset: -1px auto auto 0; height: 2px; background: var(--muted-foreground); border-radius: 1px; }
+.agent-target-count {
+  margin-inline-start: 4px; font-size: var(--type-caption); font-weight: var(--type-weight-medium);
+  font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted-foreground);
+}
+.agent-next > button { margin-inline-start: auto; }
+.agent-progress { min-width: 0; overflow-wrap: anywhere; }
+.agent-progress-label { max-width: 100%; text-align: start; border-radius: var(--radius-md); }
+.agent-progress-label > span:first-child { flex: none; display: inline-flex; }
+.agent-progress-copy { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.agent-next .agent-progress-copy > span:first-child { color: var(--foreground); font-weight: var(--type-weight-semibold); }
+.agent-progress-copy svg { display: inline; vertical-align: middle; margin-inline-start: 4px; color: var(--muted-foreground); }
+.agent-progress-copy .agent-target-count svg { margin-inline: 2px; }
+.agent-progress-label[aria-expanded=true] .agent-progress-copy svg { rotate: 180deg; }
+button.agent-progress-label:is(:hover, :focus-visible) .agent-progress-copy { color: var(--foreground); }
+.agent-progress-detail { font-size: var(--type-caption); }
+.agent-stage-short, .agent-calls-short { display: none; }
+/* --- 展开对话。沿用同一组进度与按钮，收放草稿时保留焦点。 --- */
+.planning-audit[data-expanded=true] {
+  --chat-tools-width: 144px;
+  &:lang(en) { --chat-tools-width: 180px; }
+}
+@container agent-chat (width >= 320px) {
+  /* 工具操作留在按钮上方。开始回复后只移走等待行，补充入口保持原位。 */
+  :where(.agent-reading-bar[data-selected=false], .agent-reading-bar[data-floating]) ~ .agent-current
+  .agent-live:is([data-live-stage], :has(.agent-awaiting)) > .agent-add {
+    grid-column: 1 / -1; width: 100%; height: 40px; justify-content: start;
+    border: 1px solid var(--border); border-radius: var(--radius-lg); font-size: var(--type-secondary);
+    > svg { color: var(--muted-foreground); }
+    > span { display: inline; }
+  }
+  @container agent-chat (height < 460px) {
+    /* 回读时让进度和补充入口共用一行，避免压缩历史区。 */
+    .agent-return + .agent-current .agent-live > .agent-add {
+      grid-column: auto; width: auto; border-color: transparent;
+      @container agent-chat (width < 640px) { > span { display: none; } }
+    }
+  }
+  .planning-audit:has(.agent-live[data-live-stage] > :is(.agent-reply, .agent-resume, .agent-add))
+  .agent-reading-bar:is([data-selected=false], [data-floating]) {
+    & ~ .agent-current .agent-live {
+      /* 右侧留出查找、收起对话和两段间距。 */
+      --actions-end: calc(var(--chat-gutter) + 96px);
+      > :is(.agent-progress, button[aria-expanded=true]) {
+        position: absolute; z-index: 6; top: calc(env(safe-area-inset-top) + 6px); height: 44px;
+      }
+      > button[aria-expanded=true] { inset-inline-end: var(--actions-end); width: 44px; }
+      .agent-progress { inset-inline: var(--chat-gutter) calc(var(--actions-end) + 44px); }
+      .agent-progress-label { height: 100%; }
+      .agent-progress-detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      @container agent-chat (width < 768px) {
+        .agent-stage-full { @apply sr-only; }
+        .agent-stage-short { display: inline; }
+      }
+    }
+    @container agent-chat (width >= 768px) {
+      /* 标题与工具之间留出收起补充框的 44px 和间距。 */
+      padding-block: 6px;
+      .agent-reading-actions { flex: none; min-width: var(--chat-tools-width); justify-content: end; }
+      .agent-chat-title { margin-inline-end: 56px; }
+      .agent-chat-title > span:last-child { flex: none; }
+      & ~ .agent-current .agent-live {
+        --actions-end: calc(var(--chat-gutter) + var(--chat-tools-width) + 4px);
+        .agent-progress { pointer-events: none; }
+      }
+    }
+    /* 手指离开前只让出顶栏，不把进度行插回正文下方。 */
+    &:has(+ .agent-stream [data-swiping]) ~ .agent-current .agent-live > :is(.agent-progress, button[aria-expanded=true]) {
+      visibility: hidden;
+    }
+    @container agent-chat (height >= 460px) or (width >= 768px) {
+      .agent-chat-title {
+        padding: 0 0 20px 20px; max-width: calc(100% - 140px);
+        > svg { display: none; }
+        > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      }
+      & ~ .agent-current .agent-live {
+        .agent-progress-label { align-items: end; }
+        .agent-progress-label > span:first-child { position: absolute; inset: 2px auto auto 0; }
+        .status[data-appearance=icon] { width: 14px; height: 20px; }
+        .status[data-appearance=icon] svg { width: 14px; height: 14px; }
+        .agent-progress-copy {
+          flex-wrap: nowrap; gap: 4px; white-space: nowrap; font-size: var(--type-caption); line-height: 20px;
+        }
+        .agent-progress-detail::before { content: "·"; margin-right: 4px; }
+        @container agent-chat (width < 420px) {
+          .agent-calls-full { @apply sr-only; }
+          .agent-calls-short { display: inline; }
+        }
+        /* 查找与收起对话在此宽度取消间距。给三位数已确认次数留宽。 */
+        @container agent-chat (width < 380px) {
+          --actions-end: calc(var(--chat-gutter) + 88px);
+          .agent-progress-copy { gap: 2px; }
+          .agent-progress-detail::before { margin-right: 2px; }
+        }
+      }
+    }
+    @container agent-chat (height < 460px) and (width < 768px) {
+      .agent-chat-title { @apply sr-only; }
+      &:not(:has(~ .agent-return)) ~ .agent-current .agent-live {
+        .agent-progress-copy { flex: 1; display: grid; gap: 0; }
+        .agent-progress-copy > span:first-child { color: var(--foreground); font-weight: var(--type-weight-semibold); }
+      }
+    }
+    /* 短屏回读时，返回入口接替标题。图标和进度一起回到补充框上方。 */
+    @container agent-chat (height < 460px) {
+      & ~ .agent-return + .agent-current .agent-live {
+        > :is(.agent-progress, button[aria-expanded=true]) { position: static; height: auto; }
+        > button[aria-expanded=true] { align-self: stretch; }
+        .agent-progress-label { align-items: center; }
+        .agent-progress-label > span:first-child { position: static; }
+      }
+    }
+    /* 顶部成功提示只借用中间位置。保留历史区高度。 */
+    @container agent-chat (width < 768px) {
+      body:has(.notification[data-kind=success]:only-child) &:not(:has(~ .agent-return)) {
+        .agent-chat-title { @apply sr-only; }
+        & ~ .agent-current .agent-live {
+          --actions-end: calc(100% - 100px);
+          .agent-progress-label { align-items: center; }
+          .agent-progress-label > span:first-child { position: static; }
+          .agent-progress-copy { @apply sr-only; }
+        }
+      }
+    }
+  }
+}
+.agent-progress-copy:has(.agent-awaiting) { flex-wrap: nowrap; align-items: center; }
+/* 等待行有入口时才收起正文摘要。原生折叠先交还焦点，再隐藏整行。 */
+.planning-audit:has(.agent-batch-toggle[aria-expanded=false]) li[data-live-batch]:has(> details:not([open])) { display: none; }
+.agent-batch-toggle {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 44px; min-height: 36px;
+  border-radius: var(--radius-md); font-size: var(--type-caption); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.agent-batch-toggle:is(:hover, :focus-visible, [aria-expanded=true]) { color: var(--foreground); background: var(--muted); }
+.agent-batch-toggle[aria-expanded=true] svg { rotate: 90deg; }
+.agent-awaiting:has(+ .agent-batch-toggle) :is(bdi, code:not(.agent-file)),
+.agent-awaiting:has(+ .agent-batch-toggle):not(:has(code)) > span:first-child { text-decoration: underline var(--border); text-underline-offset: 3px; }
+.agent-awaiting {
+  display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 36px;
+  border-radius: var(--radius-md); text-align: start;
+}
+.agent-awaiting:is(:hover, :focus-visible) { color: var(--foreground); }
+.agent-awaiting > span:first-child { color: var(--foreground); }
+.agent-awaiting:has(code) > span:first-child { flex-shrink: 0; max-width: 48%; }
+.agent-awaiting code { min-width: 0; max-width: 320px; font-size: var(--type-code); }
+.agent-awaiting > span:last-of-type, .agent-awaiting ~ .agent-progress-detail {
+  flex: none; font-size: var(--type-caption); white-space: nowrap;
+}
+.agent-progress-copy .agent-awaiting svg { flex: none; margin: 0; }
+@media (max-width: 767px), (pointer: coarse) {
+  .agent-awaiting, .agent-batch-toggle { min-height: 44px; }
+}
+@media (max-width: 639px) {
+  .agent-awaiting ~ .agent-progress-detail { @apply sr-only; }
+  .agent-progress-copy:has(.agent-batch-toggle) { flex: 1; justify-content: space-between; }
+}
+@media (max-width: 479px) {
+  .agent-progress-copy:has(.agent-batch-toggle) { column-gap: 4px; }
+  .agent-awaiting:has(+ .agent-batch-toggle) > span:last-of-type { @apply sr-only; }
+}
+@media (max-width: 379px) {
+  .agent-awaiting:has(code) > span:last-of-type { @apply sr-only; }
+}
+.agent-next .agent-progress-detail { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.agent-next[data-target-summary] .agent-progress-detail {
+  display: flex; flex-wrap: wrap; column-gap: 12px; min-width: 0;
+  > span { position: relative; display: flex; min-width: 0; white-space: pre; }
+  bdi:has(> .record-line) { display: flex; }
+  /* 分隔点放在两组之间。换行时由摘要左边界裁掉。 */
+  .agent-target-separator { position: absolute; inset-inline-end: 100%; width: 12px; text-align: center; }
+}
+.agent-next[data-target-summary=issue] .agent-progress-detail > span:first-child { color: var(--destructive); }
+.agent-breakdown {
+  grid-column: 1 / -1; min-width: 0; max-height: min(320px, var(--chat-height, 100dvh) * .36);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; font-size: var(--type-secondary);
+}
+.agent-breakdown:has([data-compact=true]) { max-height: min(320px, var(--chat-height, 100dvh) * .4); }
+.agent-targets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(132px, 30%)), 1fr)); }
+.agent-targets > li[data-compact=false] { grid-column: 1 / -1; }
+.agent-targets > li[data-compact=true] .agent-target { height: 100%; padding-inline: 6px; gap: 6px; }
+.agent-targets .status[data-appearance=icon] { width: 16px; }
+.agent-target, .agent-outputs :is(li, button) {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px;
+  text-align: start; overflow-wrap: anywhere; border-radius: var(--radius-md);
+}
+.agent-breakdown .agent-outputs :is(li, button) { padding-block: 3px; }
+.agent-breakdown .agent-outputs li:has(> button) { padding: 0; }
+.agent-outputs button[aria-expanded=true] svg { rotate: 90deg; }
+.agent-output-target { display: block; color: var(--muted-foreground); font-size: var(--type-caption); }
+.agent-target:is(:hover, :focus-visible), .agent-outputs button:is(:hover, :focus-visible) { background: var(--muted); }
+.agent-target:focus-visible, .agent-outputs button:focus-visible, .agent-breakdown:focus-visible { outline-offset: -2px; }
+.agent-target > svg, .agent-outputs svg { flex: none; color: var(--muted-foreground); }
+.agent-target-copy, .agent-outputs :is(li, button) > span:first-of-type { flex: 1; min-width: 0; }
+.agent-target-copy { display: grid; gap: 2px; }
+.agent-target[data-complete=true] strong { font-weight: var(--type-weight-medium); }
+.agent-target-copy span, .agent-outputs :is(li, button) > span:last-child { font-size: var(--type-caption); color: var(--muted-foreground); }
+.agent-outputs :is(li, button) > span:last-child { flex: none; max-width: 42%; text-align: end; font-variant-numeric: tabular-nums; }
+/* 唯一制品直接跟随完成状态。仅压缩文件名前段，平台最多显示两行。 */
+.agent-next:has(> .agent-outputs) { row-gap: 0; padding-top: 6px; }
+.agent-next > .agent-outputs { grid-column: 1 / -1; min-width: 0; font-size: var(--type-secondary); }
+.agent-next > .agent-outputs li { min-height: 28px; padding: 2px 5px; gap: 12px; }
+.agent-next > .agent-outputs li > span:not(.agent-output-name) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.agent-output-name { display: flex; align-items: baseline; white-space: nowrap; }
+.agent-output-name .record-line { min-width: 0; }
+@media (min-width: 768px) {
+  .agent-next:has(> .agent-outputs) { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 16px; padding-top: 12px; }
+  .agent-next > .agent-outputs { grid-area: 1 / 2; }
+  .agent-next > .agent-outputs li > span:first-of-type { flex: 0 1 auto; }
+}
+.agent-breakdown .status { max-width: 38%; }
+.agent-breakdown .status-label { white-space: normal; text-align: end; }
+@media (max-width: 639px) {
+  .agent-next .agent-progress-copy { display: grid; gap: 2px; }
+  .agent-next[data-target-summary] {
+    padding-top: 4px;
+    > button { align-self: start; }
+  }
+  .agent-next[data-target-summary] .agent-progress-label {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: 2px;
+    padding-top: 12px;
+    .agent-progress-copy { display: contents; }
+    .agent-progress-detail { grid-column: 1 / -1; }
+  }
+  .agent-next:has([data-compact=true]) { padding-top: 6px; row-gap: 4px; }
+  .agent-targets:has([data-compact=true]) .agent-target { padding-block: 4px; }
+  button.agent-progress-label { min-height: 44px; }
+  .agent-next > button { padding-inline: 8px; }
+}
+@media (max-width: 379px) {
+  :lang(en) .agent-next > button { font-size: var(--type-secondary); padding-inline: 4px; }
+  :lang(en) .agent-next > button > svg { display: none; }
+}
+@media (min-width: 380px) and (max-width: 439px) {
+  .agent-next:lang(en) > button[data-progress-action^="execution:"] {
+    padding-inline: 4px;
+    > svg { display: none; }
+  }
+}

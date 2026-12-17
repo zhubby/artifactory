@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 依赖共享表格、主题令牌与交付目录类名。
- * [OUTPUT]: 对齐状态标签、记录与操作列。版本说明使用独立展开行。
+ * [OUTPUT]: 并排展示构建编号与状态。制品表首屏保留文件名与大小列。版本说明使用独立展开行。
  * [POS]: 项目的版本、构建和制品目录样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .delivery-release-table { --record-table-width: 780px; }
 .delivery-build-table { --record-table-width: 980px; }
-.delivery-artifact-table { --record-table-width: 870px; }
+.delivery-artifact-table { --record-table-width: 902px; }
 .delivery-image-table { --record-table-width: 740px; }
 .delivery-artifact-table td:last-child a { display: flex; margin-inline-start: auto; }
 .release-notes-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; border-radius: var(--radius-md); text-align: start; }
@@ -19,19 +19,26 @@
 .delivery-release-table th:nth-child(4) { width: 116px; }
 .delivery-release-table th:last-child { width: 154px; }
 .release-build-action { min-height: 44px; }
-.delivery-build-table th:nth-child(5) { width: 94px; }
+.delivery-build-table th:first-child { width: 164px; }
+.delivery-build-table th:nth-child(2) { width: 146px; }
+.delivery-build-table th:nth-child(5) { width: 120px; }
 .delivery-build-table th:nth-child(6) { width: 146px; }
-.delivery-build-table th:last-child,.delivery-artifact-table th:last-child { width: 72px; }
-.delivery-artifact-table th:nth-child(2) { width: 90px; }
-.delivery-artifact-table th:nth-child(3) { width: 154px; }
+.delivery-build-table th:last-child { width: 72px; }
+.delivery-artifact-table th:last-child { width: 108px; }
+.delivery-artifact-table th:nth-child(2) { width: 112px; }
+.delivery-artifact-table th:nth-child(3) { width: 172px; }
 .delivery-artifact-table th:nth-child(4) { width: 338px; }
 .artifact-signature-states { display: flex; align-items: center; gap: 8px; }
 .delivery-image-table th:nth-child(2) { width: 34%; }
 .delivery-image-table th:nth-child(4) { width: 94px; }
 .delivery-build-table td:last-child a { display: grid; place-items: center; width: 44px; min-height: 44px; border-radius: var(--radius-md); }
 .delivery-build-table td:last-child a:hover { background: var(--accent); }
-.delivery-build-table th:nth-child(3) { width: 164px; }
+.delivery-build-table .build-number-link { flex-direction: column; align-items: start; justify-content: center; min-height: 44px; gap: 4px; }
+.build-number-link .record-line { max-width: 100%; }
 @media (max-width: 767px) {
+  .delivery-build-table th:first-child { width: 148px; }
+  .delivery-build-table th:nth-child(2) { width: 136px; }
+  .delivery-build-table :is(th, td):nth-child(-n+2) { min-width: 0; padding-inline: 10px; }
   :is(.delivery-build-table, .delivery-image-table) { --record-row-height: 84px; }
 }
 

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖固定清单、租约、项目受管依赖和共享日志事件管道。
-//! [OUTPUT]: 执行步骤并上传制品；失败时有界关闭日志，再检查目录清理。
+//! [OUTPUT]: 记录复验通过的缓存用量，执行隔离步骤并上传制品。失败时关闭日志再清理。
 //! [POS]: 每任务子进程；凭据在用户步骤前删除。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -241,6 +241,19 @@ async fn execute_inner(
     )
     .await
     .map_err(|error| Failure::wrap("execution", error))?;
+    if let Some(cache) = &managed_dependencies {
+        emit.send(Event {
+            kind: "log".into(),
+            step: "dependencies".into(),
+            data: format!(
+                "Verified managed dependency cache: {} files, {} bytes\n",
+                cache.files, cache.bytes
+            )
+            .into_bytes(),
+            ..Default::default()
+        })
+        .await?;
+    }
     for script in &assignment.scripts {
         ensure!(
             safe_script_name(&script.name),
@@ -268,10 +281,10 @@ async fn execute_inner(
         );
         source::isolate_environment(base.path(), &mut env)?;
         env.remove(std::ffi::OsStr::new("ARTIFACTORY_MANAGED_DEPENDENCY_DIR"));
-        if let Some(directory) = &managed_dependencies {
+        if let Some(cache) = &managed_dependencies {
             env.insert(
                 "ARTIFACTORY_MANAGED_DEPENDENCY_DIR".into(),
-                directory.as_os_str().into(),
+                cache.directory.as_os_str().into(),
             );
         }
         env.insert(

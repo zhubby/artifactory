@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖规划运行时回执、源码清单和任务状态。
-//! [OUTPUT]: 读取冻结镜像默认池和 ACP 资格，验证提案证据并持久化回执。
+//! [OUTPUT]: 检索成功经验，验证提案与 ACP 证据。按运行保存问题和有效候选答案。
 //! [POS]: 业务状态与独立 Coordinator 之间的事务边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -9,6 +9,30 @@ use serde_json::{Value, json};
 use toasty::stmt::Type;
 
 use uuid::Uuid;
+
+// 整组选项无效时仍保留问题，避免遗漏某个答案后改变问题含义。
+fn question_choices(value: &Value) -> Option<Vec<&str>> {
+    let items = value.as_array()?;
+    if !(2..=4).contains(&items.len()) {
+        return None;
+    }
+    let mut choices = Vec::new();
+    for item in items {
+        let choice = item.as_str()?.trim();
+        if choice.is_empty()
+            || choice.chars().count() > 48
+            || choice.chars().any(|c| {
+                c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+            })
+            || choices.contains(&choice)
+        {
+            return None;
+        }
+        choices.push(choice);
+    }
+    Some(choices)
+}
+
 pub(crate) struct PlanningReceipt {
     pub input_hash: String,
     pub result: Value,
@@ -334,7 +358,10 @@ impl ControlStore {
             params![build],
         )
         .await?;
-        let row=sql::record(&mut tx, "SELECT r.id,r.build_id,r.purpose,r.state,r.failed_targets,r.model_config,r.lease_hash,r.lease_expires_at,r.deadline_at,r.calls,r.usage,r.error,r.created_at,r.finished_at,b.project_id,b.source_manifest_id,b.goal,b.target_requirements,b.planning_context,b.parameters,b.selected_targets,b.current_plan_id,b.revision_count,b.release_version,b.cancel_requested,b.status AS build_status FROM planning_runs r JOIN builds b ON b.id=r.build_id WHERE r.id=$1 FOR UPDATE OF r", params![run], &[("id", Type::Uuid),("build_id", Type::Uuid),("purpose", Type::String),("state", Type::String),("failed_targets", Type::List(Box::new(Type::String))),("model_config", Type::String),("lease_hash", Type::String),("lease_expires_at", Type::Timestamp),("deadline_at", Type::Timestamp),("calls", Type::I32),("usage", Type::String),("error", Type::String),("created_at", Type::Timestamp),("finished_at", Type::Timestamp),("project_id", Type::Uuid),("source_manifest_id", Type::Uuid),("goal", Type::String),("target_requirements", Type::String),("planning_context", Type::String),("parameters", Type::String),("selected_targets", Type::List(Box::new(Type::String))),("current_plan_id", Type::Uuid),("revision_count", Type::I32),("release_version", Type::String),("cancel_requested", Type::Bool),("build_status", Type::String)]).await?;
+        let row=sql::record(&mut tx, "SELECT r.id,r.build_id,r.control_verification,r.purpose,r.state,r.failed_targets,r.model_config,r.lease_hash,r.lease_expires_at,r.deadline_at,r.calls,r.usage,r.error,r.created_at,r.finished_at,b.project_id,b.source_manifest_id,b.goal,b.target_requirements,b.planning_context,b.parameters,b.selected_targets,b.current_plan_id,b.revision_count,b.release_version,b.cancel_requested,b.status AS build_status FROM planning_runs r JOIN builds b ON b.id=r.build_id WHERE r.id=$1 FOR UPDATE OF r", params![run], &[("id", Type::Uuid),("build_id", Type::Uuid),("control_verification", Type::Bool),("purpose", Type::String),("state", Type::String),("failed_targets", Type::List(Box::new(Type::String))),("model_config", Type::String),("lease_hash", Type::String),("lease_expires_at", Type::Timestamp),("deadline_at", Type::Timestamp),("calls", Type::I32),("usage", Type::String),("error", Type::String),("created_at", Type::Timestamp),("finished_at", Type::Timestamp),("project_id", Type::Uuid),("source_manifest_id", Type::Uuid),("goal", Type::String),("target_requirements", Type::String),("planning_context", Type::String),("parameters", Type::String),("selected_targets", Type::List(Box::new(Type::String))),("current_plan_id", Type::Uuid),("revision_count", Type::I32),("release_version", Type::String),("cancel_requested", Type::Bool),("build_status", Type::String)]).await?;
+        if row.decode::<bool>("control_verification")? {
+            return Ok(json!({"error":"local verification does not accept planning events"}));
+        }
         if let Some(prior) = sql::optional_scalar::<Value>(
             &mut tx,
             "SELECT result FROM planning_receipts WHERE event_id=$1",
@@ -517,10 +544,14 @@ impl ControlStore {
             if question.trim().is_empty() || question.len() > 8000 {
                 json!({"error":"a concise question is required"})
             } else {
+                let mut clarification = json!({"question":question,"run_id":run});
+                if let Some(choices) = question_choices(&payload["payload"]["choices"]) {
+                    clarification["choices"] = json!(choices);
+                }
                 sql::execute(
                     &mut tx,
                     "UPDATE builds SET status='needs_input',clarification=$2 WHERE id=$1",
-                    params![build, json!({"question":question})],
+                    params![build, clarification],
                 )
                 .await?;
                 sql::execute(
@@ -657,6 +688,17 @@ impl ControlStore {
         let source_manifest_id: Option<Uuid> = row.decode("source_manifest_id")?;
         let mut context = json!({"purpose":purpose,"placement_task":self.placement_context(run).await?,"build_id":build,"goal":row.decode::<Option<String>>("goal")?,"ref":row.decode::<String>("requested_ref")?,"commit":row.decode::<Option<String>>("commit_sha")?,"parameters":row.decode::<Value>("parameters")?,"target_requirements":row.decode::<Value>("target_requirements")?,"project_context":row.decode::<Value>("planning_context")?,"source_manifest":if placement{None}else{row.decode::<Option<Value>>("manifest")?},"revision":row.decode::<i32>("revision_count")?,"current_plan":current,"failed_targets":failed,"nodes":self.planning_nodes(build).await?});
         if purpose == "initial" {
+            let experience = sql::scalars::<Value>(
+                &mut self.pool.clone(),
+                include_str!("build_experience.sql"),
+                params![build],
+            )
+            .await;
+            match experience {
+                Ok(rows) if !rows.is_empty() => context["build_experience"] = Value::Array(rows),
+                Ok(_) => {}
+                Err(error) => tracing::warn!(%build,%error,"prior build evidence unavailable"),
+            }
             let targets = self.acp_preflight_targets(run).await?;
             if !targets.is_empty() {
                 context["acp_preflight"] = json!({"targets": targets});

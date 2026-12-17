@@ -1,15 +1,15 @@
 /**
  * [INPUT]: 依赖当前页面布局类名与共用骨架块。
- * [OUTPUT]: 提供工作区标题、版本详情和构建详情的首读占位。
+ * [OUTPUT]: 提供工作区标题、版本详情与构建详情的首读占位。窄屏预留构建信息一行。
  * [POS]: 工作区权限未就绪及详情请求未返回时共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { Loading, SkeletonBlock } from "@/components/common";
 
-export function PageTitleSkeleton({ action = false }: { action?: boolean }) {
-  return <div className="page-title" aria-hidden="true">
+export function PageTitleSkeleton({ action = false, compact = false }: { action?: boolean; compact?: boolean }) {
+  return <div className={compact ? "page-title page-title-compact" : "page-title"} aria-hidden="true">
     <div className="min-w-0">
-      <SkeletonBlock className="my-1 w-20" />
+      {!compact && <SkeletonBlock className="my-1 w-20" />}
       <SkeletonBlock className="mt-2 h-8 w-44" />
       <SkeletonBlock className="mt-3 mb-2 w-64" />
     </div>
@@ -34,6 +34,7 @@ export function BuildDetailSkeleton() {
           <SkeletonBlock className="size-4 rounded-full" />
         </div>
       </header>
+      <div className="build-detail-info"><SkeletonBlock className="w-36" /></div>
       <dl className="build-detail-meta">
         {Array.from({ length: 6 }, (_, index) => <div key={index}>
           <dt><SkeletonBlock className="w-12" /></dt>

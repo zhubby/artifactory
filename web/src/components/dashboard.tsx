@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖完整窗口统计 API、项目身份、共享下拉与工作空间路由。
- * [OUTPUT]: 提供默认近 7 天的两层概览指标、趋势与近期构建活动。
+ * [OUTPUT]: 提供双层概览指标、可展开的统计说明、趋势与近期构建活动。
  * [POS]: 只读取服务端聚合；图表延迟加载，页面标题和创建操作由工作区提供。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
-import { ArrowRight, ArrowUpRight, Clock3, FolderGit2 } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Clock3, FolderGit2, Info } from "lucide-react";
 import { Empty, ErrorBox, Loading, SkeletonBlock, Status } from "@/components/common";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
@@ -43,13 +43,13 @@ export function DashboardSkeleton() {
         {[0, 1, 2, 3].map(metric => <div className="dashboard-metric" key={metric}>
           <SkeletonBlock className="my-1 w-20" />
           <SkeletonBlock className="my-2 h-7 w-14" />
-          <SkeletonBlock className="my-1 w-4/5" />
+          <SkeletonBlock className="dashboard-note my-1 w-4/5" />
         </div>)}
       </div>
       <DashboardChartSkeletons />
       <div className="dashboard-activity">
         <header className="dashboard-section-heading">
-          <div><SkeletonBlock className="h-4 w-24" /><SkeletonBlock className="mt-3 w-32" /></div>
+          <div><SkeletonBlock className="h-4 w-24" /><SkeletonBlock className="dashboard-note mt-3 w-32" /></div>
           <SkeletonBlock className="h-9 w-20" />
         </header>
         <ul className="dashboard-activity-list">
@@ -107,7 +107,7 @@ function DashboardMetrics({ data, project }: { data: DashboardData; project?: Pr
         <dt>{metric.label}</dt>
         <dd>{metric.value}{"suffix" in metric && <span>{metric.suffix}</span>}</dd>
       </dl>
-      <p>{metric.detail}</p>
+      <p className="dashboard-note">{metric.detail}</p>
     </div>)}
   </div>;
 }
@@ -119,14 +119,13 @@ function DashboardActivity({ data, project }: { data: DashboardData; project?: P
     <header className="dashboard-section-heading">
       <div>
         <h2 id="dashboard-activity-heading">{t(project ? "dashboard.recentBuilds" : "dashboard.recentProjects")}</h2>
-        <p>{t("dashboard.activityHint")}</p>
+        <p className="dashboard-note">{t("dashboard.activityHint")}</p>
       </div>
       <Link href={project ? `${projectPath(project.slug)}/builds` : "/projects"}>
         {t(project ? "dashboard.allBuilds" : "dashboard.allProjects")}<ArrowUpRight size={14} aria-hidden="true" />
       </Link>
     </header>
-    {empty ? <Empty title={t("dashboard.noActivity")} detail={t(project ? "dashboard.noBuildActivityHint" : "dashboard.noProjectActivityHint")}
-      action={!project && <Button asChild variant="secondary"><Link href="/projects">{t("dashboard.allProjects")}</Link></Button>} /> : (
+    {empty ? <Empty title={t("dashboard.noActivity")} detail={t(project ? "dashboard.noBuildActivityHint" : "dashboard.noProjectActivityHint")} /> : (
       <ul className="dashboard-activity-list">
         {project ? data.recent_builds.map(build => <li key={build.id}>
           <span className="dashboard-activity-icon"><Clock3 size={16} aria-hidden="true" /></span>
@@ -160,6 +159,7 @@ function DashboardActivity({ data, project }: { data: DashboardData; project?: P
 export function Dashboard({ project }: { project?: Project }) {
   const { t } = useUI();
   const [days, setDays] = useState("7");
+  const [definitions, setDefinitions] = useState(false);
   const [timezone, setTimezone] = useState<string>();
   useEffect(() => {
     setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
@@ -168,9 +168,14 @@ export function Dashboard({ project }: { project?: Project }) {
   if (project) query.set("project_id", project.id);
   const remote = useRemote<DashboardData>(timezone ? `/dashboard?${query}` : null, 10000);
   const data = remote.data;
-  return <section className="dashboard" aria-label={t(project ? "dashboard.projectOverview" : "dashboard.workspaceOverview")}>
+  return <section className="dashboard" data-definitions={definitions} aria-label={t(project ? "dashboard.projectOverview" : "dashboard.workspaceOverview")}>
     <div className="dashboard-toolbar">
       <p>{data ? t("dashboard.windowHint", { timezone: data.window.timezone }) : t("dashboard.periodHint")}</p>
+      <Button variant="ghost" className="dashboard-definitions" aria-expanded={definitions}
+        aria-label={t("dashboard.definitions")} title={t("dashboard.definitions")}
+        onClick={() => setDefinitions(value => !value)}>
+        <Info aria-hidden="true" /><span>{t("dashboard.definitions")}</span>
+      </Button>
       <Select aria-label={t("dashboard.period")} value={days} onChange={event => setDays(event.target.value)}>
         {[7, 30, 90].map(value => <option key={value} value={String(value)}>{t("dashboard.lastDays", { days: value })}</option>)}
       </Select>

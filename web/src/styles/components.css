@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 tokens.css 的语义变量。
- * [OUTPUT]: 提供共享控件、Markdown 正文与编辑样式、状态标签、等高表格和弹窗布局。
+ * [OUTPUT]: 提供紧凑标题、共享控件、Markdown、状态标签、等高表格和弹窗布局。
  * [POS]: 业务组件共享的视觉基础。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,6 +16,9 @@
 .project-follow-star:hover { color: var(--foreground); }
 .page-title .page-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .page-title p { overflow-wrap: anywhere; }
+.page-title-compact { align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 20px; }
+.page-title-compact :is(h1, .project-follow-star) { margin-top: 0; }
+.page-title-compact .page-title-heading + p { margin-top: 4px; color: var(--muted-foreground); font-size: var(--type-secondary); }
 .panel { @apply min-w-0 overflow-clip rounded-xl border border-border bg-card text-card-foreground shadow-xs; }
 .section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
 .section-title h2 { font-size: var(--type-section); font-weight: var(--type-weight-semibold); line-height: var(--type-leading-compact); }
@@ -224,6 +227,8 @@ td a:not([data-slot="button"]):hover { text-decoration: underline; text-underlin
   .skeleton-detail .skeleton-layout { grid-template-columns: minmax(0, 1fr); }
   .page-title { gap: 16px; flex-wrap: wrap; }
   .page-title .page-actions { width: 100%; }
+  .page-title-compact { gap: 8px; margin-bottom: 16px; }
+  .page-title-compact .page-actions { width: auto; }
   .build-layout { grid-template-columns: minmax(0, 1fr); }
   .build-meta { gap: 12px; }
   .node-card { grid-template-columns: minmax(0, 1fr) auto; gap: 14px; }

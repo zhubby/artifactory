@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖构建页面和多个规划会话的持久审计响应。
+ * [INPUT]: 依赖构建 Agent 标签、操作记录和多个规划会话的持久审计响应。
  * [OUTPUT]: 验证连续记录的时间顺序、调用关联、分页、摘要截断和阅读状态。
  * [POS]: AI 审计阅读回归；不调用模型或创建真实构建。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -56,7 +56,8 @@ async function openAudit(page: Page, locale = "zh-CN", theme = "light", live = f
   });
   await page.route(`**/api/v1/projects/by-slug/${project.slug}/builds/${build.number}`, route => route.fulfill({ json: { ...build, status: live ? "planning" : "succeeded", jobs: [], goal: "Build native application" } }));
   await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
-  await page.getByRole("tab", { name: locale === "en" ? "AI audit" : "AI 审计", exact: true }).click();
+  await page.getByRole("tab", { name: "Agent", exact: true }).click();
+  await page.getByRole("button", { name: locale === "en" ? "Action log" : "操作记录", exact: true }).click();
   return page.locator(".planning-audit");
 }
 
@@ -233,7 +234,7 @@ test("switching build tabs pauses audit polling and retains the selected raw rec
   await expect(audit).toBeHidden();
   await page.clock.fastForward(6100);
   expect(requests).toBe(0);
-  await page.getByRole("tab", { name: "AI 审计", exact: true }).click();
+  await page.getByRole("tab", { name: "Agent", exact: true }).click();
   await expect.poll(() => requests).toBeGreaterThan(0);
   await expect(audit.getByRole("tab", { name: "原始记录", exact: true })).toHaveAttribute("aria-selected", "true");
   expect(await body.evaluate(element => element.scrollTop)).toBe(before);

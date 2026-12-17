@@ -1,21 +1,22 @@
 /**
- * [INPUT]: 依赖镜像构建详情、持久日志阅读器、实时与留存的 Pod 诊断。
- * [OUTPUT]: 提供构建分页、池调度配置、平台日志和 Pod 详情。
+ * [INPUT]: 依赖镜像构建目录、持久日志、Pod 诊断与系统构建池权限。
+ * [OUTPUT]: 提供构建分页、池配置阅读与编辑入口、平台日志和 Pod 详情。
  * [POS]: 镜像构建器合并当前集群状态与 Pod 回收后的排查记录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, RefreshCw } from "lucide-react";
+import { ArrowUpRight, Pencil, RefreshCw } from "lucide-react";
 import { Empty, ErrorBox, Loading, PageTitle, SkeletonBlock, Status } from "@/components/common";
+import { ImageBuilderPoolEditor } from "@/components/image-builder-pool-editor";
 import { ImageLogs } from "@/components/image-builds";
 import { useUI } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { ListToolbar } from "@/components/ui/list-toolbar";
 import { useRemote } from "@/lib/api";
-import type { ImageBuilder, ImageBuilderDetail, ImageBuilderPage, ImageBuilderPod, ImageBuilderPodDiagnostics, ImageBuilderPool } from "@/lib/types";
+import type { ImageBuilder, ImageBuilderDetail, ImageBuilderPage, ImageBuilderPod, ImageBuilderPodDiagnostics, ImageBuilderPool, ImageBuilderPools } from "@/lib/types";
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return <div className="min-w-0">
@@ -322,8 +323,10 @@ export function ImageBuildersWorkspace() {
   const [selected, setSelected] = useState<{ item: ImageBuilder; poolFirst: boolean }>();
   const [query, setQuery] = useState("");
   const [pageNumber, setPageNumber] = useState(1);
+  const [editingPools, setEditingPools] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const remote = useRemote<ImageBuilderPage>("/image-builders");
+  const pools = useRemote<ImageBuilderPools>("/image-builder-pools", false);
   const page = remote.data;
   const needle = query.trim().toLowerCase();
   const items = page?.items.filter(item =>
@@ -352,13 +355,17 @@ export function ImageBuildersWorkspace() {
       title={t("imageBuilders.title")}
       description={t("imageBuilders.description")}
     >
-      <Button variant="secondary" onClick={() => void remote.reload()}>
+      {pools.data?.can_edit && <Button variant="secondary" aria-haspopup="dialog" onClick={() => setEditingPools(true)}>
+        <Pencil aria-hidden="true" />{t("imageBuilders.editPools")}
+      </Button>}
+      <Button variant="secondary" onClick={() => { void remote.reload(); void pools.reload(); }}>
         <RefreshCw aria-hidden="true" />{t(remote.error ? "common.retry" : "common.refresh")}
       </Button>
     </PageTitle>
     {(Boolean(page?.items.length) || Boolean(query)) && <ListToolbar query={query} onQueryChange={changeQuery}
       placeholder={t("imageBuilders.searchPlaceholder")} count={items?.length} />}
     <ErrorBox message={remote.error} />
+    <ErrorBox message={pools.error} />
     {!page ? !remote.error && <ImageBuildersSkeleton /> : (
       <div className="panel">
         {items?.length ? <ul ref={list} tabIndex={-1} className="divide-y divide-border" aria-label={t("imageBuilders.title")}>
@@ -378,5 +385,9 @@ export function ImageBuildersWorkspace() {
       <Button variant="secondary" disabled={currentPage === pageCount} onClick={() => goToPage(currentPage + 1)}>{t("common.next")}</Button>
     </nav>}
     {selected && <BuilderDetails key={selected.item.uid} {...selected} onClose={() => setSelected(undefined)} />}
+    {editingPools && pools.data?.can_edit && <ImageBuilderPoolEditor pools={pools.data.items}
+      onSaved={updated => pools.setData(current => current && {
+        ...current, items: current.items.map(pool => pool.name === updated.name ? updated : pool),
+      })} onClose={() => { setEditingPools(false); void pools.reload({ progress: "background" }); }} />}
   </section>;
 }

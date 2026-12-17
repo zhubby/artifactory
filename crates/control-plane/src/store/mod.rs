@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 Toasty 连接、工作空间作用域和业务存储。
-//! [OUTPUT]: 组合持久化接口、ACP 策略、设备地址、安装凭证、对象存储凭据及迁移。
+//! [OUTPUT]: 组合交付历史、本地核验、ACP 策略、设备地址、安装凭证、对象存储凭据及迁移。
 //! [POS]: 业务服务与数据库的统一入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Persistence operations for the control plane.
@@ -13,6 +13,7 @@ pub(crate) mod acp_policy;
 pub(crate) mod artifact_verification;
 pub(crate) mod audit;
 mod auth;
+mod identity_verification;
 pub mod lifecycle;
 mod lifecycle_cleanup;
 pub mod terminals;
@@ -20,6 +21,7 @@ mod workspace_scope;
 pub use workspace_scope::{NodeAccess, NodeAccessMode};
 mod build_activity;
 mod dashboard;
+pub(crate) mod delivery_history;
 pub mod dto;
 mod management;
 pub(crate) use management::{UpdateCredential, encrypted_git_credential, git_credential_origin};

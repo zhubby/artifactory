@@ -1,12 +1,20 @@
 <!--
 [INPUT]: 固定源码身份、设备 ACP 策略、Worker 报告和规划协调器事务。
-[OUTPUT]: 定义准备、预算、设备 ACP 委派和预检证据采信。
+[OUTPUT]: 定义跨构建经验、提问选项、规划补充与预览、准备、预算、设备 ACP 委派、预检证据和制品核验边界。
 [POS]: 控制平面内嵌的规划协调器协议入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 # 规划协调器与临时源码协议 v2
 
 控制平面只保存固定源码清单。每个源码任务、规划 Pod、镜像 Pod 和原生执行任务直接访问 Git 上游。任务目录不作为后续任务的输入。平台持久化完成的 AI 对话、模型预算、计划、构建日志和制品。
+
+## 跨构建经验
+
+初次规划时，Control 按本次目标顺序检索历史。每个目标各取最近一次成功执行，最多 32 个目标。历史构建必须在本次创建前结束。工作空间、项目、仓库、Git 引用与完整目标要求必须一致。其他目标的构建次数不影响匹配。
+
+计划、当前执行和源码清单必须一致。原生目标要求最新成功尝试已有制品。镜像目标要求最新构建执行成功且已有镜像。经验描述执行结果，正式发布仍单独核验。
+
+`build_experience` 提供历史构建号、目标、提交是否一致、修订次数和失败分类。原生步骤只取前 12 步中成功执行且命中工具白名单的阶段与工具名。历史命令、参数、日志、凭据和对话不进入摘要。Pi 重新检查当前源码、授权和节点能力。无匹配或查询失败时省略经验。
 
 ## 状态归属
 
@@ -34,7 +42,7 @@ init 通过 `/v1/prepare/commit` 提交唯一清单候选。Coordinator 同事�
 
 绑定完成后，init 验证工作树并调用 `/v1/prepare/ready`。该证据绑定完整 run、generation、Pod UID、Pod 名和 namespace。Worker acquire 同时要求清单已绑定和当前 Pod 本地就绪。新 generation 重新检出同一清单并重新登记就绪；旧 Pod 的证据不能授权新 Pod。首次 acquire 才启动模型 deadline。resolve 总期限为 900 秒；每代 provisioning 最多 900 秒，最多三代。
 
-`/v1/prepare/progress` 保存有序、可重放的阶段记录，`/v1/prepare/fail` 只接受固定诊断枚举。准备阶段包含 fetch、submodules、LFS、verify、manifest 和 ready。阶段不逐文件上报，每个运行最多保存 256 条。Control 从持久事件展示过程，协议 2 不通过 commit、清单或规划记录的存在推断本地就绪。AI 审计保留在计划之后的独立标签。
+`/v1/prepare/progress` 保存有序、可重放的阶段记录，`/v1/prepare/fail` 只接受固定诊断枚举。准备阶段包含 fetch、submodules、LFS、verify、manifest 和 ready。阶段不逐文件上报，每个运行最多保存 256 条。Control 从持久事件展示过程，协议 2 不通过 commit、清单或规划记录的存在推断本地就绪。Agent 标签的操作记录保留审计详情。
 
 引用选择使用独立 `refs` 任务。接口只等待引用元数据，不创建 Build，也不保留 Git checkout。任务结束后删除 Pod 和临时卷。
 
@@ -96,7 +104,7 @@ Control 的 `/internal/planning/event`、`/internal/planning/tool` 和 `/interna
 | `/v1/execution-lost` | Operator 服务身份 | 以完整执行身份撤销丢失 Pod，或结束被删除的 CR |
 | `/v1/prepare` | Kubernetes 投射令牌 | 给 init 提供固定源码材料 |
 | `/v1/acquire` | Kubernetes 投射令牌 | 获取 run grant 并启动首次模型 deadline |
-| `/v1/heartbeat`、`/v1/report` | run grant | 续租、累计 usage、完成消息审计和安全终态错误 |
+| `/v1/heartbeat`、`/v1/report` | run grant | 续租、累计 usage、生成中正文、完成消息审计和安全终态错误 |
 | `/model/{run}/{generation}/{uid}/v1/...` | run grant | 原子预留预算并代理模型 SSE |
 | `/v1/tool`、`/v1/proposal` | run grant | 转发查询、诊断与预检，保存提案并读取原回执 |
 | `/v1/conversations` | 服务身份及 run/workspace/project | 列出 generation 会话摘要 |
@@ -155,9 +163,58 @@ GET /api/v1/builds/{build}/planning/conversations/{run}/{generation}/messages?af
 
 会话摘要包含 Pod、模型、源码摘要、开始和结束时间及状态。消息分页按条数和 1 MiB 响应预算截断。AI 审计按时间合并同一构建的消息，按需分页读取并增量轮询活动会话。
 
+### 生成中正文
+
+主体规划的 Worker 只合并 `text_delta`，忽略思考块和工具参数。
+每次预览最多 16 KiB，间隔至少 350 毫秒，同时最多一个请求。
+上报前遮盖任务密钥，暂存与密钥前缀重合的尾段。
+预览使用 `kind=preview`，携带正文 `text` 和前序消息 ID `after_event`。
+预览丢失时继续推理。完成消息沿用原确认与重试流程。
+
+规划库迁移 `2026121401` 创建独立的 UNLOGGED 表。
+每代只保留一份预览。协调器核对租约、前序事件和递增序号。
+正式记录、终态和取消在同一事务中清除预览。
+预览不消耗消息序号，不参与审计、提案和任务恢复。
+跨副本读取使用同一规划库。数据库异常重启后允许丢弃预览。
+
+只有主体规划仍活动时，控制平面才转发 `preview=true`。
+末页游标匹配、租约有效、预览未满 10 秒且响应预算充足时，
+返回 `preview` 对象。其 `revision` 用于同轮更新，`text` 是累积正文。
+预览缺失时仅显示已确认消息。旧客户端继续使用原分页响应。
+
+### 运行中断与恢复
+
 Pod 丢失后旧会话标记 `interrupted`。新 generation 重新读取同一固定源码并开启新会话，不重放历史对话。累计调用预算和原 deadline 保留。旧 Pod grant 因 generation fencing 失效。未知模型响应仍消费已预留次数。持久提案和回执独立恢复，防止确认丢失引起重复推理或重复接纳。
 
 审计仅承诺已被 Worker 完成并成功提交的消息。进程在消息完成前被杀时，未完成流式片段不作为完成消息补造。提案提交与最终结果由规划协调器事务写入审计，终态后无需 Worker 补写才能还原结果。
+
+## 提问和回答
+
+缺少必要输入时，Worker 用 `request_input` 提交一个 `question`。
+有明确依据时，模型可附带 `choices`。开放问题省略此字段。
+候选答案不得要求用户提供密钥或更改固定源码、目标和策略。
+Control 校验 2 至 4 个互不相同的单行答案。
+去除两端空白后，每项须有 1 至 48 个 Unicode 码点。
+校验失败时，Control 只保留问题和提问运行 ID。
+
+Control 在草稿版本和构建锁内核对回答的 `run_id`。
+新运行的上下文只追加原问题与已发送的回答。
+候选答案留在原始提案中，未选项不作为用户要求。
+
+## 主动补充要求
+
+Worker 在启动时读取本轮输入。补充要求会创建新运行。
+Control 锁定草稿版本和构建，按用户看到的运行 ID 取消旧轮次。
+同一事务追加上下文、创建新运行并写入审计。
+触发器按序投递取消与创建意图。旧轮次的迟到提案失效。
+审计事件 `planning_supplemented` 只记录前后运行 ID。
+
+新运行继承规划目的、模型配置和失败目标，沿用已固定的源码与目标。
+模型调用次数和截止时间按新运行计算。旧运行的用量记录保留。
+构建快照的 `planning_context.clarifications` 按顺序保存问答和补充要求。
+补充条目包含 `kind=supplement`、正文 `answer` 和新运行 `run_id`。
+Worker 从 `project_context.clarifications` 读取这些条目。
+补充要求与源码、目标或平台策略冲突时，提示模型请求澄清。
 
 ## 原生工具链预检
 
@@ -179,7 +236,7 @@ Pi 向已开启 ACP 的授权设备提交源码试跑、受管维护和制品实
 
 - `trial_native_source` 使用设备登记的配方 ID 和摘要。Emissary 通过 mTLS 获取固定源码并执行隔离试跑。修订试跑绑定原失败 attempt、候选计划和其中一个构建步骤。Pi 在 `submit_plan.source_trial_task_ids` 引用退出码为零的回执。修订须提交同一候选计划。
 - `recover_native_node` 接受当前目标的节点和一项已登记动作。Control 接纳后最多执行 90 秒。Worker 将排队或执行状态返回 Pi，后续选机通过 `placement_task.maintenance_tasks` 读取本构建的回执。同一项目中，设备会话和动作一致的在途请求可合并执行。各请求的可见性按所属构建复核。正式构建按冻结的资源门槛重新准入。
-- 使用 `native-smoke-v1` 时，Pi 通过 `verify_native_artifact` 委派当前候选制品。Emissary 通过 mTLS 取得短期下载票据，核对大小和 SHA-256 后执行登记配方。Pi 在 `submit_artifact_verification` 提供 `artifact_id` 和通过的 `task_id`。Control 复核规划代次、设备授权和退出码。使用 `identity-v1` 时，Pi 只提交 `artifact_id`，Control 读取对象并验证大小与摘要。 [发布核验](release-delivery.md#正式发布)
+- 使用 `native-smoke-v1` 时，Pi 通过 `verify_native_artifact` 委派当前候选制品。Emissary 通过 mTLS 取得短期下载票据，核对大小和 SHA-256 后执行登记配方。Pi 在 `submit_artifact_verification` 提供 `artifact_id` 和通过的 `task_id`。Control 复核规划代次、设备授权和退出码。新建和重试的 `identity-v1` 由 Control 直接核验。此类任务不生成规划消息，不占模型预算，也不进入 AI 对话。升级前已创建的 Pi 任务可继续提交 `artifact_id`。 [发布核验](release-delivery.md#正式发布)
 
 ## 初始化与清理
 

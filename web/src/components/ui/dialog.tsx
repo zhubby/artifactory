@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 Radix Dialog、通知焦点与导航边界、UI 词条及 cn 工具。
+ * [INPUT]: 依赖 Radix Dialog、通知焦点与导航边界、UI 词条、输入法按键判断及 cn 工具。
  * [OUTPUT]: 提供 Modal、嵌套层级、关闭控件和应用内草稿确认。
- * [POS]: 统一焦点恢复与弹窗布局。向导随内容收缩，长正文独立滚动。
+ * [POS]: 选词时忽略关闭弹窗的 Esc。统一焦点恢复与弹窗布局。向导随内容收缩，长正文独立滚动。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -12,7 +12,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { TriangleAlert, X } from "lucide-react";
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn, isCompositionKey } from "@/lib/utils";
 import { isNotificationTarget } from "@/lib/notify";
 import { NotificationFocusBranch } from "@/components/notifications";
 
@@ -26,9 +26,10 @@ export function ModalLayer({ depth, children }: { depth: number; children: React
 export const ModalClose = Dialog.Close;
 
 function closeTopModal(event: KeyboardEvent) {
-  // Radix registers the top layer after the content can receive focus.
+  // Radix 在内容获得焦点后才登记顶层。先阻止默认关闭，再判断是否退出。
   event.preventDefault();
   event.stopImmediatePropagation();
+  if (isCompositionKey(event)) return;
   const top = Array.from(document.querySelectorAll<HTMLElement>(
     '[data-app-modal][data-state="open"]',
   )).at(-1);

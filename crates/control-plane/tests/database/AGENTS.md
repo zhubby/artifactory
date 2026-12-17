@@ -4,6 +4,7 @@
 fixture.rs: 初始化新数据库，提供版本元数据、创建时固定要求和目标的构建、固定源码夹具。
 personal_token_authorization.rs: 验证个人令牌实时角色、仓库兑换和遗留令牌升级吊销。
 dashboard.rs: 验证概览工作空间与项目授权、撤权后的统计及非法参数拒绝。
+delivery_history.rs: 验证三类交付目录跨百条分页、同刻排序、授权范围与旧版数组合同。
 audit.rs: 验证审计分页、名称和历史资源投影、筛选及工作空间隔离。
 build_activity.rs: 验证构建过程的权限、源码历史、ACP 摘要与秘密字段隔离。
 build_triggers.rs: 验证 Webhook 限额、保留期、权限围栏和幂等构建。

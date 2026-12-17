@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前服务拓扑、持久身份和独立部署脚本。
-[OUTPUT]: 定义安装、备份、节点注册、内置 Pi 启用和自定义 ACP 配置。
+[OUTPUT]: 定义安装、备份、节点注册、内置 Pi 启用、自定义 ACP 与项目依赖复验。
 [POS]: 运维入口；区分初始化基线与基线内兼容升级。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -293,7 +293,8 @@ ACP 委派在设备详情开启，默认关闭。Pi 负责规划，可向已开�
 节点管理员在 Emissary 配置的 `acp.maintenance` 中登记 `caches` 和 `dependencies`。缓存填写资源 ID 列表。依赖以资源 ID 为键，填写 `project_id`、`version` 和小写十六进制 `sha256`。资源 ID 与版本以小写英文字母开头，可包含小写字母、数字、连字符和下划线，最多 64 个字符。节点最多登记 32 项资源。至少一个适配器通过本机 HTTP MCP 工具验证后，节点公布登记的维护资源。
 
 - 在 `<root>/maintenance/cache/<id>` 放置可回收的普通单文件缓存。使用或替换缓存的进程须持有 `<root>/maintenance/locks/resource-<id>` 的文件锁。Emissary 按同一锁检查资源空闲，在构建卷测量前后可用字节，并保存工单回执。
-- 在 `<root>/maintenance/inbox/<id>-<project_id>-<version>-<sha256>` 放置已登记的单文件依赖。Emissary 核对摘要后将其复制到受管依赖缓存。文件上限为 256 MiB。正式构建仅为登记项目再次验签并复制到本次目录，步骤通过 `ARTIFACTORY_MANAGED_DEPENDENCY_DIR/<id>` 读取。
+- 在 `<root>/maintenance/inbox/<id>-<project_id>-<version>-<sha256>` 放置已登记的单文件依赖。Emissary 核对摘要后将其复制到受管依赖缓存。文件上限为 256 MiB。正式构建只读取本项目已缓存的依赖。每次构建最多并发复制两个文件，并重新核对 SHA-256。全部通过后，步骤通过 `ARTIFACTORY_MANAGED_DEPENDENCY_DIR/<id>` 读取本次构建的独立副本。任一摘要不符时不启动构建步骤。
+- 全部复验通过后，构建日志的 `dependencies` 步骤记录文件数和字节数。该记录只证明文件已就绪。构建脚本须核对所需依赖的 ID 与摘要，缺失时走项目原有流程。维护动作清单不代表缓存已就绪。
 - 通过 `emergency_caches` 从已登记缓存中选出可由节点自行释放的资源。设备启动与受管维护会话开始前，若构建卷余量低于 8 MiB，Emissary 按资源锁逐项回收并在服务日志记录前后余量。保留 `<root>/maintenance/journal`，同一 ACP 工单使用原 ID 查验结果。
 
 ### 源码试跑与候选制品检查

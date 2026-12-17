@@ -1,9 +1,10 @@
 //! [INPUT]: 依赖镜像执行存储、源码快照、OCI 客户端和 Kubernetes。
-//! [OUTPUT]: 提供独立镜像池准入、单轮调度、仓库校验与授权实例观测。
+//! [OUTPUT]: 提供镜像池准入与资源配置、单轮调度、仓库校验和授权实例观测。
 //! [POS]: 控制平面的镜像编排边界；独立于设备调度循环。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 pub(crate) mod builders;
 mod dispatch;
+pub(crate) mod pool_settings;
 mod pools;
 pub mod registry;
 mod release;

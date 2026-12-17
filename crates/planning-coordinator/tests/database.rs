@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离 PostgreSQL、Coordinator HTTP 和模型桩。
-//! [OUTPUT]: 验证预算、审计、故障终态与工作空间边界。
+//! [OUTPUT]: 验证预算、审计、预览顺序、故障终态与工作空间边界。
 //! [POS]: 新初始化基线的持久状态回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use artifactory_database::{PoolSettings, connect, with_options};
@@ -15,6 +15,8 @@ use std::sync::Arc;
 use uuid::Uuid;
 #[path = "database/conversation_chunks.rs"]
 mod conversation_chunks;
+#[path = "database/reply_previews.rs"]
+mod reply_previews;
 #[path = "database/diagnostics.rs"]
 mod diagnostics;
 #[path = "database/execution_failure.rs"]

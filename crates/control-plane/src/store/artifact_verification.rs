@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖候选构建产物、冻结模型配置、项目 ACP 策略与 Release 锁。
-//! [OUTPUT]: 登记、重试和读取制品核验，复核配方适用范围与通过回执。
+//! [OUTPUT]: 区分本地摘要核验与 Pi 冒烟测试。按当前候选重试并复核发布回执。
 //! [POS]: 制品核验状态与同一 Release 的正式发布共用事务围栏。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{
@@ -66,7 +66,7 @@ impl Artifact {
 }
 
 impl ControlStore {
-    pub(crate) async fn queue_artifact_verifications(&self) -> Result<()> {
+    pub(crate) async fn queue_artifact_verifications(&self, planning: bool) -> Result<()> {
         let mut db = self.pool.clone();
         let mut tx = db.transaction().await?;
         let releases: Vec<Uuid> = sql::scalars(
@@ -81,16 +81,17 @@ impl ControlStore {
              ) AND EXISTS (
                  SELECT 1 FROM candidates c JOIN builds b ON b.id=c.build_id
                  JOIN projects p ON p.id=b.project_id JOIN workspaces t ON t.id=b.workspace_id
-                 WHERE c.release_id=r.id AND c.model_config_snapshot IS NOT NULL
+                 WHERE c.release_id=r.id
                    AND p.status='active' AND t.status='active'
-                   AND p.acp_policy->>'artifact_verification_rule' IN ($1,$2)
+                   AND (p.acp_policy->>'artifact_verification_rule'=$1 OR
+                        (p.acp_policy->>'artifact_verification_rule'=$2 AND $3 AND c.model_config_snapshot IS NOT NULL))
                    AND NOT EXISTS (SELECT 1 FROM artifact_verifications v
                        WHERE v.build_id=c.build_id AND v.target=c.target
                          AND v.artifact_id=c.artifact_id AND v.sha256=c.sha256
                          AND v.rule=p.acp_policy->>'artifact_verification_rule')
              ) ORDER BY r.id LIMIT 10 FOR UPDATE OF r SKIP LOCKED"
             ),
-            params![RULE, SMOKE_RULE],
+            params![RULE, SMOKE_RULE, planning],
         )
         .await?;
         for release in releases {
@@ -121,9 +122,10 @@ impl ControlStore {
                  SELECT (to_jsonb(c)-'object_key')||jsonb_build_object('rule',p.acp_policy->>'artifact_verification_rule')
                  FROM candidates c JOIN releases r ON r.id=c.release_id
                  JOIN projects p ON p.id=r.project_id JOIN workspaces t ON t.id=r.workspace_id
-                 WHERE r.id=$1 AND c.model_config_snapshot IS NOT NULL
+                 WHERE r.id=$1
                    AND p.status='active' AND t.status='active'
-                   AND p.acp_policy->>'artifact_verification_rule' IN ($2,$3)
+                   AND (p.acp_policy->>'artifact_verification_rule'=$2 OR
+                        (p.acp_policy->>'artifact_verification_rule'=$3 AND $4 AND c.model_config_snapshot IS NOT NULL))
                    AND NOT EXISTS (SELECT 1 FROM artifact_verifications v
                        WHERE v.build_id=c.build_id AND v.target=c.target
                          AND v.artifact_id=c.artifact_id AND v.sha256=c.sha256
@@ -133,16 +135,11 @@ impl ControlStore {
                        WHERE b.release_id=r.id AND run.purpose='artifact_verification'
                          AND run.state IN ('queued','leased')
                    )
-                 ORDER BY c.build_id,c.target,c.sha256,c.artifact_id LIMIT 1"),
-                params![release,RULE,SMOKE_RULE],
+                 ORDER BY c.build_id,c.target,c.sha256,c.artifact_id LIMIT 4"),
+                params![release,RULE,SMOKE_RULE,planning],
             ).await?;
             for input in inputs {
-                let run = queue_run(
-                    &mut tx,
-                    id(&input, "build_id")?,
-                    input["model_config_snapshot"].clone(),
-                )
-                .await?;
+                let run = queue_run(&mut tx, id(&input, "build_id")?, &input).await?;
                 sql::execute(
                     &mut tx,
                     "INSERT INTO artifact_verifications(id,build_id,artifact_id,target,sha256,rule,run_id)
@@ -150,6 +147,9 @@ impl ControlStore {
                     params![Uuid::new_v4(),id(&input,"build_id")?,id(&input,"artifact_id")?,
                         input["target"].as_str(),input["sha256"].as_str(),input["rule"].as_str(),run],
                 ).await?;
+                if input["rule"] == SMOKE_RULE {
+                    break;
+                }
             }
         }
         tx.commit().await?;
@@ -162,6 +162,7 @@ impl ControlStore {
                AND (deadline_at<=clock_timestamp() OR NOT EXISTS (
                    SELECT 1 FROM artifact_verifications v JOIN builds b ON b.id=v.build_id
                    JOIN projects p ON p.id=b.project_id JOIN workspaces t ON t.id=b.workspace_id
+                   JOIN releases rel ON rel.id=b.release_id AND rel.status='draft'
                    WHERE v.run_id=r.id AND p.status='active' AND t.status='active'
                      AND NOT b.cancel_requested AND b.status='succeeded'
                      AND p.acp_policy->>'artifact_verification_rule'=v.rule))",
@@ -244,27 +245,27 @@ impl ControlStore {
             params![build],
         )
         .await?;
-        let model: Option<Value> = sql::optional_scalar(
+        let input: Option<Value> = sql::optional_scalar(
             &mut tx,
             &format!(
                 "WITH candidates AS ({CANDIDATES})
-             SELECT c.model_config_snapshot FROM candidates c
+             SELECT jsonb_build_object('rule',v.rule,'model_config_snapshot',c.model_config_snapshot) FROM candidates c
              JOIN artifact_verifications v ON v.artifact_id=c.artifact_id AND v.build_id=c.build_id
                AND v.target=c.target AND v.sha256=c.sha256
              JOIN planning_runs r ON r.id=v.run_id
              JOIN builds b ON b.id=c.build_id
              JOIN projects p ON p.id=b.project_id
              WHERE c.build_id=$1 AND v.id=$2
-               AND r.state IN ('failed','canceled','lost') AND c.model_config_snapshot IS NOT NULL
+               AND r.state IN ('failed','canceled','lost') AND (v.rule=$3 OR c.model_config_snapshot IS NOT NULL)
                AND p.acp_policy->>'artifact_verification_rule'=v.rule"
             ),
-            params![build, verification],
+            params![build, verification, RULE],
         )
         .await?;
         let run = queue_run(
             &mut tx,
             build,
-            model.context("verification cannot be retried")?,
+            &input.context("verification cannot be retried")?,
         )
         .await?;
         sql::execute(
@@ -450,7 +451,7 @@ pub(super) async fn record_verification(
          WHERE v.run_id=$1 AND v.build_id=c.build_id AND v.artifact_id=c.artifact_id
            AND v.target=c.target AND v.sha256=c.sha256 AND v.rule=$2::jsonb->>'rule'
            AND c.artifact_id::text=$2::jsonb->>'artifact_id' AND c.sha256=$2::jsonb->>'sha256'
-           AND c.size::text=$2::jsonb->>'size'
+           AND c.size::text=$2::jsonb->>'size' AND c.path=$2::jsonb->>'path'
            AND p.status='active' AND t.status='active'
            AND p.acp_policy->>'artifact_verification_rule'=v.rule"
         ),
@@ -472,9 +473,20 @@ pub(super) async fn record_verification(
 async fn queue_run(
     tx: &mut toasty::db::Transaction<'_>,
     build: Uuid,
-    mut model: Value,
+    input: &Value,
 ) -> Result<Uuid> {
     let run = Uuid::new_v4();
+    if input["rule"] == RULE {
+        sql::execute(
+            tx,
+            "INSERT INTO planning_runs(id,build_id,purpose,model_config,control_verification)
+             VALUES($1,$2,$3,'{}',true)",
+            params![run, build, PURPOSE],
+        )
+        .await?;
+        return Ok(run);
+    }
+    let mut model = input["model_config_snapshot"].clone();
     let timeout = model["timeout_seconds"]
         .as_i64()
         .unwrap_or(VERIFICATION_BUDGET_SECONDS)

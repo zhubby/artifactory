@@ -31,7 +31,8 @@ workspace_scope.rs: 同次读取工作空间和项目角色。锁定写入权限
 lifecycle.rs: 围栏工作空间准入，排空终端租约并维护归档、删除与 Release 清单。
 lifecycle_cleanup.rs: 等待终端回收窗口，先清除触发结果，再清除构建和工作空间密文。
 storage_credentials.rs: 封存对象存储密钥，在工作空间锁内保存元数据、停用密钥和审计写入。
-builds.rs: 查询构建与制品，锁定构建后记录取消时刻并重试失败任务。
+builds.rs: 按身份读取构建和制品，锁定构建后记录取消时刻并重试失败任务。
+delivery_history.rs: 按授权和工作空间筛选构建、原生制品和镜像。单次查询返回同一快照内的分页、总数与构建状态。
 executions.rs: 围栏节点会话，记录 ACP 健康、执行事件和不可变制品。
 scheduling.rs: 读取固定计划，汇总构建并按主体规划状态发起有限修订。
 failures.rs: 统一最新失败诊断；镜像按构建源码和目标计划排除旧执行。
@@ -40,13 +41,16 @@ build_triggers.rs: 在项目授权锁内保存触发配置和不可变修订。
 webhook_deliveries.rs: 限制接收量，处理租约并保留历史幂等身份。
 build_trigger_execution.rs: 复核配置与权限，原子取得版本并创建构建和触发结果。
 release_publication.rs: 冻结交付清单、含 APK ABI 的正式文件名和 OCI 摘要白名单。
-artifact_verification.rs: 登记制品核验，复核项目、制品路径、配方范围和发布回执。
-artifact_verification_tests.rs: 验证制品验证排队、重试和发布事务采信的回执。
+artifact_verification.rs: 分派本地摘要核验与 Pi 冒烟测试，复核项目、制品路径、配方范围和发布回执。
+identity_verification.rs: 领取 Control 租约。事务外读取对象，锁后复核租约和授权再写回执。
+artifact_verification_tests.rs: 验证本地核验与规划隔离、租约接管、撤权、重试和冒烟测试发布门槛。
 planning.rs: 读取固定规划上下文与执行日志，按锁后时钟保存计划终态。
-planning_management.rs: 写入模型方案，从主体规划继承澄清上下文，查询对话。
+planning_management.rs: 校验草稿版本与问题身份。上下文仅写入问答和补充。历史标记活动规划资格并排除本地核验。
 placements.rs: 保存候选和重选轮次，投影冻结资源门槛及当前授权内的维护回执。
 replication.rs: 协调副本归属、升级候选和持久化唤醒。持节点锁复验维护后的构建卷采样。
-planning_bridge.rs: 围栏规划代次，投影 ACP 资格并核验计划采信的证据。
+planning_bridge.rs: 初次规划附带成功经验。按运行保存问题和候选答案。隔离本地核验，复核 ACP 资格与规划代次。
+build_experience.sql: 按本次目标顺序，各取相同项目、仓库、引用与完整要求下最近的成功执行。
+build_experience_tests.rs: 验证低频目标、执行证据与来源隔离，确保历史自由文本不进入新规划。
 sources.rs: 固定 CR UID 与根提交。下发凭据时复核同一版本的来源和密文。
 source_preparation.rs: 原子绑定清单，单调保存 Pod 摘要，补齐乱序和迟到历史。
 source_preparation_tests.rs: 验证清单接纳、首次预检门槛、乱序重放、迟到历史与锁等待取消围栏。
@@ -54,8 +58,8 @@ sources_tests.rs: 验证执行围栏、事务幂等、源码取消与多选凭�
 source_progress_tests.rs: 验证阶段重放、执行围栏、安全诊断和独立源码准备摘要。
 source_progress.rs: 在现有源码锁与执行围栏内幂等追加有界阶段记录。
 build_activity.rs: 按当前工作空间读取有界构建过程，不读取秘密数据。
-build_activity.sql: 合并源码、规划与各类 ACP 工单回执。独立投影源码准备摘要，保留 ready 证据。
-releases_tests.rs: 验证版本元数据、设备授权、源码隔离、交付围栏和 APK 命名。
+build_activity.sql: 合并源码、远程规划与 ACP 工单回执。排除本地核验。独立投影源码准备摘要。
+releases_tests.rs: 验证版本元数据、设备授权、源码隔离、跨构建经验、交付围栏和 APK 命名。
 lookups.rs: 读取调度、构建和授权对象。
 node_metadata.rs: 记录启动元数据并提供 ACP 预检能力摘要。
 terminals.rs: 原子登记设备终端、Session 票据和实例租约，审计真实账户与字节计数。
@@ -67,10 +71,11 @@ ota_import_tests.rs: 验证预授权发行导入和手动升级接受共用工�
 performance.rs: 验证存储查询预算和响应规模。
 execution_fences.rs: 以真实事件、心跳与取消事务验证节点锁等待及权限租约拒绝。
 
-images.rs: 保存镜像执行、隔离候选和结果回执。按项目和 CR UID 读取构建标识与执行状态。项目锁保护凭据轮换。
+images.rs: 保存镜像执行、隔离候选和结果回执。发布检查排除本地核验。校验目录仓库地址，按项目和 CR UID 读取构建标识与执行状态。项目锁保护凭据轮换。
 registry_guard.rs: 领取递增发布租约，按冻结仓库、版本和摘要图授权正式 Manifest。
 
-planning_bridge_tests.rs: 在隔离 PostgreSQL 验证 outbox、ACP 准入和证据围栏。
+planning_bridge_tests.rs: 提供固定和未固定源码的夹具。验证 outbox、提问选项、ACP 准入和证据围栏。
+planning_supplement_tests.rs: 验证候选答案、问答权限、换轮隔离、并发补充、预览资格、意图顺序和修订目标继承。
 image_revision_tests.rs: 验证镜像修订日志、辅助运行隔离、成功制品保留和修订预算。
 planning_runtime_tests.rs: 以隔离数据库验证提案前用量、权限、终态优先与查询降级。
 

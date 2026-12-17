@@ -1,12 +1,624 @@
 /**
- * [INPUT]: 依赖语义令牌、共享控件与审计动作结构。
- * [OUTPUT]: 联合筛选栏、单行截断的动作列表和证据区。
- * [POS]: AI 审计阅读面。动作与证据各自纵向滚动。
+ * [INPUT]: 依赖语义令牌、回执类型、工作台顶栏高度、实测对话栏高度、共享控件、补充框的恢复入口、审计动作结构、同批读取的展开状态与单项制品行。
+ * [OUTPUT]: 左侧仅首条回复显示署名。普通对话在回答回执下预留高度差。展开后短问答和回答回执居中。补充回执沿用规划起点。普通对话末尾的返回问题按钮只在聚焦时显示。展开回读时问题与工具共享顶栏，窄屏保留问题摘要。回读时选项与说明共用一行并分别截短。减少动态效果时，展开的对话正文立即重排。普通和展开视图共用长代码操作栏。复制时保留阅读位置。引文与提交原文共用顶部紧凑提示。查找命中避开代码标题。对话表格等宽分列。横滚时固定首列。表头覆盖首列，浅底贯穿匹配行。新消息和操作更新共用固定宽度。工具更新弱化箭头。窄短屏保留按钮文字。区分连续说明、已确认计划和待回答问题。构建目标和补充的短句跟随署名。单段补充的引文独占首行。单段问答按原文宽度换行。窄屏收起重复图标。触屏为短回答保留右滑空间。问题和回答各自显示选中范围。单项成功操作按内容收窄。合并的源码查看仅在标题显示完成标记。文件名优先保留扩展名。文件续读和异常文件共用入口样式。异常文件放不下时整项换行。展开时为进度样式提供顶栏和操作区。短屏收紧规划期间的消息间距。短屏回答框按行限高，窄屏补充框显示最多四行，单行保留触控高度。选项定位避开吸顶栏。短屏浏览时收起键移至顶栏。问题放不下时随键显示，列表可滚到阅读区顶部。长草稿旁收紧四项列表。折叠相似消息的中段。查找弹窗交给 agent-message-search.css。窄屏为三位数计数留宽。收放进度明细保持正文起点。
+ * [POS]: 构建对话与操作记录共用吸顶切换栏。切换栏随工作台顶栏行数定位。短屏保留首条消息上方的间距。说明之间的操作组保留触控高度并收紧外部间距。清单用缩进和间隔分组。子项开关紧邻标题，无标题时与首项同行。异常与完整操作共用列表入口。文件名过长时目录另起一行。短屏顶栏优先显示问题原文。查找导航显示时，返回入口单独占行。查找时问题和草稿摘要共用一个返回入口。消息两侧的快捷操作由 agent-selection.css 定位。操作详情弹窗由 agent-inspection.css 排版。展开对话时隐藏工作空间导航、构建信息及其入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+@import "./agent-inspection.css";
+@import "./agent-message-search.css";
+@import "./agent-progress.css";
+@import "./agent-selection.css";
+
 .planning-audit-shell { min-width: 0; }
-.planning-audit { min-width: 0; padding-bottom: 12px; }
+.planning-audit {
+  --reading-top: var(--workspace-topbar-height);
+  --reading-width: 780px;
+  min-width: 0; padding-bottom: 12px; scroll-margin-top: var(--reading-top);
+}
+.agent-reading-bar {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px;
+  position: sticky; top: var(--reading-top); z-index: 5; margin: -8px auto 12px; padding-block: 8px;
+  width: min(100%, var(--reading-width)); background: var(--background); border-bottom: 1px solid var(--border);
+}
+.agent-reading-bar[data-chat=false] { width: 100%; padding-inline: max(0px, (100% - var(--reading-width)) / 2); }
+.agent-reading-actions { display: flex; align-items: center; gap: 4px; margin-inline-start: auto; }
+.agent-reading-actions button:last-child { color: var(--muted-foreground); }
+.agent-reading-actions button:last-child:hover { color: var(--foreground); }
+.agent-question-short { display: none; }
+/* 到达末尾后保留键盘直达入口。聚焦时恢复按钮，查找和展开键保持原位。 */
+.agent-reading-actions .agent-question-jump[data-at-end]:not(:focus) {
+  @apply sr-only;
+  min-width: 0; min-height: 0; padding: 0; pointer-events: none;
+}
+.agent-matches { display: flex; align-items: center; min-width: 0; margin-inline-end: 8px; }
+.agent-matches .agent-refine { flex-shrink: 1; min-width: 0; padding-inline: 8px; gap: 6px; background: var(--muted); }
+.agent-matches .agent-refine:hover { background: var(--accent); }
+.agent-refine .record-line { max-width: min(20vw, 180px); }
+.agent-refine [role=status] { font-size: var(--type-caption); font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.agent-return { display: flex; justify-content: center; padding: 4px var(--chat-gutter); }
+.agent-return button { max-width: min(100%, 780px); border-radius: 999px; padding-inline: 14px; font-size: var(--type-secondary); }
+.agent-return button > span:first-of-type { flex: none; }
+.agent-return button[data-variant=secondary] .record-line { color: var(--muted-foreground); }
+.agent-return .record-line { padding-inline-start: 8px; border-inline-start: 1px solid var(--control-border); }
+.agent-return button:has(.agent-latest) {
+  width: min(100%, 420px); justify-content: flex-start; padding-inline-start: 6px; box-shadow: none;
+  svg { width: 22px; height: 22px; padding: 4px; border-radius: 50%; color: var(--primary-foreground); background: var(--primary); }
+}
+.agent-return .agent-latest { text-align: start; font-weight: var(--type-weight-regular); }
+.agent-return button[data-activity]:has(.agent-latest) svg { background: transparent; color: var(--muted-foreground); }
+/* 回读时问题与操作共享顶栏。长问题省略尾部，右侧操作保留原宽。 */
+.agent-reading-bar:has(> .agent-return) {
+  column-gap: 12px;
+  .agent-return { min-width: 0; padding: 0; flex: 1; }
+  .agent-reading-actions { flex: none; }
+  .agent-chat-title { order: -1; max-width: 30%; }
+  .agent-chat-title > span:last-child { flex: none; }
+  @container agent-chat (width < 1024px) {
+    .agent-chat-title .record-line { display: none; }
+  }
+  @container agent-chat (width < 768px) {
+    column-gap: 4px;
+    .agent-chat-title { @apply sr-only; }
+    .agent-return { justify-content: flex-start; }
+  }
+}
+@container agent-chat (height < 460px) and (width < 540px) {
+  .agent-return button:has(.agent-latest) { width: auto; }
+  .agent-return .agent-latest { display: none; }
+}
+@container agent-chat (width < 1024px) {
+  /* 顶栏优先展示问题原文，按钮名称仍供读屏使用。 */
+  .agent-reading-bar .agent-return button:has(> span.record-line) {
+    padding-inline: 10px; gap: 6px;
+    > span:first-of-type { @apply sr-only; }
+    > span.record-line { padding: 0; border: 0; color: var(--foreground); }
+  }
+}
+.agent-match code, .agent-quote-preview code { font-size: var(--type-code); font-family: var(--font-mono); }
+.agent-turn blockquote:not(.agent-quote-preview) {
+  margin-bottom: 8px; padding-inline-start: 10px; border-inline-start: 2px solid var(--control-border);
+  font-size: var(--type-secondary); white-space: pre-wrap; color: var(--muted-foreground);
+}
+.agent-stream {
+  container: agent-history / inline-size;
+  --reading-inset: calc(var(--reading-top) + var(--reading-bar-height, 0px));
+}
+.agent-switch { display: flex; max-width: 100%; gap: 4px; padding: 4px; background: var(--muted); border-radius: var(--radius-lg); }
+.agent-switch button { color: var(--muted-foreground); }
+.agent-switch button[aria-pressed=true] { @apply bg-card text-foreground shadow-xs; }
+.agent-transcript { width: min(100%, var(--reading-width)); margin: 16px auto; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); list-style: none; padding: 0; }
+.agent-transcript :is(summary, button, .agent-exchange) { scroll-margin-top: calc(var(--workspace-header-height) + 80px); }
+.agent-turn { min-width: 0; max-width: 100%; overflow-wrap: anywhere; line-height: var(--type-leading-reading); }
+/* 只调整新行与前一行的距离，后续回复不得移动已展开的工具。 */
+.agent-turn[data-role=agent] + .agent-turn[data-role=agent]:not(.agent-question, :has(.agent-plan-receipt)) { margin-block-start: -6px; }
+.agent-turn[data-role=agent] + li:not(.agent-turn, .agent-exchange),
+.agent-turn[data-role=agent] + li:not(.agent-turn, .agent-exchange) + .agent-turn[data-role=agent] { margin-block-start: -8px; }
+.agent-transcript > .agent-turn:not([data-role=agent]), .agent-exchange {
+  justify-self: end; width: fit-content; max-width: 90%; background: var(--muted);
+  border-radius: var(--radius-xl) var(--radius-xl) 4px var(--radius-xl);
+}
+:where(.agent-transcript) > .agent-turn:not([data-role=agent]) { padding: 12px 16px; }
+.agent-author { margin-bottom: 6px; color: var(--muted-foreground); }
+/* 左侧首条回复标出身份。后续回复保留读屏署名，右侧问答气泡独立排版。 */
+.agent-turn[data-role=user] .agent-author,
+.agent-transcript > .agent-turn[data-role=agent] ~ .agent-turn[data-role=agent] > .agent-author { @apply sr-only; }
+.agent-transcript > .agent-turn[data-role=user] { padding-block: 10px; }
+/* 回顾和正文都先展示问题。问题和回答各自保留操作范围。 */
+.agent-exchange { min-width: 0; }
+.agent-exchange .agent-turn {
+  display: grid; align-items: center; grid-template-columns: minmax(0, 1fr);
+  padding: 6px 14px 10px; min-height: 40px;
+}
+.agent-exchange .agent-turn[data-role=agent] {
+  grid-template-columns: auto minmax(0, 1fr); column-gap: 6px;
+  padding-block: 10px 4px; color: var(--muted-foreground); font-size: var(--type-secondary);
+}
+.agent-exchange .agent-author { align-self: start; margin: 2px 0 0; }
+.agent-exchange .agent-author > span { @apply sr-only; }
+.agent-exchange .agent-turn[data-selected=true],
+.agent-exchange .agent-turn[data-selected=false]:hover { outline-offset: -1px; }
+.agent-exchange .audit-document { min-width: 0; }
+/* 简短的构建目标与补充直接跟随署名。多段内容保留独立标题。 */
+.agent-transcript > .agent-turn:is([data-role=goal], [data-role=supplement]):has(> .audit-document > p:only-child) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
+  min-height: 44px; padding: 8px 12px;
+  .agent-author { margin: 0; }
+  @container agent-history (max-width: 639px) {
+    max-width: calc(100% - 12px); padding-inline: 10px; column-gap: 8px;
+    .agent-author > svg { display: none; }
+  }
+}
+/* 引文独占首行。由补充正文决定气泡宽度，给引文署名留出空间。 */
+.agent-transcript > .agent-turn[data-role=supplement]:has(> .audit-document > .agent-quote-preview:first-child + p:last-child) {
+  display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px;
+  padding: 2px 10px 10px; max-width: calc(100% - 12px); min-width: min(15.5rem, calc(100% - 12px));
+  > .agent-author { margin: 0; font-size: var(--type-caption); }
+  > .agent-author svg { display: none; }
+  > .audit-document { display: contents; }
+  .agent-quote-preview { order: -1; flex: 0 0 100%; width: 0; }
+  .audit-document > p { margin: 0; min-width: 0; }
+}
+/* 问答各按原文宽度占位。放不下时整条换行，不挤压另一侧的点按范围。 */
+.agent-exchange:not(:has(.audit-document > :not(p:only-child))) {
+  > ol { display: flex; flex-wrap: wrap; }
+  .agent-turn { flex: 1 0 auto; min-width: 44px; min-height: 44px; padding: 6px 12px; }
+  .agent-turn[data-role=agent] { padding-inline-end: 2px; }
+  /* 右侧留有 16px 页边距。回答左侧的 44px 内起手，仍能滑过 64px。 */
+  @media (any-pointer: coarse) {
+    .agent-turn[data-role=user] { min-width: 96px; }
+    .agent-turn[data-role=user][data-swiping]::before { inset-inline-start: 2px; }
+  }
+  .agent-author { align-self: center; margin: 0; }
+  @container agent-history (max-width: 639px) {
+    max-width: calc(100% - 12px);
+    .agent-turn[data-role=agent] { grid-template-columns: minmax(0, 1fr); }
+    .agent-author { @apply sr-only; }
+  }
+}
+.agent-turn .audit-document > :first-child { margin-top: 0; }
+.agent-turn .audit-document > :last-child { margin-bottom: 0; }
+/* 回复末端标记不占行宽，不改变正式消息接替预览时的换行。 */
+.agent-preview .audit-document > :is(p, h4, blockquote):last-child::after,
+.agent-preview .audit-document > :is(ul, ol):last-child [data-list-end]::after {
+  content: ""; display: inline-block; vertical-align: -.08em; width: 2px; height: .95em;
+  margin-inline: 4px -6px; border-radius: 1px; background: var(--muted-foreground);
+}
+.agent-plan-receipt {
+  display: flex; align-items: center; gap: 6px; min-height: 36px; margin-bottom: 2px;
+  border-radius: var(--radius-md); font-size: var(--type-body); font-weight: var(--type-weight-semibold);
+}
+.agent-plan-receipt svg:first-child { color: var(--success); }
+.agent-plan-receipt svg:last-child { color: var(--muted-foreground); }
+.agent-plan-receipt:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
+.audit-document > ol { list-style: decimal; padding-inline-start: 24px; }
+.audit-document > ol > li + li { margin-top: 4px; }
+.audit-document > ol > li::marker { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.agent-turn .audit-document {
+  > :is(ol, ul):has(ul, ol) > li + li { margin-top: 7px; }
+  li { white-space: pre-line; }
+  li :is(ul, ol) { margin-top: 2px; padding-inline-start: 1.25em; line-height: 1.55; }
+  li ul { list-style: disc; }
+  li ol { list-style: decimal; }
+  li li::marker { color: var(--muted-foreground); }
+  li ul > li::marker { font-size: .8em; }
+  .agent-outline-title {
+    display: flex; align-items: center; gap: 8px;
+    margin-block: 6px 2px;
+    &:not(:has(h4)) { float: inline-end; margin: -4px 0 0 8px; }
+    h4 { margin: 0; min-width: 0; }
+    button {
+      gap: 4px; padding-inline: 8px; user-select: none;
+      color: var(--muted-foreground); font-size: var(--type-secondary);
+    }
+    button:is(:hover, :focus-visible) { color: var(--foreground); }
+    svg { width: 14px; height: 14px; rotate: 90deg; }
+    button[aria-expanded=true] svg { rotate: -90deg; }
+  }
+}
+.agent-snippet { margin-block: 12px; min-width: 0; border-radius: var(--radius-lg); background: var(--secondary); }
+.agent-snippet > div {
+  display: flex; align-items: center; min-height: 36px; padding-inline: 14px 4px;
+  font: var(--type-caption)/1.5 var(--font-mono); color: var(--muted-foreground); user-select: none;
+}
+.agent-snippet button { margin-inline-start: auto; flex: none; }
+.agent-snippet pre { padding: 12px 14px; margin: 0; white-space: pre-wrap; word-break: break-all; }
+.agent-snippet > div + pre { padding-top: 0; }
+.agent-code-fold { display: grid; grid-template-columns: minmax(0, 1fr); }
+.agent-code-fold > * { grid-area: 1 / 1; }
+.agent-code-fold > div { align-self: start; justify-self: end; z-index: 2; padding-inline-start: 0; }
+.agent-code-fold summary {
+  cursor: pointer; list-style: none; background: var(--secondary); border-radius: var(--radius-lg);
+  user-select: none; scroll-margin-top: calc(var(--workspace-header-height) + 128px);
+}
+.agent-code-fold summary::-webkit-details-marker { display: none; }
+.agent-code-title {
+  display: flex; min-height: 36px; gap: 7px; align-items: center; padding-inline: 10px 52px;
+  font-size: var(--type-caption); color: var(--muted-foreground);
+}
+.agent-code-title .record-line { font-family: var(--font-mono); color: var(--foreground); }
+.agent-code-title svg, .agent-code-title > span:last-child { flex: none; }
+.agent-code-fold summary:is(:hover, :focus-visible) .agent-code-title { color: var(--foreground); }
+.agent-code-fold .agent-code-sample {
+  display: block; padding: 0 14px 12px; white-space: pre;
+  overflow: hidden; text-overflow: ellipsis; line-height: 1.6;
+}
+.agent-code-fold details[open] .agent-code-sample { display: none; }
+.agent-code-fold details[open] .agent-code-title svg { rotate: 90deg; }
+.agent-code-fold pre { padding-top: 0; line-height: 1.6; }
+.agent-code-fold:has(> details[open]) {
+  --code-top: var(--reading-inset);
+  & > div, summary { position: sticky; top: var(--code-top); }
+  :is(summary, button) { scroll-margin-top: var(--code-top); }
+  summary {
+    z-index: 1; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    box-shadow: inset 0 -1px var(--border);
+  }
+  /* 顶栏也能复制整条消息。展开后明确标出代码复制范围。 */
+  &:has(> div) .agent-code-title { padding-inline-end: 118px; }
+  button {
+    width: auto; padding-inline: 8px; gap: 6px;
+    font-family: var(--font-sans); font-size: var(--type-caption);
+  }
+  button::after { content: attr(aria-label); }
+  mark { scroll-margin-top: calc(var(--code-top) + 44px); }
+}
+@media (max-width: 640px) {
+  /* 展开对话时，手机通知避开顶栏和代码操作栏。 */
+  body:has(.planning-audit[data-expanded=true] .agent-code-fold details[open]) .notification-viewport {
+    --notification-top: max(calc(env(safe-area-inset-top) + 56px + 44px + 8px), var(--notification-clearance, 0px));
+  }
+}
+@media (max-width: 767px) {
+  .agent-snippet > div, .agent-code-title { min-height: 44px; }
+  .agent-snippet button { min-width: 44px; min-height: 44px; }
+}
+.agent-operations, .agent-updates > summary { font-size: var(--type-secondary); color: var(--muted-foreground); }
+.agent-updates > ol { display: grid; gap: 16px; padding: 6px 0 6px 16px; border-inline-start: 1px solid var(--border); margin-inline-start: 10px; }
+.agent-updates .agent-author { @apply sr-only; }
+.agent-updates[open] > summary svg { rotate: 90deg; }
+:is(.agent-operations, .agent-updates) > summary {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 36px; cursor: pointer;
+  width: fit-content; max-width: 100%; border-radius: var(--radius-md); padding-inline: 4px;
+}
+:is(.agent-operations, .agent-updates) > summary::-webkit-details-marker { display: none; }
+:is(.agent-operations, .agent-updates) > summary:hover { color: var(--foreground); }
+.agent-file { display: flex; min-width: 0; align-items: baseline; gap: 8px; }
+:is(.agent-action, .agent-issue:where(:not(.agent-file-entry))) .agent-file { flex-wrap: wrap; row-gap: 0; }
+.agent-file bdi:first-of-type { flex: 0 0 auto; max-width: 100%; }
+.agent-file bdi:first-of-type:has(> .record-line) { display: flex; }
+@container agent-history (width < 640px) {
+  .agent-path-prefix > span { display: none; }
+  .agent-path-prefix::before { content: "…"; }
+}
+.agent-file bdi + bdi { color: var(--muted-foreground); font-size: var(--type-caption); }
+.agent-operations[data-files=true] .agent-action-label { display: flex; color: var(--foreground); }
+.agent-operations .status[data-appearance=icon] { width: 15px; }
+.agent-operations .status[data-appearance=icon] svg { width: 14px; height: 14px; }
+.agent-operations .agent-failures { color: var(--destructive); }
+.agent-issue-counts {
+  display: flex; flex-wrap: wrap; gap: 0 8px; font-size: var(--type-caption); font-variant-numeric: tabular-nums;
+}
+.agent-issue-counts > span { white-space: nowrap; }
+.agent-batch-results { margin-inline-start: 4px; font-variant-numeric: tabular-nums; font-size: var(--type-caption); }
+.agent-operation-title { display: inline-flex; align-items: center; gap: 4px; }
+.agent-operations summary:has(.agent-operation-title .agent-operation-summary) {
+  flex-wrap: nowrap;
+  > svg { flex: none; }
+}
+@container agent-history (width < 400px) {
+  .agent-operation-title .agent-operation-summary { font-size: var(--type-caption); }
+}
+.agent-operation-title svg { flex: none; }
+.agent-operations[open] .agent-operation-title svg { rotate: 90deg; }
+.agent-operations[open] + :is(.agent-issue, .agent-file-entry) { display: none; }
+/* 组标题和文件是独立入口。展开后仍由原列表占满整行。 */
+.agent-reads:has(> details:not([open])) { display: flex; align-items: center; gap: 4px; }
+.agent-reads > details:not([open]) { flex: none; max-width: 65%; }
+.agent-file-issue:has(> details:not([open])) { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; }
+.agent-file-issue > :is(details, .agent-file-entry) { max-width: 100%; }
+.agent-file-issue .agent-file-entry { gap: 6px; }
+.agent-file-entry {
+  display: flex; min-width: 44px; min-height: 36px; align-items: center; gap: 10px; padding-inline: 4px;
+  border-radius: var(--radius-md); color: var(--muted-foreground); font-size: var(--type-code);
+}
+.agent-file-entry::before { content: ""; flex: none; height: 1em; border-inline-start: 1px solid var(--border); }
+.agent-file-entry .agent-file { color: var(--foreground); }
+.agent-file-entry .agent-file:has(bdi + bdi) bdi:first-of-type { max-width: 68%; }
+.agent-file-entry bdi:first-of-type { text-decoration: underline var(--border); text-underline-offset: 3px; }
+.agent-file-entry:is(:hover, :focus-visible) bdi:first-of-type { text-decoration-color: currentColor; }
+.agent-operations summary > span { min-width: 0; overflow-wrap: anywhere; }
+summary > .agent-operation-summary { max-width: min(46vw, 340px); font-size: var(--type-caption); }
+.agent-issue:where(:not(.agent-file-entry)) {
+  display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 36px; padding-inline: 6px;
+  border-radius: var(--radius-md); font-size: var(--type-secondary); text-align: start;
+}
+.agent-issue:hover, .agent-issue:focus-visible { background: var(--muted); }
+.agent-issue svg { flex: none; color: var(--muted-foreground); }
+.agent-issue[data-issue=failure] > svg:first-child { color: var(--destructive); }
+.agent-issue > span { min-width: 0; overflow-wrap: anywhere; }
+.agent-issue code { font-size: var(--type-code); }
+.agent-issue > span:not(.sr-only) + code { color: var(--muted-foreground); }
+.agent-operations ul { border-inline-start: 1px solid var(--border); padding-inline-start: 8px; margin-inline-start: 6px; }
+.agent-action-filter {
+  display: flex; gap: 6px; padding-inline: 8px; margin-inline-start: 14px;
+  font-size: var(--type-secondary); color: var(--muted-foreground);
+}
+.agent-action-filter svg { width: 14px; height: 14px; }
+.agent-action-filter[aria-expanded=true] svg { rotate: 90deg; }
+.agent-action { display: flex; align-items: center; gap: 8px; text-align: start; width: 100%; min-height: 36px; padding: 4px 8px; border-radius: var(--radius-md); font-size: var(--type-secondary); color: var(--muted-foreground); }
+.agent-action:hover, .agent-action:focus-visible { color: var(--foreground); background: var(--muted); }
+.agent-action > svg { flex: none; }
+.agent-action-label { display: flex; flex: 1; min-width: 0; align-items: baseline; gap: 8px; overflow-wrap: anywhere; }
+.agent-action-label > span { flex-shrink: 0; max-width: 100%; }
+.agent-action[data-compact] {
+  width: fit-content; max-width: 100%; gap: 6px; padding-inline: 4px;
+  .agent-action-label { flex: 0 1 auto; }
+}
+:is(.agent-action[data-compact], .agent-operations[data-source] .agent-action) .agent-file { flex-wrap: nowrap; gap: 0; }
+.agent-operations[data-source] {
+  .agent-action code { min-width: 0; color: var(--foreground); }
+  .agent-action-label > span { min-width: 6em; }
+  &:lang(en) .agent-action-label > span { min-width: 8.75em; }
+  @container agent-history (width < 400px) {
+    .agent-action-label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; text-align: left; line-height: 18px; }
+    .agent-action-label:has(code) > span { font-size: var(--type-caption); }
+    .agent-path-prefix > span { display: inline; }
+    .agent-path-prefix::before { content: none; }
+  }
+}
+.agent-turn[data-role=agent] + li:has(> .agent-action[data-compact]),
+.agent-turn[data-role=agent] + li:has(> .agent-action[data-compact]) + .agent-turn[data-role=agent] { margin-block-start: -12px; }
+/* 操作按钮自身有上下留白。只收紧说明之间的空隙，保持组标题和文件入口的点击高度。 */
+.agent-turn[data-role=agent] + li:has(> .agent-operations),
+.agent-turn[data-role=agent] + li:has(> .agent-operations) + .agent-turn[data-role=agent]:not(.agent-question) {
+  margin-block-start: var(--operation-offset, -12px);
+}
+.agent-action code { font-size: var(--type-code); }
+.agent-action .status { max-width: 46%; }
+.agent-action .status-label, .agent-inspection .status-label { white-space: normal; overflow-wrap: anywhere; }
+.agent-current, .agent-loading { width: min(100%, 780px); margin-inline: auto; scroll-margin-bottom: 32px; }
+.agent-question .audit-document > p { font-weight: var(--type-weight-medium); }
+.agent-question .audit-document { scroll-margin-top: 8px; }
+.planning-audit[data-expanded=false] :is(.agent-choice-wrap button, .agent-question .audit-document) {
+  scroll-margin-top: calc(var(--workspace-header-height) + 128px);
+}
+.agent-transcript:has(> .agent-question:last-child) { margin-bottom: 10px; }
+.agent-current .agent-receipt { justify-content: flex-end; gap: 4px; }
+/* 回答框换成较矮的回执时，在页尾留出高度差，避免浏览器收回滚动位置。 */
+.planning-audit[data-expanded=false]:has(.agent-receipt[data-kind=answer]) {
+  padding-bottom: 32px;
+  .agent-current { padding-bottom: env(safe-area-inset-bottom); }
+}
+/* 为末条消息的悬停轮廓保留滚动空间。 */
+.planning-audit:has(.agent-current :is(.agent-receipt, .agent-targets)) .agent-transcript { margin-bottom: 8px; }
+@media (max-width: 639px) {
+  .agent-plan-receipt, :is(.agent-operations, .agent-updates) > summary, .agent-issue, .agent-file-entry { min-height: 44px; }
+  .agent-operations summary { column-gap: 6px; row-gap: 2px; }
+  .agent-issue:where(:not(.agent-file-entry)) { gap: 6px; padding-inline: 2px; }
+}
+.agent-reading-bar[data-chat=true] + .agent-stream > button { display: flex; margin: 12px auto; }
+/* 展开对话时原位重排。减少动态效果时，正文子节点也须在定位前完成换行。 */
+@media (prefers-reduced-motion: reduce) {
+  .planning-audit[data-expanded=true] .agent-stream * { transition-property: none; }
+}
+.workspace-shell:has(.planning-audit) :is(.workspace, .main, .planning-audit, .agent-reading-bar,
+  .agent-switch, .agent-chat-title, .agent-stream, .agent-transcript, .agent-turn, .agent-current, .agent-next, .agent-breakdown) { transition-property: none; }
+.workspace-shell:has(.planning-audit[data-expanded=true]) {
+  & > .sidebar, .workspace-topbar, .workspace-state,
+  .build-detail > :is(.build-detail-back, .build-detail-header, .build-detail-info, .build-detail-meta),
+  .build-detail-tabs-wrap > .ui-tabs { display: none; }
+  .workspace { margin-left: 0; }
+  .main { padding: 0; max-width: none; }
+}
+.planning-audit[data-expanded=true] {
+  --chat-gutter: clamp(16px, 3vw, 32px);
+  container: agent-chat / size;
+  position: relative;
+  display: grid;
+  height: var(--chat-height, 100dvh);
+  grid-template-columns: minmax(0, 1fr);
+  /* 短问答与回答回执整体居中。补充回执沿用规划时的正文起点。 */
+  grid-template-rows: auto 1fr minmax(0, max-content) auto max-content 1fr;
+  &:has(.agent-live, .agent-receipt[data-kind=supplement], .agent-progress-label[aria-expanded], .agent-next > .agent-outputs) {
+    grid-template-rows: auto 0 minmax(0, max-content) auto max-content 1fr;
+  }
+  &:has(.agent-live > button[aria-expanded]) {
+    grid-template-rows: auto 0 minmax(0, 1fr) auto max-content 0;
+  }
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  .agent-reading-bar {
+    position: relative;
+    top: auto;
+    flex-wrap: nowrap;
+    margin: 0;
+    padding: 8px var(--chat-gutter);
+    width: 100%;
+    min-height: 56px;
+  }
+  .agent-stream {
+    --reading-inset: 0px;
+    grid-row: 3;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-inline: var(--chat-gutter);
+    scrollbar-gutter: stable both-edges;
+  }
+  .agent-stream > * { flex: none; }
+  .agent-note { width: min(100%, 780px); margin-inline: auto; }
+  .agent-stream:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .agent-transcript { --operation-offset: -16px; margin-block: 0 16px; padding-top: 24px; gap: 20px; }
+  .agent-transcript:has(> .agent-question:last-child) { margin-bottom: 6px; }
+  .agent-transcript :is(summary, button, .agent-exchange) { scroll-margin-top: var(--code-top, 8px); }
+  :is(.agent-operations, .agent-updates)[open] > summary {
+    position: sticky; top: 0; z-index: 1; width: 100%; background: var(--background);
+  }
+  .agent-operations .agent-action { scroll-margin-top: 56px; }
+  .agent-return { grid-row: 4; }
+  .agent-return-draft {
+    grid-row: 4; justify-self: center; width: min(780px, calc(100% - 2 * var(--chat-gutter)));
+    height: auto; min-height: 54px; margin-block: 4px 8px; padding: 6px 12px;
+    text-align: start; border: 1px solid var(--border); border-radius: var(--radius-lg);
+    > span { flex: 1; min-width: 0; }
+    > span > span:first-child { font-size: var(--type-secondary); }
+    > span > span:last-child {
+      display: flex; align-items: center; gap: 6px;
+      color: var(--muted-foreground); font-size: var(--type-caption); font-weight: var(--type-weight-regular);
+    }
+    .agent-return-answer {
+      display: flex; align-items: baseline;
+      > span:first-child { color: var(--foreground); font-weight: var(--type-weight-medium); }
+      > span:nth-child(2) { flex: none; white-space: pre; }
+      > span:nth-child(3) { flex: 1 0 50%; max-width: max-content; }
+    }
+    > svg { color: var(--muted-foreground); }
+  }
+  .agent-current {
+    grid-row: 5;
+    width: min(100%, calc(780px + 2 * var(--chat-gutter)));
+    max-height: calc(var(--chat-height, 100dvh) * .62);
+    overflow-y: auto;
+    padding: 8px var(--chat-gutter) 16px;
+  }
+  .agent-reply .input {
+    max-height: calc(var(--chat-height, 100dvh) * .26);
+  }
+  .agent-live { padding-top: 0; }
+}
+/* 对话收放时保持字号，回读锚点相邻的正文行高不变。 */
+@media (min-width: 768px) {
+  .agent-turn, .planning-audit .agent-reply .input { font-size: var(--type-document); }
+  .agent-author, .planning-audit .agent-choices :is(button, span) { font-size: var(--type-body); }
+}
+/* --- 可用高度按展开对话实测，覆盖软键盘压缩视口的情况。 --- */
+@container agent-chat (height < 460px) {
+  /* 短屏为工具完成后的首段回复留出空间。保留输入区和操作按钮的高度。 */
+  .planning-audit[data-expanded=true]:has(.agent-live) .agent-transcript {
+    padding-top: 8px; gap: 12px; margin-bottom: 8px;
+  }
+  .planning-audit[data-expanded=true] .agent-current { padding-block: 0 6px; }
+  .planning-audit[data-expanded=true] .agent-current form[data-replan=false] .input {
+    padding-block: .5lh;
+    max-height: calc(round(nearest, var(--chat-height, 100dvh) * .26 - .5lh, 1lh) + .5lh);
+  }
+  /* 四行与右侧两个按钮等高。透明边框让上下留白留在滚动区外。 */
+  @container agent-chat (height >= 320px) and (width < 768px) {
+    .agent-current form[data-replan=true][data-limit=false] .input {
+      align-content: safe center; min-height: 56px; max-height: calc(4lh + 18px);
+      line-height: 22px; padding-block: 0; border-block: 9px solid transparent;
+    }
+  }
+  .agent-live { row-gap: 0; }
+  .agent-reading-bar, .agent-reading-bar:not(:has(.agent-matches)) ~ .agent-return { grid-area: 1 / 1; }
+  .agent-reading-bar:has(~ .agent-return) .agent-chat-title { @apply sr-only; }
+  .agent-reading-bar:has(+ .agent-stream [data-swiping]) ~ .agent-return { visibility: hidden; }
+  .agent-reading-bar:not(:has(.agent-matches)) ~ .agent-return {
+    align-self: center; justify-self: start; z-index: 6;
+    max-width: calc(100% - var(--return-actions, 96px) - var(--chat-gutter));
+    padding-inline-end: 0;
+  }
+  .agent-reading-bar:has(.agent-matches) ~ .agent-return + .agent-current {
+    max-height: calc(var(--chat-height, 100dvh) * .44);
+  }
+}
+.agent-choice-question { display: none; }
+/* 短屏浏览时，收起键让出整行。仅当问题和选项无法同屏时，顶栏才显示问题。 */
+@container agent-chat (height < 460px) and (width < 768px) {
+  /* 草稿已溢出时缩小多行选项的内边距。收放列表不改变测量高度。 */
+  .agent-stream:has(~ .agent-current .agent-draft-open) .agent-choices:has(> button:nth-child(4)) button {
+    min-height: 44px; padding-block: 2px;
+  }
+  .agent-reading-bar[data-selected=false]:has(+ .agent-stream .agent-change-choice[aria-expanded=true]) {
+    .agent-chat-title { @apply sr-only; }
+    & > .agent-return, & ~ .agent-return { visibility: hidden; }
+    & + .agent-stream .agent-choice-summary { margin-bottom: 0; }
+    /* 问题已在顶栏时，允许短列表滚到顶端，避免重复露出半行问题。 */
+    & + .agent-stream > .agent-reply:has(.agent-choice-question) {
+      min-height: 100%;
+      .agent-choices, .agent-choices button { scroll-margin-top: 4px; }
+    }
+    & + .agent-stream .agent-change-choice {
+      position: fixed; top: calc(env(safe-area-inset-top) + 6px); inset-inline-start: var(--chat-gutter);
+      z-index: 6; max-width: calc(100% - 2 * var(--chat-gutter) - 96px);
+      padding-inline: 10px; gap: 6px; background: var(--muted); color: var(--foreground);
+      .agent-choice-question {
+        display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+        flex: 0 1 auto; overflow: hidden; white-space: normal; text-align: start;
+        overflow-wrap: anywhere; line-height: var(--type-leading-body);
+      }
+      .agent-choice-question + span { @apply sr-only; }
+    }
+  }
+}
+.agent-chat-title { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.agent-chat-title :is(svg, h1) { flex: none; }
+.agent-chat-title h1 { font-weight: var(--type-weight-semibold); }
+.agent-chat-title span { color: var(--muted-foreground); font-size: var(--type-secondary); }
+.agent-chat-title span:last-child { font-variant-numeric: tabular-nums; }
+/* 顶栏空闲时，单条成功通知借用中间位置，避免挡住首条消息。 */
+body:has(.agent-quote-copy, .agent-submission-copy):has(.notification[data-kind=success]:only-child),
+body:has(.planning-audit[data-expanded=true] .agent-reading-bar[data-selected=false]):not(:has(.agent-return, .agent-code-fold details[open], [data-app-modal])):has(.notification[data-kind=success]:only-child) {
+  .notification-viewport {
+    --notification-top: calc(env(safe-area-inset-top) + 8px);
+    width: fit-content; max-width: calc(100vw - 216px);
+  }
+  .notification { align-items: center; gap: 4px; padding: 1px 2px 1px 8px; border-radius: var(--radius-xl); }
+  .notification-icon { margin: 0; width: 16px; }
+  .notification-content { font-size: var(--type-secondary); }
+  .notification-close { margin: 0; border-radius: 50%; }
+  .agent-chat-title { max-width: calc(50% - 72px); }
+  @media (max-width: 419px) {
+    .agent-chat-title > span { display: none; }
+    .notification-icon { display: none; }
+  }
+}
+@media (max-width: 767px) {
+  .agent-reading-actions button, .agent-selection > button { min-width: 44px; }
+  .agent-selection:has(.agent-matches) > span { @apply sr-only; }
+  .agent-matches { margin-inline-end: auto; }
+  /* 为三位数留出一行。序号跨位时，箭头保持原位。 */
+  .agent-matches .agent-refine { width: 96px; min-width: 44px; }
+  .agent-refine [role=status] { white-space: normal; overflow-wrap: anywhere; }
+  .agent-refine .record-line { display: none; }
+  .agent-return button { min-height: 44px; }
+  .agent-reading-actions button span, .agent-chat-title .record-line { display: none; }
+  .agent-reading-actions .agent-question-jump {
+    padding-inline: 6px; gap: 4px; font-size: var(--type-secondary);
+    > span:first-of-type { display: inline; }
+  }
+  @media (max-width: 479px) {
+    .agent-reading-actions:lang(en) .agent-question-jump {
+      > span:first-of-type { display: none; }
+      > .agent-question-short { display: inline; }
+    }
+  }
+  @media (max-width: 349px) {
+    .agent-reading-actions:lang(en) .agent-question-jump svg { display: none; }
+  }
+  .agent-reading-actions .agent-unread { padding-inline: 8px; gap: 4px; font-size: var(--type-secondary); }
+  .agent-reading-actions .agent-unread span { display: inline; }
+  @media (max-width: 389px) {
+    .agent-reading-actions:lang(en) .agent-unread span { display: none; }
+  }
+  .planning-audit[data-expanded=false] {
+    .agent-reading-bar { padding-block: 4px; margin-block: -8px 8px; }
+    .agent-switch { padding: 0; background: transparent; }
+    .agent-switch button { min-width: 44px; min-height: 44px; }
+    .agent-switch button[aria-pressed=true] { background: var(--muted); box-shadow: none; }
+    .agent-selection { min-height: 44px; }
+    .agent-transcript { margin-top: 12px; gap: 12px; }
+    /* 短屏保留阅读栏下的间距，跟随回答框时让源码行完整移出。 */
+    @media (min-height: 600px) {
+      .agent-reading-bar[data-chat=true] { margin-bottom: 0; }
+      .agent-transcript { margin-top: 8px; }
+    }
+    .agent-current { scroll-margin-bottom: max(16px, env(safe-area-inset-bottom)); }
+  }
+  /* 构建目标在收放前后保持同高，首行回复和回读位置随之稳定。 */
+  .agent-turn[data-role=goal] { padding: 8px 12px; }
+  .agent-turn[data-role=supplement] { padding: 10px 14px; }
+  .agent-turn[data-role=supplement]:has(.agent-quote-preview) .agent-author,
+  .agent-turn[data-role=supplement] .agent-quote-preview + p { margin-block: 0; }
+  :is(.agent-exchange, [data-role=goal], [data-role=supplement]) + :is(.agent-exchange, [data-role=supplement]) { margin-top: -6px; }
+  .planning-audit[data-expanded=true] .agent-reading-bar { padding-block: 6px; }
+  .planning-audit[data-expanded=true] .agent-transcript { padding-top: 16px; gap: 16px; }
+}
+@media (max-width: 379px) {
+  .agent-reading-actions, .agent-switch, .agent-selection { gap: 0; }
+  .agent-selection:has(.agent-matches) { width: calc(100% + 16px); margin-inline: -8px; }
+  .agent-selection:has(.agent-matches) .agent-quote-action span { display: none; }
+  .agent-reading-bar[data-chat=true] .agent-matches .agent-refine { width: 84px; gap: 2px; padding-inline: 2px; }
+  .agent-refine [role=status] { word-spacing: -2px; }
+  .agent-chat-title { gap: 4px; }
+  .agent-chat-title > svg { display: none; }
+  .agent-reading-bar .agent-switch button { padding-inline: 5px; }
+}
+
+/* --- 操作记录 --- */
 .audit-reading { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
+.audit-reading :is(input, button, summary) { scroll-margin-top: calc(var(--reading-top) + 60px); }
 .audit-toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
 .audit-search { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; padding: 0 14px; min-height: 40px; border: 1px solid var(--control-border); border-radius: var(--radius-md); color: var(--muted-foreground); background: var(--card); }
 .audit-search:focus-within { outline: 2px solid var(--ring); outline-offset: -2px; }
@@ -47,7 +659,11 @@
 .audit-action[aria-pressed="true"] .audit-action-icon { background: var(--card); color: var(--foreground); }
 .audit-action-copy { min-width: 0; flex: 1; }
 .audit-action-copy strong { font-size: var(--type-body); line-height: var(--type-leading-body); font-weight: var(--type-weight-semibold); }
-.audit-action-copy > span { font-size: var(--type-caption); color: var(--muted-foreground); line-height: var(--type-leading-body); }
+.audit-action-copy > .record-line:not(strong) { font-size: var(--type-caption); color: var(--muted-foreground); line-height: var(--type-leading-body); }
+.audit-message {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  overflow-wrap: anywhere; font-size: var(--type-body); line-height: var(--type-leading-body);
+}
 .audit-action > .status { max-width: 44%; }
 .audit-action > svg { flex-shrink: 0; color: var(--muted-foreground); }
 .audit-hints { border-top: 1px solid var(--border); margin: 8px 0 0; }
@@ -60,6 +676,7 @@
 .audit-inspector > header > [data-slot=button] { flex-shrink: 0; min-height: 36px; font-size: var(--type-body); }
 .audit-inspector h3 { font-size: var(--type-dialog); font-weight: var(--type-weight-semibold); overflow-wrap: anywhere; }
 .audit-detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 4px 0 12px; color: var(--muted-foreground); font-size: var(--type-caption); }
+.audit-issue-subject { display: block; font-size: var(--type-code); overflow-wrap: anywhere; margin-bottom: 12px; }
 .audit-inspector .ui-tabs { width: 100%; flex-wrap: wrap; margin-bottom: 12px; }
 .audit-inspector .ui-tab { flex: 1 1 auto; min-width: 0; padding-inline: 8px; font-size: var(--type-body); }
 .audit-detail-body { min-width: 0; max-height: 580px; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-right: 4px; font-size: var(--type-body); line-height: var(--type-leading-reading); }
@@ -69,14 +686,37 @@
 .audit-document h4 { margin-block: 16px 10px; font-size: var(--type-section); font-weight: var(--type-weight-semibold); line-height: var(--type-leading-body); }
 .audit-document h4:first-child { margin-top: 2px; }
 .audit-document > ul { padding-left: 20px; list-style: disc; }
+.agent-table {
+  margin-block: 10px; border: 1px solid var(--border); border-radius: var(--radius-lg);
+  overscroll-behavior-inline: contain; font-variant-numeric: tabular-nums;
+  --agent-column: 95px; scroll-padding-inline-start: var(--agent-column);
+}
+.agent-table table { table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: var(--type-secondary); line-height: var(--type-leading-body); }
+.agent-table :is(th, td) {
+  min-width: 0; height: auto; padding: 8px; white-space: normal; overflow-wrap: anywhere;
+}
+.agent-table thead tr { position: relative; z-index: 1; box-shadow: 0 1px var(--border); }
+.agent-table th { background: var(--secondary); }
+.agent-table td:first-child { font-weight: var(--type-weight-medium); }
+.agent-table[tabindex] :is(th, td):first-child {
+  position: sticky; inset-inline-start: 0; box-shadow: 1px 0 var(--border);
+}
+.agent-table:where([tabindex]) td:where(:first-child) { background: var(--background); }
+.agent-table tr:hover td { background: var(--row-hover); }
+.agent-table tbody tr:has(mark) td { background: var(--secondary); }
+.agent-table mark { scroll-margin-inline: 8px; scroll-margin-top: var(--reading-inset); }
+.agent-table td mark { scroll-margin-top: calc(var(--reading-inset) + var(--table-head, 0px)); }
+.agent-table:has(:is(th, td):first-child mark) { scroll-padding-inline-start: 0; }
 .audit-document code { font-family: var(--font-mono); font-size: var(--type-code); }
-.audit-document p code { padding: 2px 4px; border-radius: var(--radius-sm); background: var(--secondary); }
+.audit-document :is(p, li) code { padding: 2px 4px; border-radius: var(--radius-sm); background: var(--secondary); }
 .audit-file-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 10px; margin-bottom: 12px; background: var(--muted); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--type-caption); color: var(--muted-foreground); }
 .audit-file-bar code { overflow-wrap: anywhere; font-family: var(--font-mono); }
 .audit-code-line { display: grid; grid-template-columns: 30px minmax(0,1fr); gap: 8px; }
 .audit-code-line > span:first-child { user-select: none; color: var(--muted-foreground); text-align: right; }
 .audit-code-line > span:last-child { overflow-wrap: anywhere; }
 .audit-values { display: grid; gap: 10px; }
+.audit-failure-result { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.audit-failure-result > .audit-document > p { margin: 0; }
 .audit-values > div + div { border-top: 1px solid var(--border); padding-top: 10px; }
 .audit-fields { display: grid; gap: 16px; min-width: 0; }
 .audit-fields > div { min-width: 0; }
@@ -108,6 +748,11 @@
 .audit-filter-empty { margin: 8px; padding: 12px; border-radius: var(--radius-md); background: var(--muted); color: var(--muted-foreground); font-size: var(--type-secondary); line-height: var(--type-leading-reading); }
 .audit-mobile-jump { display: none; }
 @media(max-width:767px) {
+ .agent-reading-bar button { padding-inline: 8px; }
+ .agent-transcript :is(summary, button, .agent-exchange) { scroll-margin-top: calc(var(--reading-top) + 84px); }
+ .agent-action { min-height: 44px; gap: 6px; padding-inline: 4px; }
+ .agent-action-label:has(+ .status) { display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; }
+ .agent-action .status, .agent-inspection .status { padding-block: 3px; }
  .audit-toolbar { flex-wrap: wrap; padding: 10px; }
  .audit-search { flex-basis: 100%; min-height: 44px; }
  .audit-search input { font-size: var(--type-input-mobile); }
@@ -115,7 +760,8 @@
  .audit-mobile-jump { display: flex; padding: 6px 10px; }
  .audit-mobile-jump [data-slot=button] { min-height: 44px; }
  .audit-workspace { grid-template-columns: minmax(0, 1fr); }
- .audit-feed { max-height: 360px; scroll-margin-top: 104px; }
+ .audit-feed, .audit-inspector-anchor { scroll-margin-top: calc(var(--reading-top) + 60px); }
+ .audit-feed { max-height: 360px; }
  .audit-inspector-anchor { border-inline-start: 0; border-top: 1px solid var(--border); }
  .audit-inspector { padding: 8px 12px; }
  .audit-inspector > header > [data-slot=button] { min-height: 44px; }

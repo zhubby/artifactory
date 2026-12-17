@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实构建页、阶段夹具和受权过程接口。
- * [OUTPUT]: 验证本代准备围栏、阶段详情切换、诊断弹窗、时间条、时间比例和响应式无障碍。
+ * [OUTPUT]: 验证本代准备围栏、对话与过程同步、阶段切换、未固定提交、诊断弹窗、时间比例和响应式无障碍。
  * [POS]: 观察者过程视图的浏览器回归，不创建真实构建。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -49,6 +49,39 @@ test("v2 stage evidence requires current Pod readiness and AI start records", ()
   expect(buildStages({ ...pending, status: "failed" }, terminal)[0].state).toBe("unknown");
   terminal.source!.preparation.diagnostic = { stage: "fetch", code: "timeout" };
   expect(buildStages({ ...pending, status: "failed" }, terminal)[0].state).toBe("failed");
+});
+
+test("agent progress waits for the current source generation and planning start", async ({ page }) => {
+  await page.clock.install();
+  await fixtureAPI(page);
+  const state = structuredClone(pendingActivity);
+  const runtime = state.planning.runs[0].runtime!;
+  await page.route("**/projects/by-slug/desktop-client/builds/128", route => route.fulfill({ json: pending }));
+  await page.route("**/builds/build-main/events", route => route.fulfill({
+    contentType: "text/event-stream", body: `retry: 600000\nevent: snapshot\ndata: ${JSON.stringify(pending)}\n\n`,
+  }));
+  await page.route("**/builds/build-main/activity", route => route.fulfill({ json: state }));
+  await page.route("**/planning/conversations", route => route.fulfill({ json: { conversations: [] } }));
+  await page.goto(workspaceURL(`/projects/${project.slug}/builds/${build.number}`));
+  await page.getByRole("tab", { name: "Agent", exact: true }).click();
+  const progress = page.locator(".agent-progress");
+  await expect(progress).toContainText("正在准备源码");
+  await expect(progress).toContainText("下载与校验 LFS");
+  runtime.preparation!.ready_at = "2026-11-25T12:01:00Z";
+  await page.clock.fastForward(3100);
+  await expect(progress).toContainText("等待 Agent 开始规划");
+  await expect(progress).not.toContainText("正在生成构建计划");
+  runtime.preparation!.started_at = "2026-11-25T12:01:01Z";
+  runtime.status = "running";
+  runtime.calls = 2;
+  await page.clock.fastForward(3100);
+  await expect(progress).toContainText("正在生成构建计划");
+  await expect(progress).toContainText("2 次模型调用");
+  runtime.generation = 2;
+  await page.clock.fastForward(3100);
+  await expect(progress).toContainText("正在准备源码");
+  await expect(progress).not.toContainText("下载与校验 LFS");
+  await expect(progress).not.toContainText("2 次模型调用");
 });
 
 test("v2 observer sees local preparation without treating a pinned commit as ready", async ({ page }) => {
@@ -118,6 +151,12 @@ test("source timeout keeps the header stable and leaves later stages unstarted",
     await expect(stages.getByRole("listitem").filter({ hasText: stage }).getByRole("img", { name: "尚未开始", exact: true })).toBeVisible();
   }
   await expect(process.getByText(/检查源码池的出口网络和代理配置/)).toBeVisible();
+  if (info.project.name === "mobile") {
+    const details = page.getByRole("button", { name: /构建信息/ });
+    await expect(details).toContainText("未固定提交");
+    await details.click();
+  }
+  await expect(page.locator(".build-detail-meta")).toBeVisible();
   await expect(page.locator(".build-detail-meta")).toContainText("未固定提交");
   await expect(process.getByText("后台动作记录", { exact: true })).toHaveCount(0);
   await expect(process.getByText("平台错误摘要", { exact: true })).toHaveCount(0);

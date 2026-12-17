@@ -29,5 +29,7 @@
 0025_revoke_legacy_api_tokens.sql: 在同一迁移内吊销遗留令牌并禁止重新启用。
 0026_webhook_build_triggers.sql: 保存项目触发配置、接收限额、历史保留和构建幂等结果。
 0027_workspace_vocabulary.sql: 原位改名工作空间表、列及权限函数。迁移审计和通知中的名称。
+0028_control_verification.sql: 隔离 Control 核验和规划消息。索引待领取的本地核验。
+0029_execution_history.sql: 为原生尝试和镜像构建增加按任务、时间、ID 检索的索引。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

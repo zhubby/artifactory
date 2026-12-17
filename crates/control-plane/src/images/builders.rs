@@ -4,6 +4,7 @@
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{
     dispatch::{current_observation, image_build_api},
+    pool_settings::BuilderPoolSpec,
     pools::builder_pool_api,
 };
 use crate::{
@@ -106,41 +107,6 @@ enum BuilderPoolObservation {
     Available(Box<BuilderPoolSpec>),
     Missing,
     Unavailable,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all(deserialize = "camelCase"))]
-struct BuilderPoolSpec {
-    max_active: u32,
-    max_per_project: u32,
-    #[serde(default)]
-    node_selector: BTreeMap<String, String>,
-    #[serde(default)]
-    emulation_platforms: Vec<String>,
-    #[serde(default)]
-    emulation_node_selector: BTreeMap<String, String>,
-    #[serde(default)]
-    resources: BuilderPoolResources,
-}
-
-#[derive(Default, Deserialize, Serialize)]
-struct BuilderPoolResources {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    source: Option<BuilderPoolBudget>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    runner: Option<BuilderPoolBudget>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    buildkit: Option<BuilderPoolBudget>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    publisher: Option<BuilderPoolBudget>,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all(deserialize = "camelCase"))]
-struct BuilderPoolBudget {
-    cpu: String,
-    memory: String,
-    ephemeral_storage: String,
 }
 
 #[derive(Serialize)]

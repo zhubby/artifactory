@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖已锁定的运行身份和完成消息。
-//! [OUTPUT]: 原子分片大审计，按 generation 分页读取完整记录。
+//! [OUTPUT]: 原子分片大审计。按代次分页读取记录，仅在末页按需附带有效预览。
 //! [POS]: 审计数据独立于预算、租约和恢复状态。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{PlanningStore, models};
@@ -14,6 +14,20 @@ const EVENT_BYTES: usize = 512 * 1024;
 // JSON 再次转义最多放大六倍，分片仍为行封套保留空间。
 const CHUNK_BYTES: usize = 64 * 1024;
 const PAGE_BYTES: usize = 1024 * 1024;
+
+async fn clear_preview(
+    tx: &mut toasty::db::Transaction<'_>,
+    run: Uuid,
+    generation: i64,
+) -> Result<()> {
+    sql::execute(
+        tx,
+        "DELETE FROM planning_reply_previews WHERE run_id=$1 AND generation=$2",
+        params![run, generation],
+    )
+    .await?;
+    Ok(())
+}
 
 pub(super) async fn open(
     tx: &mut toasty::db::Transaction<'_>,
@@ -31,7 +45,7 @@ pub(super) async fn finish(
     status: &str,
 ) -> Result<()> {
     sql::execute(tx, "UPDATE planning_conversations SET status=$3,ended_at=coalesce(ended_at,now()) WHERE run_id=$1 AND generation=$2 AND status='running'", params![run,generation,status]).await?;
-    Ok(())
+    clear_preview(tx, run, generation).await
 }
 pub(super) async fn record(
     tx: &mut toasty::db::Transaction<'_>,
@@ -52,6 +66,7 @@ pub(super) async fn record(
         ensure!(prior == hash, "conversation event identity reused");
         return Ok(());
     }
+    clear_preview(tx, run, generation).await?;
     let sequence:i64=sql::scalar(tx,"SELECT coalesce(max(sequence),0)+1 FROM planning_messages WHERE run_id=$1 AND generation=$2",params![run,generation]).await?;
     let text = serde_json::to_string(payload)?;
     let messages = if kind != "message_chunk" && text.len() > EVENT_BYTES {
@@ -153,6 +168,32 @@ impl PlanningStore {
         } else {
             None
         };
-        Ok(json!({"messages":messages,"next_cursor":next}))
+        let tail = messages
+            .last()
+            .and_then(|row| row["sequence"].as_i64())
+            .unwrap_or(after);
+        let mut page = json!({"messages":messages,"next_cursor":next});
+        if !more && value["preview"] == true {
+            let preview: Option<Value> = sql::optional_scalar(
+                &mut self.pool.clone(),
+                "SELECT jsonb_build_object('text',p.body,'revision',p.revision)
+                 FROM planning_reply_previews p
+                 JOIN planning_runs r ON r.id=p.run_id
+                 JOIN planning_conversations c USING (run_id,generation)
+                 WHERE p.run_id=$1 AND p.generation=$2 AND p.after_sequence=$3
+                   AND p.updated_at > clock_timestamp() - interval '10 seconds'
+                   AND c.status='running' AND r.status='running'
+                   AND (r.lifecycle->>'generation')::bigint=p.generation
+                   AND least((r.lifecycle->>'lease_until_ms')::bigint,(r.lifecycle->>'deadline_ms')::bigint)
+                       > extract(epoch from clock_timestamp()) * 1000",
+                params![run, generation, tail],
+            ).await?;
+            if let Some(preview) = preview
+                && bytes + serde_json::to_vec(&preview)?.len() + 16 <= PAGE_BYTES
+            {
+                page["preview"] = preview;
+            }
+        }
+        Ok(page)
     }
 }

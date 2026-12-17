@@ -169,7 +169,7 @@ test("artifact evidence separates certificate verification and notarization", as
   await fixtureAPI(page);
   await page.route("**/api/v1/artifacts*", (route) =>
     route.fulfill({
-      json: [
+      json: { total: 1, statuses: [], items: [
         {
           ...artifact,
           signing: {
@@ -181,7 +181,7 @@ test("artifact evidence separates certificate verification and notarization", as
             notarized: false,
           },
         },
-      ],
+      ] },
     }),
   );
   await page.goto(workspaceURL(`/projects/${project.slug}/artifacts`));

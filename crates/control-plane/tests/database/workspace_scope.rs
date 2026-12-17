@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离数据库、授权设备和工作空间 HTTP 会话。
-//! [OUTPUT]: 验证概览、节点池、多工作空间、成员、审计分页、对象存储凭据、设备安装和终端排空边界。
+//! [OUTPUT]: 验证概览、交付历史分页、节点池、成员、审计、对象存储凭据、设备安装和终端排空边界。
 //! [POS]: 数据库验收中的工作空间与终端生命周期入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Real PostgreSQL and HTTP authorization tests. Accounts start with no membership.
@@ -23,6 +23,8 @@ mod storage_credentials;
 mod audit;
 #[path = "dashboard.rs"]
 mod dashboard;
+#[path = "delivery_history.rs"]
+mod delivery_history;
 
 #[path = "acp_policy.rs"]
 mod acp_policy;

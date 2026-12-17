@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖工作空间 HTTP 处理器、统一鉴权和请求限制。
-//! [OUTPUT]: 组合节点池、Git 与对象存储凭据、设备操作、通知与 ACP 策略路由。
+//! [OUTPUT]: 组合构建规划、镜像与设备池、凭据、设备操作、通知与 ACP 策略路由。
 //! [POS]: 控制平面 HTTP 接口入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 mod acp_policy;
@@ -166,6 +166,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/builds/{id}/plans", get(ai_management::plans))
         .route(
+            "/api/v1/builds/{id}/planning/supplements",
+            post(ai_management::supplement),
+        )
+        .route(
             "/api/v1/builds/{id}/planning/conversations",
             get(ai_management::conversations),
         )
@@ -189,6 +193,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/images", get(images::list))
         .route("/api/v1/image-builders", get(images::builders))
         .route("/api/v1/image-builders/{name}", get(images::builder_detail))
+        .route("/api/v1/image-builder-pools", get(images::builder_pools))
+        .route(
+            "/api/v1/image-builder-pools/{name}",
+            patch(images::update_builder_pool),
+        )
         .route(
             "/api/v1/image-executions/{id}/publish",
             post(images::publish),

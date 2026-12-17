@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖规划实时摘要、独立审计标签夹具和真实构建页面。
- * [OUTPUT]: 验证主体规划统计、持久终态、旧审计身份和镜像确认文案。
+ * [INPUT]: 依赖规划实时摘要、Agent 操作记录夹具和真实构建页面。
+ * [OUTPUT]: 验证主体规划统计、持久终态、旧审计缺少调用 ID 时的说明和镜像确认文案。
  * [POS]: 规划反馈的三视口回归；外部模型不参与测试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -84,13 +84,15 @@ for(const locale of ["zh-CN","en"]) test(`${locale} legacy audit keeps unmatched
     return route.fulfill({json:after==="0"?{messages:entries,next_cursor:4}:{messages:[{sequence:5,kind:"message_chunk",payload:{message_id:"chunked",kind:"message",index:1,total:2,text:' audit message"}'},created_at:build.created_at}],next_cursor:null}});
   });
   await openPlan(page,"succeeded");
-  await page.getByRole("tab",{name:locale==="en"?"AI audit":"AI 审计",exact:true}).click();
+  await page.getByRole("tab",{name:"Agent",exact:true}).click();
+  await page.getByRole("button",{name:locale==="en"?"Action log":"操作记录",exact:true}).click();
   const audit=page.locator(".planning-audit");
   await expect(audit.getByRole("button",{name:/package.json/})).toBeVisible();
   await expect(audit.locator(".audit-action")).toHaveCount(4);
   await audit.getByRole("button",{name:/package.json/}).click();
   const inspector = audit.getByRole("region", { name: locale === "en" ? "Action details" : "动作详情", exact: true });
   await expect(inspector.getByRole("img", { name: locale === "en" ? "No recorded result" : "未记录结果", exact: true })).toBeVisible();
+  await expect(inspector).toContainText(locale === "en" ? "no call ID" : "缺少调用 ID");
   await audit.getByRole("button",{name:locale==="en"?"Load more messages":"加载更多消息",exact:true}).click();
   await expect(audit.getByRole("button",{name:/Merged audit message/})).toBeVisible();
 });

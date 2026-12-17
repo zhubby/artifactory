@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作空间与项目权限、账户插槽、统一导航和 Lucide 图标。
- * [OUTPUT]: 提供工作空间标识、分组侧栏、当前页定位及面包屑。
+ * [OUTPUT]: 提供工作空间标识、分组侧栏和当前页定位。面包屑按路由标记构建路径与栏目。
  * [POS]: 在同一侧栏显示业务与授权设置，账户位于滚动区外。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -162,11 +162,11 @@ export function WorkspaceBreadcrumb(context: WorkspaceNavigationContext) {
   const build = releaseRoute?.[2] || /\/builds\/([1-9][0-9]*)$/.exec(relativePath)?.[1];
   const currentLabel = state.current?.label || (state.settings ? project ? "workspace.manageProject" : "workspace.manageWorkspace" : undefined);
   return (
-    <nav className="workspace-breadcrumb" aria-label={t("redesign.navigation")}>
+    <nav className="workspace-breadcrumb" data-build={build} aria-label={t("redesign.navigation")}>
       <ErrorBox message={release.error} />
       {workspace ? <WorkspaceSwitcher workspace={workspace} /> : <span>Artifactory</span>}
       {project && <><ChevronRight aria-hidden="true" /><Link href={state.base} title={project.name}>{project.name}</Link></>}
-      {currentLabel && <><ChevronRight aria-hidden="true" /><span title={t(currentLabel)}>{t(currentLabel)}</span></>}
+      {currentLabel && <><ChevronRight aria-hidden="true" /><span className="workspace-section" title={t(currentLabel)}>{t(currentLabel)}</span></>}
       {releaseRoute && <><ChevronRight aria-hidden="true" /><Link href={`${state.base}/releases/${releaseRoute[1]}`}>{release.data?.version || t("releaseFlow.version")}</Link></>}
       {build && <><ChevronRight aria-hidden="true" /><span>#{build}</span></>}
       {/^\/nodes\/[^/]+\/terminal$/.test(relativePath) && <><ChevronRight aria-hidden="true" /><span>{t("terminal.title")}</span></>}

@@ -1,0 +1,79 @@
+/**
+ * [INPUT]: 依赖紧凑弹窗、查找结果与可见视口尺寸。
+ * [OUTPUT]: 固定查找框。短屏将关闭键与搜索框并排。消息和文件入口并列显示命中数。结果独立滚动。按消息行高对齐引用键。文件名和目录分行，优先保留关键词、区别目录与文件末尾。
+ * [POS]: 由 planning-audit.css 引入。仅排版对话查找与问答回顾。文件详情沿用弹窗的焦点层级。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+/* 搜索结果变少时只收起下边缘，保持输入位置。 */
+.modal-panel.modal-panel-compact:has(.agent-search-input) {
+  --available: var(--find-height, 100dvh);
+  --find-inset: 12px;
+  block-size: auto; max-block-size: min(508px, calc(var(--available) - 2 * var(--find-inset)));
+  top: calc(var(--find-offset, 0px) + max(var(--find-inset), (var(--available) - 508px) / 2));
+  translate: -50% 0; transition-property: none;
+}
+/* 文件详情沿用查找框的焦点栈。只显示顶层面板和一层遮罩。 */
+.modal-panel-compact[aria-hidden=true]:has(.agent-search-input),
+.modal-overlay:has(+ .modal-panel-compact[aria-hidden=true] .agent-search-input) { opacity: 0; }
+.agent-search-input.command-input { padding-inline-end: 0; min-block-size: 46px; }
+.agent-search-input input { padding-inline-end: 8px; }
+.agent-search-count { display: none; }
+/* 可见高度放不下整块面板时，保留实际输入框与关闭键。 */
+.modal-panel.modal-panel-compact[data-short-search] {
+  --find-inset: 6px;
+  grid-template-rows: minmax(0, 1fr);
+  > .modal-compact-heading { @apply sr-only; }
+  > .modal-footer { display: none; }
+  > .modal-close { inset-block-start: 5px; inset-inline-end: 4px; width: 44px; height: 44px; }
+  .agent-search-input { margin: 4px 52px 0 6px; gap: 6px; padding-inline-start: 10px; }
+  .agent-search-input button { width: 44px; height: 44px; }
+  .agent-search-input button svg { padding: 2px; border-radius: 50%; background: var(--muted-foreground); color: var(--background); }
+  .agent-search-count { display: inline; color: var(--muted-foreground); font-size: var(--type-caption); font-variant-numeric: tabular-nums; }
+  .command-list:not(:has(.agent-browse)) { margin-top: 4px; }
+  .command-results { padding-block: 2px; }
+}
+.agent-search-input + .command-list .command-empty { min-height: 72px; display: grid; place-items: center; }
+.command-list:has(.agent-browse) { grid-template-rows: auto minmax(0, 1fr); border-top: 0; }
+.agent-browse { display: flex; gap: 4px; padding-inline: 14px; border-bottom: 1px solid var(--border); }
+.agent-browse button {
+  height: 36px; padding-inline: 8px; border-radius: 0; color: var(--muted-foreground); font-size: var(--type-secondary);
+}
+.agent-browse button[aria-pressed=true] { color: var(--foreground); box-shadow: inset 0 -2px; }
+.agent-browse button span { font-size: var(--type-caption); font-variant-numeric: tabular-nums; }
+.agent-browse ~ :is(.command-results, .command-empty) { grid-row: 2; }
+.command-results[data-recap=true] .agent-match { min-height: 52px; padding-block: 5px; }
+/* 引用键独立于列表框，按结果原有行高对齐。 */
+.command-results[data-quotable=true] {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-rows: max-content; align-content: start;
+  [role=listbox] { display: grid; grid-template-rows: subgrid; grid-column: 1; min-width: 0; }
+  .agent-result-quote {
+    grid-column: 2; align-self: center; width: 36px; height: 36px; color: var(--muted-foreground);
+  }
+  .agent-result-quote:is(:hover, :focus-visible) { color: var(--foreground); }
+  @media (pointer: coarse), (max-width: 767px) {
+    .agent-result-quote { width: 44px; height: 44px; }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .agent-result-quote[data-current=false]:not(:hover, :focus-visible) { opacity: 0; }
+  }
+}
+/* 切换列表后按最终行高定位，避免回答的末行被下边缘截断。 */
+.agent-match.command-result {
+  height: auto; min-height: 62px; padding-block: 8px; align-items: start; transition-property: background-color;
+}
+.agent-match[data-shared-author=true] { min-height: 44px; align-items: center; }
+.agent-match[data-shared-author=true]:not(:first-child, [aria-selected=true]) > svg:first-child { visibility: hidden; }
+.agent-match:not([data-shared-author=true]) > svg { margin-top: 2px; }
+.agent-match > span > strong { display: block; color: var(--muted-foreground); font-size: var(--type-caption); font-weight: var(--type-weight-medium); }
+.agent-match > span:not(.agent-match-path) > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.agent-match:has(.agent-match-path) { min-height: 44px; align-items: center; }
+.agent-match-path { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; font-weight: var(--type-weight-medium); }
+.agent-match-path > * { display: flex; min-width: 0; }
+.agent-match-path mark { flex: none; max-width: 100%; }
+.agent-match-path > bdi > span:first-child:not(:only-child),
+.agent-match-path > span > span:last-child:not(:only-child) { flex: 1; max-width: max-content; }
+.agent-match-path > bdi > span:last-child:not(:only-child) { max-width: 55%; }
+.agent-match-path > span > span:first-child:not(:only-child) { max-width: 70%; }
+.agent-match-path > span { text-align: left; color: var(--muted-foreground); font-size: var(--type-caption); font-weight: var(--type-weight-regular); }
+.agent-match mark, .agent-turn mark { background: var(--foreground); color: var(--background); border-radius: 2px; }
+.agent-match[aria-selected=false] mark { background: var(--muted); color: var(--foreground); font-weight: var(--type-weight-semibold); }

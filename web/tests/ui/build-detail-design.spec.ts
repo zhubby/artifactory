@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖构建、版本计划、SSE 与澄清接口夹具。
- * [OUTPUT]: 验证元信息、计划摘要排版、计划身份、执行归属、草稿和标签生命周期。
+ * [INPUT]: 依赖对话夹具、构建、版本计划、SSE 与澄清接口夹具。
+ * [OUTPUT]: 验证手机构建路径、Agent 首屏与吸顶位置、版本与源码同行、返回问题的键盘入口和跟随末尾时的顶栏避让、构建信息收放、长引用、计划身份与当前标记、对话与计划往返、执行归属、草稿和标签生命周期。
  * [POS]: 构建详情工作台的响应式、双语和主题回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,6 +9,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Build } from "../../src/lib/types";
 import { themeStorage } from "../../src/lib/preferences";
 import { build, fixtureAPI, project, release, workspaceURL } from "./fixtures";
+import { openChat } from "./agent-chat-fixture";
 import { chooseOption } from "./select-helpers";
 
 const native = {
@@ -145,6 +146,14 @@ test("build metadata keeps icons and values aligned at every viewport", async ({
   await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
 
   const metadata = page.locator("dl.build-detail-meta");
+  if (info.project.name === "mobile") {
+    const details = page.getByRole("button", { name: /构建信息/ });
+    await expect(details).toContainText(sourceRef);
+    await expect(metadata).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await details.click();
+  }
+  await expect(metadata).toBeVisible();
   const fields = metadata.locator(":scope > div");
   await expect(fields.locator("dt")).toHaveText(["项目", "源码引用", "提交", "耗时", "目标", "创建时间"]);
   const icons = fields.locator('dt > svg[aria-hidden="true"]');
@@ -297,6 +306,35 @@ test("an explicit historical revision and expanded command survive polling and a
   await expect(planPanel(page)).toContainText("Plan revision 3 implementation");
 });
 
+test("agent progress opens the current plan while ordinary tab changes preserve the viewed revision", async ({ page }, info) => {
+  const state = await setup(page, { status: "queued" });
+  await page.route("**/planning/conversations", route => route.fulfill({ json: { conversations: [] } }));
+  await state.open();
+  await tab(page, "plan").click();
+  await chooseOption(revision(page), "plan-v1");
+  const agent = page.getByRole("tab", { name: "Agent", exact: true });
+  await agent.click();
+  await tab(page, "plan").click();
+  await expect(revision(page)).toHaveAttribute("data-value", "plan-v1");
+  await agent.click();
+  await page.getByRole("button", { name: "查看当前计划" }).click();
+  await expect(tab(page, "plan")).toBeFocused();
+  await expect(revision(page)).toHaveAttribute("data-value", "plan-v2");
+  await expect(revision(page)).toHaveText(/^计划 v2 · 当前 · /);
+  await expect(planPanel(page)).toContainText("Build the pinned desktop application.");
+  const back = page.getByRole("button", { name: "返回对话" });
+  await expect(back).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("agent-visit-revision.png"), scale: "css" });
+  await chooseOption(revision(page), "plan-v1");
+  await expect(revision(page)).not.toContainText("当前");
+  await back.press("Enter");
+  await expect(page.getByRole("button", { name: "查看当前计划" })).toBeFocused();
+  await tab(page, "plan").click();
+  await expect(back).toHaveCount(0);
+  await expect(revision(page)).toHaveAttribute("data-value", "plan-v1");
+  expect(state.events.writes).toEqual([]);
+});
+
 test("a temporarily missing current revision retains the accepted scheme until its payload arrives", async ({ page }) => {
   await page.clock.install();
   const state = await setup(page);
@@ -361,7 +399,7 @@ test("clarification drafts survive polling, tab switches and a failed submit bef
   await tab(page, "execution").click();
   await tab(page, "plan").click();
   await expect(draft).toHaveValue("The desktop application, with its signed installer.");
-  const submit = page.getByRole("button", { name: "提交回答并继续规划", exact: true });
+  const submit = page.getByRole("button", { name: "发送并继续", exact: true });
   await submit.click();
   await expect(page.getByText("Clarification service unavailable", { exact: true })).toBeVisible();
   await expect(draft).toHaveValue("The desktop application, with its signed installer.");
@@ -448,6 +486,10 @@ for (const [locale, theme] of [["zh-CN", "light"], ["en", "dark"]]) {
     await state.open();
     await expect(scheme(page)).toBeVisible();
     const version = revision(page);
+    await expect(version).toHaveText(locale === "en" ? /^Plan v2 · Current · / : /^计划 v2 · 当前 · /);
+    if (info.project.name !== "mobile") {
+      expect(await version.locator(".select-value").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
     await version.focus();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("listbox")).toBeVisible();
@@ -487,4 +529,219 @@ test("320px and a single OCI target keep target switching and metadata readable"
   await expect(targetPanel(page, "container")).toBeVisible();
   await expect(page.getByRole("combobox", { name: "构建目标", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});
+
+for (const en of [false, true]) test(`Agent header keeps build context beside the question (${en ? "en" : "zh"})`, async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 850 });
+  const sent = await openChat(page, { dark: en, prompt: {
+    question: en ? "Which installer should we publish?" : "这次需要发布哪种安装包？",
+    choices: ["DMG", "ZIP"],
+  }, reply: en ? "ZIP is ready to distribute." : "ZIP 可以直接分发。" });
+  const details = page.getByRole("button", { name: en ? /Build info/ : /构建信息/ });
+  const title = page.locator(".build-detail-heading h1");
+  const meta = page.locator(".build-detail-meta");
+  const field = page.locator("textarea[name=answer]");
+  await expect(meta).toBeHidden();
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+  await expect(details).toContainText(build.requested_ref);
+  await expect(details).toContainText(build.commit_sha!.slice(0, 8));
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".agent-question")).toBeInViewport({ ratio: 1 });
+  const top = await page.locator(".workspace-topbar").evaluate(el => el.getBoundingClientRect().bottom);
+  const heading = (await title.boundingBox())!;
+  expect(heading.y).toBeGreaterThanOrEqual(top);
+  const control = (await details.boundingBox())!;
+  expect(control.y).toBeLessThan(heading.y + heading.height);
+  expect(control.x).toBeGreaterThanOrEqual(heading.x + heading.width);
+  await field.fill("arm64");
+  await details.press("Enter");
+  await expect(details).toBeFocused();
+  await expect(meta.locator("dt")).toHaveCount(6);
+  await expect(meta.getByRole("button", { name: en ? "Copy" : "复制" })).toBeVisible();
+  await details.press("Space");
+  await expect(meta).toBeHidden();
+  await page.locator(".agent-switch button").last().click();
+  await expect(meta).toBeHidden();
+  await page.locator(".agent-switch button").first().click();
+  await expect(field).toHaveValue("arm64");
+  await page.getByRole("tab").first().click();
+  await expect(meta).toBeVisible();
+  await expect(details).toHaveCount(0);
+  await page.getByRole("tab", { name: "Agent", exact: true }).click();
+  await expect(field).toHaveValue("arm64");
+  await expect(meta).toBeHidden();
+  expect(sent).toEqual([]);
+});
+
+for (const en of [false, true]) test(`mobile build path and Agent toolbar stay readable across rotation (${en ? "en" : "zh"})`, async ({ page }) => {
+  const sent = await openChat(page, { dark: en, reply: "ZIP" });
+  const nav = page.locator(".workspace-breadcrumb");
+  const projectLink = nav.getByRole("link", { name: project.name, exact: true });
+  const number = nav.getByText("#" + build.number, { exact: true });
+  const switcher = nav.locator("summary");
+  for (const width of [320, 390, 599, 600, 767, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      window.scrollTo({ top: 0, behavior: "instant" });
+    });
+    await expect(number).toBeInViewport({ ratio: 1 });
+    for (const item of [number, projectLink, switcher.locator("strong")]) {
+      expect(await item.evaluate(el => el.scrollWidth - el.clientWidth), `${width}px path`).toBeLessThanOrEqual(1);
+    }
+    const bar = (await page.locator(".workspace-topbar").boundingBox())!;
+    const first = (await page.locator(".agent-transcript").boundingBox())!;
+    expect(bar.height).toBeLessThanOrEqual(width >= 600 ? 58 : 102);
+    expect(first.y).toBeLessThanOrEqual(width >= 600 ? 240 : 324);
+    for (const item of [switcher, projectLink, page.locator(".build-detail-cancel")]) {
+      const box = (await item.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+    await page.setViewportSize({ width, height: 480 });
+    await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+    await expect.poll(() => page.locator(".agent-reading-bar").evaluate(el => el.getBoundingClientRect().top))
+      .toBeCloseTo(bar.height, 0);
+  }
+  await switcher.press("Enter");
+  await expect(nav.getByRole("textbox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(switcher).toBeFocused();
+  await projectLink.click({ trial: true });
+  expect(sent).toEqual([]);
+  await page.close();
+});
+
+for (const en of [false, true]) test(`Agent release and source share one row (${en ? "en" : "zh"})`, async ({ page }, info) => {
+  const sent = await openChat(page, { dark: en, reply: "ZIP" });
+  const label = (en ? "Return to Release " : "返回版本 ") + release.version;
+  const back = page.getByRole("link", { name: label, exact: true });
+  const details = page.getByRole("button", { name: en ? /Build info/ : /构建信息/ });
+  await expect(back).toHaveAttribute("href", workspaceURL(`/projects/${project.slug}/releases/${release.id}`));
+  await expect(back).toContainText(release.version);
+  for (const width of [320, 390, 600, 640, 760, 768, 820, 1024, 1360]) {
+    await page.setViewportSize({ width, height: 900 });
+    // 跨过断点后标题字体会变化。等字体就绪，在同一帧读取两个入口。
+    const { link, toggle, clipped, overflow } = await page.locator(".build-detail-source").evaluate(async row => {
+      await document.fonts.ready;
+      const bounds = (selector: string) => {
+        const { x, y, width, height } = row.querySelector(selector)!.getBoundingClientRect();
+        return { x, y, width, height };
+      };
+      return {
+        link: bounds(".build-detail-back"), toggle: bounds(".build-detail-info"),
+        clipped: [...row.querySelectorAll(".record-line")].filter(item => item.scrollWidth > item.clientWidth + 1).map(item => item.textContent),
+        overflow: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    expect(clipped, `width ${width}`).toEqual([]);
+    expect(Math.abs(link.y + link.height / 2 - toggle.y - toggle.height / 2)).toBeLessThan(1);
+    expect(link.x + link.width).toBeLessThan(toggle.x);
+    for (const box of [link, toggle]) {
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(width < 768 || info.project.use.hasTouch ? 44 : 36);
+    }
+    expect(overflow).toBeLessThanOrEqual(1);
+  }
+  await page.setViewportSize({ width: 390, height: 795 });
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(page.locator("textarea[name=answer]")).toBeInViewport({ ratio: 1 });
+  await back.click({ trial: true });
+  await details.press("Enter");
+  await expect(details).toBeFocused();
+  await expect(page.locator(".build-detail-meta")).toBeVisible();
+  await page.getByRole("tab").first().click();
+  await expect(back).toHaveText(label);
+  expect(sent).toEqual([]);
+});
+
+test("Agent header leaves room for long source refs and build actions", async ({ page }) => {
+  const state = await setup(page, { locale: "en", theme: "dark" });
+  const source = "refs/heads/" + "release-preview-".repeat(25);
+  const version = "1.2.0-" + "internal-preview-".repeat(8);
+  state.updateBuild({ requested_ref: source, release_version: version });
+  await page.route("**/planning/conversations", route => route.fulfill({ json: { conversations: [] } }));
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/${build.number}`));
+  await page.getByRole("tab", { name: "Agent", exact: true }).click();
+  const details = page.getByRole("button", { name: /Build info/ });
+  await expect(details).toContainText(source);
+  const back = page.getByRole("link", { name: "Return to Release " + version, exact: true });
+  await expect(back).toHaveAttribute("title", "Return to Release " + version);
+  for (const width of [768, 1024, 1180, 1440, 600, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(details).toBeVisible();
+    const branch = details.locator("span.record-line");
+    expect(await branch.evaluate(el => el.clientWidth < el.scrollWidth && el.clientWidth > 0)).toBeTruthy();
+    const cancel = page.locator(".build-detail-cancel");
+    await expect(cancel).toBeVisible();
+    await back.click({ trial: true });
+    await cancel.click({ trial: true });
+    await details.click({ trial: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  }
+  await details.click();
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect(page.locator(".build-detail-meta")).toBeVisible();
+  await expect(details).toHaveAttribute("aria-expanded", "true");
+});
+
+for (const en of [false, true]) test(`current question shortcut clears the toolbar at the answer (${en ? "en" : "zh"})`, async ({ page, browserName }, info) => {
+  const width = info.project.use.hasTouch ? 320 : 1180;
+  await page.setViewportSize({ width, height: 720 });
+  const prompt = { question: en ? "Which package do you need?" : "要生成哪种安装包？", choices: ["DMG", "ZIP"] };
+  const sent = await openChat(page, { dark: en, prompt, reply: en ? "Both formats are supported." : "两种格式都支持。" });
+  const shortcut = page.getByRole("button", { name: en ? "Current question" : "当前问题", exact: true });
+  const field = page.locator("textarea[name=answer]");
+  const expand = page.getByRole("button", { name: en ? "Expand chat" : "展开对话" });
+  const size = () => shortcut.evaluate(el => el.getBoundingClientRect().width);
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await expect(shortcut).toHaveAccessibleDescription(prompt.question);
+  await expect.poll(size).toBeLessThanOrEqual(1);
+  const initial = await expand.boundingBox();
+  await page.getByRole("button", { name: en ? "Action log" : "操作记录", exact: true }).press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  await expect(shortcut).toBeFocused();
+  await expect(shortcut).toBeInViewport({ ratio: 1 });
+  await expect.poll(size).toBeGreaterThanOrEqual(44);
+  expect(await expand.boundingBox()).toEqual(initial);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".agent-choices button").first()).toBeFocused();
+  await expect.poll(size).toBeLessThanOrEqual(1);
+  await field.fill("arm64");
+  await field.blur();
+  await page.setViewportSize({ width, height: 440 });
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(field).not.toBeInViewport();
+  await expect.poll(size).toBeGreaterThanOrEqual(44);
+  await shortcut.click();
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await expect(field).toHaveValue("arm64");
+  await expect.poll(size).toBeLessThanOrEqual(1);
+  expect(sent).toEqual([]);
+});
+
+test("Agent header and build tabs never stop under the workspace bar on return", async ({ page, browserName }, info) => {
+  const sent = await openChat(page, { prompt: { question: "这次需要发布哪种安装包？", choices: ["签名 DMG", "ZIP 压缩包", "两种都要"] },
+    reply: "DMG 支持拖拽安装，ZIP 可以直接分发。" });
+  const width = info.project.use.hasTouch ? 390 : 1280;
+  const field = page.locator("textarea[name=answer]");
+  const jump = page.getByRole("button", { name: "当前问题", exact: true });
+  await page.evaluate(() => document.fonts.ready);
+  for (const height of [850, 820, 800, 780, 768, 750, 720, 690]) {
+    await page.setViewportSize({ width, height });
+    await page.getByRole("button", { name: "操作记录", exact: true }).press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+    await expect(jump).toBeFocused();
+    await jump.click();
+    await expect(page.locator(".agent-choices button").first()).toBeFocused();
+    await expect(field).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => page.evaluate(() => {
+      const edge = document.querySelector(".workspace-topbar")!.getBoundingClientRect().bottom;
+      const rows = document.querySelectorAll(".build-detail-back, .build-detail-heading h1, .build-detail-info, .build-detail-cancel, .build-detail-tabs-wrap > .ui-tabs");
+      return [...rows].filter(node => {
+        const rect = node.getBoundingClientRect();
+        return rect.top < edge - 1 && rect.bottom > edge + 1;
+      }).map(node => node.className || node.tagName);
+    })).toEqual([]);
+  }
+  expect(sent).toEqual([]);
 });

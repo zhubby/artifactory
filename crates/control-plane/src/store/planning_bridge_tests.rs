@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖真实 PostgreSQL 和 Coordinator 业务提交事务。
-//! [OUTPUT]: 提供隔离夹具，验证 outbox、ACP 工单及规划证据围栏。
+//! [OUTPUT]: 提供隔离夹具，验证提问选项、主动补充、outbox、ACP 工单及规划证据围栏。
 //! [POS]: Coordinator 事件进入业务构建状态的数据库回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{ControlStore, PlanningEventCommit};
@@ -14,6 +14,8 @@ mod acp_fences;
 mod acp_models;
 #[path = "image_revision_tests.rs"]
 mod image_revisions;
+#[path = "planning_supplement_tests.rs"]
+mod planning_supplement_tests;
 use acp_fences::{enable_acp, native_failure};
 
 struct Database {
@@ -60,13 +62,17 @@ impl Database {
     }
 
     async fn planning_fixture(&self) -> Result<(Uuid, Uuid, Uuid, Uuid)> {
+        self.planning_fixture_with_source(true).await
+    }
+
+    async fn planning_fixture_with_source(&self, pinned: bool) -> Result<(Uuid, Uuid, Uuid, Uuid)> {
         let project = Uuid::new_v4();
         let build = Uuid::new_v4();
         let run = Uuid::new_v4();
         let source = Uuid::new_v4();
         sql::execute(&mut self.pool.clone(), "INSERT INTO projects(id,workspace_id,name,repository_url) VALUES($1,'00000000-0000-0000-0000-000000000001','statistics','https://example.com/repo.git')", params![project]).await?;
         sql::execute(&mut self.pool.clone(), "INSERT INTO source_manifests(id,project_id,commit_sha,manifest,digest) VALUES($1,$2,$3,'{}',$4)", params![source,project,"0".repeat(40),"a".repeat(64)]).await?;
-        sql::execute(&mut self.pool.clone(), "WITH fixture_release AS (INSERT INTO releases(id,project_id,version) VALUES(gen_random_uuid(),$2,'0.0.0-test.'||replace($1::text,'-','')) RETURNING id,version) INSERT INTO builds(id,project_id,requested_ref,status,source_repository_url,release_id,release_version,source_manifest_id,goal,model_config_snapshot,selected_targets,target_requirements) VALUES($1,$2,'main','planning','https://example.com/repo.git',(SELECT id FROM fixture_release),(SELECT version FROM fixture_release),$3,'Build both targets','{}',ARRAY['app'],'[{\"kind\":\"native\",\"key\":\"app\",\"os\":\"linux\",\"arch\":\"amd64\"}]')", params![build,project,source]).await?;
+        sql::execute(&mut self.pool.clone(), "WITH fixture_release AS (INSERT INTO releases(id,project_id,version) VALUES(gen_random_uuid(),$2,'0.0.0-test.'||replace($1::text,'-','')) RETURNING id,version) INSERT INTO builds(id,project_id,requested_ref,status,source_repository_url,release_id,release_version,source_manifest_id,goal,model_config_snapshot,selected_targets,target_requirements) VALUES($1,$2,'main','planning','https://example.com/repo.git',(SELECT id FROM fixture_release),(SELECT version FROM fixture_release),$3,'Build both targets','{}',ARRAY['app'],'[{\"kind\":\"native\",\"key\":\"app\",\"os\":\"linux\",\"arch\":\"amd64\"}]')", params![build,project,pinned.then_some(source)]).await?;
         sql::execute(&mut self.pool.clone(), "INSERT INTO planning_runs(id,build_id,purpose,model_config,deadline_at) VALUES($1,$2,'initial','{}',now()+interval '1 minute')", params![run,build]).await?;
         Ok((project, build, run, source))
     }
@@ -396,7 +402,10 @@ async fn coordinator_outbox_statistics_reach_failed_input_accepted_and_rejected_
             coordinator.report_event(json!({"lease":lease,"event_id":Uuid::new_v4(),"sequence":2,"kind":"failed","payload":{"error":"model authentication rejected"}})).await?;
         } else {
             let (name, arguments) = if mode == "needs_input" {
-                ("request_input", json!({"question":"Which package?"}))
+                (
+                    "request_input",
+                    json!({"question":"Which package?", "choices":[" ZIP ", "DMG"]}),
+                )
             } else {
                 ("submit_plan", json!({"plan":plan}))
             };
@@ -446,6 +455,18 @@ async fn coordinator_outbox_statistics_reach_failed_input_accepted_and_rejected_
         assert_eq!(event.payload["calls"], 1);
         assert_eq!(event.payload["usage"], usage);
         assert_eq!(event.payload["generation"], 1);
+        if mode == "needs_input" {
+            let saved: Value = sql::scalar(
+                &mut db.pool.clone(),
+                "SELECT clarification FROM builds WHERE id=$1",
+                params![build],
+            )
+            .await?;
+            assert_eq!(
+                saved,
+                json!({"question":"Which package?","choices":["ZIP","DMG"],"run_id":run})
+            );
+        }
         assert_eq!(
             visible["runs"][0]["state"],
             match mode {

@@ -28,14 +28,14 @@ planning.rs: 按冻结镜像默认池补全计划，复验执行宿主、应用�
 planning_runtime.rs: 为最新活动运行投影用量与当前 Pod 源码准备白名单，隔离旧代与上游不可用。
 recipe.rs: 校验应用分类、执行宿主和 Android APK ABI。
 planning_bridge.rs: 传递获准意图、材料与 ACP 工单。按当前候选制品绑定核验配方。
-scheduler.rs: 注入固定版本与项目身份，分配任务并验证停止后的交付推广。
+scheduler.rs: 分配构建任务，独立调度本地核验并验证停止后的交付推广。
 signing/: 提供托管材料加密、导入和默认签名约束。
 settings.rs: 读取启动配置、独立 Emissary 目标与密钥路径。
 source.rs: 复用共享仓库校验，定义直接选择和已有仓库凭据引用。
 source_tasks.rs: 固定 CR UID 与 OCI 平台身份，授权直接 Pod 的材料、阶段进度与结果。
 source_tasks_tests.rs: 验证绑定令牌、直接 CR 归属、重试身份及授权响应。
 state.rs: 组合存储、配置和进程内连接状态。
-storage.rs: 校验私有 S3 对象，签发绑定方法、对象与交付文件名的网关票据。
+storage.rs: 按对象大小限制 S3 核验读取和推广写入时长，签发绑定方法、对象与交付文件名的网关票据。
 terminals/: 提供设备终端会话、真实就绪转发、输出窗口和内部认证流。
 webhooks/: 验签、归一化并消费项目构建触发事件。
 store/: 持久化业务状态、租约、权限和任务事件。

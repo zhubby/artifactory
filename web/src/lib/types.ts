@@ -1,9 +1,12 @@
 /**
- * [INPUT]: 依赖控制平面公开 JSON 契约。
- * [OUTPUT]: 提供个人令牌、构建、设备摘要、审计分页、镜像日志关联、构建池及 Pod 诊断类型。
+ * [INPUT]: 依赖控制平面公开 JSON 契约和 planning-types 的规划类型。
+ * [OUTPUT]: 汇出规划类型。提供个人令牌、构建、设备摘要、审计分页、镜像日志、构建池及 Pod 诊断类型。
  * [POS]: API 数据与组件的类型边界；不定义私钥响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import type { ApplicationPlatform, Clarification, TargetPlatform } from "./planning-types";
+export type * from "./planning-types";
+
 export interface Account {
   id: string;
   username: string;
@@ -143,12 +146,6 @@ export interface Attempt {
   finished_at: string | null;
   steps: StepRun[];
 }
-export type ApplicationPlatform = "macos" | "ios" | "android" | "linux" | "windows";
-export interface TargetPlatform {
-  os: string;
-  arch: string;
-  application_platform: ApplicationPlatform | null;
-}
 export interface Job {
   plan_revision_id?: string | null;
   blocked_reason?: string | null;
@@ -248,21 +245,35 @@ export interface ImageBuilderPod {
     limits: Record<string, string>;
   }[];
 }
-interface ImageBuilderPoolResources {
+export interface ImageBuilderPoolResources {
   cpu: string;
   memory: string;
   ephemeral_storage: string;
 }
 
-export type ImageBuilderPool = {
-  status: "available";
+interface ImageBuilderPoolConfiguration {
   max_active: number;
   max_per_project: number;
   node_selector: Record<string, string>;
   emulation_platforms: string[];
   emulation_node_selector: Record<string, string>;
-  resources: Partial<Record<"source" | "runner" | "buildkit" | "publisher", ImageBuilderPoolResources>>;
-} | { status: "missing" | "unavailable" };
+}
+
+type ImageBuilderPoolBudgets = Record<"source" | "runner" | "buildkit" | "publisher", ImageBuilderPoolResources>;
+
+export type ImageBuilderPool = ({ status: "available"; resources: Partial<ImageBuilderPoolBudgets> } & ImageBuilderPoolConfiguration)
+  | { status: "missing" | "unavailable" };
+
+export interface EditableImageBuilderPool extends ImageBuilderPoolConfiguration {
+  name: string;
+  resource_version: string;
+  resources: Partial<ImageBuilderPoolBudgets>;
+}
+
+export interface ImageBuilderPools {
+  can_edit: boolean;
+  items: EditableImageBuilderPool[];
+}
 
 export interface ImageBuilderPodDiagnostics {
   pods: {
@@ -302,10 +313,12 @@ export interface Build {
   project_slug: string;
   goal?: string | null;
   source_manifest_id?: string | null;
+  cancel_requested?: boolean;
   source_preparation_version?: number;
   current_plan_id?: string | null;
   revision_count?: number;
-  clarification?: { question: string } | null;
+  clarification?: Clarification | null;
+  planning_context?: { clarifications?: unknown[] } | null;
   id: string;
   project_id: string;
   project_name: string;
@@ -697,121 +710,6 @@ export interface EmissaryUpdate {
   updated_at: string;
 }
 
-export interface ModelProfile {
-  id: string;
-  name: string;
-  api: string;
-  base_url: string;
-  model: string;
-  has_key: boolean;
-  enabled: boolean;
-  is_default: boolean;
-  max_calls: number;
-  timeout_seconds: number;
-  revision: number;
-  parameters: {
-    context_window?: number;
-    max_tokens?: number;
-    thinking_level?: string;
-    temperature?: number;
-    requests_per_minute?: number;
-    compat?: {
-      system_role?: "system" | "developer";
-      thinking_format?: "none" | "reasoning_effort" | "enable_thinking" | "thinking";
-      max_tokens_field?: "max_tokens" | "max_completion_tokens";
-    };
-  };
-}
-export interface ImageSpec {
-  name: string;
-  platforms: string[];
-  context?: string;
-  dockerfile?: string;
-  pool?: string;
-  allow_emulation?: boolean;
-  build_args?: Record<string, string>;
-  secrets?: Record<string, string>;
-  pull_credentials?: string[];
-  tags?: string[];
-}
-export interface RecipeStep {
-  name: string;
-  phase: string;
-  run: string;
-  shell?: string | null;
-  timeout_seconds?: number;
-}
-export interface RecipeTarget extends TargetPlatform {
-  executor?: "native" | "buildkit";
-  image?: ImageSpec | null;
-  timeout_seconds?: number;
-  steps: RecipeStep[];
-  artifacts?: string[];
-  signing_profiles?: string[];
-  signing_outputs?: { path: string; bundle?: string | null }[];
-  labels?: Record<string, string>;
-  capabilities?: string[];
-}
-export interface PlanRevision {
-  id: string;
-  revision: number;
-  sha256: string;
-  created_at: string;
-  contents: {
-    summary: string;
-    evidence: { path: string; reason: string }[];
-    scripts: { name: string; content: string }[];
-    recipe: {
-      version?: number;
-      parameters?: Record<string, string>;
-      release?: { enabled: boolean };
-      targets: Record<string, RecipeTarget>;
-    };
-  };
-}
-export interface SourcePreparation {
-  run_id: string;
-  generation?: number;
-  pod_uid?: string;
-  pod_name?: string;
-  current_stage?: string;
-  current_state?: "started" | "completed";
-  ready_at?: string;
-  started_at?: string;
-  updated_at?: string;
-  diagnostic?: { stage: string; code: string };
-  events?: {
-    execution: { generation: number; uid: string; name: string };
-    progress: { sequence: number; stage: string; state: "started" | "completed" };
-    created_at: string;
-  }[];
-}
-export interface PlanningHistory {
-  plans: PlanRevision[];
-  runs: {
-    id: string;
-    state: string;
-    purpose: string;
-    calls: number;
-    error: string | null;
-    usage: { totalTokens?: number; cost?: number };
-    runtime?: {
-      status: string;
-      generation: number;
-      calls: number;
-      usage: { totalTokens?: number; cost?: number };
-      preparation?: SourcePreparation;
-    };
-    runtime_unavailable?: boolean;
-  }[];
-  events: {
-    id: number;
-    kind: string;
-    payload: Record<string, unknown>;
-    created_at: string;
-  }[];
-}
-
 export interface SigningMetadata {
   identity: string;
   subject: string;
@@ -840,11 +738,3 @@ export interface SigningEvidence {
   fingerprint_sha256: string;
   notarized: boolean;
 }
-
-export interface PlanningConversation {
- run_id:string; generation:number; pod_uid:string; status:string; model:string;
- purpose?:string;
- source_digest:string|null; started_at:string; ended_at:string|null;
-}
-export interface ConversationMessage {sequence:number;kind:string;payload:Record<string,unknown>;created_at:string}
-export interface ConversationPage {messages:ConversationMessage[];next_cursor:number|null}

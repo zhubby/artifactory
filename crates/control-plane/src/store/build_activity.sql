@@ -1,5 +1,5 @@
 -- [INPUT]: 依赖受权构建、源码阶段、ACP 工单及既有规划、设备和归档历史。
--- [OUTPUT]: 投影有界过程事件、ACP 摘要与实测回执、独立的源码准备摘要。
+-- [OUTPUT]: 投影规划事件、ACP 回执与源码准备摘要。Control 本地核验单独展示。
 -- [POS]: 只读取业务事实；不重建已丢失的历史日志。
 -- [PROTOCOL]: Update this header on change, then check AGENTS.md
 WITH build AS MATERIALIZED (
@@ -14,7 +14,7 @@ WITH build AS MATERIALIZED (
 ), runs AS MATERIALIZED (
     SELECT r.id,r.state,r.purpose,r.calls,r.created_at,r.finished_at,r.model_config->>'model' AS model,
            r.source_preparation,r.source_preparation_events
-    FROM planning_runs r JOIN build b ON r.build_id=b.id
+    FROM planning_runs r JOIN build b ON r.build_id=b.id WHERE NOT r.control_verification
 ), preparation AS MATERIALIZED (
     SELECT r.id,jsonb_strip_nulls(jsonb_build_object(
                'run_id',r.id,'generation',r.source_preparation->'generation',

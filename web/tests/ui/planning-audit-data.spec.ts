@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实审计投影与显式调用、提案和分片样本。
- * [OUTPUT]: 验证关联身份、缺失记录、分片完整性与提示分类。
+ * [OUTPUT]: 验证关联身份、回执优先级、缺失记录、分片完整性与提示分类。
  * [POS]: 审计数据边界的纯函数回归，不启动模型或请求服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -44,6 +44,21 @@ test("submission and receipt join the exact proposal without duplicating the too
   expect(rows).toHaveLength(2);
   expect(rows[0]).toMatchObject({ kind: "proposal", outcome: "rejected", result: { error: "invalid target" } });
   expect(rows[1]).toMatchObject({ kind: "proposal", outcome: "accepted", result: { plan_revision_id: "plan-b" } });
+});
+
+test("a later tool echo keeps the platform decision and the full evidence for the same proposal", () => {
+  for (const accepted of [true, false]) {
+    const result = accepted ? { accepted, plan_revision_id: "plan" } : { accepted, error: "invalid target" };
+    const messages = [
+      msg(1, { role: "assistant", content: [{ type: "toolCall", id: "call", name: "submit_plan" }] }),
+      msg(2, { name: "submit_plan", proposal_id: "p", tool_call_id: "call" }, "proposal_submitted"),
+      msg(3, { name: "submit_plan", proposal_id: "p", result }, "proposal_result"),
+      msg(4, { role: "toolResult", toolCallId: "call", content: "tool echo" }),
+    ];
+    const rows = auditEntries(messages);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ outcome: accepted ? "accepted" : "rejected", result, records: messages });
+  }
 });
 
 test("only complete consistent chunks become a readable message and keep every source record", () => {

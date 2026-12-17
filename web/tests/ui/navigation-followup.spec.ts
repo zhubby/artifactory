@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖账户单实例宿主、项目关注首读和响应式工作空间夹具。
- * [OUTPUT]: 验证品牌区对齐、账户菜单层级、断点焦点、草稿保留与项目关注重试。
+ * [INPUT]: 依赖区块标题字号、账户单实例宿主、项目关注首读和响应式工作空间夹具。
+ * [OUTPUT]: 验证大厅和工作台的品牌字号与对齐、账户菜单层级、断点焦点、草稿保留与项目关注重试。
  * [POS]: 导航审查的边界回归；截图由主任务统一浏览器运行生成。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -18,7 +18,8 @@ test("hall and workspace share the desktop brand dimensions", async ({ page }, i
     const hallBounds = (await hall.boundingBox())!;
     const brandBounds = (await brand.boundingBox())!;
     const markBounds = (await brand.locator(".brand-mark").boundingBox())!;
-    await expect(brand).toHaveCSS("font-size", "15px");
+    const sectionSize = await page.locator("html").evaluate(node => getComputedStyle(node).getPropertyValue("--type-section").trim());
+    await expect(brand).toHaveCSS("font-size", sectionSize);
     await expect(brand).toHaveCSS("border-right-width", "1px");
     await expect(brand).toHaveCSS("border-bottom-width", "1px");
     expect(brandBounds.height).toBe(56);
@@ -30,7 +31,7 @@ test("hall and workspace share the desktop brand dimensions", async ({ page }, i
     expect(brandBounds.width).toBe((await sidebar.boundingBox())!.width);
     expect(markBounds).toEqual(await workspaceBrand.locator(".brand-mark").boundingBox());
     expect((await page.locator(".workspace-topbar").boundingBox())!.height).toBe(hallBounds.height);
-    await expect(workspaceBrand).toHaveCSS("font-size", "15px");
+    await expect(workspaceBrand).toHaveCSS("font-size", sectionSize);
   }
   await page.goto("/workspaces");
   await page.locator(".hall-header").screenshot({ path: info.outputPath("hall-brand.png") });

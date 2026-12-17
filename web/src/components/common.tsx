@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作空间下载 API、全局通知和带验签证据的制品类型。
- * [OUTPUT]: 提供内容标题、骨架、共享状态入口及制品验签表。
+ * [OUTPUT]: 提供标题、骨架、共享状态、可指定无障碍名称的复制按钮与制品验签表。
  * [POS]: 业务页面复用的展示与反馈边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -136,20 +136,20 @@ export function PageTitle({
   titleAccessory,
   children,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
-  description: string;
+  description?: ReactNode;
   titleAccessory?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <div className="page-title">
+    <div className={cn("page-title", !eyebrow && "page-title-compact")}>
       <div>
-        <p className="eyebrow">{eyebrow}</p>
+        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <div className="page-title-heading"><h1>{title}</h1>{titleAccessory}</div>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">
+        {description && <p className="mt-2 text-sm leading-6 text-muted-foreground">
           {description}
-        </p>
+        </p>}
       </div>
       {children && <div className="page-actions">{children}</div>}
     </div>
@@ -185,13 +185,15 @@ export function SectionTitle({
     </div>
   );
 }
-export function CopyButton({ value }: { value: string }) {
+export function CopyButton({ value, label }: { value: string; label?: string }) {
   const { t } = useUI();
   return (
     <Button
       variant="ghost"
       size="icon"
-      aria-label={t("common.copy")}
+      type="button"
+      title={label}
+      aria-label={label ?? t("common.copy")}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value);

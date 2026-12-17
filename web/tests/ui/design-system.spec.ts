@@ -1,12 +1,58 @@
 /**
  * [INPUT]: 依赖shadcn/ui 控件、授权项目快照与隔离 API 夹具。
- * [OUTPUT]: 验证工作台顶部分割线、项目筛选分页、目录对齐与响应式布局。
+ * [OUTPUT]: 验证项目直达、搜索恢复、分页、首屏目录与响应式布局。
  * [POS]: 原型设计语言进入生产界面后的跨页面回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 import { fixtureAPI, project, workspaceURL } from "./fixtures";
 import { chooseOption } from "./select-helpers";
+
+test("project directory exposes the first result and keeps row, settings and latest build distinct", async ({ page }, info) => {
+  const events = await fixtureAPI(page);
+  if (info.project.name === "mobile") await page.setViewportSize({ width: 320, height: 740 });
+  const path = workspaceURL(`/projects/${project.slug}`);
+  await page.goto(workspaceURL("/projects"));
+  const card = page.locator(".project-card");
+  await expect(card.getByRole("link", { name: project.name, exact: true })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await card.click({ position: { x: 10, y: 20 } });
+  await expect(page).toHaveURL(path);
+  await page.goBack();
+  await card.getByRole("link", { name: "管理项目 Desktop Client" }).click();
+  await expect(page).toHaveURL(path + "/settings");
+  await page.goBack();
+  const activity = page.getByRole("region", { name: "最近构建活动" }).getByRole("link");
+  await expect(activity).toContainText("#128");
+  await activity.press("Enter");
+  await expect(page).toHaveURL(path + "/builds/128");
+  await expect(page.getByRole("heading", { level: 1, name: "构建 #128" })).toBeVisible();
+  expect(events.writes).toEqual([]);
+});
+
+test("clearing the directory search returns focus and preserves the other filters", async ({ page }) => {
+  await fixtureAPI(page);
+  await page.goto(workspaceURL("/projects"));
+  const search = page.getByRole("textbox", { name: "搜索项目", exact: true });
+  const status = page.getByRole("combobox", { name: "筛选项目状态" });
+  const order = page.getByRole("combobox", { name: "项目排序" });
+  const clear = page.getByRole("button", { name: "清除搜索", exact: true });
+  await chooseOption(status, "active");
+  await chooseOption(order, "name");
+  for (const method of ["button", "keyboard"]) {
+    await search.fill("not-a-project");
+    await expect(page.locator(".project-card-title")).toHaveCount(0);
+    if (method === "keyboard") await search.press("Escape");
+    else await clear.click();
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("");
+    await expect(clear).toHaveCount(0);
+    await expect(status).toHaveAttribute("data-value", "active");
+    await expect(order).toHaveAttribute("data-value", "name");
+    await expect(page.locator(".project-card-title")).toHaveText(project.name);
+  }
+});
 
 test("project search, lifecycle, ordering and views preserve authorized snapshots", async ({ page }) => {
   const events = await fixtureAPI(page);

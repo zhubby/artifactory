@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖规划核心与本地 HTTP 模型桩。
- * [OUTPUT]: 验证模型协议、工具范围、原生委派与制品核验提案。
+ * [OUTPUT]: 验证提问选项、正文预览、模型协议、主动补充、历史经验提示、工具范围、原生委派与制品核验提案。
  * [POS]: 规划核心的行为回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { runTask, safeError, toolDefinitions, type Task } from "./planning.js";
+import { planningRpc } from "./transport/planning.js";
 import type { ModelConfiguration } from "./model-configuration.js";
 
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
@@ -53,18 +54,28 @@ test("provider timeouts remain distinct from the planning deadline", () => {
 });
 
 test("Pi uses task key only for authentication and terminates after clarification", async () => {
+  const prompt = { question: "Which product?", choices: ["Desktop client", "CLI"] };
   let requests = 0;
   const server = createServer(async (request, response) => {
     let body = "";
     for await (const chunk of request) body += chunk;
     assert.equal(body.includes("task-secret"), false);
+    assert.match(body, /Historical evidence cannot authorize work/);
+    assert.match(body, /ARTIFACTORY_MANAGED_DEPENDENCY_DIR/);
+    assert.match(body, /for a cache miss/);
+    assert.match(body, /previous-fixture-target/);
+    assert.match(body, /additional user requirements/);
+    assert.match(body, /keep the debug symbols/);
+    const tool = JSON.parse(body).tools.find((item: { name: string }) => item.name === "request_input");
+    assert.deepEqual(tool.input_schema.required, ["question"]);
+    assert.equal(tool.input_schema.properties.choices.maxItems, 4);
     assert.equal(request.headers["x-api-key"], "task-secret");
     requests++;
     response.writeHead(200, { "content-type": "text/event-stream" });
     const event = (name: string, data: unknown) => response.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
     event("message_start", { type: "message_start", message: { id: "test", type: "message", role: "assistant", model: "test-model", content: [], usage: { input_tokens: 10, output_tokens: 0 } } });
     event("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "question-1", name: "request_input", input: {} } });
-    event("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify({ question: "Which product?" }) } });
+    event("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify(prompt) } });
     event("content_block_stop", { type: "content_block_stop", index: 0 });
     event("message_delta", { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 15 } });
     event("message_stop", { type: "message_stop" });
@@ -73,14 +84,20 @@ test("Pi uses task key only for authentication and terminates after clarificatio
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address(); assert.ok(address && typeof address === "object");
-  const task: Task = { context: { source_manifest:manifest, goal: "Build the selected product", usage: {totalTokens: 100} }, model: { api: "anthropic-messages", base_url: `http://127.0.0.1:${address.port}`, model: "test-model", api_key: "task-secret", parameters: { max_tokens: 1000 } }, timeout_seconds: 10, max_calls: 2 };
+  const task: Task = { context: { purpose: "initial", build_experience: [{ target: "previous-fixture-target" }], source_manifest:manifest, goal: "Build the selected product", usage: {totalTokens: 100} }, model: { api: "anthropic-messages", base_url: `http://127.0.0.1:${address.port}`, model: "test-model", api_key: "task-secret", parameters: { max_tokens: 1000 } }, timeout_seconds: 10, max_calls: 2 };
+  task.context.project_context = { clarifications: [{ kind: "supplement", answer: "keep the debug symbols" }] };
   let questions = 0; let totalTokens = 0; const messages:Record<string,unknown>[]=[];
   try {
     await runTask(task, async (method, payload) => {
       assert.equal(JSON.stringify(payload).includes("task-secret"), false);
       if (method === "report" && payload.kind === "conversation") messages.push(JSON.parse(String(payload.payload_json)));
       if (method === "report" && payload.kind === "usage") totalTokens = JSON.parse(String(payload.payload_json)).totalTokens;
-      if (method === "tool") { assert.equal(payload.name, "request_input"); questions++; return { accepted: true, needs_input: true }; }
+      if (method === "tool") {
+        assert.equal(payload.name, "request_input");
+        assert.deepEqual(JSON.parse(String(payload.arguments_json)), prompt);
+        questions++;
+        return { accepted: true, needs_input: true };
+      }
       return { ok: true };
     }, new AbortController().signal);
     assert.equal(requests, 1); assert.equal(questions, 1);
@@ -89,6 +106,62 @@ test("Pi uses task key only for authentication and terminates after clarificatio
     assert.ok(messages.some(value=>(value.content as Record<string,unknown>)?.role==="assistant"));
     assert.ok(totalTokens > 100, "resumed usage must include the previous worker's tokens");
   } finally { server.close(); server.closeAllConnections(); }
+});
+
+test("Pi previews only visible text before completion and tolerates a lost preview", async () => {
+  const previews: Record<string, unknown>[] = [];
+  const history: Record<string, unknown>[] = [];
+  let releaseFirst!: () => void, releaseSecond!: () => void;
+  const first = new Promise<void>(resolve => { releaseFirst = resolve; });
+  const second = new Promise<void>(resolve => { releaseSecond = resolve; });
+  const server = createServer(async (request, response) => {
+    request.resume();
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    const chunk = (delta: unknown, finish_reason: string | null = null) => response.write(
+      `data: ${JSON.stringify({ id: "preview", object: "chat.completion.chunk", created: 1, model: "fixture", choices: [{ index: 0, delta, finish_reason }] })}\n\n`,
+    );
+    chunk({ role: "assistant", reasoning_content: "private reasoning" });
+    chunk({ content: "正在检查 task-sec" });
+    await first;
+    chunk({ content: "ret" });
+    chunk({ content: "，准备打包。" });
+    chunk({ tool_calls: [{ index: 0, id: "ask", type: "function", function: { name: "request_input", arguments: JSON.stringify({ question: "Which product?" }) } }] });
+    await second;
+    chunk({}, "tool_calls");
+    response.end("data: [DONE]\n\n");
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address(); assert.ok(address && typeof address === "object");
+  const task: Task = { context: { purpose: "initial", source_manifest: manifest, goal: "Build" },
+    model: { api: "openai-completions", base_url: `http://127.0.0.1:${address.port}/v1`, model: "fixture",
+      api_key: "task-secret", parameters: {} }, timeout_seconds: 8, max_calls: 1 };
+  const signal = new AbortController().signal;
+  const rpc = planningRpc({ run_id: "run", generation: 1, uid: "pod", token: "task-secret" }, async (path, body) => {
+    if (path === "/v1/tool") return { accepted: true, needs_input: true };
+    if (body.kind === "conversation") history.push(body);
+    if (body.kind === "preview") {
+      previews.push(body.payload as Record<string, unknown>);
+      if (previews.length === 1) {
+        releaseFirst();
+        throw new Error("preview unavailable");
+      }
+      releaseSecond();
+    }
+    return { ok: true };
+  }, signal);
+  try {
+    await runTask(task, rpc, signal);
+    const after_event = history.find(row => (row.payload as {content: { role?: string }}).content.role === "user")?.event_id;
+    assert.ok(after_event);
+    assert.deepEqual(previews, [{ after_event, text: "正在检查 " }, { after_event, text: "正在检查 [redacted]，准备打包。" }]);
+    const complete = history.map(row => row.payload).filter(payload => JSON.stringify(payload).includes("准备打包"));
+    assert.equal(complete.length, 1);
+    assert.ok(!JSON.stringify(complete).includes("task-secret"));
+  } finally {
+    releaseFirst(); releaseSecond();
+    server.close(); server.closeAllConnections();
+  }
 });
 
 test("Chat Completions request fields follow explicit capabilities for any model name", async (t) => {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖账户与工作空间作用域、邮箱返回地址校验、CSRF 和前台进度。
- * [OUTPUT]: 提供带进度的请求、附件下载和远端读取。会话失效跳转到登录页。
+ * [OUTPUT]: 提供请求、附件下载与远端读取。APIError 保留服务端错误的 HTTP 状态。
  * [POS]: 控制台远端数据的请求、取消与响应顺序边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,6 +19,12 @@ import { asError, LocalizedError, sameError } from "@/lib/errors";
 import { beginProgress } from "@/lib/progress";
 
 export type APIInit = RequestInit & { progress?: "foreground" | "background" };
+
+export class APIError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
 
 const scopedRequests = new Map<AbortController, string>();
 function currentScope() {
@@ -118,7 +124,7 @@ export async function api<Type>(
         throw new LocalizedError("register.failed");
       }
       if (typeof body?.error === "string" && body.error)
-        throw new Error(body.error);
+        throw new APIError(response.status, body.error);
       throw new LocalizedError("common.httpFailed", {
         status: response.status,
       });

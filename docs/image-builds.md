@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 独立镜像 Operator、池代理、监督型 BuildKit 与私有仓库。
-[OUTPUT]: 定义 OCI 平台与变体、镜像池准入、实例查询、诊断留存和交付授权。
+[OUTPUT]: 定义 OCI 平台与变体、镜像池权限与准入、实例查询、诊断留存和交付授权。
 [POS]: 镜像构建与统一网关的部署入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -74,7 +74,7 @@ helm upgrade --install artifactory charts/artifactory \
   --kube-context YOUR_CONTEXT -n artifactory -f production-values.yaml
 ```
 
-同一命名空间安装一套 Image Operator。Control 的 `imageBuilds.namespace` 必须指向该命名空间。Chart 在目标命名空间为 Control 创建 BuilderPool 只读查询、任务声明和 Secret 权限；目标命名空间须预先存在。Image Operator 不读取 Secret，源码 init container 使用专属投影 token，主容器不取得该 token。
+同一命名空间安装一套 Image Operator。Control 的 `imageBuilds.namespace` 必须指向该命名空间。目标命名空间须预先存在。Chart 为 Control 创建任务声明和 Secret 权限。仅启用镜像构建时，Control 才在镜像命名空间获得 BuilderPool 的 `get`、`list`、`patch` 权限。规划池仍只允许 `get`。Image Operator 不读取 Secret，源码 init container 使用专属投影 token，主容器不取得该 token。
 
 主 Chart 的 `imageBuilds.pool` 对应 Image Operator Chart 的 `builderPool.name`，默认值为 `default`。Control 通过 `ARTIFACTORY_IMAGE_POOL` 读取默认池名并校验 DNS 名称。构建创建时冻结该值，模型通过 `project_context.image_builder_pool` 与 `image_pool_policy` 获得默认池和边界说明。原生 `pool_ids` 和 `nodes[].pool_id` 是设备授权 UUID，不是 BuilderPool 名称。
 
@@ -128,7 +128,9 @@ Distribution 的 `relativeurls=true` 保持上传 Location 在公开仓库域名
 
 ## 构建节点和私有 CA
 
-BuilderPool 是管理员配置。它固定工作镜像、BuildKit 镜像、节点选择器、资源和并发预算。`maxActive` 限制池内并发 Pod；`maxPerProject` 限制单项目并发 Pod。每个平台和 Publisher 分别占用一个 Pod 配额。
+BuilderPool 是管理员配置。它固定工作镜像、BuildKit 镜像、节点选择器、资源和并发预算。`maxActive` 限制池内并发 Pod。`maxPerProject` 限制单项目并发 Pod。每个平台和 Publisher 分别占用一个 Pod 配额。
+
+系统管理员可在「镜像构建器 → 编辑构建池」设置并发上限及各容器的 CPU、内存和临时存储。保存更新 Kubernetes 中的 BuilderPool。变更用于新建的 Pod，已有 Pod 保留创建时的资源预算。多个工作空间共用同一个池时，变更对这些工作空间的新 Pod 生效。通过 Helm 调整同一字段时，以新的部署配置为准。
 
 ```yaml
 builderPool:

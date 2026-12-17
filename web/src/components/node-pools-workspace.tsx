@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖授权节点池快照、共享目录工具栏、表单和弹窗。
- * [OUTPUT]: 提供节点池搜索、固定行高的双视图与管理操作。
+ * [OUTPUT]: 在搜索框清空查询。提供节点池双视图与管理操作。
  * [POS]: 节点池目录显示未吊销设备数。删除入口使用设备记录总数。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -74,9 +74,6 @@ export function NodePoolsWorkspace({ user, readOnly }: { user: User; readOnly: b
     {!pools.data ? !pools.error && <NodePoolsSkeleton view={view} canManage={canManage} /> : !visible?.length ? (
       <section className="panel">
         <Empty title={t("nodePools.empty")} detail={t(needle ? "nodePools.noMatches" : "nodePools.emptyHint")} />
-        {needle && <div className="directory-empty-action">
-          <Button variant="secondary" onClick={() => setQuery("")}>{t("nodePools.clearSearch")}</Button>
-        </div>}
       </section>
     ) : <div className={`node-pool-grid${view === "list" ? " is-list" : ""}`}>
       {visible.map(pool => {

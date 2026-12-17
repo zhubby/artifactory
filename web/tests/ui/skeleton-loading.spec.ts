@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖延迟 API 夹具与真实控制台组件。
+ * [INPUT]: 依赖延迟 API 夹具、交付历史分页响应与真实控制台组件。
  * [OUTPUT]: 比对目录行高、交付表格列、概览布局、失败收尾与日志分页。
  * [POS]: 加载界面的行为回归，不替代后台接口验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -58,11 +58,11 @@ for (const entry of [
     const pending = Promise.withResolvers<void>();
     await page.route(url => url.pathname === `/api/v1/${entry.section}`, async route => {
       await pending.promise;
-      if (entry.section === "images") return route.fulfill({ json: [{
+      if (entry.section === "images") return route.fulfill({ json: { total: 1, statuses: [], items: [{
         id: "image-1", project_slug: project.slug, release_id: release.id, release_version: release.version,
         name: "Runtime", repository: "project/runtime", digest: "sha256:abc", platforms: [],
         build_number: build.number, created_at: release.created_at,
-      }] });
+      }] } });
       await route.fallback();
     });
     const table = page.locator(entry.table);

@@ -1,22 +1,25 @@
 /**
  * [INPUT]: 依赖主题令牌、概览内容和 Recharts 图形类名。
- * [OUTPUT]: 定义实体指标面、等宽图表、构建结果绘图区与固定高度的活动行。
+ * [OUTPUT]: 统一指标分栏、统计说明、图表坐标区和等高活动行。
  * [POS]: 同时服务工作空间和项目概览。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .dashboard { display: grid; gap: 16px; min-width: 0; container: dashboard / inline-size; }
-.dashboard-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.dashboard-toolbar > p { color: var(--muted-foreground); font-size: var(--type-secondary); line-height: var(--type-leading-reading); }
-.dashboard-toolbar .select-ui { display: block; flex-shrink: 0; width: 152px; }
-.dashboard-toolbar .select-trigger { min-height: 44px; font-size: var(--type-body); }
+.dashboard-toolbar { display: flex; align-items: center; gap: 12px; }
+.dashboard-toolbar > p { flex: 1; min-width: 0; color: var(--muted-foreground); font-size: var(--type-secondary); overflow-wrap: anywhere; text-wrap: balance; }
+.dashboard-toolbar .select-trigger { width: 152px; min-height: 44px; font-size: var(--type-body); }
+.dashboard-definitions { color: var(--muted-foreground); }
+.dashboard-definitions[aria-expanded=true] { color: var(--foreground); background: var(--accent); }
+.dashboard:not([data-definitions=true]) .dashboard-note { display: none; }
 .dashboard-retry { display: flex; justify-content: flex-end; margin-top: -12px; }
 
 /* --- 指标和活动共用实体内容面 --- */
-.dashboard-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-:is(.dashboard-metric, .dashboard-chart-panel, .dashboard-activity) {
-  @apply rounded-xl border bg-card text-card-foreground shadow-xs;
+.dashboard-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+:is(.dashboard-metrics, .dashboard-chart-panel, .dashboard-activity) {
+  @apply rounded-xl border bg-card text-card-foreground;
 }
-.dashboard-metric { min-width: 0; padding: 14px 16px; }
+.dashboard-metric { min-width: 0; padding: 16px 20px; }
+.dashboard-metric + .dashboard-metric { border-inline-start: 1px solid var(--border); }
 .dashboard-metric dt { color: var(--muted-foreground); font-size: var(--type-caption); line-height: var(--type-leading-body); }
 .dashboard-metric dd { margin: 6px 0 4px; font-size: var(--type-metric); font-weight: var(--type-weight-semibold); letter-spacing: -.025em; line-height: var(--type-leading-tight); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .dashboard-metric dd > span { margin-left: 8px; color: var(--muted-foreground); font-size: var(--type-body); font-weight: var(--type-weight-regular); letter-spacing: 0; }
@@ -31,7 +34,7 @@
   min-width: 0;
   padding: 16px;
 }
-.dashboard-chart-panel > header { padding-bottom: 16px; }
+.dashboard-chart-panel > header { padding-bottom: 12px; }
 .dashboard-chart-panel h2 { font-size: var(--type-section); font-weight: var(--type-weight-semibold); letter-spacing: -.3px; }
 .dashboard-section-heading h2 { font-size: var(--type-section); font-weight: var(--type-weight-semibold); letter-spacing: -.3px; }
 .dashboard-chart-panel header p { margin-top: 7px; color: var(--muted-foreground); font-size: var(--type-secondary); line-height: var(--type-leading-reading); }
@@ -40,13 +43,7 @@
 .dashboard-chart .recharts-wrapper:focus-visible, .dashboard-chart .recharts-surface:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: var(--radius-lg); }
 .dashboard-chart .recharts-tooltip-wrapper { z-index: 1; outline: none; }
 .dashboard-chart .recharts-default-tooltip { @apply shadow-md; }
-.dashboard-result-plot {
-  --dashboard-result-tint: 82%;
-  margin-inline: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: color-mix(in oklab, var(--muted) 44%, var(--card));
-}
+.dashboard-result-plot { --dashboard-result-tint: 82%; }
 .dashboard-result-bar { stroke-linejoin: round; }
 .dashboard-result-tooltip {
   min-width: 152px;
@@ -73,16 +70,17 @@
 .dashboard-turnaround-line .recharts-line-curve { stroke-linecap: round; stroke-linejoin: round; }
 .dashboard-charts[data-empty="true"] .dashboard-chart { height: 150px; }
 .dashboard-chart-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; height: 100%; padding: 14px; border: 1px dashed var(--border); border-radius: var(--radius-md); background: var(--muted); color: var(--muted-foreground); text-align: center; font-size: var(--type-secondary); line-height: var(--type-leading-reading); }
-.dashboard-chart-footer { display: grid; align-content: start; gap: 10px; margin-top: 14px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: var(--type-caption); line-height: var(--type-leading-reading); }
-.dashboard-result-footer { gap: 6px; margin-top: 12px; padding-top: 0; border-top: 0; }
+.dashboard-chart-footer { display: grid; align-content: start; gap: 6px; margin-top: 12px; color: var(--muted-foreground); font-size: var(--type-caption); line-height: var(--type-leading-reading); }
+.dashboard-median { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.dashboard-median strong { color: var(--foreground); font-weight: var(--type-weight-semibold); font-variant-numeric: tabular-nums; }
 .dashboard-chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; padding: 0; }
 .dashboard-chart-legend li { display: inline-flex; align-items: center; gap: 7px; }
 .dashboard-chart-swatch { width: 7px; height: 7px; border-radius: 50%; opacity: .82; }
 
 /* --- 活动清单保留真实状态、时间与直接导航 --- */
 .dashboard-activity { min-width: 0; padding: 16px 16px 6px; }
-.dashboard-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; }
-.dashboard-section-heading > a { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--muted-foreground); background: var(--card); font-size: var(--type-body); }
+.dashboard-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; }
+.dashboard-section-heading > a { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 6px 10px; border-radius: var(--radius-md); color: var(--muted-foreground); font-size: var(--type-body); }
 .dashboard-section-heading > a:hover { color: var(--primary); background: var(--accent); }
 .dashboard-activity-list { padding: 0; margin: 0; list-style: none; border-top: 1px solid var(--border); }
 .dashboard-activity-list > li { display: flex; align-items: center; gap: 10px; min-width: 0; block-size: 62px; border-bottom: 1px solid var(--border); }
@@ -102,6 +100,8 @@
 
 @container dashboard (width < 780px) {
   .dashboard-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dashboard-metric:nth-child(odd) { border-inline-start: 0; }
+  .dashboard-metric:nth-child(n+3) { border-top: 1px solid var(--border); }
   .dashboard-charts { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .dashboard-chart-panel { grid-row: auto; grid-template-rows: auto auto auto; }
 }
@@ -112,16 +112,16 @@
   .dashboard-activity-list > li { block-size: 76px; }
 }
 @media (max-width: 600px) {
-  .dashboard-toolbar { align-items: flex-start; gap: 12px; }
-  .dashboard-toolbar > p { max-width: 210px; }
-  .dashboard-toolbar .select-ui { width: 124px; }
+  .dashboard-toolbar { gap: 4px; }
+  .dashboard-toolbar > p { font-size: var(--type-caption); }
+  .dashboard-toolbar .select-trigger { width: 124px; }
+  .dashboard-definitions { width: 44px; padding: 0; }
+  .dashboard-definitions span { display: none; }
   .dashboard-metric { padding: 12px; }
   .dashboard-metric dd > span { display: inline-block; margin-left: 5px; }
   .dashboard-chart-panel { padding: 12px; }
   .dashboard-chart { height: 218px; margin-inline: -5px; }
-  .dashboard-result-plot { margin-inline: 0; }
   .dashboard-activity { padding: 12px 12px 5px; }
-  .dashboard-section-heading { align-items: flex-start; gap: 12px; }
   .dashboard-activity-list > li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-rows: 66px 24px; align-content: center; gap: 0 8px; block-size: 96px; }
   .dashboard-activity-icon { @apply grid size-8 flex-none place-items-center rounded-md border bg-muted text-muted-foreground; }
   .dashboard-activity-identity { grid-column: 2 / -1; }
@@ -129,12 +129,12 @@
   .dashboard-activity-list time { grid-column: 2; grid-row: 2; width: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 }
 @media (prefers-contrast: more) {
-  .dashboard :is(.dashboard-metric, .dashboard-chart-panel, .dashboard-activity, .dashboard-chart-empty) { border-color: var(--control-border); }
+  .dashboard :is(.dashboard-metrics, .dashboard-metric, .dashboard-chart-panel, .dashboard-activity, .dashboard-chart-empty) { border-color: var(--control-border); }
   .dashboard-result-plot { --dashboard-result-tint: 100%; }
   .dashboard-result-bar { stroke: var(--foreground); }
 }
 @media (forced-colors: active) {
-  .dashboard :is(.dashboard-metric, .dashboard-chart-panel, .dashboard-activity, .dashboard-chart-empty) { border-color: CanvasText; color: CanvasText; background: Canvas; box-shadow: none; }
+  .dashboard :is(.dashboard-metrics, .dashboard-metric, .dashboard-chart-panel, .dashboard-activity, .dashboard-chart-empty) { border-color: CanvasText; color: CanvasText; background: Canvas; box-shadow: none; }
   .dashboard-result-plot, .dashboard-result-tooltip { border-color: CanvasText; background: Canvas; color: CanvasText; }
   .dashboard-result-bar { fill: Highlight; stroke: Canvas; }
   .dashboard-turnaround-line .recharts-line-curve { stroke: Highlight; }

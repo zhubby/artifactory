@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖私有 S3、主密钥和网关公共入口。
-//! [OUTPUT]: 提供对象校验、私有签名和绑定交付文件名的网关票据。
+//! [OUTPUT]: 按对象大小限制核验和推广时长，提供私有签名和绑定交付文件名的网关票据。
 //! [POS]: 所有客户端对象流量通过网关，内部校验直连 S3。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::settings::Settings;
@@ -271,6 +271,7 @@ impl Storage {
             .sign(Duration::from_secs(300));
         self.client
             .put(url)
+            .timeout(verification_timeout(expected_size.try_into()?))
             .header(reqwest::header::CONTENT_LENGTH, expected_size)
             .body(reqwest::Body::wrap_stream(
                 tokio_util::io::ReaderStream::new(verified),
@@ -310,6 +311,7 @@ impl Storage {
         let response = self
             .client
             .get(url)
+            .timeout(verification_timeout(expected_size))
             .send()
             .await
             .map_err(reqwest::Error::without_url)?
@@ -336,9 +338,113 @@ impl Storage {
     }
 }
 
+fn verification_timeout(size: u64) -> Duration {
+    // 按每秒 1 MiB 估算，给小文件保留原先的五分钟预算。
+    Duration::from_secs((size.div_ceil(1024 * 1024) + 60).clamp(300, 3600))
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn verification_budget_is_bounded_for_small_and_large_objects() {
+        assert_eq!(verification_timeout(0).as_secs(), 300);
+        assert_eq!(verification_timeout(1024 * 1024 * 1024).as_secs(), 1084);
+        assert_eq!(verification_timeout(u64::MAX).as_secs(), 3600);
+    }
+
+    #[tokio::test]
+    #[ignore = "streams 256 MiB through local object storage and a temporary file"]
+    async fn large_candidate_promotes_the_exact_verified_bytes() {
+        use axum::{
+            Router,
+            body::{Body, Bytes},
+            response::Response,
+            routing::{get, put},
+        };
+        const PARTS: usize = 256;
+        const PART_SIZE: usize = 1024 * 1024;
+        let mut digest = Sha256::new();
+        for n in 0..PARTS {
+            digest.update(vec![n as u8; PART_SIZE]);
+        }
+        let hash = hex::encode(digest.finalize());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut storage = fixture(&format!("http://{}", listener.local_addr().unwrap()));
+        let temp = tempfile::tempdir().unwrap();
+        storage.temporary_dir = temp.path().to_owned();
+        let expected = hash.clone();
+        let router = Router::new()
+            .route(
+                "/artifacts/incoming",
+                get(|| async {
+                    let chunks = (0..PARTS).map(|n| {
+                        Ok::<_, std::convert::Infallible>(Bytes::from(vec![n as u8; PART_SIZE]))
+                    });
+                    Response::new(Body::from_stream(futures::stream::iter(chunks)))
+                }),
+            )
+            .route(
+                "/artifacts/final",
+                put(move |body: Body| async move {
+                    let mut chunks = body.into_data_stream();
+                    let mut digest = Sha256::new();
+                    let mut bytes = 0;
+                    while let Some(chunk) = chunks.next().await {
+                        let chunk = chunk.unwrap();
+                        bytes += chunk.len();
+                        digest.update(chunk);
+                    }
+                    assert_eq!(bytes, PARTS * PART_SIZE);
+                    assert_eq!(hex::encode(digest.finalize()), expected);
+                }),
+            );
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        storage
+            .verify_and_promote("incoming", "final", (PARTS * PART_SIZE) as i64, &hash)
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 0);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn promotion_uses_the_artifact_budget_on_both_transfers() {
+        use axum::{
+            Router,
+            routing::{get, put},
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut storage = fixture(&format!("http://{}", listener.local_addr().unwrap()));
+        // 缩短默认超时，确认读写都采用制品专用预算。
+        storage.client = reqwest::Client::builder()
+            .timeout(Duration::from_millis(50))
+            .build()
+            .unwrap();
+        let app = Router::new()
+            .route(
+                "/artifacts/incoming",
+                get(|| async {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    "verified body"
+                }),
+            )
+            .route(
+                "/artifacts/final",
+                put(|body: String| async move {
+                    assert_eq!(body, "verified body");
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }),
+            );
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let hash = hex::encode(Sha256::digest(b"verified body"));
+        storage
+            .verify_and_promote("incoming", "final", 13, &hash)
+            .await
+            .unwrap();
+        server.abort();
+    }
 
     #[tokio::test]
     async fn candidate_integrity_reads_and_validates_the_object_stream() {
@@ -357,14 +463,7 @@ mod tests {
             );
             axum::serve(listener, router).await.unwrap();
         });
-        let mut storage = storage();
-        storage.bucket = Bucket::new(
-            endpoint.parse().unwrap(),
-            UrlStyle::Path,
-            "artifacts",
-            "us-east-1",
-        )
-        .unwrap();
+        let storage = fixture(&endpoint);
         let hash = hex::encode(Sha256::digest(b"candidate"));
         storage
             .verify_artifact("candidate", 9, &hash)
@@ -389,6 +488,18 @@ mod tests {
                 .is_err()
         );
         server.abort();
+    }
+
+    pub(crate) fn fixture(endpoint: &str) -> Storage {
+        let mut storage = storage();
+        storage.bucket = Bucket::new(
+            endpoint.parse().unwrap(),
+            UrlStyle::Path,
+            "artifacts",
+            "us-east-1",
+        )
+        .unwrap();
+        storage
     }
 
     fn storage() -> Storage {

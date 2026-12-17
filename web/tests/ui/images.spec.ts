@@ -233,7 +233,7 @@ for (const theme of ["light", "dark"] as const) test(`${theme}: credential recor
 test("formal delivery uses server filenames, version links and downloadable manifests", async ({page})=>{
  await fixtureAPI(page);
  const image={id:"verified-image",execution_id:execution.id,release_id:release.id,release_version:release.version,project_id:project.id,name:"application",target:"container",repository:execution.destination_repository,digest,platforms:[{platform:"linux/amd64",digest},{platform:"linux/arm64",digest}],project_slug:project.slug,build_number:build.number,registry:"https://images.example.com",created_at:build.created_at};
- await page.route("**/api/v1/images?*",route=>route.fulfill({json:[image]}));
+ await page.route("**/api/v1/images?*",route=>route.fulfill({json:{items:[image],total:1,statuses:[]}}));
  const filename=`desktop-client-app-${release.version}-macos-arm64.zip`;
  await page.route(`**/api/v1/releases/${release.id}`,route=>route.fulfill({json:{...release,status:"published",selected_build_id:build.id,artifacts:[{...artifact,delivery_filename:filename,release_id:release.id,release_version:release.version}],images:[image],image_registry:image.registry,delivery_manifest:{version:release.version}}}));
  await page.route(`**/api/v1/releases/${release.id}/manifest`,route=>route.fulfill({headers:{"Content-Disposition":`attachment; filename="desktop-client-${release.version}-release.json"`},json:{version:release.version}}));
