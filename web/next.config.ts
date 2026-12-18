@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
+  agentRules: false,
   distDir: process.env.ARTIFACTORY_NEXT_DIST_DIR || ".next",
   output: "standalone",
   poweredByHeader: false,

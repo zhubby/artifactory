@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/version.py --check
-      - run: python3 -m unittest scripts.test_version scripts.test_release_changes -v
+      - run: python3 -m unittest scripts.test_version scripts.test_release_changes scripts.test_docs -v
   android-arm64:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -145,7 +145,7 @@ jobs:
         run: |
           cargo install --locked --version 0.4.40 mdbook
           cargo install --locked --version 0.14.0 mdbook-mermaid
-      - run: npm ci && npm run typecheck && npm run build && npx playwright install --with-deps chromium
+      - run: npm ci && npm run lint:contracts && npm run typecheck && npm run build && npx playwright install --with-deps chromium
         working-directory: web
       - name: Validate complete documentation and generated links
         run: python3 scripts/check_docs.py

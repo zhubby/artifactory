@@ -20,6 +20,7 @@ emissary_s3_fault.py: 只对精确自有bucket的一次资产GET注入403，透�
 emissary_legacy_retention.py: 冻结完整旧程序，围栏真实清扫，读回外键SQLSTATE并核对新增清单引用。
 emissary_controlled_refresh.py: 用私有探测夹具和真实事务围栏验证刷新观察确认与启动快照不变。
 check_docs.py: 校验 mdBook 导航覆盖与生成结果中的本地链接。
+test_docs.py: 验证重复导航、输出路径冲突、越界路径和生成文档链接。
 compose_acceptance.py: 记录本机中间件容器状态，验证隔离 Compose 的 HTTPS、鉴权与重启。
 compose_probe.py: 从隔离容器验证 HTTPS、会话、工作空间鉴权和重启。
 cross-build-emissary.sh: 构建设备程序。Android ARM64 使用 NDK 和 Android API 28。
