@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖本地构建快照、规划活动、已保存消息与 Playwright 路由。
- * [OUTPUT]: 打开带指定提问和候选答案的对话。分别核对所选答案和手写说明。记录回答与补充。模拟规划预览、项目名、已确认调用次数、文件追加与换代。按消息位置发送触摸手势。
+ * [OUTPUT]: 打开带指定构建目标、提问和候选答案的对话。分别核对所选答案和手写说明。记录回答与补充。模拟规划预览、项目名、已确认调用次数、文件追加与换代。按消息位置发送触摸手势。
  * [POS]: 阅读、预览和发送回归共用的对话夹具。测试可单独覆盖提交或刷新。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -36,7 +36,7 @@ export async function touchMessage(page: Page, target: ReturnType<Page["locator"
 }
 
 export async function openChat(page: Page, options: {
-  viewer?: boolean; planning?: boolean; dark?: boolean; long?: boolean; reply?: string; answer?: string;
+  viewer?: boolean; planning?: boolean; dark?: boolean; long?: boolean; goal?: string; reply?: string; answer?: string;
   prompt?: { question: string; choices: string[] };
 } = {}) {
   if (options.dark) {
@@ -45,7 +45,7 @@ export async function openChat(page: Page, options: {
   }
   await fixtureAPI(page, options.viewer ? "viewer" : "admin");
   const status = options.planning ? "planning" : "needs_input";
-  const snapshot = { ...build, status, jobs: [], source_manifest_id: "fixed", clarification: options.planning ? null :
+  const snapshot = { ...build, goal: options.goal ?? build.goal, status, jobs: [], source_manifest_id: "fixed", clarification: options.planning ? null :
     { question: "需要签名吗？", choices: ["使用默认证书", "暂不签名"], ...options.prompt, run_id: run } };
   const sent: unknown[] = [];
   await page.route("**/projects/by-slug/desktop-client/builds/128", route => route.fulfill({ json: snapshot }));

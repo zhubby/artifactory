@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖待回答的构建快照、提问提案与澄清提交回执。
- * [OUTPUT]: 按视口宽度验证首屏回答与信息收放、长选项排版、窄屏导航、短对话、历史问答后的同文追问查找、候选键盘导航与短屏收放、改选、长草稿选区与方向、超限定位、只读、跨轮冲突与无障碍。
+ * [OUTPUT]: 按视口宽度验证首屏回答、过程页信息收放与 Agent 摘要默认显示、长选项排版、窄屏导航、短对话、历史问答后的同文追问查找、候选键盘导航与短屏收放、改选、长草稿选区与方向、超限定位、只读、跨轮冲突与无障碍。
  * [POS]: 分开核对所选答案和手写说明。构建详情共用回答框的交互回归。使用本地接口夹具。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -96,6 +96,8 @@ for (const en of [false, true]) test(`first screen keeps the question and send b
     await expect(meta).toBeVisible();
   }
   await page.getByRole("button", { name: en ? "Agent chat" : "Agent 对话" }).click();
+  await expect(details).toHaveAttribute("aria-expanded", "true");
+  await expect(meta).toBeVisible();
   await expect(page.locator(".agent-transcript")).toContainText(en ? "multiple packaging scripts" : "两套打包脚本");
   await expect(field).toHaveValue("arm64");
   await expect(field).not.toBeFocused();

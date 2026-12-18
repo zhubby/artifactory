@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖阅读栏选段状态、查找导航、返回入口、历史区宽度、段落行高、鼠标进入位置和消息手势。
- * [OUTPUT]: 选段操作在鼠标附近或顶栏显示。点选时与当前问题共享顶栏。选段保留范围提示。短屏也保留返回末尾入口。宽屏在消息两侧放置操作。窄屏单行回复按行尾余量显示按钮。选中整条回复时标记左侧。
+ * [OUTPUT]: 选段操作在鼠标附近或顶栏显示。点选时与当前问题共享顶栏。选段保留范围提示。短屏也保留返回末尾入口。宽屏在构建目标右侧、问答各自一侧显示操作。窄屏单行回复按行尾余量显示按钮。选中整条回复时标记左侧。
  * [POS]: 构建对话共用一组复制与引用操作。按输入方式显示悬停与右滑提示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -62,15 +62,25 @@
   }
   @container agent-tail (height < 1.5lh) and (width >= 72px) { .agent-quick > div { display: flex; } }
 }
-/* 780 像素正文两侧各留 74 像素，容纳两个按钮与间距。 */
+/* 长回复只预留两个按钮和间距。短回复的操作紧跟正文。 */
 @container agent-history (min-width: 928px) {
+  .agent-transcript > .agent-turn[data-role=agent],
+  .agent-updates .agent-turn { margin-inline-end: 72px; }
+  .agent-transcript > .agent-turn[data-role=agent]:not(:has(.agent-table, .agent-snippet)) { justify-self: start; }
   .agent-quick {
     --quick-min: calc(var(--workspace-header-height) + 88px);
     display: block; position: absolute; inset-block: -5px; inset-inline-end: 100%; padding-inline-end: 8px;
     cursor: default;
   }
   .planning-audit[data-expanded=true] .agent-quick { --quick-min: 6px; }
-  .agent-exchange [data-role=user] .agent-quick { inset-inline: 100% auto; padding-inline: 8px 0; }
+  .agent-transcript > [data-role=agent] .agent-quick,
+  .agent-updates .agent-quick { inset-inline: 100% auto; padding-inline: 8px 0; }
+  /* 同行问答分别朝两侧操作，鼠标移向回答按钮时不会穿过问题。 */
+  .agent-exchange .agent-turn[data-role=user],
+  .agent-transcript > .agent-turn[data-role=goal] {
+    > .audit-document { margin-inline-end: 68px; }
+    > .agent-quick { inset-inline-end: 0; }
+  }
   .agent-quick > div {
     position: sticky; top: clamp(var(--quick-min), var(--quick-y) - 16px, 100% - 38px);
   }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作台顶栏高度、主题令牌、构建详情分区、候选的按下状态和候选列宽测量结果、输入焦点、草稿问答摘要与 Markdown 正文样式。
- * [OUTPUT]: Agent 页将版本与源码并排放在标题行。不足 600 像素时将两项移到下一行。减少动态效果时页头直接重排。空间不足时保留展开箭头和读屏名称。排版标签、候选答案、引文和执行面板。窄引文框分行显示署名与摘要。实心勾号与候选文字间保留至少 4 像素。二选一时共同条件与按钮优先同行。其余候选的共同条件置于上方。折叠答案先省略相同开头。公共字段按整段收放。长草稿显示所选答案。短答案优先排成一行。换行后按文字宽度对齐各列。长目标列表独立滚动。目标、计划与制品标题容纳返回对话入口。引文与上次提交的弹窗按内容收窄。送达说明可另起一行。复制提示避开署名和按钮。固定发送键尺寸。宽屏鼠标环境下，空框聚焦时显示换行与发送快捷键。超限时并排显示字节数和正文定位入口。未确认提交的原文入口与核对按钮同行。展开草稿后问题独占一行，引用入口靠近标题。底部保留计数和完成入口。
+ * [OUTPUT]: Agent 页将版本与源码并排放在标题行。不足 600 像素时将两项移到下一行。Agent 回答框使用主容器宽度，其余详情标签保留原有宽度。减少动态效果时页头直接重排。空间不足时保留展开箭头和读屏名称。排版标签、候选答案、引文和执行面板。窄引文框分行显示署名与摘要。实心勾号与候选文字间保留至少 4 像素。二选一时共同条件与按钮优先同行。其余候选的共同条件置于上方。折叠答案先省略相同开头。公共字段按整段收放。长草稿显示所选答案。短答案优先排成一行。换行后按文字宽度对齐各列。长目标列表独立滚动。目标、计划与制品标题容纳返回对话入口。引文与上次提交的弹窗按内容收窄。送达说明可另起一行。复制提示避开署名和按钮。固定发送键尺寸。宽屏鼠标环境下，空框聚焦时显示换行与发送快捷键。超限时并排显示字节数和正文定位入口。未确认提交的原文入口与核对按钮同行。展开草稿后问题独占一行，引用入口靠近标题。底部保留计数和完成入口。
  * [POS]: 由 globals.css 加载；只约束构建详情与计划工作台。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -208,6 +208,7 @@
 .build-plan-body { display: grid; gap: 24px; min-width: 0; padding: 20px; }
 .build-plan-body > * { min-width: 0; }
 .agent-reply { min-width: 0; margin-inline: auto; width: min(100%, 780px); }
+.planning-audit .agent-reply { width: 100%; }
 .agent-reply h3, .agent-author { display: flex; align-items: center; gap: 7px; font-weight: var(--type-weight-semibold); font-size: var(--type-secondary); }
 .agent-reply p { margin-block: 8px 14px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: var(--type-leading-reading); }
 .agent-reply > p code { font-family: var(--font-mono); font-size: var(--type-code); background: var(--secondary); border-radius: var(--radius-sm); padding: 2px 4px; }

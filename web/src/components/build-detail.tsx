@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 Release 归属、构建快照、规划工作台、对话阅读位置、当前尝试和日志事件。
- * [OUTPUT]: 在 Agent 页头并列版本链接与构建信息入口。按构建保留信息展开状态、标签、草稿与回执。露出选中标签和目标。仅从对话进度跳转时提供原位返回。回执先到时限次补读构建快照。
+ * [OUTPUT]: 在 Agent 页头并列版本链接与构建信息入口。Agent 默认显示六项摘要，与其他标签分别保留收放状态。按构建保留标签、草稿与回执。露出选中标签和目标。仅从对话进度跳转时提供原位返回。回执先到时限次补读构建快照。
  * [POS]: Release 内的构建详情；首次展示过程，轮询保留用户选择。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -113,6 +113,7 @@ export function BuildDetail({
   const [errorBuildId, setErrorBuildId] = useState<string>();
   const metadataId = useId();
   const [expandedBuildId, setExpandedBuildId] = useState<string>();
+  const [collapsedAgentBuildId, setCollapsedAgentBuildId] = useState<string>();
   const [tabSelection, setTabSelection] = useState<{ buildId: string; value: string; origin?: ChatOrigin }>();
   const [planChoice, setPlanChoice] = useState<{ buildId: string; planId: string }>();
   const tabs = useRef<HTMLDivElement>(null);
@@ -294,10 +295,10 @@ export function BuildDetail({
     : build.status === "needs_input" ? "redesign.needsInput"
     : active ? "builds.readingConfig" : "builds.noJobsDetail");
   const targetSummary = buildTargetSummary(build);
-  const expanded = expandedBuildId === id;
   const commit = build.commit_sha ? short(build.commit_sha)
     : t(terminalBuild ? "process.commitNotPinned" : "builds.resolving");
   const agent = tab === "audit" && !!build.goal;
+  const metadataExpanded = agent ? collapsedAgentBuildId !== id : expandedBuildId === id;
   const releaseLabel = t("releaseFlow.returnRelease", { version: build.release_version });
   const back = (
     <Link href={releasePath(projectSlug, build.release_id)} className="build-detail-back"
@@ -331,8 +332,11 @@ export function BuildDetail({
         </div>
         <div className="build-detail-source">
           {agent && back}
-          <button className="build-detail-info" type="button" aria-expanded={expanded} aria-controls={metadataId}
-            onClick={() => setExpandedBuildId(expanded ? undefined : id)}>
+          <button className="build-detail-info" type="button" aria-expanded={metadataExpanded} aria-controls={metadataId}
+            onClick={() => {
+              if (agent) setCollapsedAgentBuildId(metadataExpanded ? id : undefined);
+              else setExpandedBuildId(metadataExpanded ? undefined : id);
+            }}>
             <GitBranch size={15} aria-hidden="true" />
             <span className="record-line" title={build.requested_ref}>{build.requested_ref}</span>
             <code className="record-line">{commit}</code>

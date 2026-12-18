@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖已保存问答、同文追问、补充引文、分轮写入的模型上下文和对话夹具的触摸手势。
- * [OUTPUT]: 核对末段追问在发送前后只显示一次。保留引文和代码示例。验证问答配对、短问答同行、长回答换行、逐条右滑引用及长回答定位。覆盖短屏查找时的键盘避让、补充与引文分行、原文复制、问答回顾、全部消息逐条回读、返回列表与草稿保留。
+ * [OUTPUT]: 核对末段追问在发送前后只显示一次。保留引文和代码示例。验证问答配对、从问题和回答分别移动到快捷按钮并复制原文、只读消息的独立复制、短问答同行、长回答换行、逐条右滑引用及长回答定位。覆盖短屏查找时的键盘避让、补充与引文分行、原文复制、问答回顾、全部消息逐条回读、返回列表与草稿保留。
  * [POS]: 分开核对所选答案和手写说明。构建对话查找的多轮回归。检查结果行引用、输入法选词、原文校验和回读时的草稿预览、选区与引文恢复。只访问本地接口夹具。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -418,16 +418,24 @@ for (const en of [false, true]) test(`answered questions stay with their own rep
   const report = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(report.violations.map(v => [v.id, v.nodes.map(node => node.target)])).toEqual([]);
   const pair = pairs.last();
-  const answer = pair.locator("[data-role=user]");
-  if (await stream.evaluate(el => el.clientWidth >= 976)) {
-    await answer.hover();
-    const shortcuts = answer.locator(".agent-quick");
-    await expect(shortcuts).toBeInViewport({ ratio: 1 });
-    expect(await shortcuts.evaluate(el => el.getBoundingClientRect().left)).toBeGreaterThanOrEqual(
-      await answer.evaluate(el => el.getBoundingClientRect().right - 1));
-  }
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true,
     value: { writeText: async (text: string) => { document.documentElement.dataset.copied = text; } } }));
+  if (await stream.evaluate(el => el.clientWidth >= 976)) {
+    for (const text of [state.question, "Windows · MSI"]) {
+      await pair.getByText(text, { exact: true }).hover();
+      const row = pair.locator(".agent-turn").filter({ hasText: text });
+      const copy = row.getByRole("button", { name: en ? "Copy message" : "复制消息" });
+      await expect(copy).toBeInViewport({ ratio: 1 });
+      const rect = (await copy.boundingBox())!;
+      const body = (await row.locator(".audit-document").boundingBox())!;
+      if (text === state.question) expect(rect.x + rect.width).toBeLessThanOrEqual(body.x);
+      else expect(rect.x).toBeGreaterThanOrEqual(body.x + body.width);
+      const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+      await page.mouse.move(x, y, { steps: 12 });
+      await page.mouse.click(x, y);
+      await expect(page.locator("html")).toHaveAttribute("data-copied", text);
+    }
+  }
   for (const text of [state.question, "Windows · MSI"]) {
     const message = pair.getByText(text, { exact: true });
     if (mobile) await message.tap();
@@ -751,7 +759,7 @@ test("read-only chat keeps the reviewed reply visible above the keyboard and cop
   await expect(selected).toContainText(state.extra);
   await expect(selected).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "引用", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "复制", exact: true }).click();
+  await page.locator(".agent-selection").getByRole("button", { name: "复制", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-copied", "> Build agent\n> " + state.quote + "\n\n" + state.extra);
   await page.keyboard.press("Escape");
   await expect(find).toBeFocused();

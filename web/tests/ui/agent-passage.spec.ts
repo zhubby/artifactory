@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 agent-chat-fixture 的已保存正文、草稿与提交记录。
- * [OUTPUT]: 核对窄屏引文的署名、路径换行、文件名、普通正文、选段、复制、焦点与提交原文。验证单行回复的行尾操作、空间不足时的回退与点选标记。验证长消息的悬停位置、键盘焦点和整条引用。短屏点选消息时核对正文位置、返回入口、引用、只读复制与查找导航。核对正反选段、行尾避让、复制与引用距离、多行边界、滚动回退、取消和只读权限。
+ * [OUTPUT]: 核对窄屏引文的署名、路径换行、文件名、普通正文、选段、复制、焦点与提交原文。验证单行回复的行尾操作、空间不足时的回退与点选标记。验证长回复右侧的悬停位置、键盘焦点和整条引用。短屏点选消息时核对正文位置、返回入口、引用、只读复制与查找导航。核对正反选段、行尾避让、复制与引用距离、多行边界、滚动回退、取消和只读权限。
  * [POS]: 对话选段的浏览器回归。使用本地模拟接口和原生文本选区。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -247,7 +247,8 @@ for (const expanded of [false, true]) test(`whole-message actions stay by the re
   await expect(actions).toBeInViewport({ ratio: 1 });
   const bar = (await actions.boundingBox())!;
   expect(Math.abs(bar.y + bar.height / 2 - y)).toBeLessThan(2);
-  expect(bar.x + bar.width).toBeLessThan(initial.x);
+  expect(bar.x).toBeGreaterThan(await row.evaluate(el => el.getBoundingClientRect().right));
+  expect(bar.x + bar.width).toBeLessThanOrEqual(await page.locator(".agent-transcript").evaluate(el => el.getBoundingClientRect().right));
   await expect(row).toHaveCSS("outline-style", "none");
   await page.mouse.move(initial.x + 10, y + 110, { steps: 6 });
   expect(await actions.boundingBox()).toEqual(bar);

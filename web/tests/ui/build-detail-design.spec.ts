@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖对话夹具、构建、版本计划、SSE 与澄清接口夹具。
- * [OUTPUT]: 验证手机构建路径、Agent 首屏与吸顶位置、版本与源码同行、返回问题的键盘入口和跟随末尾时的顶栏避让、构建信息收放、长引用、计划身份与当前标记、对话与计划往返、执行归属、草稿和标签生命周期。
+ * [OUTPUT]: 验证手机构建路径、Agent 首屏与吸顶位置、版本与源码同行、返回问题的键盘入口和跟随末尾时的顶栏避让、Agent 摘要默认显示与独立收放、长引用、计划身份与当前标记、对话与计划往返、执行归属、草稿和标签生命周期。
  * [POS]: 构建详情工作台的响应式、双语和主题回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -541,8 +541,8 @@ for (const en of [false, true]) test(`Agent header keeps build context beside th
   const title = page.locator(".build-detail-heading h1");
   const meta = page.locator(".build-detail-meta");
   const field = page.locator("textarea[name=answer]");
-  await expect(meta).toBeHidden();
-  await expect(details).toHaveAttribute("aria-expanded", "false");
+  await expect(meta).toBeVisible();
+  await expect(details).toHaveAttribute("aria-expanded", "true");
   await expect(details).toContainText(build.requested_ref);
   await expect(details).toContainText(build.commit_sha!.slice(0, 8));
   await expect(field).toBeInViewport({ ratio: 1 });
@@ -554,11 +554,11 @@ for (const en of [false, true]) test(`Agent header keeps build context beside th
   expect(control.y).toBeLessThan(heading.y + heading.height);
   expect(control.x).toBeGreaterThanOrEqual(heading.x + heading.width);
   await field.fill("arm64");
-  await details.press("Enter");
-  await expect(details).toBeFocused();
   await expect(meta.locator("dt")).toHaveCount(6);
   await expect(meta.getByRole("button", { name: en ? "Copy" : "复制" })).toBeVisible();
   await details.press("Space");
+  await expect(details).toBeFocused();
+  await expect(details).toHaveAttribute("aria-expanded", "false");
   await expect(meta).toBeHidden();
   await page.locator(".agent-switch button").last().click();
   await expect(meta).toBeHidden();
@@ -592,7 +592,10 @@ for (const en of [false, true]) test(`mobile build path and Agent toolbar stay r
     const bar = (await page.locator(".workspace-topbar").boundingBox())!;
     const first = (await page.locator(".agent-transcript").boundingBox())!;
     expect(bar.height).toBeLessThanOrEqual(width >= 600 ? 58 : 102);
-    expect(first.y).toBeLessThanOrEqual(width >= 600 ? 240 : 324);
+    const meta = await page.locator(".build-detail-meta").evaluate(el => el.getBoundingClientRect().height + parseFloat(getComputedStyle(el).marginBottom));
+    expect(meta).toBeGreaterThan(0);
+    expect(first.y - meta).toBeLessThanOrEqual(width >= 600 ? 240 : 324);
+    await expect(page.locator(".agent-transcript > li").first()).toBeInViewport({ ratio: 1 });
     for (const item of [switcher, projectLink, page.locator(".build-detail-cancel")]) {
       const box = (await item.boundingBox())!;
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
@@ -644,10 +647,13 @@ for (const en of [false, true]) test(`Agent release and source share one row (${
   }
   await page.setViewportSize({ width: 390, height: 795 });
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-  await expect(page.locator("textarea[name=answer]")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".build-detail-meta")).toBeInViewport({ ratio: 1 });
   await back.click({ trial: true });
   await details.press("Enter");
   await expect(details).toBeFocused();
+  await expect(page.locator(".build-detail-meta")).toBeHidden();
+  await expect(page.locator("textarea[name=answer]")).toBeInViewport({ ratio: 1 });
+  await details.press("Space");
   await expect(page.locator(".build-detail-meta")).toBeVisible();
   await page.getByRole("tab").first().click();
   await expect(back).toHaveText(label);
@@ -679,6 +685,8 @@ test("Agent header leaves room for long source refs and build actions", async ({
     await details.click({ trial: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   }
+  await details.click();
+  await expect(page.locator(".build-detail-meta")).toBeHidden();
   await details.click();
   await page.setViewportSize({ width: 1024, height: 900 });
   await expect(page.locator(".build-detail-meta")).toBeVisible();
