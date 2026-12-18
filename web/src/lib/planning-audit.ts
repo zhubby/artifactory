@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖按 sequence 排序的持久审计消息和工具调用身份。
- * [OUTPUT]: 合并分片，识别平台提示，按身份关联调用。平台回执决定提案状态。
+ * [OUTPUT]: 合并分片，按完整文案识别新旧 Worker 预算提示，按身份关联调用。平台回执决定提案状态。
  * [POS]: 审计展示的数据边界；保留原文，不按工具名称推测对应关系。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -72,8 +72,30 @@ function combine(messages: ConversationMessage[]): AuditMessage[] {
   return output;
 }
 
-// 旧 Worker 以 user 角色注入预算提示。只识别它的固定完整前缀。
-const budgetHint = /^Planning budget: \d+ model calls? remains?, including the next request; \d+ seconds remain\. (?:Keep (?:source reads|node queries) focused and reserve calls to finish with |Finish now with )/;
+// planning-worker 的 budgetReminder 使用 user 角色。只收起完整模板，保留引用后另附说明的留言。
+const plan = "submit_plan with recipe.version=1 or request_input for a necessary question";
+const placement = "submit_placements for unassigned targets, keeping their resource thresholds unchanged";
+const verification = "submit_artifact_verification with the supplied artifact_id";
+const nativeVerification = verification + " and the successful task_id";
+const corrections = " Use the evidence already gathered and reserve remaining calls for validation corrections.";
+const noTools = " Planning is not complete. Prose alone does not submit a plan.";
+const budgetInstructions = new Set([
+  ...[plan, placement, verification, nativeVerification].map(task => `Reserve calls to finish with ${task}.`),
+  `Keep source reads focused and reserve calls to finish with ${plan}.`,
+  `Keep node queries focused and reserve calls to finish with ${placement}.`,
+  `Finish now with ${plan}.`,
+  `Finish now with ${plan}.${corrections} If essential evidence is missing, ask one concrete question; do not invent build commands or keep exploring.`,
+  `Finish now with ${placement}.${corrections}`,
+  `Finish now with ${verification}.${corrections}`,
+  `Finish with ${nativeVerification} when the node has returned a passing receipt. Reserve remaining calls for validation corrections.`,
+]);
+
+function budgetHint(text: string) {
+  const prefix = /^Planning budget: (?:1 model call remains|\d+ model calls remain), including the next request; \d+ seconds remain\. /.exec(text);
+  if (!prefix) return false;
+  const instruction = text.slice(prefix[0].length);
+  return budgetInstructions.has(instruction.endsWith(noTools) ? instruction.slice(0, -noTools.length) : instruction);
+}
 
 export function auditEntries(messages: ConversationMessage[]): AuditEntry[] {
   const combined = combine(messages);
@@ -113,7 +135,7 @@ export function auditEntries(messages: ConversationMessage[]): AuditEntry[] {
     }
     const context = auditObject(auditJson(text));
     const kind: AuditKind = message.kind === "system" || p.role === "system" ? "system"
-      : p.role === "user" && budgetHint.test(text) ? "runtime"
+      : p.role === "user" && budgetHint(text) ? "runtime"
       : p.role === "user" && context && typeof context.build_id === "string" && typeof context.goal === "string" ? "context"
       : p.role === "user" ? "user" : "unknown";
     const entry = add(item, kind);

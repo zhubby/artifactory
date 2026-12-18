@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖真实审计投影与显式调用、提案和分片样本。
- * [OUTPUT]: 验证关联身份、回执优先级、缺失记录、分片完整性与提示分类。
+ * [OUTPUT]: 验证关联身份、回执优先级、缺失记录、分片完整性、新旧预算提示的原文保留与相似留言的分类。
  * [POS]: 审计数据边界的纯函数回归，不启动模型或请求服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -73,15 +73,50 @@ test("only complete consistent chunks become a readable message and keep every s
   expect(auditEntries([chunk(1, -1, "invalid")])[0].kind).toBe("partial");
 });
 
-test("fixed Worker budget reminders are platform hints while ordinary user text stays user text", () => {
+test("Worker budget reminders retain their original audit records across task types", () => {
+  const plan = "submit_plan with recipe.version=1 or request_input for a necessary question.";
+  const prefix = "Planning budget: 18 model calls remain, including the next request; 592 seconds remain. ";
+  const last = "Planning budget: 1 model call remains, including the next request; 12 seconds remain. ";
+  const hints = [
+    prefix + "Reserve calls to finish with " + plan,
+    prefix + "Keep source reads focused and reserve calls to finish with " + plan,
+    prefix + "Keep node queries focused and reserve calls to finish with submit_placements for unassigned targets, keeping their resource thresholds unchanged.",
+    prefix + "Reserve calls to finish with submit_artifact_verification with the supplied artifact_id.",
+    last + "Finish now with " + plan,
+    last + "Finish now with " + plan + " Use the evidence already gathered and reserve remaining calls for validation corrections. If essential evidence is missing, ask one concrete question; do not invent build commands or keep exploring.",
+    last + "Finish with submit_artifact_verification with the supplied artifact_id and the successful task_id when the node has returned a passing receipt. Reserve remaining calls for validation corrections.",
+  ];
+  for (const text of hints) {
+    const extra = text + " Planning is not complete. Prose alone does not submit a plan.";
+    const raw = msg(1, { role: "user", content: text });
+    const blocks = msg(2, { role: "user", content: [{ type: "text", text: extra }] });
+    expect(auditEntries([raw, blocks])).toMatchObject([
+      { kind: "runtime", text, records: [raw] },
+      { kind: "runtime", text: extra, records: [blocks] },
+    ]);
+  }
+});
+
+test("quoting or extending a budget reminder preserves the speaker", () => {
+  const prefix = "Planning budget: 19 model calls remain, including the next request; 596 seconds remain. Reserve calls to finish with ";
+  const reminder = prefix + "submit_plan with recipe.version=1 or request_input for a necessary question.";
   const rows = auditEntries([
-    msg(1, { role: "user", content: "Planning budget: 1 model call remains, including the next request; 12 seconds remain. Finish now with submit_plan with recipe.version=1 or request_input for a necessary question." }),
+    msg(1, { role: "user", content: reminder }),
     msg(2, { role: "user", content: "Planning budget: prioritize native builds." }),
-    msg(3, { role: "user", content: [{ type: "text", text: JSON.stringify({ build_id: "build-a", goal: "Build the application" }) }] }),
-    msg(4, { role: "assistant", content: [{ type: "thinking", thinking: "provider-private" }] }),
+    msg(3, { role: "user", content: prefix + "a signed installer." }),
+    msg(4, { role: "user", content: reminder + "\n请解释这段提示。" }),
+    msg(5, { role: "assistant", content: reminder }),
   ]);
-  expect(rows.map(row => row.kind)).toEqual(["runtime", "user", "context", "assistant"]);
-  expect(rows[2].result).toEqual({ build_id: "build-a", goal: "Build the application" });
-  expect(rows[3].text).toBe("");
-  expect(rows[3].records[0].payload).toEqual({ role: "assistant", content: [{ type: "thinking", thinking: "provider-private" }] });
+  expect(rows.map(row => row.kind)).toEqual(["runtime", "user", "user", "user", "assistant"]);
+});
+
+test("task context and private reasoning retain their original message types", () => {
+  const rows = auditEntries([
+    msg(1, { role: "user", content: [{ type: "text", text: JSON.stringify({ build_id: "build-a", goal: "Build the application" }) }] }),
+    msg(2, { role: "assistant", content: [{ type: "thinking", thinking: "provider-private" }] }),
+  ]);
+  expect(rows.map(row => row.kind)).toEqual(["context", "assistant"]);
+  expect(rows[0].result).toEqual({ build_id: "build-a", goal: "Build the application" });
+  expect(rows[1].text).toBe("");
+  expect(rows[1].records[0].payload).toEqual({ role: "assistant", content: [{ type: "thinking", thinking: "provider-private" }] });
 });
