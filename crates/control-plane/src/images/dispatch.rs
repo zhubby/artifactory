@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖镜像持久化认领、OCI 平台、固定源码、加密材料与 Kubernetes API。
-//! [OUTPUT]: 提供 ImageBuild 地址和当前代次校验，固定 CR UID 后确认执行结果。
+//! [OUTPUT]: 派发双模式 ImageBuild，兼容 CRD 默认字段并复核唯一 Pod UID 与完整停机状态后通过租约验证候选 Index。
 //! [POS]: 多副本可重放的控制平面到 Operator 交付边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{Config, tasks};
@@ -9,11 +9,11 @@ use crate::{
     store::images::{ImageExecution, ImageStop},
 };
 use anyhow::{Result, ensure};
-use artifactory_image_protocol::{BuildTask, PublishTask};
-use k8s_openapi::api::core::v1::Secret;
+use artifactory_image_protocol::{BuildMode, BuildTask, PublishTask};
+use k8s_openapi::api::core::v1::{Pod, Secret};
 use kube::{
     Api, Client, ResourceExt,
-    api::{ApiResource, DeleteParams, DynamicObject, Patch, PatchParams, PostParams},
+    api::{ApiResource, DeleteParams, DynamicObject, ListParams, Patch, PatchParams, PostParams},
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -50,6 +50,271 @@ pub(super) fn current_observation(build: &DynamicObject) -> bool {
         generation > 0 && build.data["status"]["observedGeneration"].as_i64() == Some(generation)
     })
 }
+pub(crate) fn expected_image_spec(e: &ImageExecution, digest: &str) -> serde_json::Value {
+    let mut spec = json!({"executionId":e.id,"workspaceId":e.workspace_id,"projectId":e.project_id,"pool":e.spec.pool,"sourceManifestId":e.source_manifest_id,"sourceDigest":digest,"taskSecret":format!("image-{}-task",e.id.simple()),"platforms":e.spec.platforms,"allowEmulation":e.spec.allow_emulation,"publishOnly":e.operation=="publish","timeoutSeconds":e.task_timeout_seconds,"cancelRequested":false});
+    if e.control_aggregation {
+        spec["controlAggregation"] = json!(true);
+    }
+    if e.operation == "build" && e.spec.build_mode == BuildMode::SingleNode {
+        spec["buildMode"] = json!("single_node");
+    }
+    spec
+}
+
+pub(crate) fn image_spec_matches(actual: &serde_json::Value, expected: &serde_json::Value) -> bool {
+    let (Some(actual), Some(expected)) = (actual.as_object(), expected.as_object()) else {
+        return false;
+    };
+    let normalize = |mut spec: serde_json::Map<String, serde_json::Value>| {
+        if spec.get("buildMode") == Some(&json!("distributed")) {
+            spec.remove("buildMode");
+        }
+        if spec.get("controlAggregation") == Some(&json!(false)) {
+            spec.remove("controlAggregation");
+        }
+        spec
+    };
+    normalize(actual.clone()) == normalize(expected.clone())
+}
+
+fn verify_stopped_build(build: &DynamicObject, e: &ImageExecution, pods: &[Pod]) -> Result<()> {
+    let uid = build
+        .uid()
+        .ok_or_else(|| anyhow::anyhow!("ImageBuild UID missing"))?;
+    let ledger = &build.data["status"]["podOwnership"];
+    ensure!(
+        ledger["imageBuildUid"] == uid,
+        "image stop ledger identity changed"
+    );
+    ensure!(
+        ledger["creating"].is_null(),
+        "image Pod creation still pending"
+    );
+    let records = ledger["pods"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("image Pod stop ledger missing"))?;
+    let expected: Vec<String> = if e.spec.build_mode == BuildMode::SingleNode {
+        vec!["multi".into()]
+    } else {
+        e.spec.platforms.clone()
+    };
+    ensure!(
+        records.len() == expected.len(),
+        "image Pod stop ledger incomplete"
+    );
+    let mut seen = std::collections::BTreeSet::new();
+    let mut seen_uids = std::collections::BTreeSet::new();
+    for record in records {
+        let platform = record["platform"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("image Pod platform missing"))?;
+        ensure!(
+            expected.iter().any(|p| p == platform) && seen.insert(platform),
+            "unexpected image Pod platform"
+        );
+        let suffix = if platform == "multi" {
+            "multi".to_owned()
+        } else {
+            artifactory_image_protocol::ImagePlatform::parse(platform)?.suffix()
+        };
+        ensure!(
+            record["name"] == format!("{}-{suffix}", image_build_name(e.id))
+                && record["uid"]
+                    .as_str()
+                    .is_some_and(|v| !v.is_empty() && seen_uids.insert(v))
+                && record["stopped"] == true,
+            "image Pod stop evidence incomplete"
+        );
+        if let Some(pod) = pods
+            .iter()
+            .find(|p| Some(p.name_any().as_str()) == record["name"].as_str())
+        {
+            ensure!(
+                pod.uid().as_deref() == record["uid"].as_str(),
+                "image Pod UID changed during aggregation"
+            );
+            ensure!(
+                pod.owner_references()
+                    .iter()
+                    .any(|r| r.controller == Some(true)
+                        && r.uid == uid
+                        && r.name == build.name_any()
+                        && r.kind == "ImageBuild"
+                        && r.api_version == "images.artifactory.dev/v1alpha1"),
+                "image Pod ownership changed during aggregation"
+            );
+            let spec = pod
+                .spec
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("image Pod spec missing"))?;
+            let status = pod
+                .status
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("image Pod status missing"))?;
+            ensure!(
+                !spec.containers.is_empty() && status.phase.as_deref() == Some("Succeeded"),
+                "image Pod is not successful"
+            );
+            for (containers, statuses) in [
+                (spec.containers.as_slice(), &status.container_statuses),
+                (
+                    spec.init_containers.as_deref().unwrap_or_default(),
+                    &status.init_container_statuses,
+                ),
+            ] {
+                for container in containers {
+                    ensure!(
+                        statuses.iter().flatten().any(|c| c.name == container.name
+                            && c.state
+                                .as_ref()
+                                .and_then(|v| v.terminated.as_ref())
+                                .is_some_and(|v| v.exit_code == 0
+                                    && v.reason.as_deref() != Some("OOMKilled"))),
+                        "image container stop is unconfirmed"
+                    );
+                }
+            }
+        }
+    }
+    for pod in pods.iter().filter(|p| {
+        p.owner_references()
+            .iter()
+            .any(|r| r.controller == Some(true) && r.uid == uid && r.kind == "ImageBuild")
+    }) {
+        ensure!(
+            records
+                .iter()
+                .any(|r| r["uid"].as_str() == pod.uid().as_deref()),
+            "unrecorded image Pod exists"
+        );
+    }
+    Ok(())
+}
+
+async fn aggregate_candidate(
+    state: &AppState,
+    config: &Config,
+    client: &Client,
+    e: &ImageExecution,
+    build: &DynamicObject,
+    materials: &std::collections::BTreeMap<String, String>,
+) -> Result<()> {
+    let uid = build
+        .uid()
+        .ok_or_else(|| anyhow::anyhow!("ImageBuild UID missing"))?;
+    let pods = Api::<Pod>::namespaced(client.clone(), &config.namespace)
+        .list(&ListParams::default())
+        .await?
+        .items;
+    verify_stopped_build(build, e, &pods)?;
+    let owner = Uuid::new_v4().to_string();
+    let Some(generation) = state
+        .store
+        .claim_image_aggregation(e.id, &uid, &owner)
+        .await?
+    else {
+        anyhow::bail!("image aggregation is owned by another Control replica");
+    };
+    let operation = async {
+        let current = state.store.image_execution(e.id).await?;
+        let task: PublishTask = serde_json::from_str(
+            materials
+                .get("publish.json")
+                .ok_or_else(|| anyhow::anyhow!("publication credentials missing"))?,
+        )?;
+        ensure!(
+            task.execution_id == e.id.to_string()
+                && task.source_repository == current.candidate_repository
+                && task.destination_repository == current.candidate_repository
+                && task.destination.is_none()
+                && current.operation == "build",
+            "candidate aggregation context changed"
+        );
+        let registry = artifactory_oci_registry_client::Registry::new(
+            task.registry,
+            state.settings.insecure_dev,
+        )?;
+        let digest = if current.spec.build_mode == BuildMode::SingleNode {
+            current
+                .published_digest
+                .clone()
+                .ok_or_else(|| anyhow::anyhow!("BuildKit index report missing"))?
+        } else {
+            let bytes =
+                artifactory_image_protocol::index(&current.spec.platforms, &current.results)?;
+            let digest = artifactory_image_protocol::sha256(&bytes);
+            registry
+                .ensure_tag_available(&current.candidate_repository, "candidate", &digest)
+                .await?;
+            registry
+                .put_manifest(&current.candidate_repository, &digest, &bytes)
+                .await?;
+            registry
+                .put_manifest(&current.candidate_repository, "candidate", &bytes)
+                .await?;
+            digest
+        };
+        let results = registry
+            .verify_index(
+                &current.candidate_repository,
+                &digest,
+                &current.spec.platforms,
+            )
+            .await?;
+        ensure!(
+            results.len() == current.results.len()
+                && results
+                    .iter()
+                    .all(|result| current.results.iter().any(|saved| saved == result)),
+            "candidate index platform results differ"
+        );
+        let context = state.store.assignment_context(current.job_id).await?;
+        for platform in &current.spec.platforms {
+            registry
+                .verify_release_metadata(
+                    &current.candidate_repository,
+                    &digest,
+                    platform,
+                    &context.release_version,
+                    &context.commit_sha,
+                )
+                .await?;
+        }
+        ensure!(
+            artifactory_image_protocol::sha256(
+                &registry
+                    .manifest(&current.candidate_repository, "candidate")
+                    .await?
+            ) == digest,
+            "candidate tag differs from verified index"
+        );
+        let observed = image_build_api(client, &config.namespace)
+            .get(&build.name_any())
+            .await?;
+        verify_terminal(&observed, build, &uid, "Succeeded")?;
+        let pods = Api::<Pod>::namespaced(client.clone(), &config.namespace)
+            .list(&ListParams::default())
+            .await?
+            .items;
+        verify_stopped_build(&observed, &current, &pods)?;
+        state
+            .store
+            .finish_image_aggregation(e.id, &uid, &owner, generation, &digest)
+            .await
+    };
+    let result = match tokio::time::timeout(std::time::Duration::from_secs(50), operation).await {
+        Ok(result) => result,
+        Err(_) => Err(anyhow::anyhow!("image aggregation timed out")),
+    };
+    if result.is_err() {
+        state
+            .store
+            .release_image_aggregation(e.id, &owner, generation)
+            .await?;
+    }
+    result
+}
+
 async fn deliver(
     state: &AppState,
     config: &Config,
@@ -108,7 +373,7 @@ async fn deliver(
         .source_manifest_digest(e.source_manifest_id)
         .await?;
     let desired_build: DynamicObject = serde_json::from_value(
-        json!({"apiVersion":"images.artifactory.dev/v1alpha1","kind":"ImageBuild","metadata":{"name":name,"namespace":config.namespace,"labels":{"artifactory.dev/execution":e.id.to_string()}},"spec":{"executionId":e.id,"workspaceId":e.workspace_id,"projectId":e.project_id,"pool":e.spec.pool,"sourceManifestId":e.source_manifest_id,"sourceDigest":digest,"taskSecret":secret_name,"platforms":e.spec.platforms,"allowEmulation":e.spec.allow_emulation,"publishOnly":e.operation=="publish","timeoutSeconds":e.task_timeout_seconds,"cancelRequested":false}}),
+        json!({"apiVersion":"images.artifactory.dev/v1alpha1","kind":"ImageBuild","metadata":{"name":name,"namespace":config.namespace,"labels":{"artifactory.dev/execution":e.id.to_string()}},"spec":expected_image_spec(e,&digest)}),
     )?;
     let build = match api.get_opt(&name).await? {
         Some(v) => v,
@@ -162,6 +427,9 @@ async fn deliver(
     } else if build.data["status"]["phase"] == "Succeeded" {
         let current = api.get(&name).await?;
         verify_terminal(&current, &desired_build, &uid, "Succeeded")?;
+        if e.operation == "build" && e.control_aggregation {
+            aggregate_candidate(state, config, client, e, &current, &materials).await?;
+        }
         state.store.complete_image(e.id, &uid).await?;
     }
     Ok(())
@@ -208,7 +476,7 @@ fn valid_failure_summary(line: &str) -> bool {
         return false;
     };
     if !artifactory_image_protocol::SUPPORTED_PLATFORMS.contains(&platform)
-        && !matches!(platform, "publish" | "unknown")
+        && !matches!(platform, "publish" | "unknown" | "multi")
     {
         return false;
     }
@@ -249,7 +517,7 @@ fn verify_build(build: &DynamicObject, desired: &DynamicObject) -> Result<()> {
     ensure!(
         build.labels().get("artifactory.dev/execution")
             == desired.labels().get("artifactory.dev/execution")
-            && build.data["spec"] == desired.data["spec"],
+            && image_spec_matches(&build.data["spec"], &desired.data["spec"]),
         "ImageBuild execution context conflict"
     );
     Ok(())
@@ -341,5 +609,156 @@ mod tests {
             changed.data["spec"][field] = value;
             assert!(verify_build(&changed, &desired).is_err(), "{field}");
         }
+    }
+    fn execution(single: bool, control: bool) -> ImageExecution {
+        serde_json::from_value(json!({"id":Uuid::from_u128(1),"workspace_id":Uuid::from_u128(2),"project_id":Uuid::from_u128(3),"job_id":Uuid::from_u128(4),"source_manifest_id":Uuid::from_u128(5),"plan_revision_id":null,"parent_id":null,"operation":"build","status":"running","spec":{"name":"app","platforms":["linux/amd64","linux/arm64"],"build_mode":if single {"single_node"}else{"distributed"}},"candidate_repository":"candidate/app","destination_repository":"candidate/app","destination_credential":null,"destination_registry":null,"tags":["candidate"],"root_digest":null,"published_digest":null,"image_build_uid":"build-uid","task_envelope":"sealed","results":[],"cancel_requested":false,"control_aggregation":control,"timeout_seconds":600,"task_timeout_seconds":600})).unwrap()
+    }
+    #[test]
+    fn image_spec_freezes_new_modes_without_changing_legacy_execution() {
+        let old = expected_image_spec(&execution(false, false), "digest");
+        assert!(old.get("controlAggregation").is_none() && old.get("buildMode").is_none());
+        let distributed = expected_image_spec(&execution(false, true), "digest");
+        assert_eq!(distributed["controlAggregation"], true);
+        assert!(distributed.get("buildMode").is_none());
+        let single = expected_image_spec(&execution(true, true), "digest");
+        assert_eq!(single["buildMode"], "single_node");
+        let mut publish = execution(true, false);
+        publish.operation = "publish".into();
+        let publish = expected_image_spec(&publish, "digest");
+        assert_eq!(publish["publishOnly"], true);
+        assert!(publish.get("buildMode").is_none());
+    }
+    #[test]
+    fn image_spec_only_tolerates_the_two_known_crd_defaults() {
+        let old = expected_image_spec(&execution(false, false), "digest");
+        let mut defaulted = old.clone();
+        defaulted["buildMode"] = json!("distributed");
+        defaulted["controlAggregation"] = json!(false);
+        assert!(image_spec_matches(&defaulted, &old));
+        assert!(image_spec_matches(&old, &defaulted));
+        let mut desired: DynamicObject = serde_json::from_value(json!({
+            "apiVersion":"images.artifactory.dev/v1alpha1","kind":"ImageBuild",
+            "metadata":{"name":"test","labels":{"artifactory.dev/execution":"execution"}},
+            "spec":old
+        }))
+        .unwrap();
+        let mut observed = desired.clone();
+        observed.data["spec"] = defaulted.clone();
+        verify_build(&observed, &desired).unwrap();
+        for (key, value) in [
+            ("buildMode", json!("single_node")),
+            ("buildMode", serde_json::Value::Null),
+            ("controlAggregation", json!(true)),
+            ("controlAggregation", serde_json::Value::Null),
+            ("futureField", json!(false)),
+            ("timeoutSeconds", json!(601)),
+        ] {
+            let mut changed = defaulted.clone();
+            changed[key] = value;
+            assert!(!image_spec_matches(&changed, &old), "accepted {key}");
+        }
+        desired.data["spec"] = expected_image_spec(&execution(false, true), "digest");
+        assert!(verify_build(&observed, &desired).is_err());
+        let single = expected_image_spec(&execution(true, true), "digest");
+        assert!(!image_spec_matches(&defaulted, &single));
+        assert!(!image_spec_matches(
+            &serde_json::Value::Null,
+            &serde_json::Value::Null
+        ));
+    }
+    #[test]
+    fn aggregation_requires_every_assigned_pod_to_have_stop_evidence() {
+        for single in [false, true] {
+            let e = execution(single, true);
+            let platforms = if single {
+                vec!["multi".to_owned()]
+            } else {
+                e.spec.platforms.clone()
+            };
+            let records=platforms.iter().map(|platform|json!({"name":format!("{}-{}",image_build_name(e.id),if platform=="multi" {"multi".to_owned()}else{artifactory_image_protocol::ImagePlatform::parse(platform).unwrap().suffix()}),"uid":format!("pod-{platform}"),"platform":platform,"stopped":true})).collect::<Vec<_>>();
+            let build:DynamicObject=serde_json::from_value(json!({"apiVersion":"images.artifactory.dev/v1alpha1","kind":"ImageBuild","metadata":{"name":image_build_name(e.id),"uid":"build-uid","generation":1},"spec":expected_image_spec(&e,"digest"),"status":{"phase":"Succeeded","observedGeneration":1,"podOwnership":{"imageBuildUid":"build-uid","creating":null,"pods":records}}})).unwrap();
+            verify_stopped_build(&build, &e, &[]).unwrap();
+            for (path, value) in [
+                ("/status/podOwnership/imageBuildUid", json!("other")),
+                ("/status/podOwnership/creating", json!("pending")),
+                ("/status/podOwnership/pods/0/stopped", json!(false)),
+                ("/status/podOwnership/pods/0/platform", json!("publish")),
+                ("/status/podOwnership/pods/0/name", json!("other")),
+                ("/status/podOwnership/pods/0/uid", json!("")),
+            ] {
+                let mut changed = serde_json::to_value(&build).unwrap();
+                *changed.pointer_mut(path).unwrap() = value;
+                assert!(
+                    verify_stopped_build(&serde_json::from_value(changed).unwrap(), &e, &[])
+                        .is_err(),
+                    "accepted {path}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn aggregation_rechecks_live_pod_uid_owner_and_every_container() {
+        let e = execution(true, true);
+        let name = format!("{}-multi", image_build_name(e.id));
+        let build: DynamicObject = serde_json::from_value(json!({
+            "apiVersion":"images.artifactory.dev/v1alpha1","kind":"ImageBuild",
+            "metadata":{"name":image_build_name(e.id),"uid":"build-uid","generation":1},
+            "status":{"podOwnership":{"imageBuildUid":"build-uid","creating":null,
+                "pods":[{"name":name,"uid":"pod-uid","platform":"multi","stopped":true}]}}
+        }))
+        .unwrap();
+        let pod = json!({
+            "apiVersion":"v1","kind":"Pod",
+            "metadata":{"name":name,"uid":"pod-uid","ownerReferences":[{
+                "apiVersion":"images.artifactory.dev/v1alpha1","kind":"ImageBuild",
+                "name":image_build_name(e.id),"uid":"build-uid","controller":true
+            }]},
+            "spec":{"containers":[{"name":"worker"},{"name":"buildkit"}],
+                "initContainers":[{"name":"source"}]},
+            "status":{"phase":"Succeeded",
+                "containerStatuses":[
+                    {"name":"worker","image":"worker","imageID":"worker","ready":false,"restartCount":0,"state":{"terminated":{"exitCode":0}}},
+                    {"name":"buildkit","image":"buildkit","imageID":"buildkit","ready":false,"restartCount":0,"state":{"terminated":{"exitCode":0}}}
+                ],
+                "initContainerStatuses":[
+                    {"name":"source","image":"source","imageID":"source","ready":false,"restartCount":0,"state":{"terminated":{"exitCode":0}}}
+                ]}
+        });
+        verify_stopped_build(&build, &e, &[serde_json::from_value(pod.clone()).unwrap()]).unwrap();
+        for (path, value) in [
+            ("/metadata/uid", json!("replacement")),
+            ("/metadata/ownerReferences/0/uid", json!("replacement")),
+            ("/metadata/ownerReferences/0/name", json!("replacement")),
+            ("/status/phase", json!("Running")),
+            ("/status/containerStatuses/1/state", json!({"running":{}})),
+            (
+                "/status/containerStatuses/1/state/terminated/exitCode",
+                json!(1),
+            ),
+            (
+                "/status/initContainerStatuses/0/state",
+                json!({"running":{}}),
+            ),
+            (
+                "/status/initContainerStatuses/0/state/terminated/exitCode",
+                json!(1),
+            ),
+        ] {
+            let mut changed = pod.clone();
+            *changed.pointer_mut(path).unwrap() = value;
+            assert!(
+                verify_stopped_build(&build, &e, &[serde_json::from_value(changed).unwrap()])
+                    .is_err(),
+                "accepted {path}"
+            );
+        }
+        let mut unrecorded = pod.clone();
+        unrecorded["metadata"]["name"] = json!("unexpected");
+        unrecorded["metadata"]["uid"] = json!("unexpected");
+        assert!(
+            verify_stopped_build(&build, &e, &[serde_json::from_value(unrecorded).unwrap()])
+                .is_err()
+        );
     }
 }

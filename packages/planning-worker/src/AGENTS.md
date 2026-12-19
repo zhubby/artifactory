@@ -1,7 +1,7 @@
 # packages/planning-worker/src/
 > L2 | Parent: ../AGENTS.md
 
-planning.ts: 主体规划预览正文，按需提问并提供候选答案。按补充和固定源码复核经验，委派节点任务并提交提案。
+planning.ts: 主体规划预览正文，按需提问并提供候选答案。按补充和固定源码复核经验，支持双模式镜像配方并提交提案。
 reply-preview.ts: 限频合并正文增量，保留未完成的密钥前缀。正式消息结束时撤销预览请求。
 planning.test.ts: 用模型桩验证提问选项、正文预览、跨段脱敏和丢包恢复。覆盖补充、经验、模型配置、预算、原生预检、诊断与制品核验。
 model-configuration.ts: 按协议与显式配置构造请求字段，隔离名称和端点推断。

@@ -1,13 +1,13 @@
 //! ```text
 //! [INPUT]: 依赖清单身份、共享执行、源码检出、OCI 客户端和 BuildKit。
-//! [OUTPUT]: 注入固定版本，分类 buildctl 失败，收尾后提交候选。
+//! [OUTPUT]: 执行单平台或单节点构建，强制单节点 Index 输出，收尾后提交完整候选。
 //! [POS]: BuildKit Pod 的隔离执行进程。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! ```
 use crate::{lifecycle, transport::Control};
 use anyhow::{Context, Result, ensure};
 use artifactory_execution_support::{events::Emitter, fs::private_write, process, redact};
-use artifactory_image_protocol::{BuildTask, PlatformResult, Report};
+use artifactory_image_protocol::{BuildTask, Report};
 use artifactory_source_checkout::{self as source, private_dir};
 use std::{
     collections::BTreeMap,
@@ -200,12 +200,9 @@ async fn build(
     control: &Control,
     cancel: &CancellationToken,
     log_sequence: Arc<AtomicI64>,
-) -> Result<PlatformResult> {
+) -> Result<Report> {
     task.image.validate()?;
-    ensure!(
-        task.image.platforms.iter().any(|p| p == platform),
-        "platform is not authorized"
-    );
+    let (platform_argument, candidate_tag) = platform_arguments(task, platform)?;
     let pod = uuid::Uuid::parse_str(&std::env::var("POD_UID")?)?;
     let root = Path::new("/work").join(pod.to_string());
     std::fs::create_dir(&root).context("isolated workspace already exists")?;
@@ -275,7 +272,6 @@ async fn build(
             true,
         )?;
         let metadata = root.join("metadata.json");
-        let candidate_tag = artifactory_image_protocol::ImagePlatform::parse(platform)?.suffix();
         let ca = std::env::var_os("ARTIFACTORY_SERVICE_CA").map(std::path::PathBuf::from);
         let mut command = buildctl(&docker, registry.host(), ca.as_deref());
         command
@@ -298,7 +294,7 @@ async fn build(
                 dockerfile.file_name().unwrap().to_string_lossy()
             ))
             .arg("--opt")
-            .arg(format!("platform={platform}"))
+            .arg(format!("platform={platform_argument}"))
             .arg("--metadata-file")
             .arg(&metadata)
             .arg("--output")
@@ -319,6 +315,7 @@ async fn build(
             &task.image.build_args,
             proxy_environment.as_ref(),
         )?;
+        index_arguments(&mut command, task);
         release_arguments(&mut command, task)?;
         let secrets = log_secrets(task);
         for (name, value) in &task.secrets {
@@ -360,19 +357,40 @@ async fn build(
         let digest = metadata["containerimage.digest"]
             .as_str()
             .context("BuildKit result digest missing")?;
-        let result = registry
-            .verify_platform(&task.repository, digest, platform)
-            .await?;
-        registry
-            .verify_release_metadata(
-                &task.repository,
-                &result.digest,
-                platform,
-                &task.release_version,
-                &task.source_revision,
-            )
-            .await?;
-        Ok::<_, anyhow::Error>(result)
+        if task.image.build_mode.is_distributed() {
+            let result = registry
+                .verify_platform(&task.repository, digest, platform)
+                .await?;
+            registry
+                .verify_release_metadata(
+                    &task.repository,
+                    &result.digest,
+                    platform,
+                    &task.release_version,
+                    &task.source_revision,
+                )
+                .await?;
+            Ok::<_, anyhow::Error>(Report::Platform { result })
+        } else {
+            let results = registry
+                .verify_index(&task.repository, digest, &task.image.platforms)
+                .await?;
+            for result in &results {
+                registry
+                    .verify_release_metadata(
+                        &task.repository,
+                        &result.digest,
+                        &result.platform,
+                        &task.release_version,
+                        &task.source_revision,
+                    )
+                    .await?;
+            }
+            Ok(Report::Built {
+                digest: digest.to_owned(),
+                results,
+            })
+        }
     }
     .await;
     drop(emit);
@@ -381,6 +399,37 @@ async fn build(
     let result = result?;
     log_result?;
     Ok(result)
+}
+
+fn platform_arguments(task: &BuildTask, platform: &str) -> Result<(String, String)> {
+    if task.image.build_mode.is_distributed() {
+        ensure!(
+            task.image.platforms.iter().any(|target| target == platform),
+            "platform is not authorized"
+        );
+        Ok((
+            platform.into(),
+            artifactory_image_protocol::ImagePlatform::parse(platform)?.suffix(),
+        ))
+    } else {
+        ensure!(
+            platform == crate::resources::MULTI_PLATFORM,
+            "single_node requires a multi platform Pod"
+        );
+        ensure!(
+            !task.image.platforms.is_empty(),
+            "multi platform targets are missing"
+        );
+        Ok((task.image.platforms.join(","), "candidate".into()))
+    }
+}
+
+fn index_arguments(command: &mut Command, task: &BuildTask) {
+    if task.image.build_mode.single_node() {
+        // Dockerfile frontend otherwise emits a manifest for a single target.
+        // Append after user arguments so the required Index contract wins.
+        command.args(["--opt", "build-arg:BUILDKIT_MULTI_PLATFORM=1"]);
+    }
 }
 
 fn release_arguments(command: &mut Command, task: &BuildTask) -> Result<()> {
@@ -463,7 +512,7 @@ pub async fn run() -> Result<()> {
         let result = built?;
         stopped?;
         ensure!(!cancel.is_cancelled(), "image execution canceled before result report");
-        tokio::time::timeout_at(deadline, control.report(&Report::Platform { result })).await
+        tokio::time::timeout_at(deadline, control.report(&result)).await
             .context("platform result acknowledgement timed out")??;
         Ok(())
     }.await;
@@ -487,6 +536,45 @@ pub async fn run() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn single_node_passes_all_targets_to_one_buildkit_and_uses_candidate_tag() {
+        let mut task: BuildTask = serde_json::from_value(serde_json::json!({
+            "execution_id":"fixture","token":"test-only","control_url":"https://control.example.com",
+            "registry":{"endpoint":"https://registry.example.com","username":"fixture","password":"test-only"},
+            "repository":"candidate/fixture","image":{"name":"app","platforms":["linux/amd64","linux/arm64"]},
+            "source_manifest_id":"00000000-0000-0000-0000-000000000001","source_digest":"a".repeat(64),
+            "release_id":"00000000-0000-0000-0000-000000000002","release_version":"1.2.3",
+            "source_revision":"b".repeat(40),"timeout_seconds":300,"insecure":false
+        })).unwrap();
+        assert_eq!(
+            platform_arguments(&task, "linux/amd64").unwrap(),
+            ("linux/amd64".into(), "amd64".into())
+        );
+        assert!(platform_arguments(&task, "multi").is_err());
+        task.image.build_mode = artifactory_image_protocol::BuildMode::SingleNode;
+        assert_eq!(
+            platform_arguments(&task, "multi").unwrap(),
+            ("linux/amd64,linux/arm64".into(), "candidate".into())
+        );
+        assert!(platform_arguments(&task, "linux/amd64").is_err());
+        task.image.platforms = vec!["linux/arm64".into()];
+        assert_eq!(
+            platform_arguments(&task, "multi").unwrap(),
+            ("linux/arm64".into(), "candidate".into())
+        );
+        let mut command = Command::new("buildctl");
+        task.image
+            .build_args
+            .insert("BUILDKIT_MULTI_PLATFORM".into(), "0".into());
+        build_arguments(&mut command, &task.image.build_args, None).unwrap();
+        index_arguments(&mut command, &task);
+        let args: Vec<_> = command.as_std().get_args().collect();
+        assert_eq!(args.last().unwrap(), &"build-arg:BUILDKIT_MULTI_PLATFORM=1");
+        task.image.build_mode = artifactory_image_protocol::BuildMode::Distributed;
+        let mut command = Command::new("buildctl");
+        index_arguments(&mut command, &task);
+        assert_eq!(command.as_std().get_args().count(), 0);
+    }
     #[test]
     fn release_arguments_are_fixed_and_oci_labels_follow_the_pinned_source() {
         let mut task: BuildTask = serde_json::from_value(serde_json::json!({

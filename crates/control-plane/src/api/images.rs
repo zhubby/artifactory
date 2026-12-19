@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖全局管理员会话、项目权限、执行令牌和仓库内容校验。
-//! [OUTPUT]: 提供镜像历史分页、池配置与编辑、执行日志、Pod 诊断及外仓分发。
+//! [OUTPUT]: 提供双模式镜像回执、历史分页、池配置、执行诊断及外仓分发。
 //! [POS]: 人员 API 与工作 Pod API 使用独立认证边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -44,7 +44,7 @@ pub async fn report(
 ) -> Result<Json<Value>> {
     let (publisher, token) = task(&state, id, &headers).await?;
     if matches!(report, Report::Published { .. }) && !publisher
-        || matches!(report, Report::Platform { .. }) && publisher
+        || matches!(report, Report::Platform { .. } | Report::Built { .. }) && publisher
     {
         return Err(ApiError::Forbidden);
     }
@@ -68,7 +68,7 @@ pub async fn report(
     } = &report
     {
         if !(publisher && platform == "publish"
-            || !publisher && e.spec.platforms.contains(platform))
+            || !publisher && crate::store::images::report_platform(&e, platform))
             || *sequence <= 0
             || text.len() > 16384
         {

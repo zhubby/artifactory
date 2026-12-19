@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖真实 kube 客户端与隔离 HTTP Kubernetes peer。
-//! [OUTPUT]: 验证缺池终态、创建意图、UID 围栏、发布收尾和 Pod 诊断归档。
+//! [OUTPUT]: 验证双模式交接、旧发布兼容、缺池终态、UID 围栏和 Pod 诊断归档。
 //! [POS]: Peer 保留收到 DELETE 的活 Pod，模拟 Finalizer 与失联节点。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 #![cfg(feature = "operator")]
@@ -7,6 +7,183 @@ mod support;
 use artifactory_image_operator::resources;
 use serde_json::json;
 use support::*;
+
+#[tokio::test]
+async fn control_aggregation_completes_both_platforms_without_a_publisher() {
+    let mut b = build("build", "00000000-0000-0000-0000-000000000001");
+    b["spec"]["platforms"] = json!(["linux/amd64", "linux/arm64"]);
+    b["spec"]["controlAggregation"] = json!(true);
+    let pods = vec![
+        complete(&b, Some("linux/amd64")),
+        complete(&b, Some("linux/arm64")),
+    ];
+    let peer = Peer::new(b, pods).await;
+    peer.repeat(5).await;
+    let current = peer.current();
+    assert_eq!(current["status"]["phase"], "Succeeded");
+    assert_eq!(current["metadata"]["finalizers"], json!([]));
+    let state = peer.stored.lock().unwrap();
+    assert_eq!(state.creates, 0);
+    assert!(state.pods.is_empty());
+    assert_eq!(
+        current["status"]["podOwnership"]["pods"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[tokio::test]
+async fn single_node_reserves_one_pod_and_completes_without_a_publisher() {
+    let mut b = build("build", "00000000-0000-0000-0000-000000000001");
+    b["spec"]["platforms"] = json!(["linux/amd64", "linux/arm64"]);
+    b["spec"]["buildMode"] = json!("single_node");
+    b["spec"]["controlAggregation"] = json!(true);
+    b["spec"]["allowEmulation"] = json!(true);
+    let peer = Peer::new(b, vec![]).await;
+    {
+        let mut state = peer.stored.lock().unwrap();
+        state.pool["spec"]["emulationNodeSelector"] = json!({"kubernetes.io/arch":"amd64"});
+        state.pool["spec"]["emulationPlatforms"] = json!(["linux/arm64"]);
+        state.pool["spec"]["maxActive"] = json!(1);
+    }
+    peer.repeat(3).await;
+    {
+        let mut state = peer.stored.lock().unwrap();
+        assert_eq!(state.creates, 1);
+        assert_eq!(state.pods.len(), 1);
+        assert_eq!(
+            state.pods[0]["spec"]["nodeSelector"]["kubernetes.io/arch"],
+            "amd64"
+        );
+        assert_eq!(
+            state.builds[0]["status"]["podOwnership"]["pods"][0]["platform"],
+            "multi"
+        );
+        let mut done = complete(&state.builds[0], Some("multi"));
+        done["metadata"] = state.pods[0]["metadata"].clone();
+        state.pods[0] = done;
+    }
+    peer.repeat(5).await;
+    let state = peer.stored.lock().unwrap();
+    assert_eq!(state.creates, 1);
+    assert!(state.pods.is_empty());
+    assert_eq!(state.builds[0]["status"]["phase"], "Succeeded");
+    assert_eq!(state.builds[0]["metadata"]["finalizers"], json!([]));
+}
+
+#[tokio::test]
+async fn single_node_failure_cleans_up_without_recreating_any_platform() {
+    let mut b = build("build", "00000000-0000-0000-0000-000000000001");
+    b["spec"]["platforms"] = json!(["linux/amd64", "linux/arm64"]);
+    b["spec"]["buildMode"] = json!("single_node");
+    b["spec"]["controlAggregation"] = json!(true);
+    let mut p = complete(&b, Some("multi"));
+    p["status"]["phase"] = json!("Failed");
+    p["status"]["containerStatuses"][0]["state"] = ended(1);
+    let peer = Peer::new(b, vec![p]).await;
+    peer.repeat(5).await;
+    let state = peer.stored.lock().unwrap();
+    assert_eq!(state.creates, 0);
+    assert!(state.pods.is_empty());
+    assert_eq!(state.builds[0]["status"]["phase"], "Failed");
+    assert!(
+        state.builds[0]["status"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("platform=multi container=worker")
+    );
+}
+
+#[tokio::test]
+async fn single_node_cancellation_and_missing_pod_keep_the_original_uid_fence() {
+    for missing in [false, true] {
+        let mut b = build("build", "00000000-0000-0000-0000-000000000001");
+        b["spec"]["platforms"] = json!(["linux/amd64", "linux/arm64"]);
+        b["spec"]["buildMode"] = json!("single_node");
+        b["spec"]["controlAggregation"] = json!(true);
+        let p = pod(
+            &b,
+            Some("multi"),
+            &[("worker", running()), ("buildkit", running())],
+            Some(ended(0)),
+        );
+        ledger(&mut b, std::slice::from_ref(&p), false);
+        let uid = p["metadata"]["uid"].clone();
+        if !missing {
+            b["spec"]["cancelRequested"] = json!(true);
+        }
+        let peer = Peer::new(b, if missing { vec![] } else { vec![p] }).await;
+        peer.repeat(3).await;
+        let state = peer.stored.lock().unwrap();
+        assert_eq!(state.creates, 0);
+        assert_eq!(
+            state.builds[0]["status"]["phase"],
+            if missing { "Failed" } else { "Canceled" }
+        );
+        assert_eq!(
+            state.builds[0]["status"]["podOwnership"]["pods"][0]["uid"],
+            uid
+        );
+        assert_eq!(
+            state.builds[0]["status"]["podOwnership"]["pods"][0]["stopped"],
+            false
+        );
+        assert!(
+            state.builds[0]["metadata"]["finalizers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|value| value == "images.artifactory.dev/cleanup")
+        );
+        if missing {
+            assert!(state.deletions.is_empty());
+            assert!(
+                state.builds[0]["status"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("platform=multi pod=Missing")
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn control_aggregation_does_not_complete_before_all_container_stop_receipts() {
+    let mut b = build("build", "00000000-0000-0000-0000-000000000001");
+    b["spec"]["controlAggregation"] = json!(true);
+    let mut p = complete(&b, Some("linux/amd64"));
+    p["status"]["containerStatuses"][1]["state"] = running();
+    let peer = Peer::new(b, vec![p]).await;
+    peer.repeat(2).await;
+    assert_eq!(peer.current()["status"]["phase"], "Building");
+    assert_eq!(peer.stored.lock().unwrap().creates, 0);
+}
+
+#[tokio::test]
+async fn publish_only_keeps_an_independent_publisher_with_control_aggregation_enabled() {
+    let mut b = build("build", "00000000-0000-0000-0000-000000000001");
+    b["spec"]["publishOnly"] = json!(true);
+    b["spec"]["controlAggregation"] = json!(true);
+    let peer = Peer::new(b, vec![]).await;
+    peer.repeat(3).await;
+    let state = peer.stored.lock().unwrap();
+    assert_eq!(state.creates, 1);
+    assert_eq!(state.pods.len(), 1);
+    assert_eq!(
+        state.pods[0]["metadata"]["labels"]["artifactory.dev/platform"],
+        "publish"
+    );
+    assert_eq!(
+        state.pods[0]["spec"]["containers"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(state.pods[0]["spec"]["initContainers"].is_null());
+}
 #[tokio::test]
 async fn reclaimed_pod_retains_uid_scoped_events_and_container_diagnostics() {
     let b = build("build", "00000000-0000-0000-0000-000000000001");

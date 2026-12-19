@@ -50,12 +50,12 @@ filter-layout.spec.ts: 验证筛选断点、交付表格等高、320px 构建状
 workspace-audit.spec.ts: 验证审计名称、列序、组合筛选、分页、详情及窄屏布局。
 fixtures.ts: 提供审计与交付分页、Release、构建目标、节点池计数、镜像构建器与池权限、节点安装、设备平台与概览 HTTP 夹具。
 personal-tokens.spec.ts: 验证账户令牌创建、复制、明文清除、吊销重试与个人菜单焦点恢复。
-image-builders.spec.ts: 验证分页、管理员编辑构建池、Pod 回收后的平台日志和诊断、错误恢复。
+image-builders.spec.ts: 验证两种构建模式与旧数据兼容、双语单 Pod 多平台合并日志、分页、管理员编辑构建池和回收后诊断。
 interaction-visual.spec.ts: 验证导航焦点与短屏滚动。项目向导验证 Git 凭据和 Markdown 预览、草稿恢复及源码提交。
 lifecycle-controls.spec.ts: 验证 HTTP 操作入口、幂等键、隐藏操作历史、范围恢复与终态停止轮询。
 loading-progress.spec.ts: 验证前台并发结束、失败释放、工作空间解析取消、轮询静默与未保存导航保护。
 loading-motion.spec.ts: 采样骨架与进度条动画帧，验证系统减少动态效果、快速请求防闪及 SSE 静默。
-images.spec.ts: 验证正式镜像分发、候选只读、工作空间凭据项目切换、弹窗秘密清空、完整引用和增量日志阅读。
+images.spec.ts: 验证双模式计划与执行及真实日志流、正式镜像分发、候选只读、工作空间凭据项目切换、弹窗秘密清空、完整引用和增量日志阅读。
 monochrome-workspace.spec.ts: 验证快捷导航、平台切换时保留目标要求、草稿保护与日志状态。
 model-compatibility.spec.ts: 验证模型名称及接口下拉的 API 品牌标志、兼容配置回显、协议切换与密钥留空保存。
 planning-feedback.spec.ts: 验证主体规划的实时与已确认统计、终态优先、旧审计缺少调用 ID 时的说明和镜像确认。

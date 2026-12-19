@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖固定 ImageBuild、共享 OCI 平台、池级代理和可用节点。
-//! [OUTPUT]: 按角色预算创建源码 init、Runner、BuildKit 和 Publisher Pod。
+//! [OUTPUT]: 按双构建模式选择宿主，创建源码 init、Runner、BuildKit 或外仓 Publisher。
 //! [POS]: 声明 1.28 身份与进程隔离；信任卷只投影公开 CA。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::api::{BuilderPool, ContainerResources, ImageBuild};
@@ -11,12 +11,19 @@ use serde_json::json;
 use std::collections::BTreeMap;
 
 pub const POD_FINALIZER: &str = "images.artifactory.dev/pod-cleanup";
+pub const MULTI_PLATFORM: &str = "multi";
 const ARM_VARIANT_LABEL: &str = "images.artifactory.dev/arm-variant";
 
 fn platform_suffix(platform: Option<&str>) -> Result<String> {
     platform.map_or_else(
         || Ok("publish".into()),
-        |value| Ok(ImagePlatform::parse(value)?.suffix()),
+        |value| {
+            if value == MULTI_PLATFORM {
+                Ok(MULTI_PLATFORM.into())
+            } else {
+                Ok(ImagePlatform::parse(value)?.suffix())
+            }
+        },
     )
 }
 
@@ -32,6 +39,9 @@ pub fn placement(
     platform: &str,
     nodes: &[Node],
 ) -> Result<Option<BTreeMap<String, String>>> {
+    if platform == MULTI_PLATFORM {
+        return single_node_placement(build, pool, nodes);
+    }
     let target = ImagePlatform::parse(platform)?;
     let available = |selector: &BTreeMap<String, String>| {
         nodes.iter().any(|node| {
@@ -77,12 +87,103 @@ pub fn placement(
     Ok(None)
 }
 
+fn single_node_placement(
+    build: &ImageBuild,
+    pool: &BuilderPool,
+    nodes: &[Node],
+) -> Result<Option<BTreeMap<String, String>>> {
+    ensure!(
+        !build.spec.build_mode.is_distributed(),
+        "multi Pod requires single_node mode"
+    );
+    ensure!(
+        build.spec.control_aggregation && !build.spec.publish_only,
+        "single_node execution contract is invalid"
+    );
+    for node in nodes {
+        if node
+            .spec
+            .as_ref()
+            .is_some_and(|spec| spec.unschedulable.unwrap_or(false))
+            || !node
+                .status
+                .as_ref()
+                .and_then(|status| status.conditions.as_ref())
+                .is_some_and(|conditions| {
+                    conditions
+                        .iter()
+                        .any(|condition| condition.type_ == "Ready" && condition.status == "True")
+                })
+            || node.labels().get("kubernetes.io/os").map(String::as_str) != Some("linux")
+            || !pool
+                .spec
+                .node_selector
+                .iter()
+                .all(|(key, value)| node.labels().get(key) == Some(value))
+        {
+            continue;
+        }
+        let Some(architecture) = node.labels().get("kubernetes.io/arch") else {
+            continue;
+        };
+        let mut needs_emulation = false;
+        let mut capable = true;
+        for platform in &build.spec.platforms {
+            let target = ImagePlatform::parse(platform)?;
+            let native = target.architecture == architecture
+                && target.variant.is_none_or(|variant| {
+                    node.labels().get(ARM_VARIANT_LABEL).map(String::as_str) == Some(variant)
+                });
+            if !native {
+                needs_emulation = true;
+                capable &= build.spec.allow_emulation
+                    && pool.spec.emulation_platforms.contains(platform)
+                    && !pool.spec.emulation_node_selector.is_empty()
+                    && pool
+                        .spec
+                        .emulation_node_selector
+                        .iter()
+                        .all(|(key, value)| node.labels().get(key) == Some(value));
+            }
+        }
+        if !capable {
+            continue;
+        }
+        let mut selector = pool.spec.node_selector.clone();
+        if needs_emulation {
+            for (key, value) in &pool.spec.emulation_node_selector {
+                ensure!(
+                    selector.get(key).is_none_or(|existing| existing == value),
+                    "emulation selector conflicts with pool selector"
+                );
+                selector.insert(key.clone(), value.clone());
+            }
+        }
+        selector.insert("kubernetes.io/os".into(), "linux".into());
+        selector.insert("kubernetes.io/arch".into(), architecture.clone());
+        if let Some(variant) = node.labels().get(ARM_VARIANT_LABEL) {
+            selector.insert(ARM_VARIANT_LABEL.into(), variant.clone());
+        }
+        return Ok(Some(selector));
+    }
+    Ok(None)
+}
+
 pub fn pod(
     build: &ImageBuild,
     pool: &BuilderPool,
     platform: Option<&str>,
     selector: BTreeMap<String, String>,
 ) -> Result<Pod> {
+    if let Some(platform) = platform {
+        ensure!(
+            (platform == MULTI_PLATFORM && !build.spec.build_mode.is_distributed())
+                || (platform != MULTI_PLATFORM
+                    && build.spec.build_mode.is_distributed()
+                    && build.spec.platforms.iter().any(|target| target == platform)),
+            "Pod platform differs from the frozen build mode"
+        );
+    }
     ensure!(
         pool.spec.max_active > 0 && pool.spec.max_per_project > 0,
         "builder limits must be positive"

@@ -1,8 +1,8 @@
 //! [INPUT]: 依赖 kube CRD、共享 OCI 平台、出口代理和固定执行身份。
-//! [OUTPUT]: 提供池代理、角色预算、工作空间绑定、Pod UID 台账与诊断归档。
+//! [OUTPUT]: 提供双构建模式、Control 汇总交接、池预算、Pod UID 台账与诊断归档。
 //! [POS]: Image Operator 的 Kubernetes 公开契约。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
-use artifactory_image_protocol::{MAX_IMAGE_PODS, SUPPORTED_PLATFORMS};
+use artifactory_image_protocol::{BuildMode, MAX_IMAGE_PODS, SUPPORTED_PLATFORMS};
 use artifactory_service_transport::proxy::ProxyConfig;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
 use kube::{CustomResource, CustomResourceExt};
@@ -207,6 +207,11 @@ pub struct ImageBuildSpec {
     pub task_secret: String,
     pub platforms: Vec<String>,
     pub allow_emulation: bool,
+    #[serde(default, skip_serializing_if = "BuildMode::is_distributed")]
+    #[schemars(with = "String")]
+    pub build_mode: BuildMode,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub control_aggregation: bool,
     #[serde(default)]
     pub publish_only: bool,
     #[schemars(range(min = 1, max = 87000))]
@@ -233,8 +238,18 @@ pub fn crds()
     spec["properties"]["platforms"]["maxItems"] = serde_json::json!(SUPPORTED_PLATFORMS.len());
     spec["properties"]["platforms"]["x-kubernetes-list-type"] = serde_json::json!("set");
     spec["properties"]["platforms"]["items"]["enum"] = serde_json::json!(SUPPORTED_PLATFORMS);
+    spec["properties"]["buildMode"]["enum"] = serde_json::json!(["distributed", "single_node"]);
+    spec["properties"]["buildMode"]["default"] = serde_json::json!("distributed");
+    spec["properties"]["controlAggregation"]["default"] = serde_json::json!(false);
     let mut validations: Vec<_> = ["executionId", "workspaceId", "projectId", "pool", "sourceManifestId", "sourceDigest", "taskSecret", "platforms", "allowEmulation", "publishOnly", "timeoutSeconds"].iter().map(|f| serde_json::json!({"rule":format!("self.{f} == oldSelf.{f}"),"message":"execution context is immutable"})).collect();
     validations.push(serde_json::json!({"rule":"!oldSelf.cancelRequested || self.cancelRequested","message":"cancellation is irreversible"}));
+    for (name, default) in [
+        ("buildMode", "'distributed'"),
+        ("controlAggregation", "false"),
+    ] {
+        validations.push(serde_json::json!({"rule":format!("(has(self.{name}) ? self.{name} : {default}) == (has(oldSelf.{name}) ? oldSelf.{name} : {default})"),"message":"execution mode is immutable"}));
+    }
+    validations.push(serde_json::json!({"rule":"!has(self.buildMode) || self.buildMode != 'single_node' || (has(self.controlAggregation) && self.controlAggregation && !self.publishOnly)","message":"single_node requires Control aggregation and a build execution"}));
     spec["x-kubernetes-validations"] = serde_json::Value::Array(validations);
     vec![pool, serde_json::from_value(image).unwrap()]
 }

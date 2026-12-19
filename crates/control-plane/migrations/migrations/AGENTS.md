@@ -32,4 +32,6 @@
 0028_control_verification.sql: 隔离 Control 核验和规划消息。索引待领取的本地核验。
 0029_execution_history.sql: 为原生尝试和镜像构建增加按任务、时间、ID 检索的索引。
 
+0030_image_build_modes.sql: 保留旧执行的 Publisher 行为，为新构建追加 Control 汇总标记、持久租约与 multi 心跳身份。
+
 [PROTOCOL]: Update this header on change, then check AGENTS.md

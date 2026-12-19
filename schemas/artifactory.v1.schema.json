@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "[INPUT]: 依赖 Recipe 与签名输出契约。 [OUTPUT]: 提供配方字段及 Android APK ABI 校验。 [POS]: 声明输入结构，授权由控制平面校验。 [PROTOCOL]: Update this header on change, then check AGENTS.md",
+  "$comment": "[INPUT]: 依赖 Recipe、镜像双模式与签名输出契约。 [OUTPUT]: 提供配方字段、镜像执行模式及 Android APK ABI 校验。 [POS]: 声明输入结构，授权由控制平面校验。 [PROTOCOL]: Update this header on change, then check AGENTS.md",
   "title": "artifactory repository configuration v1",
   "type": "object",
   "additionalProperties": false,
@@ -304,6 +304,11 @@
         "allow_emulation": {
           "type": "boolean",
           "default": false
+        },
+        "build_mode": {
+          "type": "string",
+          "enum": ["distributed", "single_node"],
+          "default": "distributed"
         },
         "build_args": {
           "type": "object",

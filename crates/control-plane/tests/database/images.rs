@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离数据库、显式原生设备与镜像执行存储。
-//! [OUTPUT]: 验证无设备执行、候选确认和 Release 外仓分发。
+//! [OUTPUT]: 验证无设备执行、旧发布协议候选确认和 Release 外仓分发。
 //! [POS]: 镜像执行状态机的数据库集成验收。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -166,7 +166,7 @@ async fn image_publication_is_complete_and_idempotent() {
         .image_report(id, true, &published, None)
         .await
         .unwrap();
-    confirm_image(store, id).await;
+    confirm_image(&db, store, id).await;
     store
         .image_report(id, true, &published, None)
         .await
@@ -289,8 +289,19 @@ async fn platform_results(
     sha256(&index(&expected, &results).unwrap())
 }
 
-// 存储夹具代表已通过 CR 校验的 Control；完整校验由 completion 模块覆盖。
-async fn confirm_image(store: &artifactory_control_plane::store::ControlStore, id: Uuid) {
+// 存储夹具保留旧 Publisher 协议；Control 新汇总流程由 completion 模块覆盖。
+async fn confirm_image(
+    db: &Database,
+    store: &artifactory_control_plane::store::ControlStore,
+    id: Uuid,
+) {
+    sql::execute(
+        &mut db.pool.clone(),
+        "UPDATE image_executions SET control_aggregation=false WHERE id=$1",
+        params![id],
+    )
+    .await
+    .unwrap();
     let uid = format!("fixture-{id}");
     store.bind_image_build(id, &uid).await.unwrap();
     store.complete_image(id, &uid).await.unwrap();
@@ -363,7 +374,7 @@ async fn unpublished_candidates_cannot_distribute_and_external_failure_preserves
         )
         .await
         .unwrap();
-    confirm_image(&store, id).await;
+    confirm_image(&db, &store, id).await;
     assert_eq!(store.image_execution(id).await.unwrap().status, "succeeded");
     let credential = Uuid::new_v4();
     sql::execute(&mut db.pool.clone(),"INSERT INTO image_credentials(id,workspace_id,project_id,name,kind,envelope,registry_origin) VALUES($1,'00000000-0000-0000-0000-000000000001',$2,'destination','registry','sealed','https://external.example.com:5443')",params![credential,project]).await.unwrap();
@@ -475,7 +486,7 @@ async fn unpublished_candidates_cannot_distribute_and_external_failure_preserves
         store.image_execution(external_retry).await.unwrap().status,
         "running"
     );
-    confirm_image(&store, external_retry).await;
+    confirm_image(&db, &store, external_retry).await;
     assert_eq!(
         store.image_execution(external_retry).await.unwrap().status,
         "succeeded"
@@ -540,7 +551,7 @@ async fn publication_rejects_other_project_and_revoked_credentials() {
         .image_report(id, true, &Report::Published { digest }, None)
         .await
         .unwrap();
-    confirm_image(&store, id).await;
+    confirm_image(&db, &store, id).await;
     for (credential_project, enabled) in [(other, true), (project, false)] {
         let credential = Uuid::new_v4();
         sql::execute(&mut db.pool.clone(),"INSERT INTO image_credentials(id,workspace_id,project_id,name,kind,envelope,enabled,registry_origin) VALUES($1,'00000000-0000-0000-0000-000000000001',$2,$3,'registry','sealed',$4,'https://external.example.com:5443')",params![credential,credential_project,credential.to_string(),enabled]).await.unwrap();

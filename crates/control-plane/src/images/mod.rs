@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖镜像执行存储、源码快照、OCI 客户端和 Kubernetes。
-//! [OUTPUT]: 提供镜像池准入与资源配置、单轮调度、仓库校验和授权实例观测。
+//! [OUTPUT]: 提供镜像池准入与资源配置、兼容 CRD 默认值的执行契约、调度和仓库校验。
 //! [POS]: 控制平面的镜像编排边界；独立于设备调度循环。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 pub(crate) mod builders;
@@ -12,6 +12,7 @@ mod tasks;
 use anyhow::{Context, Result, ensure};
 use artifactory_image_protocol::RegistryLogin;
 pub use dispatch::tick;
+pub(crate) use dispatch::{expected_image_spec, image_spec_matches};
 pub(crate) use pools::{
     IMAGE_POOL_POLICY, PoolValidationError, configured_pool, normalize_plan_pools,
     validate_plan_pools,

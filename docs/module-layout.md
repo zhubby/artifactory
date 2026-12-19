@@ -1,6 +1,6 @@
 <!--
 [INPUT]: Rust 工作区与独立 Node.js 规划模块。
-[OUTPUT]: 定义当前模块名称、职责和依赖方向。
+[OUTPUT]: 定义当前模块名称、双模式镜像执行职责和依赖方向。
 [POS]: 项目目录导航；只描述当前架构。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -20,8 +20,8 @@
 | `crates/planning-coordinator` | `artifactory-planning-coordinator` | Control 内嵌库，提供 AI 预算、租约、模型请求与规划恢复 |
 | `packages/planning-worker` | `artifactory-planning-worker` | 每个规划 Pod 的本地只读源码工具与 AI 循环 |
 | `operators/planning-operator` | `artifactory-planning-operator` | SourceTask 与 PlanningRun 临时 Pod |
-| `operators/image-operator` | `artifactory-image-operator` | 每个平台的临时 BuildKit 与 Publisher Pod |
-| `crates/image-protocol` | `artifactory-image-protocol` | 镜像目标与执行材料契约 |
+| `operators/image-operator` | `artifactory-image-operator` | 分平台或单节点多平台临时 BuildKit，保留外仓 Publisher Pod |
+| `crates/image-protocol` | `artifactory-image-protocol` | 双模式镜像目标、完整构建结果与执行材料契约 |
 | `crates/oci-registry-client` | `artifactory-oci-registry-client` | 共享 OCI 仓库客户端，提供认证、内容校验与镜像图复制 |
 | `crates/gateway` | `artifactory-gateway` | 统一反向代理和设备 TLS 透传 |
 | `crates/emissary` | `artifactory-emissary` | 原生设备任务、临时 checkout 与制品上传 |

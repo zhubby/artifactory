@@ -1531,6 +1531,12 @@
     "poolStorage": "临时存储",
     "poolMissing": "当前集群中找不到此构建池。",
     "poolUnavailable": "暂时无法读取当前构建池配置。",
+    "buildMode": "构建模式",
+    "buildModes": {
+      "distributed": "分平台构建",
+      "single_node": "单节点多平台构建"
+    },
+    "multiPlatform": "多平台",
     "platforms": "目标平台",
     "platform": "平台",
     "phase": "阶段",

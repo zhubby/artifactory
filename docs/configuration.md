@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 原生配方、AI 执行计划和签名校验。
-[OUTPUT]: 定义目标分类、宿主与任务步骤约束。
+[OUTPUT]: 定义目标分类、镜像构建模式、宿主与任务步骤约束。
 [POS]: 执行计划字段的配置入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -42,6 +42,7 @@ targets:
 - `arch` 为宿主 `amd64` / `arm64`。需要特定产物架构时由节点标签、能力和项目命令明确约束，不能从宿主架构推断制品兼容性。
 - `application_platform` 显式描述应用平台：`macos`、`ios`、`android`、`linux`、`windows`。CLI、库、服务端和 OCI 镜像使用 `null`。AI 计划的每个目标必须填写；独立配方省略时按非应用处理。平台不根据宿主、目标名称或扩展名推断应用类别。iOS 使用 `ios` 和 `os: darwin`，不套用 macOS 默认签名。
 - `executor` 支持 `native` 和 `buildkit`。`buildkit` 目标必须包含 `image`，使用 Dockerfile 和 BuilderPool，不填写原生 steps/artifacts、设备标签或签名字段。完整双架构示例见 [集群镜像构建](image-builds.md#目标与凭据)。
+- `image.build_mode` 支持 `distributed` 和 `single_node`，省略时使用分平台构建。`single_node` 使用一个 BuildKit 推送完整多架构 Index，跨宿主架构执行还须设置 `image.allow_emulation: true` 并由构建池允许相应模拟平台。
 - `capabilities` 是工具版本 / 帮助命令可执行性探测的约束，失败的占位程序不进入能力集合；仍不证明 SDK 完整、授权有效或真实构建成功。默认额外要求 Git 和每一步所用 shell 可用。
 - Unix 默认 `bash`，Windows 默认 `powershell`；允许显式 `sh`、`bash`、`pwsh`、`powershell`。工具链需要预装，Emissary 不自动安装。
 - `labels` 必须精确匹配管理员设置的节点标签。项目可用节点池由控制平面项目授权确定，执行计划不能扩大授权。

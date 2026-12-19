@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖本机 HTTP、真实 kube 客户端与直接 Pod 契约。
-//! [OUTPUT]: 提供 CR CAS、创建意图、Pod finalizer、事件与查池故障注入。
+//! [OUTPUT]: 提供双模式 CR CAS、创建意图、Pod finalizer、事件与查池故障注入。
 //! [POS]: 隔离 API 禁用客户端退避，由协调器测试控制重试。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use artifactory_image_operator::{
@@ -86,7 +86,7 @@ pub fn complete(build: &Value, platform: Option<&str>) -> Value {
     p
 }
 pub fn ledger(build: &mut Value, pods: &[Value], stopped: bool) {
-    build["status"] = json!({"phase":"Building","observedGeneration":1,"podOwnership":{"imageBuildUid":build["metadata"]["uid"],"pods":pods.iter().map(|p| json!({"name":p["metadata"]["name"],"uid":p["metadata"]["uid"],"platform":if p["metadata"]["labels"]["artifactory.dev/platform"] == "publish" {"publish".to_owned()} else {format!("linux/{}",p["metadata"]["labels"]["artifactory.dev/platform"].as_str().unwrap())},"stopped":stopped})).collect::<Vec<_>>()}});
+    build["status"] = json!({"phase":"Building","observedGeneration":1,"podOwnership":{"imageBuildUid":build["metadata"]["uid"],"pods":pods.iter().map(|p| json!({"name":p["metadata"]["name"],"uid":p["metadata"]["uid"],"platform":match p["metadata"]["labels"]["artifactory.dev/platform"].as_str().unwrap() { value @ ("publish" | "multi") => value.to_owned(),value => format!("linux/{value}") },"stopped":stopped})).collect::<Vec<_>>()}});
 }
 fn error(code: StatusCode) -> (StatusCode, Json<Value>) {
     (

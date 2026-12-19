@@ -345,7 +345,16 @@ spec:
             properties:
               allowEmulation:
                 type: boolean
+              buildMode:
+                default: distributed
+                enum:
+                - distributed
+                - single_node
+                type: string
               cancelRequested:
+                default: false
+                type: boolean
+              controlAggregation:
                 default: false
                 type: boolean
               executionId:
@@ -424,6 +433,12 @@ spec:
               rule: self.timeoutSeconds == oldSelf.timeoutSeconds
             - message: cancellation is irreversible
               rule: '!oldSelf.cancelRequested || self.cancelRequested'
+            - message: execution mode is immutable
+              rule: '(has(self.buildMode) ? self.buildMode : ''distributed'') == (has(oldSelf.buildMode) ? oldSelf.buildMode : ''distributed'')'
+            - message: execution mode is immutable
+              rule: '(has(self.controlAggregation) ? self.controlAggregation : false) == (has(oldSelf.controlAggregation) ? oldSelf.controlAggregation : false)'
+            - message: single_node requires Control aggregation and a build execution
+              rule: '!has(self.buildMode) || self.buildMode != ''single_node'' || (has(self.controlAggregation) && self.controlAggregation && !self.publishOnly)'
           status:
             nullable: true
             properties:

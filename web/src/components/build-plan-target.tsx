@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖已选计划、配方目标和沿用成功的修订来源。
- * [OUTPUT]: 提供原生顺序步骤、镜像参数和沿用成功的说明。
+ * [OUTPUT]: 提供原生顺序步骤、镜像构建模式与参数和沿用成功的说明。
  * [POS]: 计划标签的目标方案阅读器。执行标签承载任务和步骤状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -58,6 +58,7 @@ function ImageTarget({ target }: { target: RecipeTarget }) {
       <PlanField label={t("buildDetail.dockerfile")}><code>{image.dockerfile ?? "Dockerfile"}</code></PlanField>
       <PlanField label={t("buildDetail.context")}><code>{image.context ?? "."}</code></PlanField>
       <PlanField label={t("buildDetail.builderPool")}><code>{image.pool ?? "default"}</code></PlanField>
+      <PlanField label={t("imageBuilders.buildMode")}>{t(`imageBuilders.buildModes.${image.build_mode ?? "distributed"}`)}</PlanField>
       {target.timeout_seconds !== undefined && <PlanField label={t("buildDetail.targetTimeout")}>{t("buildDetail.seconds", { count: target.timeout_seconds })}</PlanField>}
     </dl>
     <details className="build-plan-fold">

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖规划核心与本地 HTTP 模型桩。
- * [OUTPUT]: 验证提问选项、正文预览、模型协议、主动补充、历史经验提示、工具范围、原生委派与制品核验提案。
+ * [OUTPUT]: 验证双模式镜像字段、提问预览、模型协议、历史经验、工具范围、原生委派与制品核验提案。
  * [POS]: 规划核心的行为回归入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -44,6 +44,8 @@ test("plan submission separates application platforms from build hosts", () => {
   const required = schema(target, "required");
   assert.ok(Array.isArray(required) && required.includes("application_platform"));
   assert.ok(!required.includes("android_abi"));
+  assert.deepEqual(schema(target, "properties", "image", "properties", "build_mode", "enum"), ["distributed", "single_node"]);
+  assert.equal(schema(target, "properties", "image", "properties", "build_mode", "default"), "distributed");
 });
 
 test("provider timeouts remain distinct from the planning deadline", () => {

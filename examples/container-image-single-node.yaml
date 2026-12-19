@@ -1,0 +1,19 @@
+# [INPUT]: 固定源码与管理员配置的 binfmt/QEMU 构建池。
+# [OUTPUT]: 一个 BuildKit 推送 linux/amd64 和 linux/arm64 完整候选 Index。
+# [POS]: 单节点多平台配方，正式版本标签由 Release 发布。
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+version: 1
+targets:
+  image:
+    os: linux
+    arch: amd64
+    executor: buildkit
+    application_platform: null
+    image:
+      name: example
+      context: examples/image
+      dockerfile: examples/image/Dockerfile
+      platforms: [linux/amd64, linux/arm64]
+      build_mode: single_node
+      pool: default
+      allow_emulation: true

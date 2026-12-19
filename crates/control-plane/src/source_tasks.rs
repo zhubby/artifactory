@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 Kubernetes 绑定身份、共享 OCI 平台、源码任务和业务存储。
-//! [OUTPUT]: 固定 CR UID，授权源码材料、进度和结果写入。
+//! [OUTPUT]: 固定 CR UID，兼容 CRD 默认字段并按单平台或单节点多平台身份授权源码材料、进度和结果。
 //! [POS]: TokenReview、Pod UID 与不可变任务契约的凭据边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{state::AppState, store::sources::SourceTaskExecution};
@@ -471,7 +471,7 @@ async fn authorize_image(
     let platform = request["identity"]["platform"]
         .as_str()
         .context("platform missing")?;
-    let suffix = ImagePlatform::parse(platform)?.suffix();
+    let suffix = image_execution_suffix(platform)?;
     let identity = pod_identity(
         request,
         "artifactory-image-worker",
@@ -514,7 +514,7 @@ async fn authorize_image(
         .store
         .source_manifest_digest(record.source_manifest_id)
         .await?;
-    let expected = json!({"executionId":record.id,"workspaceId":record.workspace_id,"projectId":record.project_id,"pool":record.spec.pool,"sourceManifestId":record.source_manifest_id,"sourceDigest":digest,"taskSecret":format!("image-{}-task",record.id.simple()),"platforms":record.spec.platforms,"allowEmulation":record.spec.allow_emulation,"publishOnly":record.operation=="publish","timeoutSeconds":record.task_timeout_seconds,"cancelRequested":false});
+    let expected = crate::images::expected_image_spec(&record, &digest);
     validate_image_contract(&identity.pod, &build, &expected, platform)?;
     Ok((execution, platform.to_owned(), build))
 }
@@ -526,14 +526,28 @@ fn validate_image_contract(
     platform: &str,
 ) -> Result<()> {
     ensure!(
-        build.data["spec"] == *expected,
+        crate::images::image_spec_matches(&build.data["spec"], expected),
         "image execution spec changed"
     );
+    let single_node = expected["buildMode"] == "single_node";
     ensure!(
         expected["publishOnly"] == false
-            && expected["platforms"]
-                .as_array()
-                .is_some_and(|items| items.iter().any(|item| item == platform)),
+            && if single_node {
+                platform == "multi"
+                    && expected["controlAggregation"] == true
+                    && expected["platforms"].as_array().is_some_and(|items| {
+                        !items.is_empty()
+                            && items.iter().all(|item| {
+                                item.as_str()
+                                    .is_some_and(|p| ImagePlatform::parse(p).is_ok())
+                            })
+                    })
+            } else {
+                platform != "multi"
+                    && expected["platforms"]
+                        .as_array()
+                        .is_some_and(|items| items.iter().any(|item| item == platform))
+            },
         "image platform not assigned"
     );
     let ownership = &build.data["status"]["podOwnership"];
@@ -554,7 +568,7 @@ fn validate_image_contract(
         build.data["status"]["observedGeneration"].as_i64() == build.metadata.generation,
         "image observation is stale"
     );
-    let suffix = ImagePlatform::parse(platform)?.suffix();
+    let suffix = image_execution_suffix(platform)?;
     ensure!(
         pod.labels()
             .get("artifactory.dev/platform")
@@ -567,6 +581,14 @@ fn validate_image_contract(
         &json!({"kind":"image-build","execution_id":expected["executionId"],"platform":platform}),
     )?;
     Ok(())
+}
+
+fn image_execution_suffix(platform: &str) -> Result<String> {
+    if platform == "multi" {
+        Ok("multi".into())
+    } else {
+        Ok(ImagePlatform::parse(platform)?.suffix())
+    }
 }
 async fn image_material(state: &AppState, request: &Value) -> SourceResult<PrepareResponse> {
     let (execution, platform, build) = authorize_image(state, request)

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖显式协议能力、Pi Agent、正文预览、节点 MCP 与平台 RPC。
- * [OUTPUT]: 固定源码与目标，按需提问并提供有依据的短答案，复核经验并提交计划和核验提案。
+ * [OUTPUT]: 固定源码与双模式镜像等目标，按需提问并提供有依据的短答案，提交计划和核验提案。
  * [POS]: Kubernetes Planning coordinator 的单任务规划核心。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -128,7 +128,12 @@ and signing authorization are immutable.
 For initial/revision tasks, finish by calling submit_plan with summary, evidence,
 scripts, recipe and placements. For placement tasks, finish with submit_placements.
 For OCI images, use executor:buildkit and os:linux with image:{name,context,
-dockerfile,platforms,pool}. Copy image.platforms exactly from the requirement.
+dockerfile,platforms,pool,build_mode,allow_emulation}. Copy image.platforms exactly from the requirement.
+Use build_mode:distributed by default. When the user requests one BuildKit on a
+binfmt/QEMU node to build multiple platforms, use build_mode:single_node and
+allow_emulation:true. A single_node build pushes its complete candidate OCI Index
+directly with BuildKit. Distributed builds push per-platform candidates and
+Control assembles the Index. Pool emulation capabilities must permit the targets.
 Supported platforms are linux/amd64, linux/arm64, linux/riscv64, linux/arm/v7 and
 linux/arm/v6. Preserve the ARM variants. Omit native steps,
 artifacts, signing and device placements for image targets. Use only supplied
@@ -143,7 +148,7 @@ const text = { type: "string" };
 const object = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });
 const step = object({ name: text, phase: { type: "string", enum: ["build", "sign", "verify"] }, shell: { type: "string", enum: ["bash", "sh", "powershell", "pwsh"] }, run: text, timeout_seconds: { type: "integer", minimum: 1 } }, ["name", "run"]);
 const imagePlatforms = ["linux/amd64", "linux/arm64", "linux/riscv64", "linux/arm/v7", "linux/arm/v6"];
-const image = object({name:text,context:text,dockerfile:text,platforms:{type:"array",minItems:1,maxItems:imagePlatforms.length,uniqueItems:true,items:{type:"string",enum:imagePlatforms}},pool:text,allow_emulation:{type:"boolean"},build_args:{type:"object",additionalProperties:text},secrets:{type:"object",additionalProperties:{type:"string",format:"uuid"}},pull_credentials:{type:"array",items:{type:"string",format:"uuid"}},tags:{type:"array",items:text}},["name"]);
+const image = object({name:text,context:text,dockerfile:text,platforms:{type:"array",minItems:1,maxItems:imagePlatforms.length,uniqueItems:true,items:{type:"string",enum:imagePlatforms}},pool:text,build_mode:{type:"string",enum:["distributed","single_node"],default:"distributed"},allow_emulation:{type:"boolean"},build_args:{type:"object",additionalProperties:text},secrets:{type:"object",additionalProperties:{type:"string",format:"uuid"}},pull_credentials:{type:"array",items:{type:"string",format:"uuid"}},tags:{type:"array",items:text}},["name"]);
 const target = object({
   os: { type: "string", enum: ["linux", "darwin", "windows", "android"] },
   arch: { type: "string", enum: ["amd64", "arm64"] },

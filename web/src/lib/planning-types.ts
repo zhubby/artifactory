@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖控制平面模型配置、目标契约和对话分页响应。
- * [OUTPUT]: 提供规划目标、计划版本、运行记录、提问、正式消息和临时正文类型。
+ * [OUTPUT]: 提供包含镜像构建模式的规划目标、计划版本、运行记录、提问、正式消息和临时正文类型。
  * [POS]: types.ts 汇出此处类型。构建快照只引用当前问题。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -42,9 +42,11 @@ export interface ModelProfile {
     };
   };
 }
+export type ImageBuildMode = "distributed" | "single_node";
 export interface ImageSpec {
   name: string;
   platforms: string[];
+  build_mode?: ImageBuildMode;
   context?: string;
   dockerfile?: string;
   pool?: string;

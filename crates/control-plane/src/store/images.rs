@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖业务构建任务、工作空间授权和加密任务材料。
-//! [OUTPUT]: 保存隔离候选、CR UID、失败分类及项目凭据。发布前仅检查远程规划工作负载。校验目录仓库地址，按授权项目查询构建器与执行状态。
+//! [OUTPUT]: 保存双模式候选、汇总租约、CR UID、失败分类及项目凭据。发布前仅检查远程规划工作负载。校验目录仓库地址，按授权项目查询构建器与执行状态。
 //! [POS]: Control 是成功写入者；网络校验在事务外完成。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -9,7 +9,7 @@ use crate::{
 };
 use anyhow::ensure;
 use artifactory_database::{params, sql};
-use artifactory_image_protocol::{ImageSpec, PlatformResult, RegistryLogin, Report};
+use artifactory_image_protocol::{BuildMode, ImageSpec, PlatformResult, RegistryLogin, Report};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -39,6 +39,10 @@ pub struct ImageExecution {
     pub task_envelope: Option<String>,
     pub results: Vec<PlatformResult>,
     pub cancel_requested: bool,
+    #[serde(default)]
+    pub control_aggregation: bool,
+    #[serde(default)]
+    pub aggregation_verified: bool,
     pub timeout_seconds: u32,
     #[serde(default)]
     pub task_timeout_seconds: u32,
@@ -85,7 +89,85 @@ pub enum ImageStop {
 const ROW: &str = "SELECT to_jsonb(e)||jsonb_build_object('timeout_seconds',greatest(1,extract(epoch FROM e.deadline_at-now())::int),'task_timeout_seconds',greatest(1,extract(epoch FROM e.deadline_at-e.created_at)::int)) FROM image_executions e";
 // 构建锁先于执行锁，顺序与取消、重试一致。
 const LIVE: &str = "SELECT e.id FROM image_executions e JOIN jobs j ON j.id=e.job_id JOIN builds b ON b.id=j.build_id JOIN projects p ON p.id=e.project_id JOIN workspaces t ON t.id=e.workspace_id WHERE e.id=$1 AND e.status IN ('preparing','running') AND NOT e.cancel_requested AND NOT b.cancel_requested AND e.deadline_at>clock_timestamp() AND b.source_manifest_id=e.source_manifest_id AND j.plan_revision_id IS NOT DISTINCT FROM e.plan_revision_id AND p.status IN ('active','draining') AND t.status IN ('active','draining') AND (e.operation='publish' OR j.status IN ('leased','running'))";
+pub(crate) fn report_platform(execution: &ImageExecution, platform: &str) -> bool {
+    if execution.spec.build_mode == BuildMode::SingleNode {
+        platform == "multi"
+    } else {
+        execution.spec.platforms.iter().any(|p| p == platform)
+    }
+}
 impl ControlStore {
+    pub(crate) async fn claim_image_aggregation(
+        &self,
+        id: Uuid,
+        uid: &str,
+        token: &str,
+    ) -> anyhow::Result<Option<i64>> {
+        let mut db = self.pool.clone();
+        let mut tx = db.transaction().await?;
+        sql::execute(&mut tx,"SELECT b.id FROM builds b JOIN jobs j ON j.build_id=b.id JOIN image_executions e ON e.job_id=j.id WHERE e.id=$1 FOR UPDATE OF b,j",params![id]).await?;
+        let live =
+            sql::optional_scalar::<Uuid>(&mut tx, &format!("{LIVE} FOR UPDATE OF e"), params![id])
+                .await?;
+        if live.is_none() {
+            return Ok(None);
+        }
+        let generation = sql::optional_scalar(&mut tx, "UPDATE image_executions SET aggregation_token=$3,aggregation_generation=aggregation_generation+1,aggregation_expires_at=clock_timestamp()+interval '60 seconds' WHERE id=$1 AND image_build_uid=$2 AND operation='build' AND control_aggregation AND (aggregation_expires_at IS NULL OR aggregation_expires_at<=clock_timestamp()) RETURNING aggregation_generation", params![id,uid,token]).await?;
+        tx.commit().await?;
+        Ok(generation)
+    }
+    pub(crate) async fn finish_image_aggregation(
+        &self,
+        id: Uuid,
+        uid: &str,
+        token: &str,
+        generation: i64,
+        digest: &str,
+    ) -> anyhow::Result<()> {
+        let mut db = self.pool.clone();
+        let mut tx = db.transaction().await?;
+        sql::execute(&mut tx,"SELECT b.id FROM builds b JOIN jobs j ON j.build_id=b.id JOIN image_executions e ON e.job_id=j.id WHERE e.id=$1 FOR UPDATE OF b,j",params![id]).await?;
+        ensure!(
+            sql::optional_scalar::<Uuid>(&mut tx, &format!("{LIVE} FOR UPDATE OF e"), params![id])
+                .await?
+                .is_some(),
+            "image execution is stale or canceled"
+        );
+        let row: Value = sql::scalar(&mut tx, &format!("{ROW} WHERE e.id=$1"), params![id]).await?;
+        let execution: ImageExecution = serde_json::from_value(row)?;
+        ensure!(
+            execution.image_build_uid.as_deref() == Some(uid)
+                && execution.operation == "build"
+                && execution.control_aggregation,
+            "image aggregation identity changed"
+        );
+        let expected = if execution.spec.build_mode == BuildMode::SingleNode {
+            artifactory_image_protocol::index(&execution.spec.platforms, &execution.results)?;
+            execution
+                .published_digest
+                .clone()
+                .ok_or_else(|| anyhow::anyhow!("BuildKit index result missing"))?
+        } else {
+            artifactory_image_protocol::sha256(&artifactory_image_protocol::index(
+                &execution.spec.platforms,
+                &execution.results,
+            )?)
+        };
+        ensure!(expected == digest, "aggregated image digest changed");
+        let n=sql::execute(&mut tx,"UPDATE image_executions SET published_digest=$5,aggregation_verified=true,aggregation_token=NULL,aggregation_expires_at=NULL WHERE id=$1 AND image_build_uid=$2 AND aggregation_token=$3 AND aggregation_generation=$4 AND aggregation_expires_at>clock_timestamp()",params![id,uid,token,generation,digest]).await?;
+        ensure!(n == 1, "image aggregation lease expired");
+        tx.commit().await?;
+        Ok(())
+    }
+    pub(crate) async fn release_image_aggregation(
+        &self,
+        id: Uuid,
+        token: &str,
+        generation: i64,
+    ) -> anyhow::Result<()> {
+        sql::execute(&mut self.pool.clone(),"UPDATE image_executions SET aggregation_token=NULL,aggregation_expires_at=NULL WHERE id=$1 AND aggregation_token=$2 AND aggregation_generation=$3",params![id,token,generation]).await?;
+        Ok(())
+    }
     pub(crate) async fn build_release(&self, build: Uuid) -> anyhow::Result<Uuid> {
         Ok(sql::scalar(
             &mut self.pool.clone(),
@@ -205,7 +287,7 @@ impl ControlStore {
         let candidate = format!("{workspace}/{project}/builds/{}", id.simple());
         let destination = candidate.clone();
         let tags = vec!["candidate".to_owned()];
-        sql::execute(&mut tx,"INSERT INTO image_executions(id,workspace_id,project_id,job_id,source_manifest_id,plan_revision_id,build_token_hash,publish_token_hash,spec,candidate_repository,destination_repository,tags,deadline_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now()+($13::int+600)*interval '1 second')",params![id,workspace,project,job,row["snapshot"].as_str().unwrap().parse::<Uuid>()?,row["plan"].as_str().map(Uuid::parse_str).transpose()?,build_hash,publish_hash,serde_json::to_value(&spec)?,candidate,destination,tags,target.timeout_seconds as i32]).await?;
+        sql::execute(&mut tx,"INSERT INTO image_executions(id,workspace_id,project_id,job_id,source_manifest_id,plan_revision_id,build_token_hash,publish_token_hash,spec,candidate_repository,destination_repository,tags,deadline_at,control_aggregation) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now()+($13::int+600)*interval '1 second',true)",params![id,workspace,project,job,row["snapshot"].as_str().unwrap().parse::<Uuid>()?,row["plan"].as_str().map(Uuid::parse_str).transpose()?,build_hash,publish_hash,serde_json::to_value(&spec)?,candidate,destination,tags,target.timeout_seconds as i32]).await?;
         sql::execute(
             &mut tx,
             "UPDATE jobs SET status='running' WHERE id=$1",
@@ -273,10 +355,22 @@ impl ControlStore {
                 .is_some(),
             "image execution is stale or canceled"
         );
-        let digest = artifactory_image_protocol::sha256(&artifactory_image_protocol::index(
-            &execution.spec.platforms,
-            &execution.results,
-        )?);
+        ensure!(
+            !execution.control_aggregation || execution.aggregation_verified,
+            "Control aggregation verification required"
+        );
+        let digest = if execution.spec.build_mode == BuildMode::SingleNode {
+            artifactory_image_protocol::index(&execution.spec.platforms, &execution.results)?;
+            execution
+                .published_digest
+                .clone()
+                .ok_or_else(|| anyhow::anyhow!("verified BuildKit index required"))?
+        } else {
+            artifactory_image_protocol::sha256(&artifactory_image_protocol::index(
+                &execution.spec.platforms,
+                &execution.results,
+            )?)
+        };
         ensure!(
             execution.published_digest.as_deref() == Some(&digest),
             "published candidate required"
@@ -345,7 +439,7 @@ impl ControlStore {
             Report::Heartbeat { platform, pod_uid } => {
                 ensure!(
                     (publisher && platform == "publish")
-                        || (!publisher && execution.spec.platforms.contains(platform)),
+                        || (!publisher && report_platform(&execution, platform)),
                     "unauthorized platform"
                 );
                 let pod = Uuid::parse_str(pod_uid)?;
@@ -359,7 +453,7 @@ impl ControlStore {
             } => {
                 ensure!(
                     (publisher && platform == "publish"
-                        || !publisher && execution.spec.platforms.contains(platform))
+                        || !publisher && report_platform(&execution, platform))
                         && *sequence > 0
                         && text.len() <= 16384,
                     "invalid log report"
@@ -370,7 +464,9 @@ impl ControlStore {
             }
             Report::Platform { result } => {
                 ensure!(
-                    !publisher && execution.spec.platforms.contains(&result.platform),
+                    !publisher
+                        && execution.spec.build_mode == BuildMode::Distributed
+                        && execution.spec.platforms.contains(&result.platform),
                     "unauthorized platform result"
                 );
                 result.validate()?;
@@ -384,6 +480,37 @@ impl ControlStore {
                     &mut tx,
                     "UPDATE image_executions SET results=$2 WHERE id=$1",
                     params![id, serde_json::to_value(results)?],
+                )
+                .await?;
+            }
+            Report::Built { digest, results } => {
+                ensure!(
+                    !publisher
+                        && execution.operation == "build"
+                        && execution.spec.build_mode == BuildMode::SingleNode
+                        && execution.control_aggregation,
+                    "unauthorized complete build result"
+                );
+                ensure!(
+                    artifactory_image_protocol::digest(digest),
+                    "invalid BuildKit index digest"
+                );
+                artifactory_image_protocol::index(&execution.spec.platforms, results)?;
+                ensure!(
+                    execution.results.is_empty() || execution.results == *results,
+                    "complete platform result changed"
+                );
+                ensure!(
+                    execution
+                        .published_digest
+                        .as_ref()
+                        .is_none_or(|saved| saved == digest),
+                    "BuildKit index changed"
+                );
+                sql::execute(
+                    &mut tx,
+                    "UPDATE image_executions SET results=$2,published_digest=$3 WHERE id=$1",
+                    params![id, serde_json::to_value(results)?, digest],
                 )
                 .await?;
             }
@@ -424,6 +551,11 @@ impl ControlStore {
                 );
                 let expected = if let Some(root) = &execution.root_digest {
                     root.clone()
+                } else if execution.spec.build_mode == BuildMode::SingleNode {
+                    execution
+                        .published_digest
+                        .clone()
+                        .ok_or_else(|| anyhow::anyhow!("verified BuildKit index required"))?
                 } else {
                     artifactory_image_protocol::sha256(&artifactory_image_protocol::index(
                         &execution.spec.platforms,

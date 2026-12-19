@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖固定清单身份、Serde 和 SHA-256。
-//! [OUTPUT]: 提供 OCI 平台与变体、镜像目标、固定执行身份和 Index 契约。
+//! [OUTPUT]: 提供双模式镜像目标、OCI 平台与完整构建回执及 Index 契约。
 //! [POS]: 控制平面与 Image Operator 共用的执行边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use anyhow::{Context, Result, ensure};
@@ -66,6 +66,24 @@ impl<'a> ImagePlatform<'a> {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BuildMode {
+    #[default]
+    Distributed,
+    SingleNode,
+}
+
+impl BuildMode {
+    pub fn is_distributed(&self) -> bool {
+        *self == Self::Distributed
+    }
+
+    pub fn single_node(&self) -> bool {
+        *self == Self::SingleNode
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ImageSpec {
@@ -80,6 +98,8 @@ pub struct ImageSpec {
     pub pool: String,
     #[serde(default)]
     pub allow_emulation: bool,
+    #[serde(default, skip_serializing_if = "BuildMode::is_distributed")]
+    pub build_mode: BuildMode,
     #[serde(default)]
     pub build_args: BTreeMap<String, String>,
     #[serde(default)]
@@ -322,6 +342,10 @@ pub enum Report {
     Platform {
         result: PlatformResult,
     },
+    Built {
+        digest: String,
+        results: Vec<PlatformResult>,
+    },
     Failed {
         message: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -356,6 +380,61 @@ impl FailureKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn build_modes_preserve_legacy_defaults_and_require_known_explicit_values() {
+        let legacy: ImageSpec = serde_json::from_str(r#"{"name":"app"}"#).unwrap();
+        assert!(legacy.build_mode.is_distributed());
+        assert!(!legacy.build_mode.single_node());
+        assert!(
+            serde_json::to_value(&legacy)
+                .unwrap()
+                .get("build_mode")
+                .is_none()
+        );
+        let explicit: ImageSpec = serde_json::from_str(
+            r#"{"name":"app","build_mode":"single_node","allow_emulation":true}"#,
+        )
+        .unwrap();
+        assert!(explicit.build_mode.single_node());
+        assert_eq!(
+            serde_json::to_value(explicit).unwrap()["build_mode"],
+            "single_node"
+        );
+        assert!(
+            serde_json::from_str::<ImageSpec>(r#"{"name":"app","build_mode":"automatic"}"#)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn built_reports_keep_original_root_and_every_platform_result() {
+        let results: Vec<_> = ["linux/amd64", "linux/arm64"]
+            .into_iter()
+            .map(|platform| PlatformResult {
+                platform: platform.into(),
+                digest: sha256(platform.as_bytes()),
+                size: 42,
+                media_type: MANIFEST_MEDIA_TYPE.into(),
+            })
+            .collect();
+        let original = sha256(b"original BuildKit index bytes");
+        let value = serde_json::to_value(Report::Built {
+            digest: original.clone(),
+            results: results.clone(),
+        })
+        .unwrap();
+        assert_eq!(value["kind"], "built");
+        let Report::Built {
+            digest,
+            results: decoded,
+        } = serde_json::from_value(value).unwrap()
+        else {
+            panic!("built report expected")
+        };
+        assert_eq!(digest, original);
+        assert_eq!(decoded, results);
+    }
+
     #[test]
     fn failures_keep_legacy_reports_unknown_and_reject_unknown_classifications() {
         let legacy: Report =

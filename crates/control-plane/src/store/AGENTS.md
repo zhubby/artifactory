@@ -51,7 +51,7 @@ replication.rs: 协调副本归属、升级候选和持久化唤醒。持节点�
 planning_bridge.rs: 初次规划附带成功经验。按运行保存问题和候选答案。隔离本地核验，复核 ACP 资格与规划代次。
 build_experience.sql: 按本次目标顺序，各取相同项目、仓库、引用与完整要求下最近的成功执行。
 build_experience_tests.rs: 验证低频目标、执行证据与来源隔离，确保历史自由文本不进入新规划。
-sources.rs: 固定 CR UID 与根提交。下发凭据时复核同一版本的来源和密文。
+sources.rs: 固定 CR UID 与根提交。按单平台或单节点多平台执行授权材料，复核同一版本的来源和密文。
 source_preparation.rs: 原子绑定清单，单调保存 Pod 摘要，补齐乱序和迟到历史。
 source_preparation_tests.rs: 验证清单接纳、首次预检门槛、乱序重放、迟到历史与锁等待取消围栏。
 sources_tests.rs: 验证执行围栏、事务幂等、源码取消与多选凭据范围。
@@ -71,12 +71,12 @@ ota_import_tests.rs: 验证预授权发行导入和手动升级接受共用工�
 performance.rs: 验证存储查询预算和响应规模。
 execution_fences.rs: 以真实事件、心跳与取消事务验证节点锁等待及权限租约拒绝。
 
-images.rs: 保存镜像执行、隔离候选和结果回执。发布检查排除本地核验。校验目录仓库地址，按项目和 CR UID 读取构建标识与执行状态。项目锁保护凭据轮换。
+images.rs: 保存双模式镜像执行、隔离候选、汇总租约和完整结果回执。发布检查排除本地核验。校验目录仓库地址，按项目和 CR UID 读取构建标识与执行状态。项目锁保护凭据轮换。
 registry_guard.rs: 领取递增发布租约，按冻结仓库、版本和摘要图授权正式 Manifest。
 
 planning_bridge_tests.rs: 提供固定和未固定源码的夹具。验证 outbox、提问选项、ACP 准入和证据围栏。
 planning_supplement_tests.rs: 验证候选答案、问答权限、换轮隔离、并发补充、预览资格、意图顺序和修订目标继承。
-image_revision_tests.rs: 验证镜像修订日志、辅助运行隔离、成功制品保留和修订预算。
+image_revision_tests.rs: 验证镜像修订日志、辅助运行隔离、成功制品保留、修订预算、候选汇总租约和单节点原始 Index 摘要。
 planning_runtime_tests.rs: 以隔离数据库验证提案前用量、权限、终态优先与查询降级。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

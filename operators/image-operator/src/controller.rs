@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖 Image CRD、OCI 平台上限、Pod UID 归属链和选主租约。
-//! [OUTPUT]: 持久化 Pod 创建意图、停机证据与诊断，确认停机后释放 Finalizer。
+//! [OUTPUT]: 协调双模式构建与 Control 汇总交接，持久化 UID、停机证据和诊断。
 //! [POS]: ImageBuild 是工作 Pod 的唯一 owner；同一执行不重建丢失 Pod。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -47,19 +47,25 @@ async fn patch_finalizers(
 }
 
 fn platform(build: &ImageBuild, name: &str) -> Result<String> {
-    build
-        .spec
-        .platforms
+    build_platforms(build)
         .iter()
-        .filter(|_| !build.spec.publish_only)
         .find(|p| resources::name(build, Some(p)).is_ok_and(|expected| expected == name))
-        .cloned()
+        .map(|platform| (*platform).to_owned())
         .or_else(|| {
             resources::name(build, None)
                 .is_ok_and(|expected| expected == name)
                 .then(|| "publish".into())
         })
         .ok_or_else(|| anyhow::anyhow!("unexpected owned Pod name"))
+}
+fn build_platforms(build: &ImageBuild) -> Vec<&str> {
+    if build.spec.publish_only {
+        vec![]
+    } else if build.spec.build_mode.is_distributed() {
+        build.spec.platforms.iter().map(String::as_str).collect()
+    } else {
+        vec![resources::MULTI_PLATFORM]
+    }
 }
 fn record_pod(build: &ImageBuild, ledger: &mut PodOwnership, pod: &Pod) -> Result<()> {
     ensure!(resources::owned(build, pod), "Pod ownership conflict");
@@ -672,6 +678,11 @@ async fn create(
 async fn reconcile_inner(build: Arc<ImageBuild>, ctx: Arc<Context>) -> Result<Action> {
     let _guard = ctx.admission.lock().await;
     ctx.leader.ensure().await?;
+    ensure!(
+        build.spec.build_mode.is_distributed()
+            || build.spec.control_aggregation && !build.spec.publish_only,
+        "single_node execution requires Control aggregation"
+    );
     let terminal = build
         .status
         .as_ref()
@@ -725,12 +736,7 @@ async fn reconcile_inner(build: Arc<ImageBuild>, ctx: Arc<Context>) -> Result<Ac
         .await?
         .items;
     let mut complete = true;
-    for platform in build
-        .spec
-        .platforms
-        .iter()
-        .filter(|_| !build.spec.publish_only)
-    {
+    for platform in build_platforms(&build) {
         let name = resources::name(&build, Some(platform))?;
         if let Some(pod) = pods.iter().find(|pod| pod.name_any() == name) {
             ensure!(resources::owned(&build, pod), "Pod ownership conflict");
@@ -747,6 +753,9 @@ async fn reconcile_inner(build: Arc<ImageBuild>, ctx: Arc<Context>) -> Result<Ac
         }
     }
     if complete {
+        if build.spec.control_aggregation && !build.spec.publish_only {
+            return cleanup(&ctx, &build, &pods, &ledger, "Succeeded", None).await;
+        }
         let name = resources::name(&build, None)?;
         if let Some(pod) = pods.iter().find(|pod| pod.name_any() == name) {
             ensure!(

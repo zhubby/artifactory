@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖工作空间 HTTP 夹具和 Kubernetes 镜像构建器契约。
- * [OUTPUT]: 验证分页搜索、构建池查看与编辑、Pod 回收后的诊断与错误恢复。
+ * [OUTPUT]: 验证双模式、单 Pod 多平台合并日志、分页搜索、构建池编辑与回收后诊断。
  * [POS]: 通过模拟 API 验证镜像构建器交互。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -131,6 +131,7 @@ test("workspace member opens a Kubernetes ImageBuild and inspects its Pod", asyn
   await expect(dialog.getByText(resource.namespace)).toHaveCount(0);
   await expect(dialog.getByText(resource.name, { exact: true })).toBeVisible();
   await expect(dialog.getByText(resource.uid, { exact: true })).toBeVisible();
+  await expect(dialog.getByText("分平台构建", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("heading", { name: podName })).toBeVisible();
   await expect(dialog.getByText("kube-worker-2", { exact: true })).toBeVisible();
   await expect(dialog.getByText("ImagePullBackOff", { exact: true })).toBeVisible();
@@ -224,6 +225,79 @@ test("saved logs and Pod diagnostics remain accessible after Pod cleanup", async
   await expect(dialog.getByText("FailedScheduling", { exact: true })).toBeVisible();
   await expect(dialog.getByText("2 次", { exact: true })).toBeVisible();
   await expect(dialog.getByText("128", { exact: true })).toBeVisible();
+});
+
+for (const locale of ["zh-CN", "en"] as const) test(`${locale}: single-node builds retain one multi-platform Pod and a combined log after cleanup`, async ({ page }) => {
+  const events = await fixtureAPI(page, "viewer");
+  await page.context().addCookies([{ name: "artifactory-locale", value: locale, url: "http://127.0.0.1" }]);
+  const labels = locale === "zh-CN" ? {
+    details: "镜像构建详情", build: "构建 #128", mode: "单节点多平台构建", multi: "多平台",
+    logs: "平台构建日志", savedLogs: "镜像执行日志", platform: "平台", noPods: "当前没有关联 Pod。",
+  } : {
+    details: "Image build details", build: "Build #128", mode: "Single-node multi-platform build", multi: "Multi-platform",
+    logs: "Platform build logs", savedLogs: "Image execution logs", platform: "Platform", noPods: "There are currently no associated Pods.",
+  };
+  const single: ImageBuilder = { ...resource, build_mode: "single_node", control_aggregation: true, phase: "Succeeded" };
+  const multiPodName = `${resource.name}-multi`;
+  const executionId = "single-node-execution";
+  const archivedPod = {
+    uid: detail.pods[0].uid, name: multiPodName, platform: "multi", node_name: "kube-worker-2",
+    phase: "Succeeded", complete: true,
+    containers: [{ name: "build", init: false, state: "terminated", reason: "Completed", exit_code: 0 }], events: [],
+  };
+  let cleaned = false;
+  let detailReads = 0;
+  await page.route("**/api/v1/image-builders", route => route.fulfill({ json: { ...response, items: [single] } }));
+  await page.route(detailPath, route => {
+    detailReads++;
+    return route.fulfill({ json: {
+      ...detail, resource: single,
+      pods: cleaned ? [] : [{ ...detail.pods[0], name: multiPodName, platform: "multi", phase: "Succeeded", conditions: [], containers: [] }],
+      log_execution: { id: executionId, status: "succeeded" },
+      pod_diagnostics: { complete: true, pods: [archivedPod] },
+    } satisfies ImageBuilderDetail });
+  });
+  let logReads = 0;
+  await page.route(`**/api/v1/image-executions/${executionId}/logs?*`, route => {
+    logReads++;
+    expect(new URL(route.request().url()).searchParams.get("after")).toBe("0");
+    return route.fulfill({ json: [
+      { id: 1, platform: "multi", text: "linux/amd64 built and pushed\n" },
+      { id: 2, platform: "multi", text: "linux/arm64 built and pushed\n" },
+    ] });
+  });
+  await page.goto(workspaceURL("/image-builders"));
+  const trigger = page.getByRole("button", { name: `Release Console · ${labels.build} · console-image` });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: labels.details });
+  await expect(dialog.getByText(labels.mode, { exact: true })).toBeVisible();
+  await expect(dialog.locator("article")).toHaveCount(1);
+  await expect(dialog.getByRole("heading", { name: multiPodName, exact: true })).toBeVisible();
+  await expect(dialog.locator("article")).toContainText(`${labels.multi} (linux/amd64 · linux/arm64)`);
+  const diagnostics = dialog.locator("summary").filter({ hasText: multiPodName });
+  await expect(diagnostics).toHaveText(`${labels.multi} (linux/amd64 · linux/arm64) · ${multiPodName}`);
+  await diagnostics.click();
+  await expect(dialog.getByText("Completed", { exact: true })).toBeVisible();
+  await dialog.getByText(labels.logs, { exact: true }).click();
+  const logRegion = dialog.getByRole("region", { name: labels.savedLogs });
+  const expectedLog = `[${labels.multi}] linux/amd64 built and pushed\n[${labels.multi}] linux/arm64 built and pushed\n`;
+  await expect(logRegion.getByRole("log")).toHaveText(expectedLog);
+  await expect(logRegion.getByRole("log")).toHaveCount(1);
+  await expect(logRegion.getByRole("combobox", { name: labels.platform })).toHaveCount(0);
+  expect(logReads).toBe(1);
+  const overflow = await dialog.locator("[data-modal-scroll]").evaluate(element => element.scrollWidth - element.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+  await page.keyboard.press("Escape");
+  cleaned = true;
+  await trigger.click();
+  await expect(dialog.getByText(labels.noPods, { exact: true })).toBeVisible();
+  await expect(dialog.locator("article")).toHaveCount(0);
+  await expect(diagnostics).toContainText(`${labels.multi} (linux/amd64 · linux/arm64)`);
+  await dialog.getByText(labels.logs, { exact: true }).click();
+  await expect(logRegion.getByRole("log")).toHaveText(expectedLog);
+  expect(logReads).toBe(2);
+  expect(detailReads).toBe(2);
+  expect(events.writes).toEqual([]);
 });
 
 test("image builds paginate after search and keep the last available page after refresh", async ({ page }) => {

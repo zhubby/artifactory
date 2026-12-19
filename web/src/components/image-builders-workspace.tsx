@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖镜像构建目录、持久日志、Pod 诊断与系统构建池权限。
- * [OUTPUT]: 提供构建分页、池配置阅读与编辑入口、平台日志和 Pod 详情。
+ * [OUTPUT]: 提供构建分页、池配置与构建模式、真实平台日志和多平台 Pod 详情。
  * [POS]: 镜像构建器合并当前集群状态与 Pod 回收后的排查记录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -157,7 +157,13 @@ function PoolDetails({ name, pool }: { name: string; pool?: ImageBuilderPool }) 
   </section>;
 }
 
-function PodDetails({ pod }: { pod: ImageBuilderPod }) {
+function PodPlatform({ value, platforms }: { value: string | null; platforms: string[] }) {
+  const { t } = useUI();
+  if (value === "multi") return `${t("imageBuilders.multiPlatform")}${platforms.length ? ` (${platforms.join(" · ")})` : ""}`;
+  return value === "publish" ? t("images.publication") : value ?? "—";
+}
+
+function PodDetails({ pod, platforms }: { pod: ImageBuilderPod; platforms: string[] }) {
   const { t } = useUI();
   return <article className="rounded-2xl border border-border bg-card p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -165,7 +171,7 @@ function PodDetails({ pod }: { pod: ImageBuilderPod }) {
       <Phase value={pod.phase} />
     </div>
     <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <Fact label={t("imageBuilders.platform")}>{pod.platform}</Fact>
+      <Fact label={t("imageBuilders.platform")}><PodPlatform value={pod.platform} platforms={platforms} /></Fact>
       <Fact label={t("imageBuilders.node")}>{pod.node_name}</Fact>
       <Fact label={t("imageBuilders.startTime")}><Timestamp value={pod.start_time} /></Fact>
       <Fact label={t("common.createdAt")}><Timestamp value={pod.created_at} /></Fact>
@@ -207,7 +213,7 @@ function PodDetails({ pod }: { pod: ImageBuilderPod }) {
   </article>;
 }
 
-function PodDiagnostics({ archive }: { archive?: ImageBuilderPodDiagnostics | null }) {
+function PodDiagnostics({ archive, platforms }: { archive?: ImageBuilderPodDiagnostics | null; platforms: string[] }) {
   const { t, number } = useUI();
   return <section className={resourceSpecClass}>
     <h3 className="font-medium">{t("imageBuilders.podDiagnostics")}</h3>
@@ -216,7 +222,7 @@ function PodDiagnostics({ archive }: { archive?: ImageBuilderPodDiagnostics | nu
       {archive.pods.length > 0 && <div className="mt-3 divide-y divide-border">
         {archive.pods.map(pod => <details key={pod.uid} className="min-w-0 py-2">
           <summary className="cursor-pointer wrap-anywhere py-2 text-sm font-medium">
-            {pod.platform === "publish" ? t("images.publication") : pod.platform} · {pod.name}
+            <PodPlatform value={pod.platform} platforms={platforms} /> · {pod.name}
           </summary>
           <dl className="my-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Fact label={t("imageBuilders.phase")}><Phase value={pod.phase ?? null} /></Fact>
@@ -274,7 +280,7 @@ function BuilderDetails({ item, poolFirst, onClose }: { item: ImageBuilder; pool
     {!data ? !remote.error && <Loading>
       <div className={resourceSpecClass}>
         <dl className={resourceFactsClass}>
-          {Array.from({ length: 11 }, (_, field) => <div className="space-y-2" key={field}>
+          {Array.from({ length: 12 }, (_, field) => <div className="space-y-2" key={field}>
             <dt><SkeletonBlock className="w-20" /></dt><dd><SkeletonBlock className="w-3/5" /></dd>
           </div>)}
         </dl>
@@ -287,6 +293,7 @@ function BuilderDetails({ item, poolFirst, onClose }: { item: ImageBuilder; pool
           <Fact label={t("imageBuilders.phase")}><Phase value={data.resource.phase} /></Fact>
           <Fact label={t("imageBuilders.pool")}>{data.resource.pool}</Fact>
           <Fact label={t("imageBuilders.platforms")}>{data.resource.platforms.join(" · ") || "—"}</Fact>
+          {!data.resource.publish_only && <Fact label={t("imageBuilders.buildMode")}>{t(`imageBuilders.buildModes.${data.resource.build_mode ?? "distributed"}`)}</Fact>}
           <Fact label={t("imageBuilders.generation")}>{data.resource.generation}</Fact>
           <Fact label={t("imageBuilders.observedGeneration")}>{data.resource.observed_generation}</Fact>
           <Fact label={t("imageBuilders.timeoutSeconds")}>{data.resource.timeout_seconds}</Fact>
@@ -304,13 +311,13 @@ function BuilderDetails({ item, poolFirst, onClose }: { item: ImageBuilder; pool
           ? <ImageLogs key={data.log_execution.id} execution={data.log_execution} />
           : <><h3 className="font-medium">{t("images.logs")}</h3><p className="mt-2 text-sm text-muted-foreground">{t("images.noExecution")}</p></>}
       </section>
-      <PodDiagnostics archive={data.pod_diagnostics} />
+      <PodDiagnostics archive={data.pod_diagnostics} platforms={data.resource.platforms} />
       {!poolFirst && poolDetails}
       <section>
         <h3 className="font-medium">{t("imageBuilders.pods")}</h3>
         {!data.pods_available ? <p className="mt-3 text-sm text-muted-foreground" role="status">{t("imageBuilders.podsUnavailable")}</p> : (
           data.pods.length ? <div className="mt-3 grid gap-3">
-            {data.pods.map(pod => <PodDetails key={pod.uid} pod={pod} />)}
+            {data.pods.map(pod => <PodDetails key={pod.uid} pod={pod} platforms={data.resource.platforms} />)}
           </div> : <p className="mt-3 text-sm text-muted-foreground">{t("imageBuilders.noPods")}</p>
         )}
       </section>

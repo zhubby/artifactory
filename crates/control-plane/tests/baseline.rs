@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离 PostgreSQL、旧版本基线身份和当前初始化基线。
-//! [OUTPUT]: 验证基线、追加迁移与误连未知历史时的无损拒绝。
+//! [OUTPUT]: 验证双模式追加迁移的旧执行默认值、基线身份与未知历史无损拒绝。
 //! [POS]: 业务数据库安装与兼容升级边界回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use artifactory_control_plane::store::MIGRATIONS;
@@ -13,7 +13,8 @@ fn new_baseline_has_a_distinct_identity() {
             2026112101, 2026112201, 2026112301, 2026112302, 2026112303, 2026112401, 2026112402,
             2026112403, 2026112501, 2026112502, 2026112503, 2026120101, 2026120402, 2026120501,
             2026120502, 2026120503, 2026120601, 2026120602, 2026120603, 2026120701, 2026120703,
-            2026120901, 2026120902, 2026120903, 2026121001, 2026121101, 2026121301, 2026121302
+            2026120901, 2026120902, 2026120903, 2026121001, 2026121101, 2026121301, 2026121302,
+            2026121901
         ]
     );
 }
@@ -63,7 +64,7 @@ async fn image_failure_migration_preserves_existing_rows_and_unknown_failures() 
         migrate(&db,&MIGRATIONS).await?;
         validate(&db,&MIGRATIONS).await?;
         migrate(&db,&MIGRATIONS).await?;
-        for platform in ["linux/riscv64", "linux/arm/v7", "linux/arm/v6"] {
+        for platform in ["linux/riscv64", "linux/arm/v7", "linux/arm/v6", "multi"] {
             sql::execute(&mut db,"INSERT INTO image_platforms(execution_id,platform,pod_uid) VALUES($1,$2,$3)",params![execution,platform,Uuid::new_v4()]).await?;
         }
         assert!(sql::execute(&mut db,"INSERT INTO image_platforms(execution_id,platform,pod_uid) VALUES($1,'linux/arm',$2)",params![execution,Uuid::new_v4()]).await.is_err());
@@ -73,8 +74,16 @@ async fn image_failure_migration_preserves_existing_rows_and_unknown_failures() 
         assert_eq!(preserved_builds,1);
         let after:serde_json::Value=sql::scalar(&mut db,"SELECT to_jsonb(e) FROM image_executions e WHERE id=$1",params![execution]).await?;
         assert!(after["failure_kind"].is_null());
+        assert_eq!(after["control_aggregation"],false);
+        assert_eq!(after["aggregation_verified"],false);
+        assert_eq!(after["aggregation_generation"],0);
+        assert!(after["aggregation_token"].is_null());
+        assert!(after["aggregation_expires_at"].is_null());
         let mut original=after.as_object().unwrap().clone();
         original.remove("failure_kind");
+        for column in ["control_aggregation", "aggregation_verified", "aggregation_token", "aggregation_generation", "aggregation_expires_at"] {
+            original.remove(column);
+        }
         assert_eq!(original.remove("workspace_id"),Some(serde_json::json!(workspace)));
         assert_eq!(serde_json::Value::Object(original),before);
         let membership:(String,String)=sql::tuple(&mut db,"SELECT w.slug,m.role FROM workspaces w JOIN workspace_members m ON m.workspace_id=w.id WHERE w.id=$1 AND m.user_id=$2",params![workspace,owner]).await?;

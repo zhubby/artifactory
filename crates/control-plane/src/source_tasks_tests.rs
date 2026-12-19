@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖源码凭据鉴权与实际 Kubernetes 对象契约。
-//! [OUTPUT]: 验证绑定令牌、直接 CR 归属、重试身份及错误状态。
+//! [OUTPUT]: 验证绑定令牌、直接 CR 归属、CRD 默认兼容、单节点平台授权、重试身份及错误状态。
 //! [POS]: 源码 prepare、pin、commit 共用授权的行为回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -301,6 +301,18 @@ fn image_source_authorization_checks_full_spec_and_recorded_platform_pod() {
     let owner = direct_owner(&pod, "images.artifactory.dev/v1alpha1", "ImageBuild", &name).unwrap();
     validate_resource(&resource, owner, "test", Some("image-current")).unwrap();
     validate_image_contract(&pod, &resource, &expected, "linux/amd64").unwrap();
+    let mut defaulted = resource.clone();
+    defaulted.data["spec"]["buildMode"] = json!("distributed");
+    defaulted.data["spec"]["controlAggregation"] = json!(false);
+    validate_image_contract(&pod, &defaulted, &expected, "linux/amd64").unwrap();
+    for (key, value) in [
+        ("buildMode", json!("single_node")),
+        ("controlAggregation", json!(true)),
+    ] {
+        let mut changed = defaulted.clone();
+        changed.data["spec"][key] = value;
+        assert!(validate_image_contract(&pod, &changed, &expected, "linux/amd64").is_err());
+    }
     assert!(validate_resource(&resource, owner, "foreign", Some("image-current")).is_err());
     assert!(validate_image_contract(&pod, &resource, &expected, "linux/arm64").is_err());
     for key in expected.as_object().unwrap().keys() {
@@ -340,4 +352,47 @@ fn image_source_authorization_checks_full_spec_and_recorded_platform_pod() {
     let mut stopped = resource.clone();
     stopped.data["status"]["podOwnership"]["pods"][0]["stopped"] = json!(true);
     assert!(validate_image_contract(&pod, &stopped, &expected, "linux/amd64").is_err());
+}
+
+#[test]
+fn single_node_source_identity_is_bound_to_the_complete_platform_assignment() {
+    let id = Uuid::from_u128(10);
+    let name = format!("image-{}", id.simple());
+    let pod_name = format!("{name}-multi");
+    let owner = json!({"apiVersion":"images.artifactory.dev/v1alpha1","kind":"ImageBuild","name":name,"uid":"image-current","controller":true});
+    let mut pod = pod(
+        &pod_name,
+        &owner,
+        json!({"kind":"image-build","execution_id":id,"platform":"multi"}),
+        "artifactory-image-worker",
+    );
+    pod.metadata.labels = Some(std::collections::BTreeMap::from([(
+        "artifactory.dev/platform".into(),
+        "multi".into(),
+    )]));
+    let expected = json!({"executionId":id,"workspaceId":Uuid::from_u128(2),"projectId":Uuid::from_u128(3),"pool":"default","sourceManifestId":Uuid::from_u128(4),"sourceDigest":"a".repeat(64),"taskSecret":format!("{name}-task"),"platforms":["linux/amd64","linux/arm64"],"buildMode":"single_node","controlAggregation":true,"allowEmulation":true,"publishOnly":false,"timeoutSeconds":300,"cancelRequested":false});
+    let resource: DynamicObject = serde_json::from_value(json!({
+        "apiVersion":"images.artifactory.dev/v1alpha1","kind":"ImageBuild",
+        "metadata":{"name":name,"namespace":"test","uid":"image-current","generation":1},"spec":expected,
+        "status":{"observedGeneration":1,"podOwnership":{"imageBuildUid":"image-current","pods":[{"name":pod_name,"uid":"pod-current","platform":"multi"}]}}
+    })).unwrap();
+    validate_image_contract(&pod, &resource, &expected, "multi").unwrap();
+    assert!(validate_image_contract(&pod, &resource, &expected, "linux/amd64").is_err());
+    for (key, value) in [
+        ("buildMode", json!("distributed")),
+        ("controlAggregation", json!(false)),
+        ("platforms", json!(["linux/amd64"])),
+    ] {
+        let mut changed = resource.clone();
+        changed.data["spec"][key] = value;
+        assert!(validate_image_contract(&pod, &changed, &expected, "multi").is_err());
+    }
+    let mut distributed = expected.clone();
+    distributed["buildMode"] = json!("distributed");
+    let mut changed = resource.clone();
+    changed.data["spec"] = distributed.clone();
+    assert!(validate_image_contract(&pod, &changed, &distributed, "multi").is_err());
+    let mut stopped = resource;
+    stopped.data["status"]["podOwnership"]["pods"][0]["stopped"] = json!(true);
+    assert!(validate_image_contract(&pod, &stopped, &expected, "multi").is_err());
 }

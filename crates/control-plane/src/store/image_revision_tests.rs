@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离数据库、真实计划提交与镜像报告。
-//! [OUTPUT]: 验证镜像失败修订、辅助运行隔离、固定源码、成功制品和修订预算。
+//! [OUTPUT]: 验证镜像失败修订、固定源码与成功制品，检查双模式摘要和汇总租约围栏。
 //! [POS]: 两类执行器混合构建的自动修订回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{Database, PlanningEventCommit, Result, Uuid, Value, json, params, sql};
@@ -164,6 +164,147 @@ async fn image_external_unknown_canceled_and_stale_failures_do_not_revise() -> R
         }
         Ok(())
     }.await;
+    db.close().await?;
+    result
+}
+
+async fn aggregation_execution(db: &Database, single: bool) -> Result<(Uuid, Uuid)> {
+    let (build, _, _, job, _) = mixed_image_fixture(db).await?;
+    if single {
+        sql::execute(&mut db.pool.clone(),"UPDATE jobs SET target_config=jsonb_set(target_config,'{image,build_mode}','\"single_node\"') WHERE id=$1",params![job]).await?;
+    }
+    let id = Uuid::new_v4();
+    assert!(db.store.claim_image(job, id, "build", "publish").await?);
+    db.store.save_image_task(id, "sealed").await?;
+    db.store.bind_image_build(id, "build-uid").await?;
+    Ok((id, build))
+}
+
+fn aggregation_results() -> Vec<artifactory_image_protocol::PlatformResult> {
+    vec![artifactory_image_protocol::PlatformResult {
+        platform: "linux/amd64".into(),
+        digest: format!("sha256:{}", "a".repeat(64)),
+        size: 123,
+        media_type: artifactory_image_protocol::MANIFEST_MEDIA_TYPE.into(),
+    }]
+}
+
+#[tokio::test]
+#[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
+async fn image_aggregation_lease_fences_replica_takeover_and_cancel() -> Result<()> {
+    use artifactory_image_protocol::{Report, index, sha256};
+    let db = Database::new().await?;
+    let result=async {
+        let (id,build)=aggregation_execution(&db,false).await?;
+        let results=aggregation_results();
+        for result in &results {db.store.image_report(id,false,&Report::Platform {result:result.clone()},None).await?;}
+        let digest=sha256(&index(&["linux/amd64".into()],&results)?);
+        let (first,second)=tokio::join!(db.store.claim_image_aggregation(id,"build-uid","owner-a"),db.store.claim_image_aggregation(id,"build-uid","owner-b"));
+        let first=first?;let second=second?;
+        assert_ne!(first.is_some(),second.is_some());
+        let (owner,generation)=if let Some(generation)=first {("owner-a",generation)}else{("owner-b",second.unwrap())};
+        assert!(db.store.finish_image_aggregation(id,"wrong-uid",owner,generation,&digest).await.is_err());
+        sql::execute(&mut db.pool.clone(),"UPDATE image_executions SET aggregation_expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",params![id]).await?;
+        let next=db.store.claim_image_aggregation(id,"build-uid","takeover").await?.unwrap();
+        assert!(next>generation);
+        assert!(db.store.finish_image_aggregation(id,"build-uid",owner,generation,&digest).await.is_err());
+        db.store.cancel_build(build).await?;
+        assert!(db.store.finish_image_aggregation(id,"build-uid","takeover",next,&digest).await.is_err());
+        Ok(())
+    }.await;
+    db.close().await?;
+    result
+}
+
+#[tokio::test]
+#[ignore = "requires ARTIFACTORY_TEST_DATABASE_URL"]
+async fn single_node_index_preserves_original_digest_and_binds_multi_pod() -> Result<()> {
+    use artifactory_image_protocol::Report;
+    let db = Database::new().await?;
+    let result = async {
+        let (id, _) = aggregation_execution(&db, true).await?;
+        let results = aggregation_results();
+        let original = format!("sha256:{}", "e".repeat(64));
+        let report = Report::Built {
+            digest: original.clone(),
+            results: results.clone(),
+        };
+        assert!(db.store.image_execution(id).await?.control_aggregation);
+        assert!(
+            db.store
+                .image_report(id, true, &report, None)
+                .await
+                .is_err()
+        );
+        assert!(
+            db.store
+                .image_report(
+                    id,
+                    false,
+                    &Report::Platform {
+                        result: results[0].clone()
+                    },
+                    None
+                )
+                .await
+                .is_err()
+        );
+        let heartbeat = Report::Heartbeat {
+            platform: "multi".into(),
+            pod_uid: Uuid::new_v4().to_string(),
+        };
+        db.store.image_report(id, false, &heartbeat, None).await?;
+        assert!(
+            db.store
+                .image_report(
+                    id,
+                    false,
+                    &Report::Heartbeat {
+                        platform: "linux/amd64".into(),
+                        pod_uid: Uuid::new_v4().to_string()
+                    },
+                    None
+                )
+                .await
+                .is_err()
+        );
+        db.store.image_report(id, false, &report, None).await?;
+        db.store.image_report(id, false, &report, None).await?;
+        assert!(
+            db.store.complete_image(id, "build-uid").await.is_err(),
+            "a Built report must not bypass Control aggregation verification"
+        );
+        assert_eq!(db.store.image_execution(id).await?.status, "running");
+        assert!(
+            db.store
+                .image_report(
+                    id,
+                    false,
+                    &Report::Built {
+                        digest: format!("sha256:{}", "f".repeat(64)),
+                        results: results.clone()
+                    },
+                    None
+                )
+                .await
+                .is_err()
+        );
+        let generation = db
+            .store
+            .claim_image_aggregation(id, "build-uid", "owner")
+            .await?
+            .unwrap();
+        db.store
+            .finish_image_aggregation(id, "build-uid", "owner", generation, &original)
+            .await?;
+        db.store.complete_image(id, "build-uid").await?;
+        let completed = db.store.image_execution(id).await?;
+        assert_eq!(completed.status, "succeeded");
+        assert_eq!(completed.root_digest.as_deref(), Some(original.as_str()));
+        db.store.complete_image(id, "build-uid").await?;
+        Ok(())
+    }
+    .await;
     db.close().await?;
     result
 }

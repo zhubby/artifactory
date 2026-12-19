@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖声明式资源生成器和模拟节点能力。
-//! [OUTPUT]: 验证 1.28 资源、ARM 变体放置、池代理和 Pod 归属。
+//! [OUTPUT]: 验证双构建模式、1.28 资源、ARM 变体放置、池代理和 Pod 归属。
 //! [POS]: 不连接集群的工作负载契约回归。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{
@@ -112,6 +112,106 @@ fn native_architecture_precedes_explicit_emulation() {
 }
 
 #[test]
+fn single_node_selects_one_capable_host_architecture_and_prepares_source_once() {
+    let mut build = build();
+    build.spec.build_mode = artifactory_image_protocol::BuildMode::SingleNode;
+    build.spec.control_aggregation = true;
+    build.spec.allow_emulation = true;
+    let pool = pool();
+    let selector = resources::placement(&build, &pool, "multi", &[node("amd64")])
+        .unwrap()
+        .unwrap();
+    assert_eq!(selector["kubernetes.io/arch"], "amd64");
+    assert_eq!(selector["build.example.com/binfmt"], "ready");
+    let pod = resources::pod(&build, &pool, Some("multi"), selector).unwrap();
+    assert!(pod.metadata.name.unwrap().ends_with("-multi"));
+    let spec = pod.spec.unwrap();
+    assert_eq!(spec.containers.len(), 2);
+    let source = spec.init_containers.unwrap();
+    assert_eq!(source.len(), 1);
+    let identity = source[0]
+        .env
+        .as_ref()
+        .unwrap()
+        .iter()
+        .find(|env| env.name == "ARTIFACTORY_SOURCE_IDENTITY")
+        .unwrap()
+        .value
+        .as_ref()
+        .unwrap();
+    let identity: Value = serde_json::from_str(identity).unwrap();
+    assert_eq!(identity["platform"], "multi");
+    let platform = spec.containers[0]
+        .env
+        .as_ref()
+        .unwrap()
+        .iter()
+        .find(|env| env.name == "ARTIFACTORY_IMAGE_PLATFORM")
+        .unwrap();
+    assert_eq!(platform.value.as_deref(), Some("multi"));
+}
+
+#[test]
+fn single_node_requires_all_target_capabilities_and_explicit_emulation_permission() {
+    let mut build = build();
+    build.spec.build_mode = artifactory_image_protocol::BuildMode::SingleNode;
+    build.spec.control_aggregation = true;
+    let mut pool = pool();
+    assert!(
+        resources::placement(&build, &pool, "multi", &[node("amd64")])
+            .unwrap()
+            .is_none()
+    );
+    build.spec.allow_emulation = true;
+    pool.spec.emulation_platforms.clear();
+    assert!(
+        resources::placement(&build, &pool, "multi", &[node("amd64")])
+            .unwrap()
+            .is_none()
+    );
+    pool.spec.emulation_platforms.push("linux/arm64".into());
+    let mut incapable = node("amd64");
+    incapable
+        .metadata
+        .labels
+        .as_mut()
+        .unwrap()
+        .remove("build.example.com/binfmt");
+    assert!(
+        resources::placement(&build, &pool, "multi", &[incapable])
+            .unwrap()
+            .is_none()
+    );
+    assert!(resources::pod(&build, &pool, Some("linux/amd64"), Default::default()).is_err());
+    build.spec.build_mode = artifactory_image_protocol::BuildMode::Distributed;
+    assert!(resources::pod(&build, &pool, Some("multi"), Default::default()).is_err());
+}
+
+#[test]
+fn legacy_image_build_mode_is_omitted_and_new_mode_is_frozen_in_crd() {
+    let legacy = serde_json::to_value(build()).unwrap();
+    assert!(legacy["spec"].get("buildMode").is_none());
+    assert!(legacy["spec"].get("controlAggregation").is_none());
+    let crd = crate::api::crds().pop().unwrap();
+    let value = serde_json::to_value(crd).unwrap();
+    let spec = &value["spec"]["versions"][0]["schema"]["openAPIV3Schema"]["properties"]["spec"];
+    assert_eq!(
+        spec["properties"]["buildMode"]["enum"],
+        json!(["distributed", "single_node"])
+    );
+    assert!(
+        spec["x-kubernetes-validations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["rule"]
+                .as_str()
+                .unwrap()
+                .contains("oldSelf.buildMode"))
+    );
+}
+
+#[test]
 fn arm_variants_have_distinct_pods_and_require_a_matching_native_or_emulation_pool() {
     let mut build = build();
     let mut pool = pool();
@@ -155,6 +255,7 @@ fn arm_variants_have_distinct_pods_and_require_a_matching_native_or_emulation_po
         ("linux/arm/v7", "arm-v7"),
         ("linux/riscv64", "riscv64"),
     ] {
+        build.spec.platforms = vec![platform.into()];
         let pod = resources::pod(&build, &pool, Some(platform), Default::default()).unwrap();
         assert!(pod.metadata.name.unwrap().ends_with(&format!("-{suffix}")));
         assert_eq!(

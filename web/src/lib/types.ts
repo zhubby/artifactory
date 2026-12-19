@@ -1,10 +1,10 @@
 /**
  * [INPUT]: 依赖控制平面公开 JSON 契约和 planning-types 的规划类型。
- * [OUTPUT]: 汇出规划类型。提供个人令牌、构建、设备摘要、审计分页、镜像日志、构建池及 Pod 诊断类型。
+ * [OUTPUT]: 汇出规划类型。提供个人令牌、构建、设备摘要、审计分页、镜像构建模式与日志、构建池及 Pod 诊断类型。
  * [POS]: API 数据与组件的类型边界；不定义私钥响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import type { ApplicationPlatform, Clarification, TargetPlatform } from "./planning-types";
+import type { ApplicationPlatform, Clarification, ImageBuildMode, TargetPlatform } from "./planning-types";
 export type * from "./planning-types";
 
 export interface Account {
@@ -189,7 +189,7 @@ export interface ImageCredential {
 export interface ImageExecution {
   parent_id: string | null; tags: string[];
   id: string; job_id: string; operation: "build" | "publish"; status: string;
-  spec: { name: string; platforms: string[] }; root_digest: string | null;
+  spec: { name: string; platforms: string[]; build_mode?: ImageBuildMode }; root_digest: string | null;
   destination_repository: string; destination_credential: string | null; destination_registry?: string | null; error: string | null;
 }
 export interface ImageBuilder {
@@ -206,6 +206,8 @@ export interface ImageBuilder {
   phase: string | null;
   pool: string;
   platforms: string[];
+  build_mode?: ImageBuildMode;
+  control_aggregation?: boolean;
   publish_only: boolean;
   allow_emulation: boolean;
   cancel_requested: boolean;

@@ -1,11 +1,11 @@
 //! [INPUT]: 依赖完整固定源码清单、Assignment、执行凭据与 OCI 仓库客户端。
-//! [OUTPUT]: 校验清单、Release 版本和 OCI 元数据；任务只携带固定身份。
+//! [OUTPUT]: 校验清单、Release 版本、完整单节点 Index 与逐平台结果；任务只携带固定身份。
 //! [POS]: 镜像 Secret 仅携带固定源码引用与执行凭据。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::Config;
 use crate::{crypto, state::AppState, store::images::ImageExecution};
 use anyhow::{Result, ensure};
-use artifactory_image_protocol::{BuildTask, PublishTask, RegistryLogin};
+use artifactory_image_protocol::{BuildMode, BuildTask, PublishTask, RegistryLogin};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -146,6 +146,10 @@ pub async fn verify_report(
     )?;
     match report {
         artifactory_image_protocol::Report::Platform { result } => {
+            ensure!(
+                e.spec.build_mode == BuildMode::Distributed,
+                "single-node builds require a complete index report"
+            );
             result.validate()?;
             ensure!(
                 e.spec.platforms.contains(&result.platform),
@@ -169,9 +173,48 @@ pub async fn verify_report(
                 )
                 .await?;
         }
+        artifactory_image_protocol::Report::Built { digest, results } => {
+            ensure!(
+                e.operation == "build"
+                    && e.control_aggregation
+                    && e.spec.build_mode == BuildMode::SingleNode,
+                "complete index report requires a single-node build"
+            );
+            let verified = registry
+                .verify_index(&e.candidate_repository, digest, &e.spec.platforms)
+                .await?;
+            ensure!(
+                &verified == results,
+                "complete index report differs from registry content"
+            );
+            let context = state.store.assignment_context(e.job_id).await?;
+            for platform in &e.spec.platforms {
+                registry
+                    .verify_release_metadata(
+                        &e.candidate_repository,
+                        digest,
+                        platform,
+                        &context.release_version,
+                        &context.commit_sha,
+                    )
+                    .await?;
+            }
+            ensure!(
+                artifactory_image_protocol::sha256(
+                    &registry
+                        .manifest(&e.candidate_repository, "candidate")
+                        .await?
+                ) == *digest,
+                "candidate tag differs from BuildKit index"
+            );
+        }
         artifactory_image_protocol::Report::Published { digest } => {
             let expected = if let Some(root) = &e.root_digest {
                 root.clone()
+            } else if e.spec.build_mode == BuildMode::SingleNode {
+                e.published_digest
+                    .clone()
+                    .ok_or_else(|| anyhow::anyhow!("verified BuildKit index missing"))?
             } else {
                 artifactory_image_protocol::sha256(&artifactory_image_protocol::index(
                     &e.spec.platforms,

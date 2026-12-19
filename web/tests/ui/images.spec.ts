@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 依赖镜像执行、发布和凭据 HTTP 夹具和共享 Select 交互助手。
- * [OUTPUT]: 验证镜像分发、工作空间凭据项目切换、凭据弹窗、完整引用与秘密清空。
+ * [OUTPUT]: 验证双模式计划与执行、真实平台日志、镜像分发、凭据项目切换及秘密清空。
  * [POS]: 镜像控制台的浏览器流程回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { chooseOption } from "./select-helpers";
 import { expect, test } from "@playwright/test";
 import { artifact, build, fixtureAPI, project, release, workspaceURL } from "./fixtures";
-import type { ImageExecution } from "../../src/lib/types";
+import type { Build, ImageExecution, PlanRevision, RecipeTarget } from "../../src/lib/types";
 const digest = "sha256:" + "a".repeat(64);
 const execution: ImageExecution = {
   id: "image-main", job_id: "image-job", parent_id: null, operation: "build",
@@ -256,6 +256,51 @@ test("candidate build images provide logs without external distribution actions"
  await page.getByRole("tab",{name:"制品",exact:true}).click();
  await expect(page.getByRole("button",{name:"推送到外部仓库",exact:true})).toHaveCount(0);
  await expect(page.getByRole("button",{name:"发布版本",exact:true})).toHaveCount(0);
+});
+
+for (const buildMode of [undefined, "single_node"] as const) test(`${buildMode ?? "legacy distributed"}: image plans and executions show the build mode and actual log streams`, async ({ page }) => {
+  await fixtureAPI(page);
+  const image = { ...execution.spec, platforms: ["linux/amd64" as const, "linux/arm64" as const], build_mode: buildMode };
+  const target: RecipeTarget = {
+    os: "linux", arch: "amd64", application_platform: null, executor: "buildkit", image, steps: [],
+  };
+  const plan: PlanRevision = {
+    id: "image-plan", revision: 1, sha256: "b".repeat(64), created_at: build.created_at,
+    contents: { summary: "Build and push the service image", evidence: [], scripts: [], recipe: { version: 1, targets: { container: target } } },
+  };
+  const result: Build = {
+    ...build, status: "succeeded", current_plan_id: plan.id, revision_count: 1, artifacts: [],
+    target_requirements: [{ kind: "image", key: "container", platforms: image.platforms }], selected_targets: ["container"],
+    jobs: [{ id: execution.job_id, target: "container", status: "succeeded", plan_revision_id: plan.id, target_config: target, attempts: [] }],
+    image_executions: [{ ...execution, spec: image }], image_registry: "https://images.example.com",
+  };
+  await page.route("**/api/v1/projects/by-slug/desktop-client/builds/128", route => route.fulfill({ json: result }));
+  await page.route(`**/api/v1/builds/${build.id}/plans`, route => route.fulfill({ json: { plans: [plan], runs: [], events: [] } }));
+  await page.route(`**/api/v1/image-executions/${execution.id}/logs?*`, route => route.fulfill({ json: [
+    { id: 1, platform: buildMode ? "multi" : "linux/amd64", text: "linux/amd64 build output\n" },
+    { id: 2, platform: buildMode ? "multi" : "linux/arm64", text: "linux/arm64 build output\n" },
+  ] }));
+  await page.goto(workspaceURL(`/projects/${project.slug}/releases/${release.id}/builds/128`));
+  const mode = buildMode ? "单节点多平台构建" : "分平台构建";
+  await page.getByRole("tab", { name: "计划", exact: true }).click();
+  const scheme = page.getByRole("region", { name: "构建方案", exact: true });
+  await expect(scheme.getByText(mode, { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "执行", exact: true }).click();
+  const executionPanel = page.getByRole("tabpanel", { name: "执行", exact: true }).locator(".build-execution-main");
+  await expect(executionPanel.getByText(`构建模式 · ${mode}`, { exact: true })).toBeVisible();
+  await executionPanel.getByText("平台构建日志", { exact: true }).click();
+  const log = executionPanel.getByRole("log");
+  await expect(log).toContainText("linux/amd64 build output");
+  await expect(log).toContainText("linux/arm64 build output");
+  if (buildMode) {
+    await expect(log).toHaveText("[多平台] linux/amd64 build output\n[多平台] linux/arm64 build output\n");
+    await expect(executionPanel.getByRole("combobox", { name: "平台", exact: true })).toHaveCount(0);
+  } else {
+    await chooseOption(executionPanel.getByRole("combobox", { name: "平台", exact: true }), "linux/arm64");
+    await expect(log).toContainText("linux/arm64 build output");
+    await expect(log).not.toContainText("linux/amd64 build output");
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
 
 for (const finishes of [false, true]) test(`slow image log ${finishes ? "completion reads" : "polling"} preserve output without foreground progress`, async ({ page }) => {

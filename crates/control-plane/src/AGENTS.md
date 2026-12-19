@@ -32,8 +32,8 @@ scheduler.rs: 分配构建任务，独立调度本地核验并验证停止后的
 signing/: 提供托管材料加密、导入和默认签名约束。
 settings.rs: 读取启动配置、独立 Emissary 目标与密钥路径。
 source.rs: 复用共享仓库校验，定义直接选择和已有仓库凭据引用。
-source_tasks.rs: 固定 CR UID 与 OCI 平台身份，授权直接 Pod 的材料、阶段进度与结果。
-source_tasks_tests.rs: 验证绑定令牌、直接 CR 归属、重试身份及授权响应。
+source_tasks.rs: 固定 CR UID，兼容 CRD 默认字段并按单平台或多平台 Pod 身份授权材料、阶段进度与结果。
+source_tasks_tests.rs: 验证绑定令牌、直接 CR 归属、CRD 默认兼容、双模式源码身份和授权响应。
 state.rs: 组合存储、配置和进程内连接状态。
 storage.rs: 按对象大小限制 S3 核验读取和推广写入时长，签发绑定方法、对象与交付文件名的网关票据。
 terminals/: 提供设备终端会话、真实就绪转发、输出窗口和内部认证流。

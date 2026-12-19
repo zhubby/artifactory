@@ -1,3 +1,9 @@
+<!--
+[INPUT]: 平台目标、宿主工具链和内部执行配方。
+[OUTPUT]: 索引原生目标与两种镜像构建模式的适配参考。
+[POS]: 平台侧目标示例入口。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
 # 目标适配模板
 
 这些 YAML 是内部执行配方和历史任务的目标参考，**不要将其加入被构建仓库**。新构建在平台描述目标，由 Pi 生成执行计划；平台侧构建说明可参考这里的工具链、阶段和制品规则。示例不代表 artifactory 已完成对应设备或商店验收。
@@ -9,9 +15,10 @@
 | windows-rust | Windows amd64 / Rust / Windows SDK | 证书库身份、时间戳服务器及服务账户私钥权限 |
 | android-gradle | Linux amd64 / JDK / Android SDK | Gradle wrapper、unsigned APK 路径、zipalign / apksigner / keystore |
 | ios-xcode | macOS arm64 / Xcode / Keychain | 提供 build / export / verify 脚本，匹配 Team、entitlements、provisioning profile 和导出选项 |
-| container-image | Kubernetes amd64 + arm64 / rootless BuildKit | 使用 `image/Dockerfile` 验证双平台构建、OCI Index 和摘要拉取 |
+| container-image | Kubernetes amd64 + arm64 / rootless BuildKit | 使用 `image/Dockerfile` 验证分平台构建、Control 汇总和摘要拉取 |
+| container-image-single-node | Kubernetes / rootless BuildKit / binfmt/QEMU | 一个 BuildKit 构建并推送完整多架构 Index |
 
-镜像示例使用本项目源码中的 `examples/image/Dockerfile`。`context` 和 `dockerfile` 均相对源码根目录；Dockerfile 路径不相对 context。该示例关闭模拟构建，需要两个架构的原生节点。部署与凭据见[镜像构建指南](../docs/image-builds.md)。
+镜像示例使用本项目源码中的 `examples/image/Dockerfile`。`context` 和 `dockerfile` 均相对源码根目录；Dockerfile 路径不相对 context。`container-image.yaml` 使用分平台模式并关闭模拟，需要两个架构的原生节点。`container-image-single-node.yaml` 使用一个 BuildKit 构建并推送两个平台，要求同一节点具备完整目标能力，并由管理员配置相应 binfmt/QEMU 与构建池模拟授权。部署与凭据见[镜像构建指南](../docs/image-builds.md)。
 
 iOS 的 verify 脚本应解包 IPA、对真实 `.app` 及嵌套代码执行原生签名校验、检查 profile / entitlements / bundle ID 与所选分发方式，而不是仅检查文件存在。Android 应在签名前完成要求的对齐，验证签名方案及目标 API 的兼容性。复杂项目的原生脚本由仓库维护，平台不猜测签名命令。
 

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖认证 OCI 请求、Manifest 描述符与配置 Blob。
-//! [OUTPUT]: 验证平台、架构变体、Release 元数据和完整镜像图，再按摘要复制。
+//! [OUTPUT]: 验证完整 Index 平台集合、原始摘要、Release 元数据和镜像图，再按摘要复制。
 //! [POS]: 构建报告与镜像发布之间的内容校验边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::Registry;
@@ -11,6 +11,78 @@ use serde_json::Value;
 use std::{collections::BTreeSet, path::Path};
 
 impl Registry {
+    /// 保留原始 Index 字节的摘要，并要求可运行平台精确覆盖本次目标。
+    pub async fn verify_index(
+        &self,
+        repo: &str,
+        root: &str,
+        expected: &[String],
+    ) -> Result<Vec<PlatformResult>> {
+        ensure!(digest(root), "image index requires an immutable digest");
+        let unique: BTreeSet<_> = expected.iter().collect();
+        ensure!(
+            !expected.is_empty() && unique.len() == expected.len(),
+            "expected unique image platforms"
+        );
+        let platforms = expected
+            .iter()
+            .map(|platform| ImagePlatform::parse(platform))
+            .collect::<Result<Vec<_>>>()?;
+        let bytes = self.manifest(repo, root).await?;
+        let value: Value = serde_json::from_slice(&bytes)?;
+        ensure!(
+            value["schemaVersion"] == 2 && value["mediaType"] == INDEX_MEDIA_TYPE,
+            "expected OCI image index"
+        );
+        let manifests = value["manifests"]
+            .as_array()
+            .context("image index manifests missing")?;
+        ensure!(
+            manifests.len() == expected.len(),
+            "image index must exactly cover requested platforms"
+        );
+        let mut results = vec![None; expected.len()];
+        for descriptor in manifests {
+            ensure!(
+                descriptor["mediaType"] == MANIFEST_MEDIA_TYPE,
+                "index entries must be platform image manifests"
+            );
+            let matches = platforms
+                .iter()
+                .enumerate()
+                .filter(|(_, platform)| platform.matches(&descriptor["platform"]))
+                .map(|(position, _)| position)
+                .collect::<Vec<_>>();
+            ensure!(
+                matches.len() == 1 && results[matches[0]].is_none(),
+                "image index platform missing, duplicated or unexpected"
+            );
+            let id = descriptor["digest"]
+                .as_str()
+                .context("platform manifest digest missing")?;
+            ensure!(digest(id), "invalid platform manifest digest");
+            let size = descriptor["size"]
+                .as_u64()
+                .context("platform manifest size missing")?;
+            ensure!(
+                size > 0 && size <= 4 * 1024 * 1024,
+                "invalid platform manifest size"
+            );
+            let result = self
+                .verify_platform(repo, id, &expected[matches[0]])
+                .await?;
+            ensure!(
+                result.digest == id && result.size == size,
+                "platform manifest descriptor differs from registry content"
+            );
+            results[matches[0]] = Some(result);
+        }
+        results
+            .into_iter()
+            .map(|result| result.context("image index platform missing"))
+            .collect()
+    }
+
     pub async fn verify_platform(
         &self,
         repo: &str,

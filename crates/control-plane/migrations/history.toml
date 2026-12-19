@@ -1,5 +1,5 @@
 # [INPUT]: 依赖业务初始化 SQL 与追加迁移。
-# [OUTPUT]: 声明业务基线、工作空间改名、Control 核验和执行历史索引迁移。
+# [OUTPUT]: 声明业务基线、工作空间改名、Control 核验、执行历史与镜像双模式迁移。
 # [POS]: 控制平面数据库身份；未知历史由启动校验拒绝。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 version = 1
@@ -143,3 +143,8 @@ snapshot_name = "0028_snapshot.toml"
 id = 2026121302
 name = "0029_execution_history.sql"
 snapshot_name = "0029_snapshot.toml"
+
+[[migrations]]
+id = 2026121901
+name = "0030_image_build_modes.sql"
+snapshot_name = "0030_snapshot.toml"

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前 HTTP 路由、账户凭据、模型能力和项目授权。
-[OUTPUT]: 定义交付历史分页、提问选项、规划补充与预览、个人令牌、节点摘要、项目凭据、设备 ACP、目标准入与镜像构建诊断。
+[OUTPUT]: 定义交付历史分页、规划交互、个人令牌、节点与凭据、设备 ACP、双模式镜像构建及诊断契约。
 [POS]: 控制台与外部集成共用的 HTTP 契约入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -94,7 +94,7 @@
 | `GET /artifacts` | 支持交付历史分页，不返回对象 key |
 | `GET /artifacts/{id}/download` | 项目 read 权限后重定向到有期限的网关票据地址；不返回 S3 地址 |
 | `GET /images` | 当前权限范围内的已验证镜像和 digest，支持交付历史分页 |
-| `GET /image-builders/{name}?uid={uid}` | 项目 read；返回实例、构建池、当前 Pod、UID 绑定的日志执行及留存诊断 |
+| `GET /image-builders/{name}?uid={uid}` | 项目 read；返回实例、`build_mode`、`control_aggregation`、构建池、当前 Pod、UID 绑定的日志执行及留存诊断。单节点多平台 Pod 和合并日志使用 `multi` 标识 |
 | `GET /image-builder-pools` | 账户会话。系统管理员返回 `{can_edit:true,items}`。其他账户返回 `{can_edit:false,items:[]}` |
 | `PATCH /image-builder-pools/{name}` | 系统管理员会话。提交 `{resource_version,max_active,max_per_project,resources}`。配置已变化时返回 `409` |
 | `GET /image-executions/{id}/logs?after=0` | 项目 read；镜像日志，按返回 ID 继续读取 |

@@ -1,12 +1,22 @@
 <!--
 [INPUT]: 独立镜像 Operator、池代理、监督型 BuildKit 与私有仓库。
-[OUTPUT]: 定义 OCI 平台与变体、镜像池权限与准入、实例查询、诊断留存和交付授权。
+[OUTPUT]: 定义双构建模式、OCI 平台与变体、镜像池准入、实例诊断和交付授权。
 [POS]: 镜像构建与统一网关的部署入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 # 集群镜像构建、内建仓库与网关
 
-Image Operator 在 Kubernetes 中启动 BuildKit。平台固定源码清单后，为每个平台创建独立 Pod。所有平台镜像完成内容校验后，Publisher 生成 OCI Index，再写入最终标签。构建不占用 Emissary 设备 attempt。
+Image Operator 在 Kubernetes 中启动 BuildKit。平台固定源码清单后，按 `image.build_mode` 选择分平台或单节点多平台构建。BuildKit 将镜像写入 execution 隔离候选仓。Control 核验完整 OCI Index 后提交候选，正式版本由 Release 发布流程推广。构建不占用 Emissary 设备 attempt。
+
+## 构建模式
+
+`image.build_mode` 默认 `distributed`，每个平台创建独立构建 Pod。各 Pod 的 BuildKit 推送单平台镜像，Control 在全部构建 Pod 成功且停机证据完整后生成 Index、写入候选标签并读回验证。双平台正常路径创建两个构建 Pod。
+
+`image.build_mode: single_node` 把完整平台集合交给同一个 Pod 内的 BuildKit。源码只准备一次，Runner 通过一次多平台构建调用生成并推送完整 OCI Index。Control 校验 BuildKit 原始 Index digest、完整目标集合、各子镜像配置及 Release 元数据，保留原始根摘要。双平台正常路径创建一个构建 Pod。该 Pod 的心跳和日志标为 `multi`，界面显示一份合并日志。 即使仅选择一个目标平台，单节点模式也固定输出 OCI Index。
+
+两种模式的新构建均不创建候选 Publisher Pod。升级前已受理的执行继续原 Publisher 协议。已发布 Release 的外仓分发继续创建独立 Publisher Pod。
+
+单节点模式保持候选仓隔离。它不会直接写正式版本标签，也不会跳过取消、超时、Pod UID、停机确认和版本发布校验。Control 汇总使用数据库租约，重复协调按固定摘要幂等写入，网络操作期间不持有业务行锁。
 
 内建仓库使用 Distribution 3.0.0。仓库数据写入独立、私有的 S3 Bucket。外部仓库是发布目的地。Pingora 反向代理内建仓库，不提供上游镜像缓存。
 
@@ -130,7 +140,7 @@ Distribution 的 `relativeurls=true` 保持上传 Location 在公开仓库域名
 
 BuilderPool 是管理员配置。它固定工作镜像、BuildKit 镜像、节点选择器、资源和并发预算。`maxActive` 限制池内并发 Pod。`maxPerProject` 限制单项目并发 Pod。每个平台和 Publisher 分别占用一个 Pod 配额。
 
-系统管理员可在「镜像构建器 → 编辑构建池」设置并发上限及各容器的 CPU、内存和临时存储。保存更新 Kubernetes 中的 BuilderPool。变更用于新建的 Pod，已有 Pod 保留创建时的资源预算。多个工作空间共用同一个池时，变更对这些工作空间的新 Pod 生效。通过 Helm 调整同一字段时，以新的部署配置为准。
+系统管理员可在「镜像构建器 → 编辑构建池」设置并发上限及各容器的 CPU、内存和临时存储。保存更新 Kubernetes 中的 BuilderPool。变更用于新建的 Pod，已有 Pod 保留创建时的资源预算。多个工作空间共用同一个池时，变更对这些工作空间的新 Pod 生效。通过 Helm 调整同一字段时，以新的部署配置为准。单节点多平台模式按一个 Pod 计并发，其各平台共享同一组 Runner 与 BuildKit 预算。Publisher 预算用于外仓分发和旧执行。
 
 ```yaml
 builderPool:
@@ -168,7 +178,7 @@ builderPool:
 
 标准代理 build args 默认不进入镜像历史或构建缓存键。Dockerfile 不声明同名 `ARG` 或 `ENV`，以保持该默认行为。代理配置不进入执行计划，构建输出和 daemon 诊断会清除代理 URL、原始及 URL 编码密码和 Basic 凭据。未配置代理时不增加代理参数；不需要包装正式工作镜像。
 
-每个平台 Pod 先执行普通源码 init，再并发启动 Runner 和 BuildKit 普通容器。源码位于有大小限额的 emptyDir，Runner 只读挂载。Git 凭据与投影 token 只挂载到 init；推送凭据 Secret 只挂载到 Runner。BuildKit 不挂载这些凭据、源码卷或 Runner 私有工作卷。Publisher 不拉源码，不启动 BuildKit。
+每个构建 Pod 先执行普通源码 init，再并发启动 Runner 和 BuildKit 普通容器。分平台模式为每个平台准备一次源码，单节点多平台模式只准备一次。源码位于有大小限额的 emptyDir，Runner 只读挂载。Git 凭据与投影 token 只挂载到 init；推送凭据 Secret 只挂载到 Runner。BuildKit 不挂载这些凭据、源码卷或 Runner 私有工作卷。外仓 Publisher 不拉源码，不启动 BuildKit。
 
 `resources` 按角色设置 CPU、内存与临时存储，requests 等于 limits。`source` 是源码 init，`runner` 是 buildctl 与校验进程，`buildkit` 是实际编译进程树，`publisher` 是独立发布 Pod。每种角色覆盖时须同时提供三个字段。池级 `cpu`、`memory`、`ephemeralStorage` 字段已删除。
 
@@ -201,6 +211,10 @@ Image Operator 按 `kubernetes.io/arch` 选择 Ready 的 Linux 节点。ARM 32 �
 
 模拟构建需要目标开启 `allow_emulation`，且管理员在池的 `emulationPlatforms` 中列出完整平台，并以 `emulationNodeSelector` 选择已安装 QEMU/binfmt 的节点。无匹配节点时任务排队。Dockerfile 的基础镜像与构建工具也需支持请求的平台。
 
+单节点多平台模式要求同一节点覆盖全部目标平台。节点自身架构可原生运行，其余目标须由显式模拟配置覆盖。`allow_emulation` 与 `build_mode` 分开配置。业务构建 Pod 不安装或修改宿主 binfmt，管理员在节点准备阶段配置并通过真实跨架构 Dockerfile `RUN` 验证能力。rootless 与现有进程、源码和凭据隔离保持不变。
+
+QEMU 执行编译密集步骤通常明显慢于原生执行。单节点模式的多平台工作共享资源，需为峰值内存、临时存储和超时留出预算。任一平台失败使本次单节点执行失败，重试整个 Pod。需要各平台独立资源和失败隔离时选择分平台模式。当前完整 Index 校验只接纳请求平台的镜像 manifest，不接纳额外的证明材料 manifest。
+
 ## 目标与凭据
 
 AI 规划支持 `executor: buildkit`。AI 生成计划中的镜像目标使用以下结构；构建步骤由 Dockerfile 定义，不填写原生 steps、artifacts 或设备 placements：
@@ -218,6 +232,7 @@ targets:
       context: .
       dockerfile: Dockerfile
       platforms: [linux/amd64, linux/arm64]
+      build_mode: distributed
       pool: default
       allow_emulation: false
       tags: []

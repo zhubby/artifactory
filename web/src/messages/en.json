@@ -1531,6 +1531,12 @@
     "poolStorage": "Temporary storage",
     "poolMissing": "This builder pool no longer exists in the cluster.",
     "poolUnavailable": "The current builder pool configuration is unavailable.",
+    "buildMode": "Build mode",
+    "buildModes": {
+      "distributed": "Distributed build",
+      "single_node": "Single-node multi-platform build"
+    },
+    "multiPlatform": "Multi-platform",
     "platforms": "Target platforms",
     "platform": "Platform",
     "phase": "Phase",

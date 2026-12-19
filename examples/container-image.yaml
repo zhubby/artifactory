@@ -1,5 +1,5 @@
 # [INPUT]: 固定源码中的 examples/image/Dockerfile。
-# [OUTPUT]: 发布 linux/amd64 和 linux/arm64 镜像 Index。
+# [OUTPUT]: 分平台构建 linux/amd64 和 linux/arm64 候选镜像，由 Control 汇总 Index。
 # [POS]: 使用独立 Image Operator 的最小双平台配方。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 version: 1
@@ -14,6 +14,6 @@ targets:
       context: examples/image
       dockerfile: examples/image/Dockerfile
       platforms: [linux/amd64, linux/arm64]
+      build_mode: distributed
       pool: default
       allow_emulation: false
-      tags: [candidate]

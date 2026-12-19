@@ -45,10 +45,10 @@ workspace_scope_regressions.rs: 验证工作空间隔离、Git 与镜像凭据�
 transport.rs: 组合真实 Tonic/mTLS、设备负载与制品传输回归。
 workspace_lifecycle.rs: 验证构建排空、归档、凭据清理、删除隔离与恢复。
 
-images.rs: 验证镜像准入、候选隔离、外仓分发及原生准入不受镜像开关影响。
+images.rs: 验证镜像准入、旧发布协议候选隔离、外仓分发及原生准入不受镜像开关影响。
 image_pool_admission.rs: 验证查池不占行锁、缺池无 Job、403/503 无永久回执且同事件可重试。
-image_regressions.rs: 验证终态材料回收、失败摘要、发布失败分类与日志隔离和发布快照。
-image_completion.rs: 验证候选提交与失败诊断的 UID、spec 和 generation 围栏。
+image_regressions.rs: 以旧 Publisher 兼容夹具验证终态材料回收、失败摘要、发布失败分类与日志隔离和发布快照。
+image_completion.rs: 验证旧 CR 兼容、Control 双模式候选汇总及失败诊断的 UID、spec 和 generation 围栏。
 
 notification_channels.rs: 验证邮箱单次令牌、订阅重置、绑定代数与撤权取消。
 notifications.rs: 验证聚合版本、账户水位、完整范围与读取权限。

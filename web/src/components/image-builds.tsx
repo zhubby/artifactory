@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖镜像执行快照、内容骨架和前后台日志请求。
- * [OUTPUT]: 提供镜像引用、平台筛选、持久日志读取和失败详情。
+ * [OUTPUT]: 提供镜像引用、构建模式、真实平台与单份多平台日志、持久日志读取和失败详情。
  * [POS]: 构建执行、版本交付与镜像构建器共用日志阅读器。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -34,6 +34,7 @@ export function ImageBuilds({ executions, registry, mode = "publication" }: {
       </div>}
       {mode !== "execution" && !!execution.tags.length && <p className="wrap-anywhere font-mono text-code">{execution.tags.join(" · ")}</p>}
       <p className="text-xs text-muted-foreground">{execution.spec.platforms.join(" · ")}</p>
+      {execution.operation === "build" && <p className="text-xs text-muted-foreground">{t("imageBuilders.buildMode")} · {t(`imageBuilders.buildModes.${execution.spec.build_mode ?? "distributed"}`)}</p>}
       {execution.error && <p className="whitespace-pre-wrap break-words text-sm text-destructive" role="status" aria-atomic="true">{execution.error}</p>}
       {mode !== "output" && <ImageLogs execution={execution} />}
     </article>;
@@ -89,19 +90,20 @@ export function ImageLogs({ execution }: { execution: Pick<ImageExecution, "id" 
   const platforms = [...new Set(logs.map(log => log.platform))].sort();
   const selected = platforms.includes(platform) ? platform : "";
   const displayed = selected ? logs.filter(log => log.platform === selected) : logs;
+  const platformLabel = (value: string) => value === "multi" ? t("imageBuilders.multiPlatform") : value === "publish" ? t("images.publication") : value;
   return <details onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer text-sm">{t("images.logs")}</summary>
     {open && <div className="mt-2 space-y-2">
       {platforms.length > 1 && <Select value={selected} onChange={event => setPlatform(event.target.value)}
         aria-label={t("imageBuilders.platform")}>
         <option value="">{t("images.allLogPlatforms")}</option>
-        {platforms.map(value => <option key={value} value={value}>{value === "publish" ? t("images.publication") : value}</option>)}
+        {platforms.map(value => <option key={value} value={value}>{platformLabel(value)}</option>)}
       </Select>}
       <ErrorBox message={error} />
       {error && <Button variant="secondary" onClick={() => setRetry(value => value + 1)}>{t("common.retry")}</Button>}
       {truncated && <p className="text-sm text-muted-foreground">{t("images.logWindow")}</p>}
       <div className="log-console max-h-96 overflow-auto" role="log" aria-label={t("images.logs")} aria-busy={loading} tabIndex={0}>
-        {!loaded && !error ? <Loading variant="log" /> : displayed.length ? displayed.map(log => `[${log.platform}] ${log.text}`).join("")
+        {!loaded && !error ? <Loading variant="log" /> : displayed.length ? displayed.map(log => `[${log.platform === "multi" ? platformLabel(log.platform) : log.platform}] ${log.text}`).join("")
           : loaded && !error && t("images.noLogs")}
       </div>
     </div>}

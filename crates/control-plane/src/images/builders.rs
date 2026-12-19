@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖项目读权限、执行状态、ImageBuild 停机台账和部署命名空间内的 Pod。
-//! [OUTPUT]: 提供实时构建列表、当前池配置、UID 绑定的日志入口和 Pod 诊断。
+//! [OUTPUT]: 提供双模式构建列表、当前池配置、UID 绑定的日志入口和 Pod 诊断。
 //! [POS]: 镜像构建器的只读 Kubernetes API 边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{
@@ -15,7 +15,7 @@ use crate::{
         images::{ImageBuilderIdentity, ImageBuilderKey},
     },
 };
-use artifactory_image_protocol::MAX_IMAGE_PODS;
+use artifactory_image_protocol::{BuildMode, MAX_IMAGE_PODS};
 use k8s_openapi::{
     api::core::v1::{Container, ContainerStatus, Pod},
     apimachinery::pkg::{api::resource::Quantity, apis::meta::v1::Time},
@@ -129,6 +129,10 @@ struct ImageBuilder {
 struct BuilderSpec {
     pool: String,
     platforms: Vec<String>,
+    #[serde(default, rename(deserialize = "buildMode"))]
+    build_mode: BuildMode,
+    #[serde(default, rename(deserialize = "controlAggregation"))]
+    control_aggregation: bool,
     #[serde(default, rename(deserialize = "publishOnly"))]
     publish_only: bool,
     #[serde(rename(deserialize = "allowEmulation"))]
@@ -421,6 +425,7 @@ fn project_archived_pods(build: &DynamicObject, resource: &ImageBuilder) -> Opti
     diagnostics.pods.retain(|pod| {
         valid_name(&pod.name)
             && (pod.platform == "publish"
+                || pod.platform == "multi" && resource.spec.build_mode == BuildMode::SingleNode
                 || artifactory_image_protocol::SUPPORTED_PLATFORMS.contains(&pod.platform.as_str()))
             && owned.iter().any(|entry| {
                 uuid_field(entry, "uid") == Some(pod.uid)
@@ -511,6 +516,9 @@ fn project_pod(pod: Pod, resource: &ImageBuilder) -> Option<BuilderPod> {
             let suffix = labels.get("artifactory.dev/platform")?;
             if suffix == "publish" {
                 return Some("publish".into());
+            }
+            if suffix == "multi" && resource.spec.build_mode == BuildMode::SingleNode {
+                return Some("multi".into());
             }
             artifactory_image_protocol::SUPPORTED_PLATFORMS
                 .into_iter()

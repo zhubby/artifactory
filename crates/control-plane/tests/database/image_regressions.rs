@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖隔离数据库、镜像夹具与工作区租约。
-//! [OUTPUT]: 验证材料回收、失败分类、日志隔离和 Release 分发快照。
+//! [OUTPUT]: 使用旧 Publisher 兼容夹具验证材料回收、失败分类、日志隔离和 Release 分发快照。
 //! [POS]: 镜像审查问题的跨边界回归验收。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -119,7 +119,7 @@ async fn successful_image_cleanup_preserves_success_and_deletes_only_its_secret(
         .image_report(id, true, &Report::Published { digest }, None)
         .await
         .unwrap();
-    confirm_image(store, id).await;
+    confirm_image(&db, store, id).await;
     let requests: Requests = Arc::new(Mutex::new(Vec::new()));
     let secret = format!("image-{}-task", id.simple());
     let secret_path = format!("/api/v1/namespaces/test/secrets/{secret}");
@@ -423,7 +423,7 @@ async fn deletion_sweeps_orphan_image_logs_after_grace_and_resumes_storage_failu
         .image_report(id, true, &Report::Published { digest }, None)
         .await
         .unwrap();
-    confirm_image(store, id).await;
+    confirm_image(&db, store, id).await;
     store.refresh_builds().await.unwrap();
     let owner: Uuid = sql::scalar(
         &mut db.pool.clone(),
@@ -522,7 +522,7 @@ async fn external_history_keeps_public_registry_origin_after_revocation() {
         .image_report(id, true, &Report::Published { digest }, None)
         .await
         .unwrap();
-    confirm_image(&store, id).await;
+    confirm_image(&db, &store, id).await;
     freeze_published_image(&db, build, id).await;
     let credential = Uuid::new_v4();
     sql::execute(&mut db.pool.clone(),"INSERT INTO image_credentials(id,workspace_id,project_id,name,kind,envelope,registry_origin) VALUES($1,'00000000-0000-0000-0000-000000000001',$2,'destination','registry','private-envelope','https://external.example.com:5443')",params![credential,project]).await.unwrap();
@@ -685,7 +685,7 @@ async fn draining_preserves_accepted_images_and_rejects_new_work() {
                 .image_report(execution, true, &Report::Published { digest }, None)
                 .await
                 .unwrap();
-            confirm_image(store, execution).await;
+            confirm_image(&db, store, execution).await;
         }
         assert!(
             store

@@ -1,5 +1,5 @@
 //! [INPUT]: 依赖源码清单、任务身份和项目凭据引用。
-//! [OUTPUT]: 创建引用任务，固定解析身份和清单，复核 Git 凭据与仓库来源。
+//! [OUTPUT]: 创建引用任务，固定解析身份和清单，按单平台或多平台执行复核 Git 材料授权。
 //! [POS]: 源码任务以 Build 归属；按版本、构建、任务顺序加锁，隔离解析结果。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::ControlStore;
@@ -772,7 +772,7 @@ async fn image_source_build(
     execution: Uuid,
     platform: &str,
 ) -> Result<Uuid> {
-    Ok(sql::scalar(tx,"SELECT b.id FROM image_executions e JOIN jobs j ON j.id=e.job_id JOIN builds b ON b.id=j.build_id WHERE e.id=$1 AND e.operation='build' AND e.status IN ('preparing','running') AND NOT e.cancel_requested AND NOT b.cancel_requested AND e.deadline_at>clock_timestamp() AND b.source_manifest_id=e.source_manifest_id AND j.plan_revision_id IS NOT DISTINCT FROM e.plan_revision_id AND e.spec->'platforms' ? $2",params![execution,platform]).await?)
+    Ok(sql::scalar(tx,"SELECT b.id FROM image_executions e JOIN jobs j ON j.id=e.job_id JOIN builds b ON b.id=j.build_id WHERE e.id=$1 AND e.operation='build' AND e.status IN ('preparing','running') AND NOT e.cancel_requested AND NOT b.cancel_requested AND e.deadline_at>clock_timestamp() AND b.source_manifest_id=e.source_manifest_id AND j.plan_revision_id IS NOT DISTINCT FROM e.plan_revision_id AND (($2='multi' AND e.spec->>'build_mode'='single_node') OR ($2<>'multi' AND coalesce(e.spec->>'build_mode','distributed')='distributed' AND e.spec->'platforms' ? $2))",params![execution,platform]).await?)
 }
 async fn lock_build_source(tx: &mut dyn toasty::Executor, build: Uuid) -> Result<()> {
     let scope:Value=sql::scalar(tx,"SELECT jsonb_build_object('workspace',workspace_id,'project',project_id) FROM builds WHERE id=$1",params![build]).await?;
